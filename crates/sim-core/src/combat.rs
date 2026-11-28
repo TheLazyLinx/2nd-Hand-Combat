@@ -1,8 +1,17 @@
-//! Post-movement perception refresh, per-tick item/weapon action execution, and simultaneous damage.
+//! Post-movement perception refresh, per-tick item/weapon action execution, traced shots,
+//! dispersed grenade blasts, impact event recording, and simultaneous damage.
 
 use crate::{
-    battle::StepTimer, item_actions::Action, map, perception, spatial::SpatialGrid,
-    terrain::Terrain, types::*, unit::Unit,
+    ballistics::{self, ShotParams},
+    battle::StepTimer,
+    consumables,
+    dispersion::{self, ShooterModifiers},
+    item_actions::Action,
+    perception,
+    spatial::SpatialGrid,
+    terrain::Terrain,
+    types::*,
+    unit::Unit,
 };
 
 #[cfg(test)]
@@ -10,6 +19,18 @@ use crate::terrain::TerrainCache;
 
 #[cfg(test)]
 pub(crate) fn execute(units: &mut [Unit], map: &ArenaMap, rng: &mut u64, tick: u32) {
+    let mut impacts = Vec::new();
+    execute_recording(units, map, rng, tick, &mut impacts);
+}
+
+#[cfg(test)]
+pub(crate) fn execute_recording(
+    units: &mut [Unit],
+    map: &ArenaMap,
+    rng: &mut u64,
+    tick: u32,
+    impacts: &mut Vec<ImpactEvent>,
+) {
     let cache = TerrainCache::without_neighbors(map);
     let terrain = cache.view(map);
     let mut spatial = SpatialGrid::new(map.width, map.height);
@@ -25,6 +46,7 @@ pub(crate) fn execute(units: &mut [Unit], map: &ArenaMap, rng: &mut u64, tick: u
         &pre,
         &moved,
         &mut post,
+        impacts,
         &mut crate::battle::NoopTimer,
     );
 }
@@ -39,6 +61,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     pre_observations: &[Vec<usize>],
     moved: &[bool],
     observations: &mut [Vec<usize>],
+    impacts: &mut Vec<ImpactEvent>,
     timer: &mut T,
 ) {
     if moved.iter().any(|&m| m) {
@@ -88,9 +111,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     "selected water item should remain usable: {applied:?}"
                 );
                 if applied.is_ok() {
-                    units[i].sustainment.hydration = (units[i].sustainment.hydration
-                        + crate::consumables::NEED_RESTORE)
-                        .min(100.0);
+                    units[i].sustainment.hydration =
+                        (units[i].sustainment.hydration + consumables::NEED_RESTORE).min(100.0);
                 }
             }
             Some(Action::Ration(item)) => {
@@ -100,13 +122,20 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     "selected ration item should remain usable: {applied:?}"
                 );
                 if applied.is_ok() {
-                    units[i].sustainment.nutrition = (units[i].sustainment.nutrition
-                        + crate::consumables::NEED_RESTORE)
-                        .min(100.0);
+                    units[i].sustainment.nutrition =
+                        (units[i].sustainment.nutrition + consumables::NEED_RESTORE).min(100.0);
                 }
             }
-            Some(Action::Grenade { item, target_idx }) => {
-                let target = units[target_idx].nav.position;
+            Some(Action::Grenade {
+                item,
+                target_idx,
+                moving_multiplier,
+            }) => {
+                let aim_pos = units[target_idx].nav.position;
+                let shooter_pos = units[i].nav.position;
+                let shooter_id = units[i].placement.id;
+                let shooter_faction = units[i].placement.faction;
+                let marksmanship = units[i].def.marksmanship_moa;
                 let applied = units[i].inventory.use_item_by_id(item);
                 debug_assert!(
                     applied.is_ok(),
@@ -114,23 +143,54 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 );
                 if applied.is_ok() {
                     units[i].combat.set_attack_cooldown(
-                        (crate::consumables::GRENADE_COOLDOWN_SECONDS / crate::definitions::STEP)
-                            as u32,
+                        (consumables::GRENADE_COOLDOWN_SECONDS / crate::definitions::STEP) as u32,
                     );
                     units[i].combat.revealed_until = tick + crate::definitions::REVEAL_TICKS;
-                    spatial.query_radius(target, crate::consumables::BLAST_RADIUS, |victim| {
-                        if victim.position.distance(target) <= crate::consumables::BLAST_RADIUS
-                            && map::visible_t(terrain, target, victim.position, 0.1, 1.0)
+                    let sigma_ang = dispersion::total_sigma_rad(
+                        consumables::GRENADE_THROW_DISPERSION_MOA,
+                        marksmanship,
+                        ShooterModifiers::with_moving(moving_multiplier),
+                    );
+                    let landing = ballistics::grenade_landing(
+                        terrain,
+                        aim_pos,
+                        shooter_pos.distance(aim_pos),
+                        sigma_ang,
+                        rng,
+                    );
+                    let mut friendly_fire = false;
+                    spatial.query_radius(landing, consumables::BLAST_RADIUS, |victim| {
+                        let v_idx = victim.index();
+                        if victim.position.distance(landing) <= consumables::BLAST_RADIUS
+                            && ballistics::blast_reaches(
+                                terrain,
+                                landing,
+                                victim.position,
+                                units[v_idx].def,
+                            )
                         {
-                            damage[victim.index()] += crate::consumables::GRENADE_DAMAGE;
+                            damage[v_idx] += consumables::GRENADE_DAMAGE;
+                            if !is_hostile(shooter_faction, victim.faction) {
+                                friendly_fire = true;
+                            }
                         }
+                    });
+                    impacts.push(ImpactEvent {
+                        tick,
+                        shooter_id,
+                        source: ImpactSource::Blast,
+                        origin: shooter_pos,
+                        impact: landing,
+                        kind: ImpactKind::Blast,
+                        hit_unit_id: None,
+                        friendly_fire,
                     });
                 }
             }
             Some(Action::Fire {
                 entry_id,
                 target_idx,
-                exposure,
+                aim_height,
                 moving_multiplier,
                 weapon,
             }) => {
@@ -149,13 +209,47 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                         (weapon.cooldown / crate::definitions::STEP) as u32,
                     );
                     units[i].combat.revealed_until = tick + crate::definitions::REVEAL_TICKS;
-                    *rng ^= *rng << 13;
-                    *rng ^= *rng >> 7;
-                    *rng ^= *rng << 17;
-                    let roll = (*rng >> 11) as f64 / ((1_u64 << 53) as f64);
-                    if roll < weapon.hit_chance * exposure * moving_multiplier {
-                        damage[target_idx] += weapon.damage;
-                    }
+                    let sigma_rad = dispersion::total_sigma_rad(
+                        weapon.dispersion_moa,
+                        units[i].def.marksmanship_moa,
+                        ShooterModifiers::with_moving(moving_multiplier),
+                    );
+                    let trace = ballistics::trace_shot(
+                        units,
+                        spatial,
+                        terrain,
+                        ShotParams {
+                            shooter_idx: i,
+                            aim_pos: units[target_idx].nav.position,
+                            aim_height,
+                            max_range: weapon.max_range,
+                            sigma_rad,
+                        },
+                        rng,
+                    );
+                    let (hit_unit_id, friendly_fire) = if let Some(victim_idx) = trace.hit_unit_idx
+                    {
+                        damage[victim_idx] += weapon.damage;
+                        (
+                            Some(units[victim_idx].placement.id),
+                            !is_hostile(
+                                units[i].placement.faction,
+                                units[victim_idx].placement.faction,
+                            ),
+                        )
+                    } else {
+                        (None, false)
+                    };
+                    impacts.push(ImpactEvent {
+                        tick,
+                        shooter_id: units[i].placement.id,
+                        source: ImpactSource::Shot,
+                        origin: units[i].nav.position,
+                        impact: trace.impact,
+                        kind: trace.kind,
+                        hit_unit_id,
+                        friendly_fire,
+                    });
                 }
             }
             None => {}
@@ -369,14 +463,28 @@ mod tests {
     fn committed_medical_supply_is_spent_if_simultaneous_shot_kills() {
         let mut map = ArenaMap::flat(16, 6);
         map.surfaces.fill(Surface::Woodland);
-        let mut units = vec![soldier(1, 2.5), soldier(2, 8.5)];
-        units[0].vitals.hp = 20.0;
-        units[0].combat.revealed_until = 100;
-        units[0].placement.doctrine.medical.safe_seconds = 0.0;
-        execute(&mut units, &map, &mut 2, 1);
-        assert_eq!(units[0].vitals.hp, 0.0);
-        assert_eq!(units[0].inventory.count("medical-supply"), 1);
-        assert_eq!(units[1].combat.shots, 1);
+        let mut killed_while_treating = 0usize;
+        for seed in 1..=30_u64 {
+            let mut units = vec![soldier(1, 2.5), soldier(2, 8.5)];
+            units[0].vitals.hp = 20.0;
+            units[0].combat.revealed_until = 100;
+            units[0].placement.doctrine.medical.safe_seconds = 0.0;
+            let mut rng = seed;
+            let mut impacts = Vec::new();
+            execute_recording(&mut units, &map, &mut rng, 1, &mut impacts);
+            assert_eq!(units[0].inventory.count("medical-supply"), 1);
+            assert_eq!(units[1].combat.shots, 1);
+            if impacts.iter().any(|ev| ev.hit_unit_id == Some(1)) {
+                assert_eq!(units[0].vitals.hp, 0.0);
+                killed_while_treating += 1;
+            } else {
+                assert_eq!(units[0].vitals.hp, 45.0);
+            }
+        }
+        assert!(
+            killed_while_treating > 0,
+            "expected at least one seeded simultaneous shot to hit and kill the treating soldier"
+        );
     }
     #[test]
     fn low_health_treats_under_fire_but_out_of_contact_waits() {

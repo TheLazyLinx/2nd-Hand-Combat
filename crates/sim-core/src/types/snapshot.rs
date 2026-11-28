@@ -85,6 +85,40 @@ pub struct BattleResult {
     pub factions: Vec<FactionResult>,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum ImpactSource {
+    Shot,
+    Blast,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum ImpactKind {
+    Soldier,
+    Obstacle,
+    Ground,
+    Vegetation,
+    MaxRange,
+    Blast,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ImpactEvent {
+    pub tick: u32,
+    pub shooter_id: u32,
+    pub source: ImpactSource,
+    pub origin: Point,
+    pub impact: Point,
+    pub kind: ImpactKind,
+    pub hit_unit_id: Option<u32>,
+    pub friendly_fire: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct Snapshot {
@@ -92,6 +126,7 @@ pub struct Snapshot {
     pub elapsed: f64,
     pub units: Vec<UnitSnapshot>,
     pub result: Option<BattleResult>,
+    pub impacts: Vec<ImpactEvent>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

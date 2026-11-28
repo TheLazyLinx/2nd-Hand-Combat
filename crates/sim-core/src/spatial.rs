@@ -159,6 +159,84 @@ impl SpatialGrid {
         }
     }
 
+    /// Visits every living unit in cells within `pad` of the segment `a -> b`.
+    /// Each overlapping cell is visited at most once with zero heap allocations.
+    #[inline]
+    pub(crate) fn query_segment(
+        &self,
+        a: Point,
+        b: Point,
+        pad: f64,
+        mut f: impl FnMut(SpatialEntry),
+    ) {
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let cols = self.cols as i32;
+        let rows = self.rows as i32;
+        let p = pad + 1e-6;
+
+        if dx.abs() >= dy.abs() {
+            let min_cx = (((a.x.min(b.x) - p) * INV_CELL_SIZE).floor() as i32).max(0);
+            let max_cx = (((a.x.max(b.x) + p) * INV_CELL_SIZE).floor() as i32).min(cols - 1);
+            if dx.abs() < 1e-9 {
+                let min_cy = (((a.y.min(b.y) - p) * INV_CELL_SIZE).floor() as i32).max(0);
+                let max_cy = (((a.y.max(b.y) + p) * INV_CELL_SIZE).floor() as i32).min(rows - 1);
+                for cy in min_cy..=max_cy {
+                    let row = cy as usize * self.cols;
+                    for cx in min_cx..=max_cx {
+                        let cell = row + cx as usize;
+                        let start = self.offsets[cell] as usize;
+                        let end = self.offsets[cell + 1] as usize;
+                        for &entry in &self.entries[start..end] {
+                            f(entry);
+                        }
+                    }
+                }
+                return;
+            }
+            let inv_dx = 1.0 / dx;
+            for cx in min_cx..=max_cx {
+                let fx = cx as f64 * CELL_SIZE;
+                let t0 = ((fx - p - a.x) * inv_dx).clamp(0.0, 1.0);
+                let t1 = ((fx + CELL_SIZE + p - a.x) * inv_dx).clamp(0.0, 1.0);
+                let y0 = a.y + dy * t0;
+                let y1 = a.y + dy * t1;
+                let min_cy = (((y0.min(y1) - p) * INV_CELL_SIZE).floor() as i32).max(0);
+                let max_cy = (((y0.max(y1) + p) * INV_CELL_SIZE).floor() as i32).min(rows - 1);
+                for cy in min_cy..=max_cy {
+                    let cell = cy as usize * self.cols + cx as usize;
+                    let start = self.offsets[cell] as usize;
+                    let end = self.offsets[cell + 1] as usize;
+                    for &entry in &self.entries[start..end] {
+                        f(entry);
+                    }
+                }
+            }
+        } else {
+            let inv_dy = 1.0 / dy;
+            let min_cy = (((a.y.min(b.y) - p) * INV_CELL_SIZE).floor() as i32).max(0);
+            let max_cy = (((a.y.max(b.y) + p) * INV_CELL_SIZE).floor() as i32).min(rows - 1);
+            for cy in min_cy..=max_cy {
+                let fy = cy as f64 * CELL_SIZE;
+                let t0 = ((fy - p - a.y) * inv_dy).clamp(0.0, 1.0);
+                let t1 = ((fy + CELL_SIZE + p - a.y) * inv_dy).clamp(0.0, 1.0);
+                let x0 = a.x + dx * t0;
+                let x1 = a.x + dx * t1;
+                let min_cx = (((x0.min(x1) - p) * INV_CELL_SIZE).floor() as i32).max(0);
+                let max_cx = (((x0.max(x1) + p) * INV_CELL_SIZE).floor() as i32).min(cols - 1);
+                let row = cy as usize * self.cols;
+                for cx in min_cx..=max_cx {
+                    let cell = row + cx as usize;
+                    let start = self.offsets[cell] as usize;
+                    let end = self.offsets[cell + 1] as usize;
+                    for &entry in &self.entries[start..end] {
+                        f(entry);
+                    }
+                }
+            }
+        }
+    }
+
     /// Visits every living unit in cells overlapping `(center, radius)` that may contain
     /// units hostile to `my_faction`, skipping purely friendly/empty cells in O(1).
     #[inline]

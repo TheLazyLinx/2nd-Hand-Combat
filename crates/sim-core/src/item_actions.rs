@@ -5,7 +5,7 @@
 //! without mutating unit or world state, using typed `ItemId` / `WeaponSpec` lookups.
 
 use crate::{
-    consumables,
+    ballistics, consumables,
     definitions::{weapon_spec, WeaponSpec, STEP},
     inventory::ItemId,
     map,
@@ -23,11 +23,12 @@ pub(crate) enum Action {
     Grenade {
         item: ItemId,
         target_idx: usize,
+        moving_multiplier: f64,
     },
     Fire {
         entry_id: u32,
         target_idx: usize,
-        exposure: f64,
+        aim_height: f64,
         moving_multiplier: f64,
         weapon: &'static WeaponSpec,
     },
@@ -161,15 +162,26 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             .iter()
             .filter(|&&k| {
                 ctx.units[k].nav.position.distance(target) <= consumables::BLAST_RADIUS
-                    && map::visible_t(ctx.terrain, target, ctx.units[k].nav.position, 0.1, 1.0)
+                    && ballistics::blast_reaches(
+                        ctx.terrain,
+                        target,
+                        ctx.units[k].nav.position,
+                        ctx.units[k].def,
+                    )
             })
             .count();
         if grenade.policy != GrenadePolicy::Clusters || affected >= grenade.min_enemies as usize {
+            let moving_multiplier = if is_moving_behavior(&u.combat.behavior) {
+                u.def.moving_fire_multiplier
+            } else {
+                1.0
+            };
             return Some(ActionProposal {
                 priority: ActionPriority::Grenade,
                 action: Action::Grenade {
                     item,
                     target_idx: j,
+                    moving_multiplier,
                 },
             });
         }
@@ -201,21 +213,20 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             // `ctx.observed` is sorted by ascending distance (then unit ID), so no further target is in range.
             break;
         }
-        let exposure = map::exposure_t(
+        if let Some(aim_height) = map::shot_aim_height_t(
             ctx.terrain,
             u.nav.position,
             target.nav.position,
             u.def,
             target.def,
             ctx.tick < target.combat.revealed_until,
-        );
-        if exposure > 0.0 {
+        ) {
             return Some(ActionProposal {
                 priority: ActionPriority::Fire,
                 action: Action::Fire {
                     entry_id,
                     target_idx: j,
-                    exposure,
+                    aim_height,
                     moving_multiplier,
                     weapon,
                 },

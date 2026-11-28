@@ -26,6 +26,7 @@ pub(crate) struct CellSurface {
     pub move_mult: f64,
     pub spot_mult: f64,
     pub veg_height: f64,
+    pub veg_stop_per_metre: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -96,6 +97,7 @@ impl TerrainCache {
                     move_mult: def.movement_multiplier,
                     spot_mult: def.spotting_multiplier,
                     veg_height: def.vegetation_height,
+                    veg_stop_per_metre: def.vegetation_stop_per_metre,
                 }
             })
             .collect();

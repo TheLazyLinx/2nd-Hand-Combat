@@ -315,6 +315,21 @@ mod ts_export_tests {
         assert_json_keys_match_ts(&decls, "UnitSnapshot", &snap.units[0], false);
         assert_json_keys_match_ts(&decls, "TerrainStatus", &snap.units[0].terrain, false);
         assert_json_keys_match_ts(&decls, "Sustainment", &snap.units[0].sustainment, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "ImpactEvent",
+            &ImpactEvent {
+                tick: 1,
+                shooter_id: 1,
+                source: ImpactSource::Shot,
+                origin: Point { x: 2.5, y: 2.5 },
+                impact: Point { x: 5.5, y: 2.5 },
+                kind: ImpactKind::Soldier,
+                hit_unit_id: Some(2),
+                friendly_fire: false,
+            },
+            false,
+        );
         let result = snap.result.as_ref().expect("timeout result");
         assert_json_keys_match_ts(&decls, "BattleResult", result, false);
         assert_json_keys_match_ts(&decls, "FactionResult", &result.factions[0], false);
@@ -476,6 +491,23 @@ mod ts_export_tests {
                 ItemUseKind::Medical,
                 ItemUseKind::Ration,
                 ItemUseKind::Water,
+            ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "ImpactSource",
+            &[ImpactSource::Shot, ImpactSource::Blast],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "ImpactKind",
+            &[
+                ImpactKind::Soldier,
+                ImpactKind::Obstacle,
+                ImpactKind::Ground,
+                ImpactKind::Vegetation,
+                ImpactKind::MaxRange,
+                ImpactKind::Blast,
             ],
         );
     }

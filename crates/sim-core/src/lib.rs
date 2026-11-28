@@ -1,9 +1,11 @@
+mod ballistics;
 mod battle;
 mod combat;
 mod compact_snapshot;
 mod consumables;
 mod decisions;
 mod definitions;
+mod dispersion;
 mod inventory;
 mod item_actions;
 mod map;
