@@ -23,7 +23,11 @@ pub(crate) struct ThreatMemory {
     pub id: u32,
     pub position: Point,
     pub def: &'static UnitSpec,
+    /// Simulation tick when the original observer saw this enemy.
     pub tick: u32,
+    pub source: ContactSource,
+    pub hops: u32,
+    pub error_radius: f64,
     pub investigated: bool,
 }
 
@@ -72,6 +76,9 @@ impl PerceptionMemory {
                 memory.position = position;
                 memory.def = def;
                 memory.tick = tick;
+                memory.source = ContactSource::Seen;
+                memory.hops = 0;
+                memory.error_radius = 0.0;
                 memory.investigated = false;
             } else {
                 self.threats.push(ThreatMemory {
@@ -79,6 +86,9 @@ impl PerceptionMemory {
                     position,
                     def,
                     tick,
+                    source: ContactSource::Seen,
+                    hops: 0,
+                    error_radius: 0.0,
                     investigated: false,
                 });
             }
@@ -121,6 +131,97 @@ impl PerceptionMemory {
         }));
     }
 
+    /// Incorporates a shared contact report (ADR 0011).
+    /// - Expired reports (`current_tick - observed_tick > memory_expiry_ticks`) are discarded.
+    /// - Own `Seen` sightings always supersede reports of the same or older `observed_tick`.
+    /// - Among reports, strictly newer `observed_tick` wins, breaking ties by lower `hops`.
+    /// - Returns `true` when the report should wake tactical decisions.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn receive_report(
+        &mut self,
+        current_tick: u32,
+        enemy_id: u32,
+        position: Point,
+        def: &'static UnitSpec,
+        observed_tick: u32,
+        hops: u32,
+        error_radius: f64,
+    ) -> bool {
+        if current_tick.saturating_sub(observed_tick) > TUNING.memory_expiry_ticks {
+            return false;
+        }
+        if let Some(memory) = self.threats.iter_mut().find(|m| m.id == enemy_id) {
+            if memory.source == ContactSource::Seen && memory.tick >= observed_tick {
+                return false;
+            }
+            if memory.source == ContactSource::Reported
+                && (memory.tick > observed_tick
+                    || (memory.tick == observed_tick && memory.hops <= hops))
+            {
+                return false;
+            }
+            memory.position = position;
+            memory.def = def;
+            memory.tick = observed_tick;
+            memory.source = ContactSource::Reported;
+            memory.hops = hops;
+            memory.error_radius = error_radius;
+            memory.investigated = false;
+        } else {
+            self.threats.push(ThreatMemory {
+                id: enemy_id,
+                position,
+                def,
+                tick: observed_tick,
+                source: ContactSource::Reported,
+                hops,
+                error_radius,
+                investigated: false,
+            });
+            self.threats.sort_by_key(|m| m.id);
+        }
+        if self.target.is_none() {
+            let promote = match self.primary() {
+                None => true,
+                Some(p) => p.id == enemy_id || p.investigated || observed_tick > p.tick,
+            };
+            if promote {
+                self.primary_id = Some(enemy_id);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(crate) fn contacts_snapshot(&self, current_tick: u32) -> Vec<ContactSnapshot> {
+        self.threats
+            .iter()
+            .filter(|m| current_tick.saturating_sub(m.tick) <= TUNING.memory_expiry_ticks)
+            .map(|m| ContactSnapshot {
+                enemy_id: m.id,
+                position: m.position,
+                source: m.source,
+                observed_tick: m.tick,
+                age_seconds: current_tick.saturating_sub(m.tick) as f64 * crate::definitions::STEP,
+                hops: m.hops,
+                error_radius: m.error_radius,
+            })
+            .collect()
+    }
+
+    pub(crate) fn threats_slice(&self) -> &[ThreatMemory] {
+        &self.threats
+    }
+
+    pub(crate) fn has_better_or_equal(&self, enemy_id: u32, observed_tick: u32, hops: u32) -> bool {
+        self.threats.iter().any(|m| {
+            m.id == enemy_id
+                && (m.tick > observed_tick
+                    || (m.tick == observed_tick
+                        && (m.source == ContactSource::Seen || m.hops <= hops)))
+        })
+    }
+
     #[cfg(test)]
     pub(crate) fn threats(&self) -> &[ThreatMemory] {
         &self.threats
@@ -138,6 +239,9 @@ impl PerceptionMemory {
             memory.position = position;
             memory.def = def;
             memory.tick = tick;
+            memory.source = ContactSource::Seen;
+            memory.hops = 0;
+            memory.error_radius = 0.0;
             memory.investigated = false;
         } else {
             self.threats.push(ThreatMemory {
@@ -145,6 +249,9 @@ impl PerceptionMemory {
                 position,
                 def,
                 tick,
+                source: ContactSource::Seen,
+                hops: 0,
+                error_radius: 0.0,
                 investigated: false,
             });
         }

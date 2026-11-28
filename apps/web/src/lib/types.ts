@@ -7,6 +7,7 @@ import type {
   Scenario,
   ScenarioAnalysis,
   Snapshot,
+  UnitContactsUpdate,
   UnitInventoryUpdate,
   Validation,
 } from '../generated/sim-types';
@@ -44,8 +45,10 @@ export type WorkerReply =
       result: BattleResult | null;
       impacts: ImpactEvent[];
       inspectedInventory: UnitInventoryUpdate | null;
+      inspectedContacts: UnitContactsUpdate | null;
     }
   | { type: 'unitInventory'; battleId: number; update: UnitInventoryUpdate }
+  | { type: 'unitContacts'; battleId: number; update: UnitContactsUpdate }
   | { type: 'performance'; battleId: number; behindRealTime: boolean }
   | { type: 'state'; battleId: number; state: 'running' | 'paused' | 'setup' }
   | { type: 'result'; battleId: number; result: BattleResult }

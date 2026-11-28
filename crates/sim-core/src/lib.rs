@@ -16,6 +16,7 @@ mod navigation;
 mod oracles;
 mod perception;
 mod results;
+mod sharing;
 mod spatial;
 mod sustainment;
 mod terrain;

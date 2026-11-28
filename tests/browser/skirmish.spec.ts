@@ -1134,3 +1134,151 @@ test(
     );
   },
 );
+
+test('grouped contact sharing exposes Seen and Reported contacts in live UI and compact snapshots', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
+
+  // Build a v4 grouped scenario: #1 sees enemy #3 directly, #2 is behind a full wall within voice range.
+  const doc = await page.evaluate(() => {
+    const ready = window.observedWorkers.at(-1)!.received.find((m) => m.type === 'ready');
+    if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
+    const width = 24;
+    const height = 14;
+    return {
+      format: '2nd-hand-combat-scenario',
+      schemaVersion: 4,
+      name: 'Contact sharing UI test',
+      description: 'Verifies Seen vs Reported contact inspection',
+      scenario: {
+        seed: 7,
+        timeLimit: 180,
+        factions: ready.catalog.defaultFactions,
+        groups: [{ id: 1, name: 'Alpha Section', faction: 0, leader: 1, doctrine: {} }],
+        loadouts: [],
+        map: {
+          width,
+          height,
+          surfaces: Array(width * height).fill('open'),
+          elevations: Array((width + 1) * (height + 1)).fill(0),
+          obstacles: [{ x: 8, y: 0, width: 1, height: 14, heightMetres: 2.4 }],
+          patrol: [],
+        },
+        units: [
+          {
+            id: 1,
+            faction: 0,
+            definitionId: 'infantry',
+            position: { x: 11.5, y: 7.5 },
+            group: 1,
+            doctrine: { fallbackHp: 0 },
+            loadout: { kind: 'inline', entries: [] },
+          },
+          {
+            id: 2,
+            faction: 0,
+            definitionId: 'infantry',
+            position: { x: 4.5, y: 7.5 },
+            group: 1,
+            doctrine: { fallbackHp: 0 },
+            loadout: { kind: 'inline', entries: [] },
+          },
+          {
+            id: 3,
+            faction: 1,
+            definitionId: 'infantry',
+            position: { x: 18.5, y: 7.5 },
+            doctrine: { fallbackHp: 0 },
+            loadout: { kind: 'inline', entries: [] },
+          },
+        ],
+      },
+    };
+  });
+
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'contact-sharing.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(doc)),
+  });
+  await expect(async () => {
+    const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
+    if (await guard.isVisible())
+      await guard.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(doc.name);
+  }).toPass({ timeout: 10_000 });
+
+  await expect(page.getByRole('button', { name: 'Test battle', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Test battle', exact: true }).click();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
+
+  // Inspect #1 (direct observer): should report Enemy #3 as Seen.
+  await page
+    .getByTestId('faction-0')
+    .getByRole('button', { name: /Infantry #1/ })
+    .click();
+  await expect(page.getByTestId('contact-source-3')).toHaveText('Seen', { timeout: 10_000 });
+
+  // Inspect #2 (behind wall, within voice range of #1): should receive Reported (1 hop, ±1.5 m).
+  await page
+    .getByTestId('faction-0')
+    .getByRole('button', { name: /Infantry #2/ })
+    .click();
+  await expect(page.getByTestId('contact-source-3')).toHaveText('Reported (1 hop, ±1.5 m)', {
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('contact-3')).toContainText('s ago');
+
+  // Verify compact snapshot mode also delivers inspectedContacts for #2 through the real Worker.
+  const compactContacts = await page.evaluate(async (scenario) => {
+    const { worker } = window.observedWorkers.at(-1)!;
+    const battleId = 400;
+    return await new Promise<
+      { enemyId: number; source: string; hops: number; errorRadius: number }[]
+    >((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error('Compact contact inspection timed out')),
+        12_000,
+      );
+      function onMessage(event: MessageEvent) {
+        const msg = event.data;
+        if (msg.battleId !== battleId) return;
+        if (msg.type === 'error') {
+          clearTimeout(timeout);
+          worker.removeEventListener('message', onMessage);
+          reject(new Error(msg.message));
+          return;
+        }
+        if (msg.type === 'compactSnapshot' && msg.inspectedContacts?.unitId === 2) {
+          const reported = msg.inspectedContacts.contacts.filter(
+            (c: { source: string }) => c.source === 'reported',
+          );
+          if (reported.length > 0) {
+            clearTimeout(timeout);
+            worker.removeEventListener('message', onMessage);
+            worker.postMessage({ type: 'reset', battleId: battleId + 1 });
+            resolve(reported);
+          }
+        }
+      }
+      worker.addEventListener('message', onMessage);
+      worker.postMessage({ type: 'start', battleId, scenario, compact: true });
+      worker.postMessage({ type: 'inspect', battleId, unitId: 2 });
+    });
+  }, doc.scenario);
+
+  expect(compactContacts).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        enemyId: 3,
+        source: 'reported',
+        hops: 1,
+        errorRadius: 1.5,
+      }),
+    ]),
+  );
+});

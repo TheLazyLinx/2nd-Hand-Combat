@@ -2,7 +2,7 @@
 
 use sim_core::{
     analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, Scenario,
-    UnitInventoryUpdate, COMPACT_UNIT_BYTES,
+    UnitContactsUpdate, UnitInventoryUpdate, COMPACT_UNIT_BYTES,
 };
 use wasm_bindgen::prelude::*;
 
@@ -99,6 +99,14 @@ impl WasmBattle {
             version,
             inventory,
         };
+        serde_json::to_string(&update).map(Some).map_err(js_error)
+    }
+
+    pub fn unit_contacts_json(&self, unit_id: u32) -> Result<Option<String>, JsValue> {
+        let Some(contacts) = self.battle.unit_contacts(unit_id) else {
+            return Ok(None);
+        };
+        let update = UnitContactsUpdate { unit_id, contacts };
         serde_json::to_string(&update).map(Some).map_err(js_error)
     }
 

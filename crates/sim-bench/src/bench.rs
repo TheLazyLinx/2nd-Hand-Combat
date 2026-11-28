@@ -166,9 +166,112 @@ fn spawn_contact_grid(
     out
 }
 
+fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
+    // 120 soldiers per side (240 total) in a 3-level tree:
+    // Company HQ (3) -> 3 Platoon HQs (3 each = 9) -> 3 Sections/Platoon (12 each = 108).
+    let mut groups = Vec::with_capacity(26);
+    let mut units = Vec::with_capacity(240);
+    let mut next_group_id = 1_u32;
+    let mut next_unit_id = 1_u32;
+    let mid_x = map.width as f64 / 2.0;
+    let mid_y = map.height as f64 / 2.0;
+
+    let mut push_unit = |faction: u32, x: f64, y: f64, group_id: u32| -> u32 {
+        let id = next_unit_id;
+        next_unit_id += 1;
+        units.push(UnitPlacement {
+            id,
+            faction,
+            definition_id: "infantry".into(),
+            position: Point { x, y },
+            doctrine: DoctrineOverrides::default(),
+            group: Some(group_id),
+            loadout: None,
+        });
+        id
+    };
+
+    for faction in 0..2_u32 {
+        let dir = if faction == 0 { -1.0 } else { 1.0 };
+        let company_id = next_group_id;
+        next_group_id += 1;
+        let co_x = mid_x + dir * 24.5;
+        let co_leader = push_unit(faction, co_x, mid_y, company_id);
+        push_unit(faction, co_x, mid_y - 1.0, company_id);
+        push_unit(faction, co_x, mid_y + 1.0, company_id);
+        groups.push(GroupDefinition {
+            id: company_id,
+            name: format!("F{faction} Company"),
+            faction,
+            parent: None,
+            leader: Some(co_leader),
+            doctrine: DoctrineOverrides {
+                position_preference: Some(PositionPreference::Balanced),
+                route_preference: Some(RoutePreference::Fastest),
+                ..DoctrineOverrides::default()
+            },
+        });
+
+        for p_idx in 0..3_usize {
+            let platoon_y = mid_y + (p_idx as f64 - 1.0) * 20.0;
+            let platoon_x = mid_x + dir * 14.5;
+            let platoon_id = next_group_id;
+            next_group_id += 1;
+            let plt_leader = push_unit(faction, platoon_x, platoon_y, platoon_id);
+            push_unit(faction, platoon_x, platoon_y - 1.0, platoon_id);
+            push_unit(faction, platoon_x, platoon_y + 1.0, platoon_id);
+            groups.push(GroupDefinition {
+                id: platoon_id,
+                name: format!("F{faction} Platoon {}", p_idx + 1),
+                faction,
+                parent: Some(company_id),
+                leader: Some(plt_leader),
+                doctrine: DoctrineOverrides::default(),
+            });
+
+            for s_idx in 0..3_usize {
+                let sec_center_y = platoon_y + (s_idx as f64 - 1.0) * 6.0;
+                let sec_id = next_group_id;
+                next_group_id += 1;
+                let mut sec_leader = None;
+                for m_idx in 0..12_usize {
+                    let rank = m_idx / 6; // 2 ranks of 6
+                    let file = m_idx % 6;
+                    let x = mid_x + dir * (6.5 + rank as f64 * 1.5);
+                    let y = sec_center_y + (file as f64 - 2.5) * 0.9;
+                    let uid = push_unit(faction, x, y, sec_id);
+                    if sec_leader.is_none() {
+                        sec_leader = Some(uid);
+                    }
+                }
+                groups.push(GroupDefinition {
+                    id: sec_id,
+                    name: format!("F{faction} P{} S{}", p_idx + 1, s_idx + 1),
+                    faction,
+                    parent: Some(platoon_id),
+                    leader: sec_leader,
+                    doctrine: DoctrineOverrides::default(),
+                });
+            }
+        }
+    }
+    (groups, units)
+}
+
 fn run_one(
     name: &str,
     map: ArenaMap,
+    units: Vec<UnitPlacement>,
+    max_steps: usize,
+    max_secs: u64,
+) -> BenchResult {
+    run_one_with_groups(name, map, vec![], units, max_steps, max_secs)
+}
+
+fn run_one_with_groups(
+    name: &str,
+    map: ArenaMap,
+    groups: Vec<GroupDefinition>,
     units: Vec<UnitPlacement>,
     max_steps: usize,
     max_secs: u64,
@@ -178,7 +281,7 @@ fn run_one(
         map,
         seed: 1,
         factions: default_factions(),
-        groups: vec![],
+        groups,
         loadouts: vec![],
         time_limit: Some(180.0),
     };
@@ -338,6 +441,15 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
             open128.clone(),
             contact_units,
             if config.quick { 10 } else { 40 },
+            config.max_secs_per_scenario,
+        ));
+        let (company_groups, company_units) = spawn_company_tree(&open128);
+        results.push(run_one_with_groups(
+            "company-120v120-grouped",
+            open128.clone(),
+            company_groups,
+            company_units,
+            if config.quick { 20 } else { 120 },
             config.max_secs_per_scenario,
         ));
     }

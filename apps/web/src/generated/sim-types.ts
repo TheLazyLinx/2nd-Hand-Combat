@@ -41,6 +41,16 @@ export type Catalog = {
   defaultTimeLimit: number;
   defaultSeed: number;
 };
+export type ContactSnapshot = {
+  enemyId: number;
+  position: Point;
+  source: ContactSource;
+  observedTick: number;
+  ageSeconds: number;
+  hops: number;
+  errorRadius: number;
+};
+export type ContactSource = 'seen' | 'reported';
 export type Doctrine = {
   engagementDistance: number;
   fallbackHp: number;
@@ -294,6 +304,7 @@ export type TerrainStatus = {
   revealed: boolean;
   protection: number | null;
 };
+export type UnitContactsUpdate = { unitId: number; contacts: Array<ContactSnapshot> };
 export type UnitDefinition = {
   id: string;
   name: string;
@@ -305,6 +316,8 @@ export type UnitDefinition = {
   bodyHeight: number;
   targetHeights: Array<number>;
   spottingRange: number;
+  voiceRange: number;
+  reportDelaySeconds: number;
   marksmanshipMoa: number;
   movingFireMultiplier: number;
   maxWeightGrams: number;
@@ -335,6 +348,7 @@ export type UnitSnapshot = {
   inventory: InventorySnapshot;
   sustainment: Sustainment;
   mobilityFactor: number;
+  contacts: Array<ContactSnapshot>;
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };

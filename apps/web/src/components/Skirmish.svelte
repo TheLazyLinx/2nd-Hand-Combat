@@ -31,6 +31,7 @@
     Scenario,
     ScenarioAnalysis,
     ScenarioDocument,
+    UnitContactsUpdate,
     UnitPlacement,
     WorkerReply,
   } from '../lib/types';
@@ -54,6 +55,7 @@
   let inspectedInventory = $state.raw<{ unitId: number; inventory: InventorySnapshot } | null>(
     null,
   );
+  let inspectedContacts = $state.raw<UnitContactsUpdate | null>(null);
   let behindRealTime = $state(false);
   let result = $state.raw<BattleResult | null>(null);
   let phase = $state<'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error'>('loading');
@@ -111,7 +113,8 @@
         : catalog && scenario && selectedUnit
           ? previewUnitInventory(catalog, scenario, selectedUnit)
           : null;
-    return inv ? snapshot.unitSnapshot(selected, inv) : null;
+    const contacts = inspectedContacts?.unitId === selected ? inspectedContacts.contacts : [];
+    return inv ? snapshot.unitSnapshot(selected, inv, contacts) : null;
   });
 
   $effect(() => {
@@ -179,6 +182,7 @@
       lastNumericTimeLimit = scenario.timeLimit ?? catalog.defaultTimeLimit;
       snapshot = null;
       inspectedInventory = null;
+      inspectedContacts = null;
       behindRealTime = false;
       result = null;
       selected = null;
@@ -207,6 +211,9 @@
           inventory: message.inspectedInventory.inventory,
         };
       }
+      if (message.inspectedContacts) {
+        inspectedContacts = message.inspectedContacts;
+      }
       if (message.result) {
         result = message.result;
         behindRealTime = false;
@@ -217,6 +224,8 @@
         unitId: message.update.unitId,
         inventory: message.update.inventory,
       };
+    } else if (message.type === 'unitContacts') {
+      inspectedContacts = message.update;
     } else if (message.type === 'performance') {
       behindRealTime = message.behindRealTime;
     } else if (message.type === 'state') {
@@ -278,6 +287,7 @@
     scenario = null;
     snapshot = null;
     inspectedInventory = null;
+    inspectedContacts = null;
     behindRealTime = false;
     result = null;
     starting = null;
@@ -466,6 +476,7 @@
       startingMapId = mapId;
       snapshot = null;
       inspectedInventory = null;
+      inspectedContacts = null;
       behindRealTime = false;
       result = null;
       selected = null;
@@ -489,6 +500,7 @@
     mapId = startingMapId;
     snapshot = null;
     inspectedInventory = null;
+    inspectedContacts = null;
     behindRealTime = false;
     result = null;
     selected = null;
