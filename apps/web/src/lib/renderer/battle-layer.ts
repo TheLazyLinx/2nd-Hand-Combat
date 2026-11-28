@@ -8,11 +8,14 @@
 import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
 import { factionColor, unitDefinition } from '../factions';
-import type { Catalog, Scenario } from '../types';
+import type { Catalog, ImpactKind, ImpactSource, Point, Scenario } from '../types';
 import type { MapView } from './map-view';
 
 const DEAD_COLOR = 0x777368;
 const MAX_ALL_UNIT_LABELS = 64;
+const MAX_ACTIVE_EFFECTS = 256;
+const SHOT_EFFECT_MS = 250;
+const BLAST_EFFECT_MS = 400;
 
 interface UnitView {
   id: number;
@@ -27,8 +30,17 @@ interface UnitView {
   hp: number;
   maxHp: number;
   hasState: boolean;
-  shots: number;
   visible: boolean;
+}
+
+interface ActiveImpact {
+  origin: Point;
+  impact: Point;
+  source: ImpactSource;
+  kind: ImpactKind;
+  friendlyFire: boolean;
+  startedAt: number;
+  expiresAt: number;
 }
 
 export class BattleLayer {
@@ -43,9 +55,10 @@ export class BattleLayer {
   private selectedId: number | null = null;
   private showHp = true;
   private snapshotTick: number | null = null;
+  private lastImpactTick = 0;
+  private renderedImpactCount = 0;
   private running = false;
-  private effectUntil = 0;
-  private effectLines: Array<{ from: UnitView; to: UnitView }> = [];
+  private activeEffects: ActiveImpact[] = [];
 
   constructor(private readonly mapView: MapView) {}
 
@@ -162,7 +175,6 @@ export class BattleLayer {
         : null;
     const newTick = snapshot !== null && snapshot.tick !== this.snapshotTick;
     const now = performance.now();
-    const fired: Array<{ shooter: number; target: number }> = [];
     const allocateLabels = scenario.units.length <= MAX_ALL_UNIT_LABELS;
     const showLabels = allocateLabels && this.mapView.scene.scale.x >= 8;
 
@@ -172,8 +184,6 @@ export class BattleLayer {
       let stateY = placement.position.y;
       let stateHp = 0;
       let stateDead = false;
-      let stateShots = 0;
-      let stateTarget: number | null = null;
 
       if (compact) {
         const idx = compact.indexOf(placement.id);
@@ -183,8 +193,6 @@ export class BattleLayer {
           stateY = compact.y(idx);
           stateHp = compact.hp(idx);
           stateDead = compact.behavior(idx) === 'dead';
-          stateShots = compact.shotsFired(idx);
-          stateTarget = compact.targetId(idx);
         }
       } else if (snapshots) {
         const st = snapshots.get(placement.id);
@@ -194,8 +202,6 @@ export class BattleLayer {
           stateY = st.position.y;
           stateHp = st.hp;
           stateDead = st.behavior === 'dead';
-          stateShots = st.shotsFired;
-          stateTarget = st.targetId;
         }
       }
 
@@ -223,7 +229,6 @@ export class BattleLayer {
           hp: stateHp,
           maxHp: unitMaxHp,
           hasState,
-          shots: stateShots,
           visible: true,
         };
         this.units.set(placement.id, view);
@@ -242,7 +247,6 @@ export class BattleLayer {
         view.target.y = placement.position.y;
         view.x = placement.position.x;
         view.y = placement.position.y;
-        view.shots = 0;
       } else if (newTick && hasState) {
         view.from.x = view.x;
         view.from.y = view.y;
@@ -253,10 +257,6 @@ export class BattleLayer {
           view.x = stateX;
           view.y = stateY;
         }
-        if (stateShots > view.shots && stateTarget !== null) {
-          fired.push({ shooter: placement.id, target: stateTarget });
-        }
-        view.shots = stateShots;
       }
       if (!running && hasState) {
         view.x = stateX;
@@ -281,18 +281,99 @@ export class BattleLayer {
           width: 0.06,
         });
     }
-    if (fired.length) {
-      this.effectLines = fired.flatMap(({ shooter, target }) => {
-        const from = this.units.get(shooter);
-        const to = this.units.get(target);
-        return from && to ? [{ from, to }] : [];
-      });
-      this.effectUntil = now + 250;
-    }
-    if (!running) {
+    if (!snapshot) {
+      this.lastImpactTick = 0;
+      this.renderedImpactCount = 0;
+      this.activeEffects = [];
       this.effects.clear();
-      this.effectLines = [];
+      this.mapView.host.dataset.renderedImpacts = '0';
+      this.mapView.host.dataset.activeTracers = '0';
+      return;
     }
+    if (snapshot.tick < this.lastImpactTick) {
+      this.lastImpactTick = 0;
+      this.renderedImpactCount = 0;
+      this.activeEffects = [];
+    }
+    let maxTick = this.lastImpactTick;
+    for (const ev of snapshot.impacts) {
+      if (ev.tick <= this.lastImpactTick) continue;
+      const ttl = ev.source === 'blast' ? BLAST_EFFECT_MS : SHOT_EFFECT_MS;
+      this.activeEffects.push({
+        origin: ev.origin,
+        impact: ev.impact,
+        source: ev.source,
+        kind: ev.kind,
+        friendlyFire: ev.friendlyFire,
+        startedAt: now,
+        expiresAt: now + ttl,
+      });
+      this.renderedImpactCount++;
+      if (ev.tick > maxTick) maxTick = ev.tick;
+    }
+    if (this.activeEffects.length > MAX_ACTIVE_EFFECTS) {
+      this.activeEffects.splice(0, this.activeEffects.length - MAX_ACTIVE_EFFECTS);
+    }
+    this.lastImpactTick = Math.max(maxTick, snapshot.tick);
+    if (!running) {
+      this.activeEffects = [];
+      this.effects.clear();
+      this.mapView.host.dataset.renderedImpacts = String(this.renderedImpactCount);
+      this.mapView.host.dataset.activeTracers = '0';
+    } else {
+      this.drawEffects(now);
+    }
+  }
+
+  private drawEffects(now: number) {
+    this.effects.clear();
+    let write = 0;
+    for (let i = 0; i < this.activeEffects.length; i++) {
+      const e = this.activeEffects[i];
+      if (e.expiresAt <= now) continue;
+      this.activeEffects[write++] = e;
+      if (
+        !this.mapView.inView(e.origin.x, e.origin.y) &&
+        !this.mapView.inView(e.impact.x, e.impact.y)
+      ) {
+        continue;
+      }
+      const alpha = Math.max(0, Math.min(1, (e.expiresAt - now) / (e.expiresAt - e.startedAt)));
+      if (e.source === 'blast') {
+        const radius = 0.35 + 1.15 * (1 - alpha);
+        const color = e.friendlyFire ? 0xff4f3d : 0xff9b42;
+        this.effects
+          .circle(e.impact.x, e.impact.y, radius)
+          .fill({ color, alpha: 0.22 * alpha })
+          .stroke({ color, width: 0.1, alpha: 0.9 * alpha });
+        continue;
+      }
+      const tracerColor = e.friendlyFire ? 0xff6b57 : e.kind === 'soldier' ? 0xffe08a : 0xf4e3b2;
+      this.effects
+        .moveTo(e.origin.x, e.origin.y)
+        .lineTo(e.impact.x, e.impact.y)
+        .stroke({ color: tracerColor, width: 0.08, alpha: 0.85 * alpha });
+      if (e.kind === 'soldier') {
+        this.effects
+          .circle(e.impact.x, e.impact.y, 0.22)
+          .stroke({ color: e.friendlyFire ? 0xff3b30 : 0xff7a5c, width: 0.07, alpha: 0.9 * alpha });
+      } else if (e.kind === 'obstacle') {
+        this.effects
+          .circle(e.impact.x, e.impact.y, 0.14)
+          .fill({ color: 0xfff3c4, alpha: 0.9 * alpha });
+      } else if (e.kind === 'ground') {
+        this.effects
+          .circle(e.impact.x, e.impact.y, 0.12)
+          .fill({ color: 0xc8b58a, alpha: 0.8 * alpha });
+      } else if (e.kind === 'vegetation') {
+        this.effects
+          .circle(e.impact.x, e.impact.y, 0.13)
+          .fill({ color: 0x9ad47d, alpha: 0.85 * alpha });
+      }
+    }
+    this.activeEffects.length = write;
+    this.mapView.host.dataset.renderedImpacts = String(this.renderedImpactCount);
+    this.mapView.host.dataset.activeTracers = String(write);
   }
 
   animate = () => {
@@ -306,18 +387,7 @@ export class BattleLayer {
       this.syncUnitVisibility(view, showLabels);
     }
     this.drawUnitOverlays();
-    this.effects.clear();
-    if (now < this.effectUntil) {
-      for (const { from, to } of this.effectLines) {
-        if (!from.visible && !to.visible) continue;
-        this.effects
-          .moveTo(from.x, from.y)
-          .lineTo(to.x, to.y)
-          .stroke({ color: 0xfce4a2, width: 0.09, alpha: 0.9 });
-      }
-    } else {
-      this.effectLines = [];
-    }
+    this.drawEffects(now);
   };
 
   destroyTextures() {

@@ -1000,3 +1000,137 @@ test('renderer shares faction sprite textures and culls off-screen units when zo
   await expect(battlefield).toHaveAttribute('data-visible-units', '4');
   await expect(battlefield).toHaveAttribute('data-culled-units', '0');
 });
+
+test(
+  'impact events cross both JSON and compact snapshots and drive rendered tracers',
+  { tag: '@smoke' },
+  async ({ page }) => {
+    await openSkirmish(page);
+    await place(page, 0, 2.5, 2.5);
+    await page.getByTestId('fallback-hp').fill('0');
+    await place(page, 1, 8.5, 2.5);
+    await page.getByTestId('fallback-hp').fill('0');
+
+    const battlefield = page.getByTestId('battlefield');
+    await expect(battlefield).toHaveAttribute('data-rendered-impacts', '0');
+
+    await page.getByTestId('start-battle').click();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            window.observedWorkers
+              .at(-1)!
+              .received.flatMap((m) => (m.type === 'snapshot' ? m.snapshot.impacts : [])),
+          ),
+        { timeout: 10_000 },
+      )
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            source: 'shot',
+            shooterId: expect.any(Number),
+            origin: { x: expect.any(Number), y: expect.any(Number) },
+            impact: { x: expect.any(Number), y: expect.any(Number) },
+          }),
+        ]),
+      );
+
+    await expect
+      .poll(async () => Number(await battlefield.getAttribute('data-rendered-impacts')), {
+        timeout: 10_000,
+      })
+      .toBeGreaterThan(0);
+
+    await page.getByTestId('reset-battle').click();
+    await expect(battlefield).toHaveAttribute('data-rendered-impacts', '0');
+    await expect(battlefield).toHaveAttribute('data-active-tracers', '0');
+
+    // Compact snapshot transport (>= 32 units) must also stream impact events from WASM.
+    const compactImpacts = await page.evaluate(async () => {
+      const { worker, received } = window.observedWorkers.at(-1)!;
+      const ready = received.find((m) => m.type === 'ready');
+      if (!ready || ready.type !== 'ready') throw new Error('Missing catalog');
+      const catalog = ready.catalog;
+      const scenario = {
+        map: {
+          width: 32,
+          height: 20,
+          surfaces: Array(640).fill('open'),
+          elevations: Array(693).fill(0),
+          obstacles: [],
+          patrol: [{ x: 16.5, y: 10.5 }],
+        },
+        seed: 1,
+        factions: catalog.defaultFactions,
+        loadouts: [],
+        timeLimit: 60,
+        units: Array.from({ length: 32 }, (_, i) => {
+          const faction = i < 16 ? 0 : 1;
+          const row = i % 16;
+          return {
+            id: i + 1,
+            faction,
+            definitionId: catalog.units[0].id,
+            position: { x: faction === 0 ? 11.5 : 17.5, y: 2.5 + row },
+            doctrine: { ...catalog.defaultDoctrine, fallbackHp: 0 },
+          };
+        }),
+      };
+      const battleId = 300;
+      const collected: {
+        tick: number;
+        source: string;
+        kind: string;
+        shooterId: number;
+      }[] = [];
+      let fullSnapshots = 0;
+
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error('Compact impact test timed out')),
+          10_000,
+        );
+        function onMessage(event: MessageEvent) {
+          const msg = event.data;
+          if (msg.battleId !== battleId) return;
+          if (msg.type === 'error') {
+            clearTimeout(timeout);
+            worker.removeEventListener('message', onMessage);
+            reject(new Error(msg.message));
+            return;
+          }
+          if (msg.type === 'snapshot') {
+            fullSnapshots++;
+          } else if (msg.type === 'compactSnapshot') {
+            for (const ev of msg.impacts) {
+              collected.push({
+                tick: ev.tick,
+                source: ev.source,
+                kind: ev.kind,
+                shooterId: ev.shooterId,
+              });
+            }
+            if (collected.length > 0 || msg.tick >= 25) {
+              clearTimeout(timeout);
+              worker.removeEventListener('message', onMessage);
+              worker.postMessage({ type: 'reset', battleId: battleId + 1 });
+              resolve();
+            }
+          }
+        }
+        worker.addEventListener('message', onMessage);
+        worker.postMessage({ type: 'start', battleId, scenario });
+      });
+
+      return { collected, fullSnapshots };
+    });
+
+    expect(compactImpacts.fullSnapshots).toBe(0);
+    expect(compactImpacts.collected.length).toBeGreaterThan(0);
+    expect(compactImpacts.collected[0].source).toMatch(/^(shot|blast)$/);
+    expect(compactImpacts.collected[0].kind).toMatch(
+      /^(soldier|obstacle|ground|vegetation|maxRange|blast)$/,
+    );
+  },
+);

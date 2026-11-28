@@ -80,6 +80,18 @@ export type GrenadeDoctrine = {
   safetyMargin: number;
 };
 export type GrenadePolicy = 'never' | 'clusters' | 'anySafeTarget' | 'emptyRifleOnly';
+export type ImpactEvent = {
+  tick: number;
+  shooterId: number;
+  source: ImpactSource;
+  origin: Point;
+  impact: Point;
+  kind: ImpactKind;
+  hitUnitId: number | null;
+  friendlyFire: boolean;
+};
+export type ImpactKind = 'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast';
+export type ImpactSource = 'shot' | 'blast';
 export type InventoryEntry = { id: number; itemId: string; quantity: number };
 export type InventorySnapshot = {
   entries: Array<InventoryEntry>;
@@ -142,6 +154,7 @@ export type ItemUseProperties = {
   blastRadius?: number;
   damage?: number;
   cooldownSeconds?: number;
+  throwDispersionMoa?: number;
   healAmount?: number;
   restoreAmount?: number;
   useThreshold?: number;
@@ -190,6 +203,7 @@ export type Snapshot = {
   elapsed: number;
   units: Array<UnitSnapshot>;
   result: BattleResult | null;
+  impacts: Array<ImpactEvent>;
 };
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
 export type SurfaceDefinition = {
@@ -198,6 +212,7 @@ export type SurfaceDefinition = {
   movementMultiplier: number;
   spottingMultiplier: number;
   vegetationHeight: number;
+  vegetationStopPerMetre: number;
   color: number;
 };
 export type Sustainment = {
@@ -227,8 +242,11 @@ export type UnitDefinition = {
   speed: number;
   eyeHeight: number;
   muzzleHeight: number;
+  bodyRadius: number;
+  bodyHeight: number;
   targetHeights: Array<number>;
   spottingRange: number;
+  marksmanshipMoa: number;
   movingFireMultiplier: number;
   maxWeightGrams: number;
   maxStowedVolumeMl: number;
@@ -263,8 +281,9 @@ export type ValidationIssue = { code: IssueCode; message: string; unitId: number
 export type WeaponDefinition = {
   id: string;
   range: number;
+  maxRange: number;
   damage: number;
-  hitChance: number;
+  dispersionMoa: number;
   ammoItemId: string;
   cooldown: number;
   movingFireMultiplier: number;

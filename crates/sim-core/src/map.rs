@@ -14,10 +14,10 @@ use crate::{
 use crate::terrain::TerrainCache;
 
 pub(crate) const UNIT_RADIUS: f64 = 0.25;
-const EPS: f64 = 1e-9;
+pub(crate) const EPS: f64 = 1e-9;
 
 /// Stack-backed sorted break points along a segment; avoids heap allocation for normal ray lengths.
-struct Cuts {
+pub(crate) struct Cuts {
     inline: [f64; 96],
     len: usize,
     overflow: Vec<f64>,
@@ -73,7 +73,7 @@ impl Cuts {
     }
 
     #[inline]
-    fn as_slice(&self) -> &[f64] {
+    pub(crate) fn as_slice(&self) -> &[f64] {
         if self.overflow.is_empty() {
             &self.inline[..self.len]
         } else {
@@ -83,7 +83,7 @@ impl Cuts {
 }
 
 #[inline]
-fn point(a: Point, b: Point, t: f64) -> Point {
+pub(crate) fn point(a: Point, b: Point, t: f64) -> Point {
     Point {
         x: a.x + (b.x - a.x) * t,
         y: a.y + (b.y - a.y) * t,
@@ -157,7 +157,7 @@ pub(crate) fn ground_height(m: &ArenaMap, p: Point) -> f64 {
 }
 
 // Split at every grid line and diagonal: ground and surface are linear/constant in each interval.
-fn breaks(m: &ArenaMap, a: Point, b: Point) -> Cuts {
+pub(crate) fn breaks(m: &ArenaMap, a: Point, b: Point) -> Cuts {
     let mut ts = Cuts::new();
     let dx = b.x - a.x;
     let dy = b.y - a.y;
@@ -199,7 +199,14 @@ fn breaks(m: &ArenaMap, a: Point, b: Point) -> Cuts {
 }
 
 #[inline]
-fn rect_interval(a: Point, b: Point, x0: f64, y0: f64, x1: f64, y1: f64) -> Option<(f64, f64)> {
+pub(crate) fn rect_interval(
+    a: Point,
+    b: Point,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+) -> Option<(f64, f64)> {
     let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
     for (v, d, min, max) in [(a.x, b.x - a.x, x0, x1), (a.y, b.y - a.y, y0, y1)] {
         if d.abs() < EPS {
@@ -316,6 +323,29 @@ pub(crate) fn visible_t(t: Terrain<'_>, a: Point, b: Point, ah: f64, bh: f64) ->
     let gb = t.cache.ground_height(t.map, b);
     let cuts = breaks(t.map, a, b);
     eval_rays_t(t, a, b, cuts.as_slice(), [ga + ah], [gb + bh], true)[0]
+}
+
+/// True when any ray from `a` at height `ah` to `b` at any of `bh[0..3]` is clear of terrain/obstacles.
+pub(crate) fn any_target_ray_clear_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    ah: f64,
+    bh: [f64; 3],
+) -> bool {
+    let ga = t.cache.ground_height(t.map, a);
+    let gb = t.cache.ground_height(t.map, b);
+    let cuts = breaks(t.map, a, b);
+    let open = eval_rays_t(
+        t,
+        a,
+        b,
+        cuts.as_slice(),
+        [ga + ah; 3],
+        [gb + bh[0], gb + bh[1], gb + bh[2]],
+        false,
+    );
+    open.into_iter().any(|ok| ok)
 }
 
 pub(crate) fn clear_t(
@@ -502,6 +532,58 @@ pub(crate) fn exposure_t(
         return 0.0;
     }
     open[1..].iter().filter(|ok| **ok).count() as f64 / 3.0
+}
+
+/// Returns the vertical centre (above target ground) of the target's currently visible body sample
+/// span when the target is both detectable and has at least one unblocked shot sample height.
+pub(crate) fn shot_aim_height_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    shooter: &UnitSpec,
+    target: &UnitSpec,
+    revealed: bool,
+) -> Option<f64> {
+    let distance = a.distance(b);
+    let spotting_range = shooter.spotting_range;
+    if distance > spotting_range {
+        return None;
+    }
+    let ga = t.cache.ground_height(t.map, a);
+    let gb = t.cache.ground_height(t.map, b);
+    let eye_a = shooter.eye_height;
+    let eye_b = target.eye_height;
+    let muzzle = shooter.muzzle_height;
+    let th = target.target_heights;
+    let cuts = breaks(t.map, a, b);
+    let open = eval_rays_t(
+        t,
+        a,
+        b,
+        cuts.as_slice(),
+        [ga + eye_a, ga + muzzle, ga + muzzle, ga + muzzle],
+        [gb + eye_b, gb + th[0], gb + th[1], gb + th[2]],
+        true,
+    );
+    if !open[0] {
+        return None;
+    }
+    if !revealed
+        && distance > 2.0
+        && spotting_cost_with_cuts_t(t, a, b, cuts.as_slice(), eye_a, eye_b) > spotting_range + EPS
+    {
+        return None;
+    }
+    let mut min_h = f64::INFINITY;
+    let mut max_h = f64::NEG_INFINITY;
+    for (idx, &ok) in open[1..].iter().enumerate() {
+        if ok {
+            let h = th[idx];
+            min_h = min_h.min(h);
+            max_h = max_h.max(h);
+        }
+    }
+    min_h.is_finite().then_some(0.5 * (min_h + max_h))
 }
 
 #[inline]

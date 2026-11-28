@@ -197,6 +197,7 @@
         message.unitCount,
         message.buffer,
         message.result,
+        message.impacts,
       );
       if (message.inspectedInventory) {
         inspectedInventory = {

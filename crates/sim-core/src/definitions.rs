@@ -30,18 +30,23 @@ pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(1);
 pub(crate) struct WeaponSpec {
     pub id: &'static str,
     pub range: f64,
+    pub max_range: f64,
     pub damage: f64,
-    pub hit_chance: f64,
+    /// Mechanical spread of the weapon and ammunition (50%-circle diameter in MOA).
+    pub dispersion_moa: f64,
     pub ammo_item: ItemId,
     pub cooldown: f64,
+    /// Shooter-term dispersion multiplier applied while moving (still 1.0 in Phase 9).
     pub moving_fire_multiplier: f64,
 }
 
 const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     id: "rifle",
     range: 12.0,
+    max_range: 40.0,
     damage: 20.0,
-    hit_chance: 0.7,
+    // Provisional calibration for current <=12 m engagement scale (see ADR 0009 & INVENTORY.md).
+    dispersion_moa: 60.0,
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 1.0,
     moving_fire_multiplier: 1.0,
@@ -51,8 +56,9 @@ const RIFLE_SPEC: WeaponSpec = WeaponSpec {
 const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
     id: "test-carbine",
     range: 5.0,
+    max_range: 25.0,
     damage: 20.0,
-    hit_chance: 0.7,
+    dispersion_moa: 80.0,
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 1.0,
     moving_fire_multiplier: 1.0,
@@ -77,8 +83,13 @@ pub(crate) struct UnitSpec {
     pub speed: f64,
     pub eye_height: f64,
     pub muzzle_height: f64,
+    pub body_radius: f64,
+    pub body_height: f64,
     pub target_heights: [f64; 3],
     pub spotting_range: f64,
+    /// Baseline shooter angular dispersion (50%-circle diameter in MOA).
+    pub marksmanship_moa: f64,
+    /// Shooter-term dispersion multiplier applied while moving (still 1.0 in Phase 9).
     pub moving_fire_multiplier: f64,
     pub max_weight_grams: u32,
     pub max_stowed_volume_ml: u32,
@@ -102,8 +113,12 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     speed: 2.0,
     eye_height: 1.6,
     muzzle_height: 1.4,
+    body_radius: 0.25,
+    body_height: 1.75,
     target_heights: [0.4, 0.9, 1.4],
     spotting_range: 14.0,
+    // Provisional calibration for current <=12 m engagement scale (see ADR 0009 & INVENTORY.md).
+    marksmanship_moa: 360.0,
     moving_fire_multiplier: 1.0,
     max_weight_grams: 20_000,
     max_stowed_volume_ml: 15_000,
@@ -122,8 +137,11 @@ pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
     speed: 4.0,
     eye_height: 2.2,
     muzzle_height: 2.0,
+    body_radius: 0.25,
+    body_height: 2.3,
     target_heights: [0.6, 1.2, 1.9],
     spotting_range: 18.0,
+    marksmanship_moa: 360.0,
     moving_fire_multiplier: 1.0,
     max_weight_grams: 20_000,
     max_stowed_volume_ml: 15_000,
@@ -172,8 +190,10 @@ pub(crate) struct Tuning {
     pub nutrition_shortage_penalty: f64,
     pub hydration_shortage_penalty: f64,
     pub blast_radius: f64,
+    pub grenade_blast_height: f64,
     pub grenade_damage: f64,
     pub grenade_cooldown_seconds: f64,
+    pub grenade_throw_dispersion_moa: f64,
     pub medical_heal: f64,
     pub need_use_threshold: f64,
     pub need_restore: f64,
@@ -198,8 +218,11 @@ pub(crate) const TUNING: Tuning = Tuning {
     nutrition_shortage_penalty: 0.15,
     hydration_shortage_penalty: 0.25,
     blast_radius: 1.5,
+    grenade_blast_height: 0.3,
     grenade_damage: 40.0,
     grenade_cooldown_seconds: 3.0,
+    // Provisional throw dispersion term (50%-circle diameter in MOA), combined in quadrature with shooter marksmanship.
+    grenade_throw_dispersion_moa: 360.0,
     medical_heal: 25.0,
     need_use_threshold: 50.0,
     need_restore: 40.0,
@@ -234,20 +257,27 @@ pub fn surface_definition(id: Surface) -> &'static SurfaceDefinition {
         ]
         .into_iter()
         .map(|id| {
-            let (name, movement_multiplier, spotting_multiplier, vegetation_height, color) =
-                match id {
-                    Surface::Open => ("Open", 1.0, 1.0, 0.0, 0x91a873),
-                    Surface::Road => ("Road", 1.15, 1.0, 0.0, 0xc0ac83),
-                    Surface::Mud => ("Mud", 0.6, 1.0, 0.0, 0x796b51),
-                    Surface::Brush => ("Brush", 0.8, 2.0, 1.8, 0x71894e),
-                    Surface::Woodland => ("Woodland", 0.7, 3.0, 3.0, 0x3e6845),
-                };
+            let (
+                name,
+                movement_multiplier,
+                spotting_multiplier,
+                vegetation_height,
+                vegetation_stop_per_metre,
+                color,
+            ) = match id {
+                Surface::Open => ("Open", 1.0, 1.0, 0.0, 0.0, 0x91a873),
+                Surface::Road => ("Road", 1.15, 1.0, 0.0, 0.0, 0xc0ac83),
+                Surface::Mud => ("Mud", 0.6, 1.0, 0.0, 0.0, 0x796b51),
+                Surface::Brush => ("Brush", 0.8, 2.0, 1.8, 0.04, 0x71894e),
+                Surface::Woodland => ("Woodland", 0.7, 3.0, 3.0, 0.10, 0x3e6845),
+            };
             SurfaceDefinition {
                 id,
                 name: name.into(),
                 movement_multiplier,
                 spotting_multiplier,
                 vegetation_height,
+                vegetation_stop_per_metre,
                 color,
             }
         })
@@ -370,8 +400,9 @@ fn weapon_definitions() -> Vec<WeaponDefinition> {
         .map(|w| WeaponDefinition {
             id: w.id.into(),
             range: w.range,
+            max_range: w.max_range,
             damage: w.damage,
-            hit_chance: w.hit_chance,
+            dispersion_moa: w.dispersion_moa,
             ammo_item_id: item_spec(w.ammo_item).id.into(),
             cooldown: w.cooldown,
             moving_fire_multiplier: w.moving_fire_multiplier,
@@ -389,8 +420,11 @@ fn unit_definitions() -> Vec<UnitDefinition> {
             speed: u.speed,
             eye_height: u.eye_height,
             muzzle_height: u.muzzle_height,
+            body_radius: u.body_radius,
+            body_height: u.body_height,
             target_heights: u.target_heights.to_vec(),
             spotting_range: u.spotting_range,
+            marksmanship_moa: u.marksmanship_moa,
             moving_fire_multiplier: u.moving_fire_multiplier,
             max_weight_grams: u.max_weight_grams,
             max_stowed_volume_ml: u.max_stowed_volume_ml,

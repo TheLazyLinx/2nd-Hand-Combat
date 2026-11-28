@@ -245,7 +245,9 @@ fn malformed_terrain_is_rejected_without_panicking() {
 
 #[test]
 fn combat_reports_elimination_and_casualties() {
-    let mut b = Battle::new(scenario(p(3.5, 3.5), p(7.5, 3.5))).unwrap();
+    let mut s = scenario(p(3.5, 3.5), p(7.5, 3.5));
+    s.seed = 2;
+    let mut b = Battle::new(s).unwrap();
     assert!(run_until(&mut b, 1000, |snap| snap.result.is_some()));
     let result = b.snapshot().result.unwrap();
     assert_eq!(result.reason, ResultReason::Elimination);

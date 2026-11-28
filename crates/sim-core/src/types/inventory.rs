@@ -10,8 +10,11 @@ pub struct UnitDefinition {
     pub speed: f64,
     pub eye_height: f64,
     pub muzzle_height: f64,
+    pub body_radius: f64,
+    pub body_height: f64,
     pub target_heights: Vec<f64>,
     pub spotting_range: f64,
+    pub marksmanship_moa: f64,
     pub moving_fire_multiplier: f64,
     pub max_weight_grams: u32,
     pub max_stowed_volume_ml: u32,
@@ -24,8 +27,9 @@ pub struct UnitDefinition {
 pub struct WeaponDefinition {
     pub id: String,
     pub range: f64,
+    pub max_range: f64,
     pub damage: f64,
-    pub hit_chance: f64,
+    pub dispersion_moa: f64,
     pub ammo_item_id: String,
     pub cooldown: f64,
     pub moving_fire_multiplier: f64,
@@ -163,6 +167,9 @@ pub struct ItemUseProperties {
     pub cooldown_seconds: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub throw_dispersion_moa: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub heal_amount: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
@@ -179,6 +186,7 @@ impl ItemUseProperties {
             blast_radius: None,
             damage: None,
             cooldown_seconds: None,
+            throw_dispersion_moa: None,
             heal_amount: None,
             restore_amount: None,
             use_threshold: None,

@@ -116,6 +116,11 @@ impl StepTimer for RealTimer {
     }
 }
 
+/// Rolling retention window (ticks) for impact events so 10 Hz / catch-up snapshots never miss shots.
+const IMPACT_RETENTION_TICKS: u32 = 6;
+/// Hard cap on retained impact events per battle to keep snapshots and memory strictly bounded.
+pub const MAX_RECENT_IMPACTS: usize = 256;
+
 pub struct Battle {
     scenario: Scenario,
     terrain: TerrainCache,
@@ -127,6 +132,7 @@ pub struct Battle {
     pre_observations: Vec<Vec<usize>>,
     post_observations: Vec<Vec<usize>>,
     moved: Vec<bool>,
+    recent_impacts: Vec<ImpactEvent>,
     units: Vec<Unit>,
     tick: u32,
     rng: u64,
@@ -169,6 +175,7 @@ impl Battle {
             pre_observations: vec![Vec::new(); unit_count],
             post_observations: vec![Vec::new(); unit_count],
             moved: vec![false; unit_count],
+            recent_impacts: Vec::new(),
             units,
             tick: 0,
             result: None,
@@ -188,6 +195,14 @@ impl Battle {
     }
     pub fn result(&self) -> Option<&BattleResult> {
         self.result.as_ref()
+    }
+    /// Returns bounded recent impact events strictly newer than `after_tick`.
+    pub fn impacts_since(&self, after_tick: u32) -> Vec<ImpactEvent> {
+        self.recent_impacts
+            .iter()
+            .filter(|event| event.tick > after_tick)
+            .cloned()
+            .collect()
     }
     /// Writes fixed-stride little-endian binary records (`COMPACT_UNIT_BYTES` bytes per unit)
     /// for all units without serializing nested inventory JSON.
@@ -375,6 +390,9 @@ impl Battle {
             &mut self.moved,
         );
         timer.mark_movement();
+        let tick = self.tick;
+        self.recent_impacts
+            .retain(|event| event.tick.saturating_add(IMPACT_RETENTION_TICKS) > tick);
         crate::combat::execute_with_context(
             &mut self.units,
             &mut self.spatial,
@@ -384,8 +402,13 @@ impl Battle {
             &self.pre_observations,
             &self.moved,
             &mut self.post_observations,
+            &mut self.recent_impacts,
             timer,
         );
+        if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
+            let excess = self.recent_impacts.len() - MAX_RECENT_IMPACTS;
+            self.recent_impacts.drain(..excess);
+        }
         self.result = crate::results::evaluate(&self.scenario, &self.units, self.tick);
         timer.mark_results();
     }
@@ -440,6 +463,7 @@ impl Battle {
                 })
                 .collect(),
             result: self.result.clone(),
+            impacts: self.recent_impacts.clone(),
         }
     }
 }

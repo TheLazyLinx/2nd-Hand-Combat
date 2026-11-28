@@ -67,6 +67,7 @@ pub struct SurfaceDefinition {
     pub movement_multiplier: f64,
     pub spotting_multiplier: f64,
     pub vegetation_height: f64,
+    pub vegetation_stop_per_metre: f64,
     pub color: u32,
 }
 

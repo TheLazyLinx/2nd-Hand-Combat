@@ -8,6 +8,7 @@
 import type {
   BattleResult,
   Behavior,
+  ImpactEvent,
   InventorySnapshot,
   Snapshot,
   Surface,
@@ -44,6 +45,7 @@ export class CompactSnapshotView {
     readonly unitCount: number,
     readonly buffer: ArrayBuffer,
     readonly result: BattleResult | null,
+    readonly impacts: readonly ImpactEvent[] = [],
   ) {
     if (buffer.byteLength < unitCount * COMPACT_UNIT_BYTES) {
       throw new Error('Compact snapshot buffer is smaller than unitCount * COMPACT_UNIT_BYTES.');

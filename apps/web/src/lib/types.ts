@@ -3,6 +3,7 @@
 import type {
   BattleResult,
   Catalog,
+  ImpactEvent,
   Scenario,
   ScenarioAnalysis,
   Snapshot,
@@ -41,6 +42,7 @@ export type WorkerReply =
       unitCount: number;
       buffer: ArrayBuffer;
       result: BattleResult | null;
+      impacts: ImpactEvent[];
       inspectedInventory: UnitInventoryUpdate | null;
     }
   | { type: 'unitInventory'; battleId: number; update: UnitInventoryUpdate }

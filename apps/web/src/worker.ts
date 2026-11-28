@@ -8,6 +8,7 @@ import wasmUrl from './generated/wasm/sim_wasm_bg.wasm?url';
 import type {
   BattleResult,
   Catalog,
+  ImpactEvent,
   ScenarioAnalysis,
   Snapshot,
   UnitInventoryUpdate,
@@ -87,6 +88,7 @@ function publishCompact() {
   const bytes = battle.compact_units_bytes();
   const resultJson = battle.result_json();
   const result = resultJson ? (JSON.parse(resultJson) as BattleResult) : null;
+  const impacts = JSON.parse(battle.impacts_since_json(lastPublishedTick)) as ImpactEvent[];
   let inspectedInventory: UnitInventoryUpdate | null = null;
   if (inspectedUnitId !== null) {
     const invJson = battle.unit_inventory_if_changed_json(
@@ -111,6 +113,7 @@ function publishCompact() {
     unitCount,
     buffer,
     result,
+    impacts,
     inspectedInventory,
   };
   self.postMessage(reply, [buffer]);
@@ -195,6 +198,7 @@ async function command(message: WorkerCommand) {
     useCompact = message.compact ?? message.scenario.units.length >= COMPACT_SNAPSHOT_THRESHOLD;
     inspectedUnitId = null;
     inspectedInventoryVersion = 0;
+    lastPublishedTick = 0;
     emittedResult = false;
     publish();
     run();
@@ -209,6 +213,7 @@ async function command(message: WorkerCommand) {
     useCompact = false;
     inspectedUnitId = null;
     inspectedInventoryVersion = 0;
+    lastPublishedTick = 0;
     emittedResult = false;
     send({ type: 'state', battleId, state: 'setup' });
     return;

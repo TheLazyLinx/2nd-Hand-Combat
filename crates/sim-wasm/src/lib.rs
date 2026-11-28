@@ -74,6 +74,10 @@ impl WasmBattle {
         serde_json::to_string(&self.battle.snapshot()).map_err(js_error)
     }
 
+    pub fn impacts_since_json(&self, after_tick: u32) -> Result<String, JsValue> {
+        serde_json::to_string(&self.battle.impacts_since(after_tick)).map_err(js_error)
+    }
+
     pub fn compact_units_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.battle.unit_count() * COMPACT_UNIT_BYTES);
         self.battle.write_compact_units(&mut bytes);
