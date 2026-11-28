@@ -4,6 +4,8 @@
 //! Invariant: base materials (units, weapons, items, surfaces) are defined game-wide here
 //! and referenced by compact static IDs in simulation loops; scenarios only compose loadouts.
 
+#[cfg(test)]
+use crate::inventory::ITEM_TEST_CARBINE;
 use crate::{
     inventory::{
         item_spec, ItemId, ITEM_ENTRENCHING_TOOL, ITEM_FRAG_GRENADE, ITEM_MEDICAL_SUPPLY,
@@ -21,7 +23,10 @@ pub(crate) const FULL_OBSTACLE_HEIGHT: f64 = 2.4;
 pub(crate) struct WeaponId(pub(crate) usize);
 
 pub(crate) const WEAPON_RIFLE: WeaponId = WeaponId(0);
+#[cfg(test)]
+pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(1);
 
+#[derive(Debug)]
 pub(crate) struct WeaponSpec {
     pub id: &'static str,
     pub range: f64,
@@ -32,7 +37,7 @@ pub(crate) struct WeaponSpec {
     pub moving_fire_multiplier: f64,
 }
 
-const WEAPONS: [WeaponSpec; 1] = [WeaponSpec {
+const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     id: "rifle",
     range: 12.0,
     damage: 20.0,
@@ -40,13 +45,31 @@ const WEAPONS: [WeaponSpec; 1] = [WeaponSpec {
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 1.0,
     moving_fire_multiplier: 1.0,
-}];
+};
+
+#[cfg(test)]
+const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
+    id: "test-carbine",
+    range: 5.0,
+    damage: 20.0,
+    hit_chance: 0.7,
+    ammo_item: ITEM_RIFLE_AMMO,
+    cooldown: 1.0,
+    moving_fire_multiplier: 1.0,
+};
+
+#[cfg(not(test))]
+const WEAPONS: [WeaponSpec; 1] = [RIFLE_SPEC];
+
+#[cfg(test)]
+const WEAPONS: [WeaponSpec; 2] = [RIFLE_SPEC, TEST_CARBINE_SPEC];
 
 #[inline]
 pub(crate) fn weapon_spec(id: WeaponId) -> &'static WeaponSpec {
     &WEAPONS[id.0]
 }
 
+#[derive(Debug)]
 pub(crate) struct UnitSpec {
     pub id: &'static str,
     pub name: &'static str,
@@ -87,7 +110,31 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     default_loadout: INFANTRY_DEFAULT_LOADOUT,
 };
 
+#[cfg(test)]
+const TEST_SCOUT_DEFAULT_LOADOUT: &[(ItemId, u32)] =
+    &[(ITEM_TEST_CARBINE, 1), (ITEM_RIFLE_AMMO, 60)];
+
+#[cfg(test)]
+pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
+    id: "test-scout",
+    name: "Test Scout",
+    max_hp: 100.0,
+    speed: 4.0,
+    eye_height: 2.2,
+    muzzle_height: 2.0,
+    target_heights: [0.6, 1.2, 1.9],
+    spotting_range: 18.0,
+    moving_fire_multiplier: 1.0,
+    max_weight_grams: 20_000,
+    max_stowed_volume_ml: 15_000,
+    default_loadout: TEST_SCOUT_DEFAULT_LOADOUT,
+};
+
+#[cfg(not(test))]
 const UNIT_SPECS: [&UnitSpec; 1] = [&INFANTRY_SPEC];
+
+#[cfg(test)]
+const UNIT_SPECS: [&UnitSpec; 2] = [&INFANTRY_SPEC, &TEST_SCOUT_SPEC];
 
 pub(crate) fn unit_spec(id: &str) -> Option<&'static UnitSpec> {
     UNIT_SPECS.iter().copied().find(|spec| spec.id == id)
@@ -98,7 +145,8 @@ pub(crate) fn default_unit_spec() -> &'static UnitSpec {
     &INFANTRY_SPEC
 }
 
-// Re-export infantry defaults for geometry/tests that reference baseline unit metrics.
+// Re-export infantry defaults strictly for tests/oracles referencing baseline unit metrics.
+#[cfg(test)]
 pub(crate) const SPEED: f64 = INFANTRY_SPEC.speed;
 #[cfg(test)]
 pub(crate) const DAMAGE: f64 = WEAPONS[0].damage;

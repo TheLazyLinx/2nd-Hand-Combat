@@ -4,7 +4,7 @@ use crate::{
     navigation::{RouteRequest, SearchScratch},
     terrain::Terrain,
     types::*,
-    unit::Unit,
+    unit::{ThreatInfo, Unit},
 };
 
 #[cfg(test)]
@@ -14,13 +14,13 @@ use crate::terrain::TerrainCache;
 pub(crate) fn execute(units: &mut [Unit], map: &ArenaMap, tick: u32) {
     let cache = TerrainCache::new(map);
     let mut scratch = SearchScratch::new(cache.width, cache.height);
-    let mut threat_positions = Vec::new();
+    let mut threats = Vec::new();
     let mut moved = vec![false; units.len()];
     execute_with(
         units,
         cache.view(map),
         &mut scratch,
-        &mut threat_positions,
+        &mut threats,
         tick,
         &mut moved,
     );
@@ -30,7 +30,7 @@ pub(crate) fn execute_with(
     units: &mut [Unit],
     terrain: Terrain<'_>,
     scratch: &mut SearchScratch,
-    threat_positions: &mut Vec<Point>,
+    threats: &mut Vec<ThreatInfo>,
     tick: u32,
     moved: &mut [bool],
 ) {
@@ -42,14 +42,15 @@ pub(crate) fn execute_with(
         }
         let start = u.nav.position;
         if let Some(goal) = u.nav.goal {
-            u.perception.fill_threat_positions(threat_positions);
+            u.perception.fill_threats(threats);
             u.nav.route.prepare_with(
                 terrain,
                 scratch,
                 RouteRequest {
                     from: u.nav.position,
                     goal,
-                    threats: threat_positions.as_slice(),
+                    unit_def: u.def,
+                    threats: threats.as_slice(),
                     preference: u.placement.doctrine.route_preference,
                     revealed: tick < u.combat.revealed_until,
                 },
@@ -58,6 +59,7 @@ pub(crate) fn execute_with(
                 terrain,
                 u.nav.position,
                 crate::definitions::STEP * u.inventory.load_factor() * u.needs_factor(),
+                u.def.speed,
             );
             if u.combat.behavior == Behavior::Investigating
                 && u.nav.position.distance(goal)

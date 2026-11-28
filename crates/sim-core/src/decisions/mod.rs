@@ -14,7 +14,7 @@ use crate::{
     navigation::{Route, SearchParams, SearchScratch},
     terrain::Terrain,
     types::*,
-    unit::Unit,
+    unit::{ThreatInfo, Unit},
 };
 
 #[cfg(test)]
@@ -22,7 +22,7 @@ use crate::terrain::TerrainCache;
 
 pub(crate) struct DecisionInput<'a> {
     pub unit: &'a Unit,
-    pub visible_enemy: Option<Point>,
+    pub visible_enemy: Option<ThreatInfo>,
     pub allies: &'a [Point],
     pub tick: u32,
     pub visible_enemy_revealed: bool,
@@ -75,8 +75,8 @@ pub(crate) struct DecisionContext<'a> {
     pub input: &'a DecisionInput<'a>,
     pub terrain: Terrain<'a>,
     pub patrol_direction: PatrolDirection,
-    pub threat: Option<Point>,
-    pub threats: &'a [Point],
+    pub threat: Option<ThreatInfo>,
+    pub threats: &'a [ThreatInfo],
     pub preference: RoutePreference,
     pub revealed: bool,
 }
@@ -85,6 +85,7 @@ impl<'a> DecisionContext<'a> {
     pub(crate) fn search_params(&self) -> SearchParams<'a> {
         SearchParams {
             start: self.input.unit.nav.position,
+            unit_def: self.input.unit.def,
             threats: self.threats,
             preference: self.preference,
             revealed: self.revealed,
@@ -113,12 +114,12 @@ pub(crate) fn decide(
 ) -> Decision {
     let cache = TerrainCache::new(map);
     let mut scratch = SearchScratch::new(cache.width, cache.height);
-    let mut threat_positions = Vec::new();
+    let mut threats = Vec::new();
     decide_with(
         input,
         cache.view(map),
         &mut scratch,
-        &mut threat_positions,
+        &mut threats,
         patrol_direction,
     )
 }
@@ -127,19 +128,22 @@ pub(crate) fn decide_with(
     input: &DecisionInput<'_>,
     terrain: Terrain<'_>,
     scratch: &mut SearchScratch,
-    threat_positions: &mut Vec<Point>,
+    threats_buf: &mut Vec<ThreatInfo>,
     patrol_direction: PatrolDirection,
 ) -> Decision {
     let me = input.unit;
-    let threat = input
-        .visible_enemy
-        .or_else(|| me.perception.primary().map(|m| m.position));
-    me.perception.fill_threat_positions(threat_positions);
+    let threat = input.visible_enemy.or_else(|| {
+        me.perception.primary().map(|m| ThreatInfo {
+            position: m.position,
+            def: m.def,
+        })
+    });
+    me.perception.fill_threats(threats_buf);
     let fallback_threat = threat;
-    let threats = if threat_positions.is_empty() {
+    let threats = if threats_buf.is_empty() {
         fallback_threat.as_slice()
     } else {
-        threat_positions.as_slice()
+        threats_buf.as_slice()
     };
     let ctx = DecisionContext {
         input,
@@ -192,10 +196,11 @@ mod acceptance_tests {
         })
     }
     fn choose(unit: &Unit, map: &ArenaMap, enemy: Option<Point>) -> Decision {
+        let def = crate::definitions::default_unit_spec();
         decide(
             &DecisionInput {
                 unit,
-                visible_enemy: enemy,
+                visible_enemy: enemy.map(|position| ThreatInfo { position, def }),
                 allies: &[],
                 tick: 1,
                 visible_enemy_revealed: false,
@@ -394,5 +399,58 @@ mod acceptance_tests {
         assert_eq!(forward.goal, Some(p(10.5, 2.5)));
         assert_eq!(reverse.patrol_index, 0);
         assert_eq!(reverse.goal, Some(p(2.5, 2.5)));
+    }
+    #[test]
+    fn short_range_weapon_caps_approach_and_reposition_distance() {
+        let mut map = arena();
+        // Cover at (6, 5) sits 6.5 m from enemy at (12.5, 5.5): inside doctrine 10 m, outside carbine 5 m.
+        map.obstacles.push(Obstacle {
+            x: 6,
+            y: 5,
+            width: 1,
+            height: 1,
+            height_metres: 0.9,
+        });
+        let mut u = Unit::new(UnitPlacement {
+            id: 1,
+            faction: 0,
+            definition_id: "infantry".into(),
+            position: p(8.5, 5.5),
+            doctrine: catalog().default_doctrine,
+            loadout: Some(UnitLoadout::Inline {
+                entries: vec![
+                    LoadoutEntry {
+                        item_id: "test-carbine".into(),
+                        quantity: 1,
+                    },
+                    LoadoutEntry {
+                        item_id: "rifle-ammo".into(),
+                        quantity: 30,
+                    },
+                ],
+            }),
+        });
+        u.placement.doctrine.engagement_distance = 10.0;
+        u.placement.doctrine.position_preference = PositionPreference::Cover;
+        let enemy = p(12.5, 5.5);
+        // Unit is 4.0 m from enemy (within carbine range 5.0 m): reposition must not pick cover > 5.0 m away.
+        let decision = choose(&u, &map, Some(enemy));
+        if let Some(goal) = decision.goal {
+            assert!(
+                goal.distance(enemy) <= 5.0 + 1e-9,
+                "reposition goal must stay within equipped weapon range (5.0 m), got {}",
+                goal.distance(enemy)
+            );
+        }
+        // Unit at 7.0 m from enemy (within doctrine 10.0 m, beyond carbine 5.0 m): must advance to <= 5.0 m.
+        u.nav.position = p(5.5, 5.5);
+        let approach = choose(&u, &map, Some(enemy));
+        assert_eq!(approach.behavior, Behavior::Advancing);
+        let approach_goal = approach.goal.expect("must approach to weapon range");
+        assert!(
+            approach_goal.distance(enemy) <= 5.0 + 1e-6,
+            "approach goal must close to weapon range (5.0 m), got {}",
+            approach_goal.distance(enemy)
+        );
     }
 }

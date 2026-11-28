@@ -668,8 +668,21 @@ fn astar_single_goal_matches_dijkstra_oracle_costs_across_presets_and_generated_
             (RoutePreference::Protected, &threats[..], true),
         ] {
             let expected = oracle_search_costs(m, start, active_threats, pref, revealed);
+            let def = crate::definitions::default_unit_spec();
+            let threat_infos: Vec<_> = active_threats
+                .iter()
+                .copied()
+                .map(|position| crate::unit::ThreatInfo { position, def })
+                .collect();
+            let params = navigation::SearchParams {
+                start,
+                unit_def: def,
+                threats: &threat_infos,
+                preference: pref,
+                revealed,
+            };
             for goal in goals {
-                scratch.run_astar(terrain, start, goal, active_threats, pref, revealed);
+                scratch.run_astar(terrain, &params, goal);
                 let idx = (goal.y.floor() as u32 * m.width + goal.x.floor() as u32) as usize;
                 let exp = expected[idx];
                 match (scratch.cost(goal), exp.is_finite()) {
@@ -702,11 +715,11 @@ fn single_pass_advance_toward_matches_whole_segment_validity_and_travel_time() {
     let b = Point { x: 4.5, y: 1.0 };
     assert!(oracle_travel_time(&m, a, b).is_none());
     // Even with a tiny budget that would finish inside the flat first cell, whole-segment steepness rejects movement.
-    assert_eq!(map::advance_toward_t(terrain, a, b, 0.05), (a, 0.0));
+    assert_eq!(map::advance_toward_t(terrain, a, b, 0.05, SPEED), (a, 0.0));
 
     let mid = Point { x: 2.5, y: 1.0 };
     let expected = oracle_travel_time(&m, a, mid).unwrap();
-    let (end, spent) = map::advance_toward_t(terrain, a, mid, expected + 1.0);
+    let (end, spent) = map::advance_toward_t(terrain, a, mid, expected + 1.0, SPEED);
     assert_eq!(end, mid);
     assert!((spent - expected).abs() < 1e-9);
 }

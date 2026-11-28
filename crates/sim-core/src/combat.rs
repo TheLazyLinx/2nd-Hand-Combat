@@ -499,4 +499,45 @@ mod tests {
         execute(&mut units, &map, &mut rng, 2);
         assert_eq!(units[0].combat.shots, 1);
     }
+
+    #[test]
+    fn rifle_skips_covered_nearest_enemy_and_breaks_ties_by_distance_then_id() {
+        let mut map = ArenaMap::flat(16, 12);
+        // 1.45 m parapet allows eye-height (1.6 m) sight while blocking muzzle (1.4 m) and all target heights.
+        map.obstacles.push(Obstacle {
+            x: 5,
+            y: 4,
+            width: 1,
+            height: 1,
+            height_metres: 1.45,
+        });
+        let mut shooter = soldier(1, 2.5);
+        shooter.nav.position = Point { x: 2.5, y: 4.5 };
+        shooter.placement.faction = 0;
+        shooter.placement.doctrine.grenades.policy = GrenadePolicy::Never;
+
+        let mut covered = soldier(2, 7.5);
+        covered.nav.position = Point { x: 7.5, y: 4.5 };
+        covered.placement.faction = 1;
+        covered.combat.set_attack_cooldown(10);
+
+        // Two equidistant exposed enemies (distance 7.0 m > covered 5.0 m): ID 3 must be chosen over ID 4.
+        let mut exposed_low_id = soldier(3, 2.5);
+        exposed_low_id.nav.position = Point { x: 2.5, y: 11.5 };
+        exposed_low_id.placement.faction = 1;
+        exposed_low_id.combat.set_attack_cooldown(10);
+
+        let mut exposed_high_id = soldier(4, 2.5);
+        exposed_high_id.nav.position = Point { x: 2.5, y: 11.5 };
+        exposed_high_id.placement.faction = 1;
+        exposed_high_id.combat.set_attack_cooldown(10);
+
+        let mut units = vec![shooter, covered, exposed_low_id, exposed_high_id];
+        let mut rng = 2; // first roll hits on exposure=1.0
+        execute(&mut units, &map, &mut rng, 1);
+        assert_eq!(units[0].combat.shots, 1);
+        assert_eq!(units[1].vitals.hp, 100.0);
+        assert_eq!(units[2].vitals.hp, 80.0);
+        assert_eq!(units[3].vitals.hp, 100.0);
+    }
 }

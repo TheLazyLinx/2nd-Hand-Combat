@@ -2,8 +2,15 @@
 //! staggered tactical decisions, movement, combat, and victory evaluation.
 
 use crate::{
-    decisions, definitions::TUNING, navigation::SearchScratch, perception, spatial::SpatialGrid,
-    terrain::TerrainCache, types::*, unit::Unit, validation::validate_scenario,
+    decisions,
+    definitions::TUNING,
+    navigation::SearchScratch,
+    perception,
+    spatial::SpatialGrid,
+    terrain::TerrainCache,
+    types::*,
+    unit::{ThreatInfo, Unit},
+    validation::validate_scenario,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -114,7 +121,7 @@ pub struct Battle {
     terrain: TerrainCache,
     spatial: SpatialGrid,
     scratch: SearchScratch,
-    threat_positions: Vec<Point>,
+    threats_buf: Vec<ThreatInfo>,
     allies_scratch: Vec<(usize, Point)>,
     allies_buf: Vec<Point>,
     pre_observations: Vec<Vec<usize>>,
@@ -156,7 +163,7 @@ impl Battle {
             terrain,
             spatial,
             scratch,
-            threat_positions: Vec::new(),
+            threats_buf: Vec::new(),
             allies_scratch: Vec::new(),
             allies_buf: Vec::new(),
             pre_observations: vec![Vec::new(); unit_count],
@@ -270,7 +277,7 @@ impl Battle {
             contacts.clear();
             contacts.extend(seen.iter().map(|&j| {
                 let u = &self.units[j];
-                (u.placement.id, u.nav.position)
+                (u.placement.id, u.nav.position, u.def)
             }));
             if self.units[i]
                 .perception
@@ -294,9 +301,10 @@ impl Battle {
                 .faction(unit.placement.faction)
                 .map(|f| f.patrol_direction)
                 .unwrap_or_default();
-            let visible_enemy = self.pre_observations[i]
-                .first()
-                .map(|j| self.units[*j].nav.position);
+            let visible_enemy = self.pre_observations[i].first().map(|&j| ThreatInfo {
+                position: self.units[j].nav.position,
+                def: self.units[j].def,
+            });
             self.allies_buf.clear();
             if unit.withdrawing() {
                 self.allies_scratch.clear();
@@ -329,7 +337,7 @@ impl Battle {
                 },
                 terrain,
                 &mut self.scratch,
-                &mut self.threat_positions,
+                &mut self.threats_buf,
                 patrol_direction,
             )));
         }
@@ -362,7 +370,7 @@ impl Battle {
             &mut self.units,
             terrain,
             &mut self.scratch,
-            &mut self.threat_positions,
+            &mut self.threats_buf,
             self.tick,
             &mut self.moved,
         );
@@ -424,6 +432,8 @@ impl Battle {
                                     terrain,
                                     other.nav.position,
                                     u.nav.position,
+                                    other.def,
+                                    u.def,
                                 )
                             }),
                     },
@@ -690,5 +700,185 @@ mod tests {
         assert!(battle.units[0].perception.primary().unwrap().investigated);
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::Searching);
         assert!(battle.snapshot().units[0].position.x > 2.5);
+    }
+
+    #[test]
+    fn short_range_weapon_closes_to_weapon_range_and_fires() {
+        let map = ArenaMap::flat(20, 8);
+        let mut shooter = placement(1, 0, Point { x: 2.5, y: 4.5 });
+        shooter.doctrine.engagement_distance = 10.0;
+        shooter.doctrine.grenades.policy = GrenadePolicy::Never;
+        shooter.doctrine.medical.policy = MedicalPolicy::Never;
+        shooter.loadout = Some(UnitLoadout::Inline {
+            entries: vec![
+                LoadoutEntry {
+                    item_id: "test-carbine".into(),
+                    quantity: 1,
+                },
+                LoadoutEntry {
+                    item_id: "rifle-ammo".into(),
+                    quantity: 30,
+                },
+            ],
+        });
+        let mut target = placement(2, 1, Point { x: 11.5, y: 4.5 });
+        target.doctrine.engagement_distance = 12.0;
+        target.doctrine.grenades.policy = GrenadePolicy::Never;
+        target.doctrine.medical.policy = MedicalPolicy::Never;
+        // Unarmed target holds position so we isolate shooter approach distance.
+        target.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+
+        let mut battle = Battle::new(Scenario {
+            map,
+            seed: 1,
+            factions: default_factions(),
+            loadouts: vec![],
+            units: vec![shooter, target],
+            time_limit: Some(60.0),
+        })
+        .unwrap();
+
+        battle.step();
+        // Distance is 9.0 m (< doctrine 10.0 m, > test-carbine 5.0 m): must advance, not hold!
+        assert_eq!(battle.snapshot().units[0].behavior, Behavior::Advancing);
+        assert_eq!(battle.snapshot().units[0].shots_fired, 0);
+
+        let mut fired_distance = None;
+        for _ in 0..200 {
+            battle.step();
+            let snap = battle.snapshot();
+            if snap.units[0].shots_fired > 0 {
+                fired_distance = Some(snap.units[0].position.distance(snap.units[1].position));
+                break;
+            }
+        }
+        let dist = fired_distance.expect("short-range unit should close and fire");
+        assert!(
+            dist <= 5.0 + 1e-6,
+            "short-range weapon must close within 5.0 m range before firing, got {dist}"
+        );
+    }
+
+    #[test]
+    fn unit_definition_speed_controls_movement_and_routing_arrival() {
+        let mut map = ArenaMap::flat(36, 8);
+        map.obstacles.push(Obstacle {
+            x: 8,
+            y: 2,
+            width: 1,
+            height: 4,
+            height_metres: 2.4,
+        });
+        // Isolate the opposing unit so patrol movement is never interrupted by combat.
+        map.obstacles.push(Obstacle {
+            x: 32,
+            y: 0,
+            width: 1,
+            height: 8,
+            height_metres: 2.4,
+        });
+        map.patrol = vec![Point { x: 14.5, y: 4.5 }];
+        let equal_loadout = Some(UnitLoadout::Inline {
+            entries: vec![LoadoutEntry {
+                item_id: "water".into(),
+                quantity: 1,
+            }],
+        });
+
+        let run_arrival_ticks = |definition_id: &str| -> u32 {
+            let mut mover = placement(1, 0, Point { x: 2.5, y: 4.5 });
+            mover.definition_id = definition_id.into();
+            mover.loadout = equal_loadout.clone();
+            // Place the opposing unit beyond test-scout spotting range (18 m) from the entire route.
+            let mut distant_foe = placement(2, 1, Point { x: 34.5, y: 4.5 });
+            distant_foe.loadout = equal_loadout.clone();
+            let mut battle = Battle::new(Scenario {
+                map: map.clone(),
+                seed: 1,
+                factions: default_factions(),
+                loadouts: vec![],
+                units: vec![mover, distant_foe],
+                time_limit: Some(180.0),
+            })
+            .unwrap();
+            battle.units[0].nav.patrol_index = 0;
+            for tick in 1..=600 {
+                battle.step();
+                if battle.units[0]
+                    .nav
+                    .position
+                    .distance(Point { x: 14.5, y: 4.5 })
+                    < 0.5
+                {
+                    return tick;
+                }
+            }
+            panic!("{definition_id} failed to reach patrol waypoint in 600 ticks");
+        };
+
+        let infantry_ticks = run_arrival_ticks("infantry");
+        let scout_ticks = run_arrival_ticks("test-scout");
+        assert!(
+            scout_ticks * 2 <= infantry_ticks + 4,
+            "4 m/s test-scout ({scout_ticks} ticks) should arrive roughly twice as fast as 2 m/s infantry ({infantry_ticks} ticks)"
+        );
+    }
+
+    #[test]
+    fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
+        // 1.8 m wall blocks infantry (eye 1.6 m, muzzle 1.4 m) but not test-scout (eye 2.2 m, muzzle 2.0 m).
+        let mut wall_map = ArenaMap::flat(14, 6);
+        wall_map.obstacles.push(Obstacle {
+            x: 6,
+            y: 2,
+            width: 1,
+            height: 2,
+            height_metres: 1.8,
+        });
+        let make_pair = |def_id: &str| {
+            let mut a = placement(1, 0, Point { x: 4.5, y: 3.0 });
+            let mut b = placement(2, 1, Point { x: 8.5, y: 3.0 });
+            a.definition_id = def_id.into();
+            b.definition_id = def_id.into();
+            a.doctrine.grenades.policy = GrenadePolicy::Never;
+            b.doctrine.grenades.policy = GrenadePolicy::Never;
+            Battle::new(Scenario {
+                map: wall_map.clone(),
+                seed: 1,
+                factions: default_factions(),
+                loadouts: vec![],
+                units: vec![a, b],
+                time_limit: Some(60.0),
+            })
+            .unwrap()
+        };
+        let mut inf_battle = make_pair("infantry");
+        inf_battle.step();
+        assert_eq!(inf_battle.snapshot().units[0].target_id, None);
+        assert_eq!(inf_battle.snapshot().units[0].shots_fired, 0);
+
+        let mut scout_battle = make_pair("test-scout");
+        scout_battle.step();
+        assert_eq!(scout_battle.snapshot().units[0].target_id, Some(2));
+        assert_eq!(scout_battle.snapshot().units[0].shots_fired, 1);
+
+        // Open ground at 16.0 m: beyond infantry spotting_range (14.0 m), inside test-scout spotting_range (18.0 m).
+        let open_map = ArenaMap::flat(22, 6);
+        let mut scout = placement(1, 0, Point { x: 2.5, y: 3.0 });
+        scout.definition_id = "test-scout".into();
+        let inf = placement(2, 1, Point { x: 18.5, y: 3.0 });
+        let mut range_battle = Battle::new(Scenario {
+            map: open_map,
+            seed: 1,
+            factions: default_factions(),
+            loadouts: vec![],
+            units: vec![scout, inf],
+            time_limit: Some(60.0),
+        })
+        .unwrap();
+        range_battle.step();
+        let snap = range_battle.snapshot();
+        assert_eq!(snap.units[0].target_id, Some(2));
+        assert_eq!(snap.units[1].target_id, None);
     }
 }

@@ -146,7 +146,7 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     for &j in ctx.observed {
         let target = ctx.units[j].nav.position;
         if u.nav.position.distance(target) > grenade.max_distance
-            || !map::clear_t(ctx.terrain, u.nav.position, target)
+            || !map::clear_t(ctx.terrain, u.nav.position, target, u.def, ctx.units[j].def)
             || ctx
                 .spatial
                 .any_ally_in_radius(target, safe_radius, u.placement.faction, |ally| {
@@ -190,31 +190,39 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     if !u.inventory.can_use_item(weapon.ammo_item) {
         return None;
     }
-    let j = ctx.observed.first().copied()?;
-    if u.nav.position.distance(ctx.units[j].nav.position) > weapon.range {
-        return None;
-    }
-    let exposure = map::exposure_t(
-        ctx.terrain,
-        u.nav.position,
-        ctx.units[j].nav.position,
-        ctx.tick < ctx.units[j].combat.revealed_until,
-    );
     let moving_multiplier = if is_moving_behavior(&u.combat.behavior) {
         weapon.moving_fire_multiplier * u.def.moving_fire_multiplier
     } else {
         1.0
     };
-    (exposure > 0.0).then_some(ActionProposal {
-        priority: ActionPriority::Fire,
-        action: Action::Fire {
-            entry_id,
-            target_idx: j,
-            exposure,
-            moving_multiplier,
-            weapon,
-        },
-    })
+    for &j in ctx.observed {
+        let target = &ctx.units[j];
+        if u.nav.position.distance(target.nav.position) > weapon.range {
+            // `ctx.observed` is sorted by ascending distance (then unit ID), so no further target is in range.
+            break;
+        }
+        let exposure = map::exposure_t(
+            ctx.terrain,
+            u.nav.position,
+            target.nav.position,
+            u.def,
+            target.def,
+            ctx.tick < target.combat.revealed_until,
+        );
+        if exposure > 0.0 {
+            return Some(ActionProposal {
+                priority: ActionPriority::Fire,
+                action: Action::Fire {
+                    entry_id,
+                    target_idx: j,
+                    exposure,
+                    moving_multiplier,
+                    weapon,
+                },
+            });
+        }
+    }
+    None
 }
 
 type Proposer = fn(&ActionContext<'_>) -> Option<ActionProposal>;

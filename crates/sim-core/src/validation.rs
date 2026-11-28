@@ -452,6 +452,30 @@ pub fn validate_skirmish_scenario(s: &Scenario, for_start: bool) -> Validation {
     validate_scenario_with_rules(s, for_start, &ModeRules::skirmish())
 }
 
+fn resolved_unit_inventory(u: &UnitPlacement, loadouts: &[NamedLoadout]) -> Option<Inventory> {
+    let spec = unit_spec(&u.definition_id)?;
+    match &u.loadout {
+        None => Inventory::from_static_loadout(
+            spec.default_loadout,
+            spec.max_weight_grams,
+            spec.max_stowed_volume_ml,
+        )
+        .ok(),
+        Some(UnitLoadout::Named { name }) => {
+            let named = loadouts.iter().find(|l| l.name == *name)?;
+            Inventory::from_loadout(
+                &named.entries,
+                spec.max_weight_grams,
+                spec.max_stowed_volume_ml,
+            )
+            .ok()
+        }
+        Some(UnitLoadout::Inline { entries }) => {
+            Inventory::from_loadout(entries, spec.max_weight_grams, spec.max_stowed_volume_ml).ok()
+        }
+    }
+}
+
 /// Analyze an editable draft without querying malformed terrain, using explicit mode rules.
 pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioAnalysis {
     let m = &s.map;
@@ -510,6 +534,24 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             unit_id: None,
             position: None,
         });
+    }
+    for u in &s.units {
+        if let Some(weapon) =
+            resolved_unit_inventory(u, &s.loadouts).and_then(|inv| inv.held_weapon_spec())
+        {
+            if u.doctrine.engagement_distance > weapon.range {
+                issues.push(AnalysisIssue {
+                    code: IssueCode::EngagementDistanceExceedsWeaponRange,
+                    severity: IssueSeverity::Warning,
+                    message: format!(
+                        "Engagement distance ({:.1} m) exceeds equipped weapon range ({:.1} m); unit will close to weapon range.",
+                        u.doctrine.engagement_distance, weapon.range
+                    ),
+                    unit_id: Some(u.id),
+                    position: Some(u.position),
+                });
+            }
+        }
     }
     let w = cache.width;
     let h = cache.height;
@@ -945,5 +987,60 @@ mod tests {
             .issues
             .iter()
             .any(|i| i.message.contains("unknown catalog item")));
+    }
+
+    #[test]
+    fn analysis_warns_when_engagement_distance_exceeds_weapon_range() {
+        let mut s = scenario();
+        let mut d = crate::catalog().default_doctrine;
+        d.engagement_distance = 8.0;
+        s.units = vec![
+            UnitPlacement {
+                id: 1,
+                faction: 1,
+                definition_id: "infantry".into(),
+                position: Point { x: 2.5, y: 2.5 },
+                doctrine: d.clone(),
+                loadout: Some(UnitLoadout::Inline {
+                    entries: vec![
+                        LoadoutEntry {
+                            item_id: "test-carbine".into(),
+                            quantity: 1,
+                        },
+                        LoadoutEntry {
+                            item_id: "rifle-ammo".into(),
+                            quantity: 30,
+                        },
+                    ],
+                }),
+            },
+            UnitPlacement {
+                id: 2,
+                faction: 2,
+                definition_id: "infantry".into(),
+                position: Point { x: 10.5, y: 2.5 },
+                doctrine: d,
+                loadout: None,
+            },
+        ];
+        assert!(validate_scenario(&s, true).valid);
+        let analysis = analyze_scenario(&s);
+        assert!(analysis.structural_valid && analysis.can_start);
+        let warnings: Vec<_> = analysis
+            .issues
+            .iter()
+            .filter(|i| i.code == IssueCode::EngagementDistanceExceedsWeaponRange)
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].severity, IssueSeverity::Warning);
+        assert_eq!(warnings[0].unit_id, Some(1));
+        assert_eq!(warnings[0].position, Some(Point { x: 2.5, y: 2.5 }));
+
+        s.units[0].doctrine.engagement_distance = 5.0;
+        let cleared = analyze_scenario(&s);
+        assert!(cleared
+            .issues
+            .iter()
+            .all(|i| i.code != IssueCode::EngagementDistanceExceedsWeaponRange));
     }
 }

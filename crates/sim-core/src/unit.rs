@@ -13,9 +13,16 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) struct ThreatInfo {
+    pub position: Point,
+    pub def: &'static UnitSpec,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct ThreatMemory {
     pub id: u32,
     pub position: Point,
+    pub def: &'static UnitSpec,
     pub tick: u32,
     pub investigated: bool,
 }
@@ -49,29 +56,35 @@ impl PerceptionMemory {
     /// Updates remembered threats from current-tick observations, expires stale entries,
     /// and updates `target`, `primary_id`, and `last_contact`.
     /// Returns `true` when the primary visible target changed.
-    pub(crate) fn update_observations(&mut self, tick: u32, contacts: &[(u32, Point)]) -> bool {
+    pub(crate) fn update_observations(
+        &mut self,
+        tick: u32,
+        contacts: &[(u32, Point, &'static UnitSpec)],
+    ) -> bool {
         if !contacts.is_empty() {
             self.last_contact = tick;
         }
         let previous_target = self.target;
         self.threats
             .retain(|memory| tick - memory.tick <= TUNING.memory_expiry_ticks);
-        for &(id, position) in contacts {
+        for &(id, position, def) in contacts {
             if let Some(memory) = self.threats.iter_mut().find(|memory| memory.id == id) {
                 memory.position = position;
+                memory.def = def;
                 memory.tick = tick;
                 memory.investigated = false;
             } else {
                 self.threats.push(ThreatMemory {
                     id,
                     position,
+                    def,
                     tick,
                     investigated: false,
                 });
             }
         }
         self.threats.sort_by_key(|memory| memory.id);
-        if let Some(&(id, _)) = contacts.first() {
+        if let Some(&(id, _, _)) = contacts.first() {
             self.target = Some(id);
             self.primary_id = Some(id);
             previous_target != Some(id)
@@ -100,9 +113,12 @@ impl PerceptionMemory {
         }
     }
 
-    pub(crate) fn fill_threat_positions(&self, out: &mut Vec<Point>) {
+    pub(crate) fn fill_threats(&self, out: &mut Vec<ThreatInfo>) {
         out.clear();
-        out.extend(self.threats.iter().map(|memory| memory.position));
+        out.extend(self.threats.iter().map(|memory| ThreatInfo {
+            position: memory.position,
+            def: memory.def,
+        }));
     }
 
     #[cfg(test)]
@@ -113,18 +129,21 @@ impl PerceptionMemory {
     #[cfg(test)]
     pub(crate) fn remember_for_test(&mut self, position: Point, tick: u32) {
         const SYNTHETIC_ID: u32 = u32::MAX;
+        let def = crate::definitions::default_unit_spec();
         if let Some(memory) = self
             .threats
             .iter_mut()
             .find(|memory| memory.id == SYNTHETIC_ID)
         {
             memory.position = position;
+            memory.def = def;
             memory.tick = tick;
             memory.investigated = false;
         } else {
             self.threats.push(ThreatMemory {
                 id: SYNTHETIC_ID,
                 position,
+                def,
                 tick,
                 investigated: false,
             });
@@ -250,6 +269,15 @@ impl Unit {
         self.inventory
             .held_weapon_spec()
             .is_some_and(|weapon| self.inventory.count_item(weapon.ammo_item) > 0)
+    }
+
+    /// Effective engagement distance capped by the currently held weapon's range.
+    #[inline]
+    pub(crate) fn effective_engagement_distance(&self) -> f64 {
+        let desired = self.placement.doctrine.engagement_distance;
+        self.inventory
+            .held_weapon_spec()
+            .map_or(desired, |weapon| desired.min(weapon.range))
     }
 
     pub(crate) fn withdrawing(&self) -> bool {

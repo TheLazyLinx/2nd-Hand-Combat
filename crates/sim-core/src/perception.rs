@@ -44,7 +44,15 @@ pub(crate) fn observe_all_with_grid(
         if dx * dx + dy * dy > range_sq {
             return;
         }
-        if map::detectable_t(terrain, my_pos, entry.position, tick < entry.revealed_until) {
+        let target = &units[entry.index()];
+        if map::detectable_t(
+            terrain,
+            my_pos,
+            entry.position,
+            me.def,
+            target.def,
+            tick < entry.revealed_until,
+        ) {
             out.push(entry.index());
         }
     });
@@ -100,7 +108,15 @@ pub(crate) fn refresh_post_movement(
             if dx * dx + dy * dy > range_sq {
                 return;
             }
-            if map::detectable_t(terrain, my_pos, entry.position, tick < entry.revealed_until) {
+            let target = &units[j];
+            if map::detectable_t(
+                terrain,
+                my_pos,
+                entry.position,
+                u.def,
+                target.def,
+                tick < entry.revealed_until,
+            ) {
                 dst.push(j);
                 added_moved = true;
             }

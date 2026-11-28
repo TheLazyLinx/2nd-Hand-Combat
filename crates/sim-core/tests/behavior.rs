@@ -601,3 +601,72 @@ fn stop_concludes_battle_as_stopped_draw_and_preserves_existing_result() {
     let natural = combat.snapshot().result.unwrap();
     assert_eq!(combat.stop(), natural);
 }
+
+#[test]
+fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blocking_cover() {
+    let mut map = ArenaMap::flat(16, 14);
+    // 1.45 m parapet preserves eye-to-eye sight (1.6 m) while blocking all rifle shot rays (<= 1.4 m).
+    map.obstacles.push(Obstacle {
+        x: 5,
+        y: 4,
+        width: 1,
+        height: 1,
+        height_metres: 1.45,
+    });
+    let mut d = catalog().default_doctrine;
+    d.engagement_distance = 12.0;
+    d.fallback_hp = 0.0;
+    d.grenades.policy = GrenadePolicy::Never;
+    d.medical.policy = MedicalPolicy::Never;
+
+    let shooter = UnitPlacement {
+        id: 1,
+        faction: 0,
+        definition_id: "infantry".into(),
+        position: p(2.5, 4.5),
+        doctrine: d.clone(),
+        loadout: None,
+    };
+    let covered = UnitPlacement {
+        id: 2,
+        faction: 1,
+        definition_id: "infantry".into(),
+        position: p(7.5, 4.5),
+        doctrine: d.clone(),
+        loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+    };
+    let exposed = UnitPlacement {
+        id: 3,
+        faction: 1,
+        definition_id: "infantry".into(),
+        position: p(2.5, 11.5),
+        doctrine: d,
+        loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+    };
+
+    let mut battle = Battle::new(Scenario {
+        map,
+        seed: 1,
+        factions: default_factions(),
+        loadouts: vec![],
+        units: vec![shooter, covered, exposed],
+        time_limit: Some(60.0),
+    })
+    .unwrap();
+
+    run(&mut battle, 80);
+    let snap = battle.snapshot();
+    assert_eq!(snap.units[0].behavior, Behavior::Engaging);
+    assert_eq!(
+        snap.units[0].shots_fired, 4,
+        "engaging soldier should fire 4 rifle shots in 80 ticks at the exposed enemy"
+    );
+    assert_eq!(
+        snap.units[1].hp, 100.0,
+        "nearer enemy behind shot-blocking cover must remain undamaged"
+    );
+    assert!(
+        snap.units[2].hp < 100.0,
+        "farther exposed enemy must receive fire and take damage"
+    );
+}

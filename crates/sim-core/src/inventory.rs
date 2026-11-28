@@ -3,6 +3,8 @@
 //! Invariant: hot-path operations resolve items through compact `ItemId` indices rather than
 //! string lookups, and failed multi-step transitions roll back without mutating inventory state.
 
+#[cfg(test)]
+use crate::definitions::WEAPON_TEST_CARBINE;
 use crate::{
     definitions::{WeaponId, WeaponSpec, WEAPON_RIFLE},
     types::*,
@@ -18,6 +20,8 @@ pub(crate) const ITEM_ENTRENCHING_TOOL: ItemId = ItemId(3);
 pub(crate) const ITEM_MEDICAL_SUPPLY: ItemId = ItemId(4);
 pub(crate) const ITEM_RATION: ItemId = ItemId(5);
 pub(crate) const ITEM_WATER: ItemId = ItemId(6);
+#[cfg(test)]
+pub(crate) const ITEM_TEST_CARBINE: ItemId = ItemId(7);
 
 pub(crate) struct ItemSpec {
     pub id: &'static str,
@@ -29,70 +33,101 @@ pub(crate) struct ItemSpec {
     pub weapon: Option<WeaponId>,
 }
 
+const ITEM_SPEC_RIFLE: ItemSpec = ItemSpec {
+    id: "rifle",
+    name: "Rifle",
+    category: ItemCategory::Weapon,
+    mass: 4000,
+    volume: 6000,
+    hands: 2,
+    weapon: Some(WEAPON_RIFLE),
+};
+const ITEM_SPEC_RIFLE_AMMO: ItemSpec = ItemSpec {
+    id: "rifle-ammo",
+    name: "Rifle rounds",
+    category: ItemCategory::Ammo,
+    mass: 12,
+    volume: 15,
+    hands: 0,
+    weapon: None,
+};
+const ITEM_SPEC_FRAG_GRENADE: ItemSpec = ItemSpec {
+    id: "frag-grenade",
+    name: "Frag grenade",
+    category: ItemCategory::Grenade,
+    mass: 400,
+    volume: 400,
+    hands: 1,
+    weapon: None,
+};
+const ITEM_SPEC_ENTRENCHING_TOOL: ItemSpec = ItemSpec {
+    id: "entrenching-tool",
+    name: "Entrenching tool",
+    category: ItemCategory::Tool,
+    mass: 1000,
+    volume: 1000,
+    hands: 2,
+    weapon: None,
+};
+const ITEM_SPEC_MEDICAL_SUPPLY: ItemSpec = ItemSpec {
+    id: "medical-supply",
+    name: "Medical supply",
+    category: ItemCategory::Medical,
+    mass: 500,
+    volume: 600,
+    hands: 2,
+    weapon: None,
+};
+const ITEM_SPEC_RATION: ItemSpec = ItemSpec {
+    id: "ration",
+    name: "Ration",
+    category: ItemCategory::Ration,
+    mass: 500,
+    volume: 800,
+    hands: 1,
+    weapon: None,
+};
+const ITEM_SPEC_WATER: ItemSpec = ItemSpec {
+    id: "water",
+    name: "Water",
+    category: ItemCategory::Water,
+    mass: 500,
+    volume: 500,
+    hands: 1,
+    weapon: None,
+};
+#[cfg(test)]
+const ITEM_SPEC_TEST_CARBINE: ItemSpec = ItemSpec {
+    id: "test-carbine",
+    name: "Test carbine",
+    category: ItemCategory::Weapon,
+    mass: 3000,
+    volume: 4500,
+    hands: 2,
+    weapon: Some(WEAPON_TEST_CARBINE),
+};
+
+#[cfg(not(test))]
 const ITEMS: [ItemSpec; 7] = [
-    ItemSpec {
-        id: "rifle",
-        name: "Rifle",
-        category: ItemCategory::Weapon,
-        mass: 4000,
-        volume: 6000,
-        hands: 2,
-        weapon: Some(WEAPON_RIFLE),
-    },
-    ItemSpec {
-        id: "rifle-ammo",
-        name: "Rifle rounds",
-        category: ItemCategory::Ammo,
-        mass: 12,
-        volume: 15,
-        hands: 0,
-        weapon: None,
-    },
-    ItemSpec {
-        id: "frag-grenade",
-        name: "Frag grenade",
-        category: ItemCategory::Grenade,
-        mass: 400,
-        volume: 400,
-        hands: 1,
-        weapon: None,
-    },
-    ItemSpec {
-        id: "entrenching-tool",
-        name: "Entrenching tool",
-        category: ItemCategory::Tool,
-        mass: 1000,
-        volume: 1000,
-        hands: 2,
-        weapon: None,
-    },
-    ItemSpec {
-        id: "medical-supply",
-        name: "Medical supply",
-        category: ItemCategory::Medical,
-        mass: 500,
-        volume: 600,
-        hands: 2,
-        weapon: None,
-    },
-    ItemSpec {
-        id: "ration",
-        name: "Ration",
-        category: ItemCategory::Ration,
-        mass: 500,
-        volume: 800,
-        hands: 1,
-        weapon: None,
-    },
-    ItemSpec {
-        id: "water",
-        name: "Water",
-        category: ItemCategory::Water,
-        mass: 500,
-        volume: 500,
-        hands: 1,
-        weapon: None,
-    },
+    ITEM_SPEC_RIFLE,
+    ITEM_SPEC_RIFLE_AMMO,
+    ITEM_SPEC_FRAG_GRENADE,
+    ITEM_SPEC_ENTRENCHING_TOOL,
+    ITEM_SPEC_MEDICAL_SUPPLY,
+    ITEM_SPEC_RATION,
+    ITEM_SPEC_WATER,
+];
+
+#[cfg(test)]
+const ITEMS: [ItemSpec; 8] = [
+    ITEM_SPEC_RIFLE,
+    ITEM_SPEC_RIFLE_AMMO,
+    ITEM_SPEC_FRAG_GRENADE,
+    ITEM_SPEC_ENTRENCHING_TOOL,
+    ITEM_SPEC_MEDICAL_SUPPLY,
+    ITEM_SPEC_RATION,
+    ITEM_SPEC_WATER,
+    ITEM_SPEC_TEST_CARBINE,
 ];
 
 #[inline]
