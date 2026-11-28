@@ -151,7 +151,7 @@ pub(crate) fn decide_with(
         patrol_direction,
         threat,
         threats,
-        preference: me.placement.doctrine.route_preference,
+        preference: me.doctrine.route_preference,
         revealed: input.tick < me.combat.revealed_until,
     };
 
@@ -191,7 +191,8 @@ mod acceptance_tests {
             faction: 0,
             definition_id: "infantry".into(),
             position: at,
-            doctrine: catalog().default_doctrine,
+            doctrine: catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         })
     }
@@ -220,7 +221,7 @@ mod acceptance_tests {
             height_metres: 0.9,
         });
         let mut u = unit(p(2.5, 5.5));
-        u.placement.doctrine.engagement_distance = 4.0;
+        u.doctrine.engagement_distance = 4.0;
         let enemy = p(10.5, 5.5);
         let d = choose(&u, &map, Some(enemy));
         let goal = d.goal.unwrap();
@@ -289,7 +290,7 @@ mod acceptance_tests {
         });
         let enemy = p(12.5, 5.5);
         let mut u = unit(p(8.5, 5.5));
-        u.placement.doctrine.fallback_hp = 100.0;
+        u.doctrine.fallback_hp = 100.0;
         let d = choose(&u, &map, Some(enemy));
         let goal = d.goal.unwrap();
         assert!(
@@ -310,7 +311,7 @@ mod acceptance_tests {
     fn hidden_enemy_is_not_used_without_memory() {
         let map = arena();
         let mut u = unit(p(2.5, 2.5));
-        u.placement.doctrine.fallback_hp = 100.0;
+        u.doctrine.fallback_hp = 100.0;
         let d = choose(&u, &map, None);
         assert_eq!(d.behavior, Behavior::Defending);
         assert!(d.goal.is_none());
@@ -332,10 +333,10 @@ mod acceptance_tests {
         }
         let enemy = p(12.5, 5.5);
         let mut u = unit(p(8.5, 6.5));
-        u.placement.doctrine.position_preference = PositionPreference::Cover;
+        u.doctrine.position_preference = PositionPreference::Cover;
         let cover_decision = choose(&u, &map, Some(enemy));
         let cover = cover_decision.goal.unwrap();
-        u.placement.doctrine.position_preference = PositionPreference::Concealment;
+        u.doctrine.position_preference = PositionPreference::Concealment;
         let concealed_decision = choose(&u, &map, Some(enemy));
         let concealed = concealed_decision.goal.unwrap();
         assert_ne!(cover, concealed);
@@ -346,7 +347,7 @@ mod acceptance_tests {
             map::spotting_cost(&map, enemy, concealed) > map::spotting_cost(&map, enemy, cover)
         );
         let mut moving = u.clone();
-        moving.placement.doctrine.position_preference = PositionPreference::Cover;
+        moving.doctrine.position_preference = PositionPreference::Cover;
         moving.combat.behavior = Behavior::Advancing;
         moving.nav.goal = Some(cover);
         let mut cover_route = cover_decision.route.clone().unwrap();
@@ -376,7 +377,7 @@ mod acceptance_tests {
         }
         let retreat = choose(&u, &map, Some(p(10.5, 5.5)));
         assert_eq!(retreat.behavior, Behavior::FallingBack);
-        u.placement.doctrine.out_of_ammo_behavior = OutOfAmmoBehavior::ContinueDoctrine;
+        u.doctrine.out_of_ammo_behavior = OutOfAmmoBehavior::ContinueDoctrine;
         let continued = choose(&u, &map, Some(p(10.5, 5.5)));
         assert_eq!(continued.behavior, Behavior::Engaging);
     }
@@ -416,7 +417,8 @@ mod acceptance_tests {
             faction: 0,
             definition_id: "infantry".into(),
             position: p(8.5, 5.5),
-            doctrine: catalog().default_doctrine,
+            doctrine: catalog().default_doctrine.into(),
+            group: None,
             loadout: Some(UnitLoadout::Inline {
                 entries: vec![
                     LoadoutEntry {
@@ -430,8 +432,8 @@ mod acceptance_tests {
                 ],
             }),
         });
-        u.placement.doctrine.engagement_distance = 10.0;
-        u.placement.doctrine.position_preference = PositionPreference::Cover;
+        u.doctrine.engagement_distance = 10.0;
+        u.doctrine.position_preference = PositionPreference::Cover;
         let enemy = p(12.5, 5.5);
         // Unit is 4.0 m from enemy (within carbine range 5.0 m): reposition must not pick cover > 5.0 m away.
         let decision = choose(&u, &map, Some(enemy));

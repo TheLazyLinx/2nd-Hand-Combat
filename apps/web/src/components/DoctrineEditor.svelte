@@ -1,66 +1,158 @@
 ﻿<script lang="ts">
-  /** Per-soldier doctrine editor controls backed by Rust catalog doctrine rules. */
-  import { unitDefinition } from '../lib/factions';
-  import type { Catalog, Doctrine, UnitPlacement } from '../lib/types';
+  /**
+   * Reusable doctrine editor for soldiers, groups, and factions.
+   * Displays resolved effective values alongside per-field inheritance provenance
+   * and allows setting or clearing local overrides.
+   */
+  import { formatDoctrineSource } from '../lib/doctrine';
+  import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
 
   interface Props {
-    unit: UnitPlacement;
+    eyebrow?: string;
+    title: string;
+    subtitle?: string;
+    effective: Doctrine;
+    overrides: DoctrineOverrides;
+    provenance?: DoctrineProvenance;
     busy: boolean;
     catalog: Catalog;
-    onClose: () => void;
+    testId?: string;
+    idPrefix?: string;
+    onClose?: () => void;
     onChange: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
-    onRemove: () => void;
+    onReset?: (field: keyof Doctrine) => void;
+    onRemove?: () => void;
+    removeLabel?: string;
   }
 
-  let { unit, busy, catalog, onClose, onChange, onRemove }: Props = $props();
+  let {
+    eyebrow = 'INDIVIDUAL DOCTRINE',
+    title,
+    subtitle = '',
+    effective,
+    overrides,
+    provenance,
+    busy,
+    catalog,
+    testId = 'selected-unit',
+    idPrefix = '',
+    onClose,
+    onChange,
+    onReset,
+    onRemove,
+    removeLabel = 'Remove soldier',
+  }: Props = $props();
+
+  const tid = (name: string) => `${idPrefix}${name}`;
+  const hasOverride = (field: keyof Doctrine) => overrides[field] !== undefined;
+  const sourceLabel = (field: keyof Doctrine) =>
+    provenance ? formatDoctrineSource(provenance[field]) : '';
 </script>
 
-<section class="editor" data-testid="selected-unit">
+<section class="editor" data-testid={testId}>
   <div class="editor-title">
     <div>
-      <p class="eyebrow">INDIVIDUAL DOCTRINE</p>
-      <h3>{unitDefinition(catalog, unit.definitionId).name} #{unit.id}</h3>
+      <p class="eyebrow">{eyebrow}</p>
+      <h3>{title}</h3>
+      {#if subtitle}<p class="editor-subtitle">{subtitle}</p>{/if}
     </div>
-    <button class="text-button" onclick={onClose} aria-label="Close soldier details">
-      &times;
-    </button>
+    {#if onClose}
+      <button class="text-button" onclick={onClose} aria-label="Close details"> &times; </button>
+    {/if}
   </div>
-  <label for="distance">
-    Engagement distance <strong>{unit.doctrine.engagementDistance}</strong>
-  </label>
+
+  <div class="doctrine-field-head">
+    <label for={tid('distance')}>
+      Engagement distance <strong>{effective.engagementDistance}</strong>
+    </label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-engagementDistance')}>
+        {sourceLabel('engagementDistance')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('engagementDistance')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-engagementDistance')}
+        disabled={busy}
+        onclick={() => onReset('engagementDistance')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
   <input
-    id="distance"
-    data-testid="engagement-distance"
+    id={tid('distance')}
+    data-testid={tid('engagement-distance')}
     type="range"
     min="2"
     max="12"
     step="1"
     disabled={busy}
-    value={unit.doctrine.engagementDistance}
+    value={effective.engagementDistance}
     oninput={(e) => onChange('engagementDistance', Number(e.currentTarget.value))}
   />
   <div class="range-labels"><span>CLOSE</span><span>FAR</span></div>
-  <label for="fallback">
-    Fall back at or below HP <strong>{unit.doctrine.fallbackHp}%</strong>
-  </label>
+
+  <div class="doctrine-field-head">
+    <label for={tid('fallback')}>
+      Fall back at or below HP <strong>{effective.fallbackHp}%</strong>
+    </label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-fallbackHp')}>
+        {sourceLabel('fallbackHp')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('fallbackHp')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-fallbackHp')}
+        disabled={busy}
+        onclick={() => onReset('fallbackHp')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
   <input
-    id="fallback"
-    data-testid="fallback-hp"
+    id={tid('fallback')}
+    data-testid={tid('fallback-hp')}
     type="range"
     min="0"
     max="100"
     step="1"
     disabled={busy}
-    value={unit.doctrine.fallbackHp}
+    value={effective.fallbackHp}
     oninput={(e) => onChange('fallbackHp', Number(e.currentTarget.value))}
   />
   <div class="range-labels"><span>NEVER</span><span>EARLY</span></div>
-  <label for="position-preference">Position preference</label>
+
+  <div class="doctrine-field-head">
+    <label for={tid('position-preference')}>Position preference</label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-positionPreference')}>
+        {sourceLabel('positionPreference')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('positionPreference')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-positionPreference')}
+        disabled={busy}
+        onclick={() => onReset('positionPreference')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
   <select
-    id="position-preference"
-    data-testid="position-preference"
+    id={tid('position-preference')}
+    data-testid={tid('position-preference')}
     disabled={busy}
-    value={unit.doctrine.positionPreference}
+    value={effective.positionPreference}
     onchange={(e) =>
       onChange('positionPreference', e.currentTarget.value as Doctrine['positionPreference'])}
   >
@@ -70,39 +162,96 @@
       Concealment
     </option>
   </select>
-  <label for="route-preference">Route preference</label>
+
+  <div class="doctrine-field-head">
+    <label for={tid('route-preference')}>Route preference</label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-routePreference')}>
+        {sourceLabel('routePreference')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('routePreference')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-routePreference')}
+        disabled={busy}
+        onclick={() => onReset('routePreference')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
   <select
-    id="route-preference"
-    data-testid="route-preference"
+    id={tid('route-preference')}
+    data-testid={tid('route-preference')}
     disabled={busy}
-    value={unit.doctrine.routePreference}
+    value={effective.routePreference}
     onchange={(e) =>
       onChange('routePreference', e.currentTarget.value as Doctrine['routePreference'])}
   >
     <option value="fastest">Fastest</option><option value="protected">Protected</option>
   </select>
-  <label class="toggle" for="fire-while-moving">
-    <span>Fire while moving</span>
-    <input
-      id="fire-while-moving"
-      data-testid="fire-while-moving"
-      type="checkbox"
-      disabled={busy}
-      checked={unit.doctrine.fireWhileMoving}
-      onchange={(e) => onChange('fireWhileMoving', e.currentTarget.checked)}
-    />
-  </label>
+
+  <div class="doctrine-field-head">
+    <label class="toggle" for={tid('fire-while-moving')}>
+      <span>Fire while moving</span>
+      <input
+        id={tid('fire-while-moving')}
+        data-testid={tid('fire-while-moving')}
+        type="checkbox"
+        disabled={busy}
+        checked={effective.fireWhileMoving}
+        onchange={(e) => onChange('fireWhileMoving', e.currentTarget.checked)}
+      />
+    </label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-fireWhileMoving')}>
+        {sourceLabel('fireWhileMoving')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('fireWhileMoving')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-fireWhileMoving')}
+        disabled={busy}
+        onclick={() => onReset('fireWhileMoving')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
+
   <details>
-    <summary>Grenades</summary>
-    <label for="grenade-policy">Grenade policy</label>
+    <summary>
+      <span>Grenades</span>
+      {#if provenance}
+        <span class="source-tag" data-testid={tid('source-grenades')}>
+          {sourceLabel('grenades')}
+        </span>
+      {/if}
+    </summary>
+    {#if onReset && hasOverride('grenades')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-grenades')}
+        disabled={busy}
+        onclick={() => onReset('grenades')}
+      >
+        Inherit grenades
+      </button>
+    {/if}
+    <label for={tid('grenade-policy')}>Grenade policy</label>
     <select
-      id="grenade-policy"
-      data-testid="grenade-policy"
+      id={tid('grenade-policy')}
+      data-testid={tid('grenade-policy')}
       disabled={busy}
-      value={unit.doctrine.grenades.policy}
+      value={effective.grenades.policy}
       onchange={(e) =>
         onChange('grenades', {
-          ...unit.doctrine.grenades,
+          ...effective.grenades,
           policy: e.currentTarget.value as Doctrine['grenades']['policy'],
         })}
     >
@@ -112,61 +261,80 @@
         Any safe target
       </option><option value="emptyRifleOnly">Only when rifle is empty</option>
     </select>
-    {#if unit.doctrine.grenades.policy !== 'never'}
-      <label for="grenade-distance">Maximum throw distance (m)</label><input
-        id="grenade-distance"
-        data-testid="grenade-distance"
+    {#if effective.grenades.policy !== 'never'}
+      <label for={tid('grenade-distance')}>Maximum throw distance (m)</label><input
+        id={tid('grenade-distance')}
+        data-testid={tid('grenade-distance')}
         type="number"
         {...catalog.doctrineRules.grenadeMaxDistance}
         disabled={busy}
-        value={unit.doctrine.grenades.maxDistance}
+        value={effective.grenades.maxDistance}
         oninput={(e) =>
           onChange('grenades', {
-            ...unit.doctrine.grenades,
+            ...effective.grenades,
             maxDistance: Number(e.currentTarget.value),
           })}
       />
-      {#if unit.doctrine.grenades.policy === 'clusters'}<label for="grenade-enemies">
+      {#if effective.grenades.policy === 'clusters'}<label for={tid('grenade-enemies')}>
           Minimum enemies in blast
         </label><input
-          id="grenade-enemies"
-          data-testid="grenade-enemies"
+          id={tid('grenade-enemies')}
+          data-testid={tid('grenade-enemies')}
           type="number"
           {...catalog.doctrineRules.grenadeMinEnemies}
           disabled={busy}
-          value={unit.doctrine.grenades.minEnemies}
+          value={effective.grenades.minEnemies}
           oninput={(e) =>
             onChange('grenades', {
-              ...unit.doctrine.grenades,
+              ...effective.grenades,
               minEnemies: Number(e.currentTarget.value),
             })}
         />{/if}
-      <label for="grenade-safety">Friendly safety margin (m)</label><input
-        id="grenade-safety"
-        data-testid="grenade-safety"
+      <label for={tid('grenade-safety')}>Friendly safety margin (m)</label><input
+        id={tid('grenade-safety')}
+        data-testid={tid('grenade-safety')}
         type="number"
         {...catalog.doctrineRules.grenadeSafetyMargin}
         disabled={busy}
-        value={unit.doctrine.grenades.safetyMargin}
+        value={effective.grenades.safetyMargin}
         oninput={(e) =>
           onChange('grenades', {
-            ...unit.doctrine.grenades,
+            ...effective.grenades,
             safetyMargin: Number(e.currentTarget.value),
           })}
       />
     {/if}
   </details>
+
   <details>
-    <summary>Medical supplies</summary>
-    <label for="medical-policy">Medical policy</label>
+    <summary>
+      <span>Medical supplies</span>
+      {#if provenance}
+        <span class="source-tag" data-testid={tid('source-medical')}>
+          {sourceLabel('medical')}
+        </span>
+      {/if}
+    </summary>
+    {#if onReset && hasOverride('medical')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-medical')}
+        disabled={busy}
+        onclick={() => onReset('medical')}
+      >
+        Inherit medical
+      </button>
+    {/if}
+    <label for={tid('medical-policy')}>Medical policy</label>
     <select
-      id="medical-policy"
-      data-testid="medical-policy"
+      id={tid('medical-policy')}
+      data-testid={tid('medical-policy')}
       disabled={busy}
-      value={unit.doctrine.medical.policy}
+      value={effective.medical.policy}
       onchange={(e) =>
         onChange('medical', {
-          ...unit.doctrine.medical,
+          ...effective.medical,
           policy: e.currentTarget.value as Doctrine['medical']['policy'],
         })}
     >
@@ -174,55 +342,75 @@
         When out of contact
       </option><option value="lowHealth">At low health</option>
     </select>
-    {#if unit.doctrine.medical.policy !== 'never'}
-      <label for="medical-hp">Use at or below HP (%)</label><input
-        id="medical-hp"
-        data-testid="medical-hp"
+    {#if effective.medical.policy !== 'never'}
+      <label for={tid('medical-hp')}>Use at or below HP (%)</label><input
+        id={tid('medical-hp')}
+        data-testid={tid('medical-hp')}
         type="number"
         {...catalog.doctrineRules.medicalHpThreshold}
         disabled={busy}
-        value={unit.doctrine.medical.hpThreshold}
+        value={effective.medical.hpThreshold}
         oninput={(e) =>
           onChange('medical', {
-            ...unit.doctrine.medical,
+            ...effective.medical,
             hpThreshold: Number(e.currentTarget.value),
           })}
       />
-      {#if unit.doctrine.medical.policy === 'outOfContact'}<label for="medical-safe">
+      {#if effective.medical.policy === 'outOfContact'}<label for={tid('medical-safe')}>
           Time out of contact (seconds)
         </label><input
-          id="medical-safe"
-          data-testid="medical-safe"
+          id={tid('medical-safe')}
+          data-testid={tid('medical-safe')}
           type="number"
           {...catalog.doctrineRules.medicalSafeSeconds}
           disabled={busy}
-          value={unit.doctrine.medical.safeSeconds}
+          value={effective.medical.safeSeconds}
           oninput={(e) =>
             onChange('medical', {
-              ...unit.doctrine.medical,
+              ...effective.medical,
               safeSeconds: Number(e.currentTarget.value),
             })}
         />{/if}
-      <label for="medical-cooldown">Time between uses (seconds)</label><input
-        id="medical-cooldown"
-        data-testid="medical-cooldown"
+      <label for={tid('medical-cooldown')}>Time between uses (seconds)</label><input
+        id={tid('medical-cooldown')}
+        data-testid={tid('medical-cooldown')}
         type="number"
         {...catalog.doctrineRules.medicalCooldownSeconds}
         disabled={busy}
-        value={unit.doctrine.medical.cooldownSeconds}
+        value={effective.medical.cooldownSeconds}
         oninput={(e) =>
           onChange('medical', {
-            ...unit.doctrine.medical,
+            ...effective.medical,
             cooldownSeconds: Number(e.currentTarget.value),
           })}
       />
     {/if}
   </details>
-  <label for="ammo-behavior">When rifle ammunition runs out</label><select
-    id="ammo-behavior"
-    data-testid="ammo-behavior"
+
+  <div class="doctrine-field-head">
+    <label for={tid('ammo-behavior')}>When rifle ammunition runs out</label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-outOfAmmoBehavior')}>
+        {sourceLabel('outOfAmmoBehavior')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('outOfAmmoBehavior')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-outOfAmmoBehavior')}
+        disabled={busy}
+        onclick={() => onReset('outOfAmmoBehavior')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
+  <select
+    id={tid('ammo-behavior')}
+    data-testid={tid('ammo-behavior')}
     disabled={busy}
-    value={unit.doctrine.outOfAmmoBehavior}
+    value={effective.outOfAmmoBehavior}
     onchange={(e) =>
       onChange('outOfAmmoBehavior', e.currentTarget.value as Doctrine['outOfAmmoBehavior'])}
   >
@@ -230,5 +418,8 @@
       Continue doctrine
     </option>
   </select>
-  <button class="delete" disabled={busy} onclick={onRemove}>Remove soldier</button>
+
+  {#if onRemove}
+    <button class="delete" disabled={busy} onclick={onRemove}>{removeLabel}</button>
+  {/if}
 </section>

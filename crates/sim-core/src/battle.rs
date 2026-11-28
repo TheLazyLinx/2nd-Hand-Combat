@@ -151,7 +151,12 @@ impl Battle {
         }
         let mut units = Vec::with_capacity(scenario.units.len());
         for placement in &scenario.units {
-            units.push(Unit::from_placement(placement.clone(), &scenario.loadouts)?);
+            let (doctrine, _) = crate::groups::resolve_unit_doctrine(&scenario, placement);
+            units.push(Unit::from_placement(
+                placement.clone(),
+                doctrine,
+                &scenario.loadouts,
+            )?);
         }
         units.sort_by_key(|u| u.placement.id);
         for u in &mut units {
@@ -195,6 +200,11 @@ impl Battle {
     }
     pub fn result(&self) -> Option<&BattleResult> {
         self.result.as_ref()
+    }
+    /// Acting-leader query (ADR 0010): designated leader if alive and a direct member of
+    /// `group_id`, else lowest living direct-member unit ID, else `None`.
+    pub fn acting_leader(&self, group_id: u32) -> Option<u32> {
+        crate::groups::acting_leader(&self.scenario.groups, &self.units, group_id)
     }
     /// Returns bounded recent impact events strictly newer than `after_tick`.
     pub fn impacts_since(&self, after_tick: u32) -> Vec<ImpactEvent> {
@@ -488,7 +498,9 @@ mod tests {
                 medical: MedicalDoctrine::default(),
                 out_of_ammo_behavior: OutOfAmmoBehavior::default(),
                 fire_while_moving: false,
-            },
+            }
+            .into(),
+            group: None,
             loadout: None,
         }
     }
@@ -507,6 +519,7 @@ mod tests {
             map,
             seed: 1,
             factions: default_factions(),
+            groups: vec![],
             loadouts: vec![],
             units: vec![
                 placement(1, 0, Point { x: 3.5, y: 5.5 }),
@@ -539,6 +552,7 @@ mod tests {
             map,
             seed: 1,
             factions: default_factions(),
+            groups: vec![],
             loadouts: vec![],
             units: vec![
                 placement(1, 0, Point { x: 2.5, y: 10.5 }),
@@ -565,7 +579,7 @@ mod tests {
         let mut battle = test_battle();
         battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
         battle.units[0].vitals.hp = 40.0;
-        battle.units[0].placement.doctrine.fallback_hp = 30.0;
+        battle.units[0].doctrine.fallback_hp = 30.0;
         battle.step();
         assert_eq!(battle.snapshot().units[0].hp, 20.0);
         battle.step();
@@ -577,7 +591,7 @@ mod tests {
         let mut battle = test_battle();
         battle.units[0].nav.position = Point { x: 10.5, y: 10.5 };
         battle.units[1].nav.position = Point { x: 14.5, y: 10.5 };
-        battle.units[0].placement.doctrine.fallback_hp = 100.0;
+        battle.units[0].doctrine.fallback_hp = 100.0;
         battle.step();
         assert!(battle.units[0].nav.goal.unwrap().x < 10.5);
         battle.units[1].nav.position = Point { x: 5.5, y: 10.5 };
@@ -614,7 +628,7 @@ mod tests {
         battle.units.push(Unit::new(third));
         // Keep units stationary so only observation changes drive this regression.
         for u in &mut battle.units {
-            u.placement.doctrine.fallback_hp = 100.0;
+            u.doctrine.fallback_hp = 100.0;
         }
         battle.step();
         assert_eq!(battle.units[0].perception.threats().len(), 2);
@@ -730,9 +744,9 @@ mod tests {
     fn short_range_weapon_closes_to_weapon_range_and_fires() {
         let map = ArenaMap::flat(20, 8);
         let mut shooter = placement(1, 0, Point { x: 2.5, y: 4.5 });
-        shooter.doctrine.engagement_distance = 10.0;
-        shooter.doctrine.grenades.policy = GrenadePolicy::Never;
-        shooter.doctrine.medical.policy = MedicalPolicy::Never;
+        shooter.doctrine.engagement_distance = Some(10.0);
+        shooter.doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
+        shooter.doctrine.medical.as_mut().unwrap().policy = MedicalPolicy::Never;
         shooter.loadout = Some(UnitLoadout::Inline {
             entries: vec![
                 LoadoutEntry {
@@ -746,9 +760,9 @@ mod tests {
             ],
         });
         let mut target = placement(2, 1, Point { x: 11.5, y: 4.5 });
-        target.doctrine.engagement_distance = 12.0;
-        target.doctrine.grenades.policy = GrenadePolicy::Never;
-        target.doctrine.medical.policy = MedicalPolicy::Never;
+        target.doctrine.engagement_distance = Some(12.0);
+        target.doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
+        target.doctrine.medical.as_mut().unwrap().policy = MedicalPolicy::Never;
         // Unarmed target holds position so we isolate shooter approach distance.
         target.loadout = Some(UnitLoadout::Inline { entries: vec![] });
 
@@ -756,6 +770,7 @@ mod tests {
             map,
             seed: 1,
             factions: default_factions(),
+            groups: vec![],
             loadouts: vec![],
             units: vec![shooter, target],
             time_limit: Some(60.0),
@@ -820,6 +835,7 @@ mod tests {
                 map: map.clone(),
                 seed: 1,
                 factions: default_factions(),
+                groups: vec![],
                 loadouts: vec![],
                 units: vec![mover, distant_foe],
                 time_limit: Some(180.0),
@@ -864,12 +880,13 @@ mod tests {
             let mut b = placement(2, 1, Point { x: 8.5, y: 3.0 });
             a.definition_id = def_id.into();
             b.definition_id = def_id.into();
-            a.doctrine.grenades.policy = GrenadePolicy::Never;
-            b.doctrine.grenades.policy = GrenadePolicy::Never;
+            a.doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
+            b.doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
             Battle::new(Scenario {
                 map: wall_map.clone(),
                 seed: 1,
                 factions: default_factions(),
+                groups: vec![],
                 loadouts: vec![],
                 units: vec![a, b],
                 time_limit: Some(60.0),
@@ -895,6 +912,7 @@ mod tests {
             map: open_map,
             seed: 1,
             factions: default_factions(),
+            groups: vec![],
             loadouts: vec![],
             units: vec![scout, inf],
             time_limit: Some(60.0),

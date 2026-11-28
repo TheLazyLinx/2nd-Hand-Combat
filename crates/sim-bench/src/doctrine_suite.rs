@@ -59,7 +59,8 @@ fn place(id: u32, faction: u32, x: f64, y: f64, doctrine: Doctrine) -> UnitPlace
         faction,
         definition_id: "infantry".into(),
         position: Point { x, y },
-        doctrine,
+        doctrine: doctrine.into(),
+        group: None,
         loadout: None,
     }
 }
@@ -72,6 +73,7 @@ fn engagement_scenario(seed: u32, engagement_distance: f64) -> Scenario {
         map: ArenaMap::flat(20, 8),
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![place(1, 0, 2.5, 4.5, d0), place(2, 1, 14.5, 4.5, d1)],
         time_limit: Some(60.0),
@@ -112,6 +114,7 @@ fn position_scenario(seed: u32, pref: PositionPreference) -> Scenario {
         map,
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             place(1, 0, 5.5, 5.5, d0.clone()),
@@ -153,6 +156,7 @@ fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
         map,
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             place(1, 0, 2.5, 5.5, d0.clone()),
@@ -183,6 +187,7 @@ fn grenade_scenario(seed: u32, policy: GrenadePolicy) -> Scenario {
         map: ArenaMap::flat(16, 10),
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             place(1, 0, 4.5, 4.5, d0.clone()),
@@ -231,6 +236,7 @@ fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
         map,
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             place(1, 0, 4.5, 3.5, d0.clone()),
@@ -269,6 +275,7 @@ fn fallback_scenario(seed: u32, fallback_hp: f64) -> Scenario {
         map,
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             place(1, 0, 7.5, 3.5, d0.clone()),
@@ -297,6 +304,7 @@ fn fire_on_move_scenario(seed: u32, fire_while_moving: bool) -> Scenario {
         map: ArenaMap::flat(18, 10),
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             place(1, 0, 2.5, 4.5, d0.clone()),

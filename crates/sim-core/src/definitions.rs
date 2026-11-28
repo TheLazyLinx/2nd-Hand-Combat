@@ -235,12 +235,14 @@ pub fn default_factions() -> Vec<FactionDefinition> {
             name: "North".into(),
             color: 0x315f62,
             patrol_direction: PatrolDirection::Forward,
+            doctrine: DoctrineOverrides::default(),
         },
         FactionDefinition {
             id: 1,
             name: "South".into(),
             color: 0xa24f32,
             patrol_direction: PatrolDirection::Reverse,
+            doctrine: DoctrineOverrides::default(),
         },
     ]
 }

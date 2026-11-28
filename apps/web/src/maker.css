@@ -137,6 +137,37 @@
   flex: 1 1 5.5rem;
   min-width: 0;
 }
+.maker .group-faction-block {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #d6d8c9;
+}
+.maker .group-faction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  font-size: 12px;
+}
+.maker .group-empty {
+  margin: 0.25rem 0;
+  font-size: 11px;
+  color: #777e6d;
+}
+.maker .group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  width: 100%;
+  text-align: left;
+  margin: 0.25rem 0;
+}
+.maker .group-row small {
+  color: #6b7261;
+  font-weight: 500;
+}
 .maker .modal {
   position: fixed;
   inset: 0;

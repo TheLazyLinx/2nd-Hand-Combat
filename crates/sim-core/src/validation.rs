@@ -37,22 +37,60 @@ impl ModeRules {
     }
 }
 
-fn doctrine_valid(d: &Doctrine) -> bool {
-    let g = &d.grenades;
-    let m = &d.medical;
+fn rule_valid(v: f64, r: &Rule) -> bool {
+    v.is_finite()
+        && (r.min..=r.max).contains(&v)
+        && (((v - r.min) / r.step).round() - (v - r.min) / r.step).abs() < 1e-8
+}
+
+fn grenade_doctrine_valid(g: &GrenadeDoctrine) -> bool {
     let r = crate::definitions::doctrine_rules();
-    fn valid(v: f64, r: &Rule) -> bool {
-        v.is_finite()
-            && (r.min..=r.max).contains(&v)
-            && (((v - r.min) / r.step).round() - (v - r.min) / r.step).abs() < 1e-8
-    }
-    valid(g.max_distance, &r.grenade_max_distance)
-        && valid(g.min_enemies as f64, &r.grenade_min_enemies)
-        && valid(g.safety_margin, &r.grenade_safety_margin)
+    rule_valid(g.max_distance, &r.grenade_max_distance)
+        && rule_valid(g.min_enemies as f64, &r.grenade_min_enemies)
+        && rule_valid(g.safety_margin, &r.grenade_safety_margin)
         && g.max_distance > crate::consumables::BLAST_RADIUS + g.safety_margin
-        && valid(m.hp_threshold, &r.medical_hp_threshold)
-        && valid(m.safe_seconds, &r.medical_safe_seconds)
-        && valid(m.cooldown_seconds, &r.medical_cooldown_seconds)
+}
+
+fn medical_doctrine_valid(m: &MedicalDoctrine) -> bool {
+    let r = crate::definitions::doctrine_rules();
+    rule_valid(m.hp_threshold, &r.medical_hp_threshold)
+        && rule_valid(m.safe_seconds, &r.medical_safe_seconds)
+        && rule_valid(m.cooldown_seconds, &r.medical_cooldown_seconds)
+}
+
+fn validate_doctrine_overrides(
+    overrides: &DoctrineOverrides,
+    unit_id: Option<u32>,
+    add: &mut dyn FnMut(IssueCode, String, Option<u32>),
+) {
+    let bad_basic = overrides
+        .engagement_distance
+        .is_some_and(|v| !v.is_finite() || !(2.0..=12.0).contains(&v))
+        || overrides
+            .fallback_hp
+            .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v));
+    if bad_basic {
+        add(
+            IssueCode::InvalidDoctrine,
+            "Doctrine values are outside the supported range.".into(),
+            unit_id,
+        );
+    }
+    let bad_inventory = overrides
+        .grenades
+        .as_ref()
+        .is_some_and(|g| !grenade_doctrine_valid(g))
+        || overrides
+            .medical
+            .as_ref()
+            .is_some_and(|m| !medical_doctrine_valid(m));
+    if bad_inventory {
+        add(
+            IssueCode::InvalidInventoryDoctrine,
+            "Inventory doctrine values are outside supported ranges or inconsistent.".into(),
+            unit_id,
+        );
+    }
 }
 
 fn loadout_error_message(error: InventoryError) -> &'static str {
@@ -143,15 +181,6 @@ fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
         }
     }
     if s.time_limit.is_some_and(|limit| !limit.is_finite())
-        || s.units.iter().any(|u| {
-            !u.doctrine.engagement_distance.is_finite()
-                || !u.doctrine.fallback_hp.is_finite()
-                || !u.doctrine.grenades.max_distance.is_finite()
-                || !u.doctrine.grenades.safety_margin.is_finite()
-                || !u.doctrine.medical.hp_threshold.is_finite()
-                || !u.doctrine.medical.safe_seconds.is_finite()
-                || !u.doctrine.medical.cooldown_seconds.is_finite()
-        })
         || m.patrol
             .iter()
             .chain(s.units.iter().map(|u| &u.position))
@@ -161,6 +190,9 @@ fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
             IssueCode::NonFiniteValue,
             "Scenario coordinates and numeric values must be finite.",
         ));
+    }
+    if let Some(problem) = crate::groups::structural_group_problem(s) {
+        return Some(problem);
     }
     None
 }
@@ -359,24 +391,7 @@ pub fn validate_scenario_with_rules(
                 Some(u.id),
             );
         }
-        if !u.doctrine.engagement_distance.is_finite()
-            || !(2.0..=12.0).contains(&u.doctrine.engagement_distance)
-            || !u.doctrine.fallback_hp.is_finite()
-            || !(0.0..=100.0).contains(&u.doctrine.fallback_hp)
-        {
-            add(
-                IssueCode::InvalidDoctrine,
-                "Doctrine values are outside the supported range.".into(),
-                Some(u.id),
-            );
-        }
-        if !doctrine_valid(&u.doctrine) {
-            add(
-                IssueCode::InvalidInventoryDoctrine,
-                "Inventory doctrine values are outside supported ranges or inconsistent.".into(),
-                Some(u.id),
-            );
-        }
+        validate_doctrine_overrides(&u.doctrine, Some(u.id), &mut add);
         if let (Some(spec), Some(loadout)) = (spec, &u.loadout) {
             match loadout {
                 UnitLoadout::Named { name } => {
@@ -416,6 +431,7 @@ pub fn validate_scenario_with_rules(
             }
         }
     }
+    crate::groups::validate_groups(s, &faction_ids, &validate_doctrine_overrides, &mut add);
     for faction in &s.factions {
         let count = s.units.iter().filter(|u| u.faction == faction.id).count();
         if let Some(max) = rules.max_per_faction {
@@ -492,6 +508,8 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             }],
             cells: vec![],
             steep_edges: vec![],
+            unit_doctrines: vec![],
+            group_doctrines: vec![],
         };
     }
     let structural_valid = true;
@@ -535,17 +553,20 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             position: None,
         });
     }
-    for u in &s.units {
+    let unit_doctrines = crate::groups::resolve_all_unit_doctrines(s);
+    let group_doctrines = crate::groups::resolve_all_group_doctrines(s);
+    issues.extend(crate::groups::group_warnings(s));
+    for (u, resolved) in s.units.iter().zip(&unit_doctrines) {
         if let Some(weapon) =
             resolved_unit_inventory(u, &s.loadouts).and_then(|inv| inv.held_weapon_spec())
         {
-            if u.doctrine.engagement_distance > weapon.range {
+            if resolved.effective.engagement_distance > weapon.range {
                 issues.push(AnalysisIssue {
                     code: IssueCode::EngagementDistanceExceedsWeaponRange,
                     severity: IssueSeverity::Warning,
                     message: format!(
                         "Engagement distance ({:.1} m) exceeds equipped weapon range ({:.1} m); unit will close to weapon range.",
-                        u.doctrine.engagement_distance, weapon.range
+                        resolved.effective.engagement_distance, weapon.range
                     ),
                     unit_id: Some(u.id),
                     position: Some(u.position),
@@ -649,6 +670,8 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
         issues,
         cells,
         steep_edges,
+        unit_doctrines,
+        group_doctrines,
     }
 }
 
@@ -676,14 +699,17 @@ mod tests {
                     name: "North".into(),
                     color: 0x315f62,
                     patrol_direction: PatrolDirection::Forward,
+                    doctrine: DoctrineOverrides::default(),
                 },
                 FactionDefinition {
                     id: 2,
                     name: "South".into(),
                     color: 0xa24f32,
                     patrol_direction: PatrolDirection::Reverse,
+                    doctrine: DoctrineOverrides::default(),
                 },
             ],
+            groups: vec![],
             units: vec![],
             loadouts: vec![],
             time_limit: Some(180.0),
@@ -723,13 +749,14 @@ mod tests {
             faction: 1,
             definition_id: "infantry".into(),
             position: Point { x: 0.5, y: 0.5 },
-            doctrine: crate::catalog().default_doctrine,
+            doctrine: crate::catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         };
         s.units = vec![unit; ENGINE_MAX_UNITS + 1];
         assert!(!analyze_scenario(&s).structural_valid);
         s.units.truncate(1);
-        s.units[0].doctrine.fallback_hp = f64::INFINITY;
+        s.units[0].doctrine.fallback_hp = Some(f64::INFINITY);
         assert!(!analyze_scenario(&s).structural_valid);
     }
 
@@ -872,10 +899,11 @@ mod tests {
             faction: 1,
             definition_id: "infantry".into(),
             position: Point { x: 2.5, y: 2.5 },
-            doctrine: crate::catalog().default_doctrine,
+            doctrine: crate::catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         });
-        s.units[0].doctrine.grenades.max_distance = 2.1;
+        s.units[0].doctrine.grenades.as_mut().unwrap().max_distance = 2.1;
         let invalid = validate_scenario(&s, false);
         assert!(!invalid.valid);
         assert_eq!(invalid.issues[0].code, IssueCode::InvalidInventoryDoctrine);
@@ -884,8 +912,8 @@ mod tests {
 
         // Out-of-range grenade settings remain structurally safe/editable in Map Maker,
         // while still blocking battle start with a located error issue.
-        s.units[0].doctrine.grenades.max_distance = 2.0;
-        s.units[0].doctrine.grenades.safety_margin = 0.5;
+        s.units[0].doctrine.grenades.as_mut().unwrap().max_distance = 2.0;
+        s.units[0].doctrine.grenades.as_mut().unwrap().safety_margin = 0.5;
         let unsafe_range = analyze_scenario(&s);
         assert!(unsafe_range.structural_valid);
         assert!(!unsafe_range.can_start);
@@ -898,13 +926,13 @@ mod tests {
         }));
 
         // Non-finite inventory doctrine values are still rejected at the structural gate.
-        s.units[0].doctrine.medical.hp_threshold = f64::NAN;
+        s.units[0].doctrine.medical.as_mut().unwrap().hp_threshold = f64::NAN;
         let non_finite = analyze_scenario(&s);
         assert!(!non_finite.structural_valid);
         assert_eq!(non_finite.issues[0].code, IssueCode::NonFiniteValue);
 
-        s.units[0].doctrine.medical.hp_threshold = 50.0;
-        s.units[0].doctrine.grenades.max_distance = 3.0;
+        s.units[0].doctrine.medical.as_mut().unwrap().hp_threshold = 50.0;
+        s.units[0].doctrine.grenades.as_mut().unwrap().max_distance = 3.0;
         let fixed = analyze_scenario(&s);
         assert!(fixed.structural_valid);
         assert!(validate_scenario(&s, false).valid);
@@ -918,6 +946,7 @@ mod tests {
             name: "East".into(),
             color: 0x5d6e37,
             patrol_direction: PatrolDirection::Forward,
+            doctrine: DoctrineOverrides::default(),
         });
         assert!(validate_scenario(&s, false).valid);
         s.factions.truncate(1);
@@ -947,7 +976,8 @@ mod tests {
             faction: 1,
             definition_id: "infantry".into(),
             position: Point { x: 2.5, y: 2.5 },
-            doctrine: crate::catalog().default_doctrine,
+            doctrine: crate::catalog().default_doctrine.into(),
+            group: None,
             loadout: Some(UnitLoadout::Named {
                 name: "Marksman".into(),
             }),
@@ -1000,7 +1030,8 @@ mod tests {
                 faction: 1,
                 definition_id: "infantry".into(),
                 position: Point { x: 2.5, y: 2.5 },
-                doctrine: d.clone(),
+                doctrine: d.clone().into(),
+                group: None,
                 loadout: Some(UnitLoadout::Inline {
                     entries: vec![
                         LoadoutEntry {
@@ -1019,7 +1050,8 @@ mod tests {
                 faction: 2,
                 definition_id: "infantry".into(),
                 position: Point { x: 10.5, y: 2.5 },
-                doctrine: d,
+                doctrine: d.into(),
+                group: None,
                 loadout: None,
             },
         ];
@@ -1036,11 +1068,65 @@ mod tests {
         assert_eq!(warnings[0].unit_id, Some(1));
         assert_eq!(warnings[0].position, Some(Point { x: 2.5, y: 2.5 }));
 
-        s.units[0].doctrine.engagement_distance = 5.0;
+        s.units[0].doctrine.engagement_distance = Some(5.0);
         let cleared = analyze_scenario(&s);
         assert!(cleared
             .issues
             .iter()
             .all(|i| i.code != IssueCode::EngagementDistanceExceedsWeaponRange));
+    }
+
+    #[test]
+    fn analysis_warns_when_inherited_engagement_distance_exceeds_weapon_range() {
+        let mut s = scenario();
+        s.groups = vec![GroupDefinition {
+            id: 10,
+            name: "Carbine Section".into(),
+            faction: 1,
+            parent: None,
+            leader: Some(1),
+            doctrine: DoctrineOverrides {
+                engagement_distance: Some(9.0),
+                ..DoctrineOverrides::default()
+            },
+        }];
+        s.units = vec![
+            UnitPlacement {
+                id: 1,
+                faction: 1,
+                definition_id: "infantry".into(),
+                position: Point { x: 2.5, y: 2.5 },
+                doctrine: DoctrineOverrides::default(),
+                group: Some(10),
+                loadout: Some(UnitLoadout::Inline {
+                    entries: vec![
+                        LoadoutEntry {
+                            item_id: "test-carbine".into(),
+                            quantity: 1,
+                        },
+                        LoadoutEntry {
+                            item_id: "rifle-ammo".into(),
+                            quantity: 30,
+                        },
+                    ],
+                }),
+            },
+            UnitPlacement {
+                id: 2,
+                faction: 2,
+                definition_id: "infantry".into(),
+                position: Point { x: 10.5, y: 2.5 },
+                doctrine: DoctrineOverrides::default(),
+                group: None,
+                loadout: None,
+            },
+        ];
+        let analysis = analyze_scenario(&s);
+        assert!(analysis.can_start);
+        assert!(analysis.issues.iter().any(|i| {
+            i.code == IssueCode::EngagementDistanceExceedsWeaponRange
+                && i.severity == IssueSeverity::Warning
+                && i.unit_id == Some(1)
+        }));
     }
 }

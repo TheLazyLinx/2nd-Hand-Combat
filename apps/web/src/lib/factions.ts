@@ -67,6 +67,7 @@ export function defaultLegacyFaction(
       name: template.name,
       color: template.color,
       patrolDirection: template.patrolDirection,
+      doctrine: {},
     };
   }
   return {
@@ -74,6 +75,7 @@ export function defaultLegacyFaction(
     name: `Faction ${index + 1}`,
     color: FACTION_PALETTE[index % FACTION_PALETTE.length],
     patrolDirection: index % 2 === 0 ? 'forward' : 'reverse',
+    doctrine: {},
   };
 }
 
@@ -97,6 +99,7 @@ export function nextFactionDefinition(existing: readonly FactionDefinition[]): F
     name,
     color,
     patrolDirection: existing.length % 2 === 0 ? 'forward' : 'reverse',
+    doctrine: {},
   };
 }
 

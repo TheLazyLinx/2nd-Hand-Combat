@@ -17,6 +17,7 @@ fn scenario(a: Point, b: Point) -> Scenario {
         map,
         seed: 1,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             UnitPlacement {
@@ -33,7 +34,9 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     medical: Default::default(),
                     out_of_ammo_behavior: Default::default(),
                     fire_while_moving: false,
-                },
+                }
+                .into(),
+                group: None,
                 loadout: None,
             },
             UnitPlacement {
@@ -50,7 +53,9 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     medical: Default::default(),
                     out_of_ammo_behavior: Default::default(),
                     fire_while_moving: false,
-                },
+                }
+                .into(),
+                group: None,
                 loadout: None,
             },
         ],
@@ -87,7 +92,8 @@ fn placement_validation_and_empty_setup() {
         faction: 0,
         definition_id: "infantry".into(),
         position: p(5.5, 5.5),
-        doctrine: catalog().default_doctrine,
+        doctrine: catalog().default_doctrine.into(),
+        group: None,
         loadout: None,
     });
     s.map.obstacles.push(obstacle(5, 5, 2.4));
@@ -102,7 +108,8 @@ fn sight_is_blocked_and_not_shared() {
         faction: 0,
         definition_id: "infantry".into(),
         position: p(6.5, 7.5),
-        doctrine: catalog().default_doctrine,
+        doctrine: catalog().default_doctrine.into(),
+        group: None,
         loadout: None,
     });
     let mut b = Battle::new(s).unwrap();
@@ -115,9 +122,9 @@ fn sight_is_blocked_and_not_shared() {
 fn doctrine_changes_firing_position() {
     let s = scenario(p(3.5, 10.5), p(15.5, 10.5));
     let mut long = s.clone();
-    long.units[0].doctrine.engagement_distance = 12.0;
+    long.units[0].doctrine.engagement_distance = Some(12.0);
     let mut short = s;
-    short.units[0].doctrine.engagement_distance = 3.0;
+    short.units[0].doctrine.engagement_distance = Some(3.0);
     let mut a = Battle::new(long).unwrap();
     let mut b = Battle::new(short).unwrap();
     let first_shot_x = |battle: &mut Battle| -> Option<f64> {
@@ -174,7 +181,7 @@ fn cover_changes_hit_probability_without_reducing_hit_damage() {
 #[test]
 fn low_hp_doctrine_causes_fallback() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     let mut b = Battle::new(s).unwrap();
     assert!(run_until(&mut b, 30, |snap| {
         snap.units[0].behavior == Behavior::FallingBack && snap.units[0].position.x < 8.5
@@ -204,14 +211,15 @@ fn patrol_routes_around_wall_without_crossing_it() {
 #[test]
 fn fallback_uses_safer_cover_before_an_ally() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     s.map.obstacles.push(obstacle(5, 8, 2.4));
     s.units.push(UnitPlacement {
         id: 3,
         faction: 0,
         definition_id: "infantry".into(),
         position: p(5.5, 12.5),
-        doctrine: catalog().default_doctrine,
+        doctrine: catalog().default_doctrine.into(),
+        group: None,
         loadout: None,
     });
     let mut b = Battle::new(s).unwrap();
@@ -228,7 +236,7 @@ fn fallback_uses_safer_cover_before_an_ally() {
 #[test]
 fn no_known_threat_means_low_hp_unit_defends() {
     let mut s = scenario(p(2.5, 2.5), p(29.5, 17.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     s.map.patrol = vec![p(10.5, 2.5)];
     let mut b = Battle::new(s).unwrap();
     run(&mut b, 20);
@@ -257,7 +265,7 @@ fn combat_reports_elimination_and_casualties() {
 #[test]
 fn fallback_can_fire_at_a_visible_enemy() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     // Default fire_while_moving is off: falling back does not fire while moving.
     let mut off = Battle::new(s.clone()).unwrap();
     off.step();
@@ -265,7 +273,7 @@ fn fallback_can_fire_at_a_visible_enemy() {
     assert_eq!(off.snapshot().units[0].shots_fired, 0);
 
     // Explicitly enabling fire_while_moving allows firing while falling back.
-    s.units[0].doctrine.fire_while_moving = true;
+    s.units[0].doctrine.fire_while_moving = Some(true);
     let mut on = Battle::new(s).unwrap();
     on.step();
     assert_eq!(on.snapshot().units[0].behavior, Behavior::FallingBack);
@@ -274,13 +282,14 @@ fn fallback_can_fire_at_a_visible_enemy() {
 #[test]
 fn fallback_moves_toward_safer_ally_when_no_cover() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     s.units.push(UnitPlacement {
         id: 3,
         faction: 0,
         definition_id: "infantry".into(),
         position: p(5.5, 12.5),
-        doctrine: catalog().default_doctrine,
+        doctrine: catalog().default_doctrine.into(),
+        group: None,
         loadout: None,
     });
     let mut b = Battle::new(s).unwrap();
@@ -292,7 +301,7 @@ fn fallback_moves_toward_safer_ally_when_no_cover() {
 #[test]
 fn fallback_holds_when_no_safer_position_exists() {
     let mut s = scenario(p(0.5, 0.5), p(4.5, 4.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     let mut b = Battle::new(s).unwrap();
     b.step();
     assert_eq!(b.snapshot().units[0].behavior, Behavior::Defending);
@@ -302,7 +311,7 @@ fn fallback_holds_when_no_safer_position_exists() {
 #[test]
 fn engagement_moves_to_nearby_cover() {
     let mut s = scenario(p(8.5, 10.5), p(13.5, 10.5));
-    s.units[0].doctrine.position_preference = PositionPreference::Cover;
+    s.units[0].doctrine.position_preference = Some(PositionPreference::Cover);
     s.map.obstacles.push(obstacle(9, 8, 0.9));
     let mut b = Battle::new(s).unwrap();
     assert!(run_until(&mut b, 40, |snap| snap.units[0].position.y < 10.5));
@@ -310,7 +319,7 @@ fn engagement_moves_to_nearby_cover() {
 #[test]
 fn fallback_skips_unreachable_cover_for_safer_ally() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     s.map.obstacles = vec![
         obstacle(1, 2, 2.4),
         obstacle(3, 2, 2.4),
@@ -322,7 +331,8 @@ fn fallback_skips_unreachable_cover_for_safer_ally() {
         faction: 0,
         definition_id: "infantry".into(),
         position: p(5.5, 12.5),
-        doctrine: catalog().default_doctrine,
+        doctrine: catalog().default_doctrine.into(),
+        group: None,
         loadout: None,
     });
     let mut b = Battle::new(s).unwrap();
@@ -335,7 +345,7 @@ fn fallback_skips_unreachable_cover_for_safer_ally() {
 #[test]
 fn fallback_finds_an_alternative_when_direct_retreat_is_blocked() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
-    s.units[0].doctrine.fallback_hp = 100.0;
+    s.units[0].doctrine.fallback_hp = Some(100.0);
     s.map.obstacles.push(obstacle(4, 10, 2.4));
     let mut b = Battle::new(s).unwrap();
     assert!(run_until(&mut b, 30, |snap| {
@@ -380,10 +390,10 @@ fn rejects_nonfinite_position() {
 #[test]
 fn rejects_nonfinite_doctrine() {
     let mut s = scenario(p(2.5, 2.5), p(8.5, 2.5));
-    s.units[0].doctrine.engagement_distance = f64::NAN;
+    s.units[0].doctrine.engagement_distance = Some(f64::NAN);
     assert!(!validate_scenario(&s, true).valid);
-    s.units[0].doctrine.engagement_distance = 8.0;
-    s.units[0].doctrine.fallback_hp = f64::NAN;
+    s.units[0].doctrine.engagement_distance = Some(8.0);
+    s.units[0].doctrine.fallback_hp = Some(f64::NAN);
     assert!(!validate_scenario(&s, true).valid);
 }
 #[test]
@@ -430,7 +440,7 @@ fn every_terrain_preset_repeats_snapshots_and_restores_the_same_start() {
         let mut s = scenario(p(9.5, 9.5), p(22.5, 9.5));
         s.map = preset.map;
         s.time_limit = Some(3.0);
-        s.units[0].doctrine.route_preference = RoutePreference::Protected;
+        s.units[0].doctrine.route_preference = Some(RoutePreference::Protected);
         let mut a = Battle::new(s.clone()).unwrap();
         let initial = a.snapshot();
         let mut b = Battle::new(s.clone()).unwrap();
@@ -455,6 +465,7 @@ fn three_faction_battle_continues_until_no_hostile_pair_survives_and_lists_all_f
         name: "East".into(),
         color: 0x5d6e37,
         patrol_direction: PatrolDirection::Forward,
+        doctrine: DoctrineOverrides::default(),
     });
     s.units.push(UnitPlacement {
         id: 3,
@@ -462,6 +473,7 @@ fn three_faction_battle_continues_until_no_hostile_pair_survives_and_lists_all_f
         definition_id: "infantry".into(),
         position: p(6.5, 8.5),
         doctrine: s.units[0].doctrine.clone(),
+        group: None,
         loadout: None,
     });
     let mut battle = Battle::new(s).unwrap();
@@ -505,8 +517,8 @@ fn custom_named_and_inline_loadouts_control_starting_gear_and_withdrawal() {
     s.units[0].loadout = Some(UnitLoadout::Named {
         name: "TwoRounds".into(),
     });
-    s.units[0].doctrine.grenades.policy = GrenadePolicy::Never;
-    s.units[0].doctrine.out_of_ammo_behavior = OutOfAmmoBehavior::Withdraw;
+    s.units[0].doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
+    s.units[0].doctrine.out_of_ammo_behavior = Some(OutOfAmmoBehavior::Withdraw);
     s.units[1].loadout = Some(UnitLoadout::Inline {
         entries: vec![LoadoutEntry {
             item_id: "water".into(),
@@ -539,15 +551,15 @@ fn unlimited_time_limit_does_not_timeout() {
 #[test]
 fn fire_while_moving_doctrine_changes_shots_while_advancing() {
     let mut base = scenario(p(2.5, 5.5), p(12.5, 5.5));
-    base.units[0].doctrine.engagement_distance = 2.0;
-    base.units[0].doctrine.grenades.policy = GrenadePolicy::Never;
-    base.units[1].doctrine.engagement_distance = 12.0;
-    base.units[1].doctrine.grenades.policy = GrenadePolicy::Never;
+    base.units[0].doctrine.engagement_distance = Some(2.0);
+    base.units[0].doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
+    base.units[1].doctrine.engagement_distance = Some(12.0);
+    base.units[1].doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
 
     let mut off = base.clone();
-    off.units[0].doctrine.fire_while_moving = false;
+    off.units[0].doctrine.fire_while_moving = Some(false);
     let mut on = base;
-    on.units[0].doctrine.fire_while_moving = true;
+    on.units[0].doctrine.fire_while_moving = Some(true);
 
     let mut battle_off = Battle::new(off).unwrap();
     let mut battle_on = Battle::new(on).unwrap();
@@ -626,7 +638,8 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         faction: 0,
         definition_id: "infantry".into(),
         position: p(2.5, 4.5),
-        doctrine: d.clone(),
+        doctrine: d.clone().into(),
+        group: None,
         loadout: None,
     };
     let covered = UnitPlacement {
@@ -634,7 +647,8 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         faction: 1,
         definition_id: "infantry".into(),
         position: p(7.5, 4.5),
-        doctrine: d.clone(),
+        doctrine: d.clone().into(),
+        group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
     };
     let exposed = UnitPlacement {
@@ -642,7 +656,8 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         faction: 1,
         definition_id: "infantry".into(),
         position: p(2.5, 11.5),
-        doctrine: d,
+        doctrine: d.into(),
+        group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
     };
 
@@ -650,6 +665,7 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         map,
         seed: 1,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![shooter, covered, exposed],
         time_limit: Some(60.0),

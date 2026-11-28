@@ -1,14 +1,17 @@
 <script lang="ts">
-  /** MapMaker sidebar: scenario metadata, factions, map resize, entity lists, and saved library. */
+  /** MapMaker sidebar: scenario metadata, factions, groups, map resize, entity lists, and saved library. */
   import { factionColorHex, factionName } from '../../lib/factions';
   import type { SavedScenario } from '../../lib/scenario-library';
   import type { Catalog, PatrolDirection, Scenario, ScenarioDocument } from '../../lib/types';
+  import MakerGroupsPanel from './MakerGroupsPanel.svelte';
 
   interface Props {
     catalog: Catalog;
     doc: ScenarioDocument;
     scenario: Scenario;
     saved: SavedScenario[];
+    selectedGroupId: number | null;
+    selectedFactionId: number | null;
     width: number;
     height: number;
     newWidth: number;
@@ -21,8 +24,11 @@
     onRecolorFaction: (id: number, hex: string) => void;
     onRenameFaction: (id: number, input: HTMLInputElement) => void;
     onPatrolDirection: (id: number, direction: PatrolDirection) => void;
+    onSelectFactionDoctrine: (id: number) => void;
     onRemoveFaction: (id: number) => void;
     onAddFaction: () => void;
+    onAddGroup: (factionId: number) => void;
+    onSelectGroup: (groupId: number) => void;
     onApplyResize: () => void;
     onSelectUnit: (unitId: number) => void;
     onSelectPatrol: (index: number) => void;
@@ -40,6 +46,8 @@
     doc,
     scenario,
     saved,
+    selectedGroupId,
+    selectedFactionId,
     width = $bindable(),
     height = $bindable(),
     newWidth = $bindable(),
@@ -52,8 +60,11 @@
     onRecolorFaction,
     onRenameFaction,
     onPatrolDirection,
+    onSelectFactionDoctrine,
     onRemoveFaction,
     onAddFaction,
+    onAddGroup,
+    onSelectGroup,
     onApplyResize,
     onSelectUnit,
     onSelectPatrol,
@@ -131,6 +142,12 @@
         >
           <option value="forward">Forward</option><option value="reverse">Reverse</option>
         </select><button
+          class:active={selectedFactionId === side.id}
+          data-testid={`edit-faction-doctrine-${side.id}`}
+          onclick={() => onSelectFactionDoctrine(side.id)}
+        >
+          Doctrine
+        </button><button
           disabled={scenario.factions.length <= 2}
           onclick={() => onRemoveFaction(side.id)}
         >
@@ -139,6 +156,7 @@
       </div>{/each}
     <button onclick={onAddFaction}>Add faction</button>
   </section>
+  <MakerGroupsPanel {scenario} {selectedGroupId} {onAddGroup} {onSelectGroup} />
   <section>
     <h2>Map size</h2>
     <label>

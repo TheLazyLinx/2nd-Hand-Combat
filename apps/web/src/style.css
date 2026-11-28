@@ -468,6 +468,41 @@ small {
   color: #999d8e;
   letter-spacing: 0.12em;
 }
+.editor-subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #6c7260;
+}
+.doctrine-field-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.doctrine-field-head label {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.source-tag {
+  font-size: 10px;
+  color: #5e6654;
+  background: #e9e6d7;
+  border: 1px solid #d1d2c2;
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+.inherit-btn {
+  border: 1px solid #a5aa98;
+  background: transparent;
+  color: #455240;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.inherit-btn:hover:not(:disabled) {
+  background: #e2e4d5;
+}
 .delete {
   border: 0;
   background: none;

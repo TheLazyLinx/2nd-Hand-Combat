@@ -236,6 +236,8 @@ pub(crate) struct SustainmentState {
 #[derive(Clone)]
 pub(crate) struct Unit {
     pub placement: UnitPlacement,
+    /// Flat resolved doctrine (game default -> faction -> ancestor groups -> unit), computed once at battle start.
+    pub doctrine: Doctrine,
     pub def: &'static UnitSpec,
     pub vitals: Vitals,
     pub nav: NavigationState,
@@ -249,7 +251,7 @@ pub(crate) struct Unit {
 impl Unit {
     #[inline]
     pub(crate) fn is_low_hp(&self) -> bool {
-        self.vitals.hp <= self.vitals.max_hp * self.placement.doctrine.fallback_hp / 100.0
+        self.vitals.hp <= self.vitals.max_hp * self.doctrine.fallback_hp / 100.0
     }
 
     #[inline]
@@ -274,7 +276,7 @@ impl Unit {
     /// Effective engagement distance capped by the currently held weapon's range.
     #[inline]
     pub(crate) fn effective_engagement_distance(&self) -> f64 {
-        let desired = self.placement.doctrine.engagement_distance;
+        let desired = self.doctrine.engagement_distance;
         self.inventory
             .held_weapon_spec()
             .map_or(desired, |weapon| desired.min(weapon.range))
@@ -283,11 +285,12 @@ impl Unit {
     pub(crate) fn withdrawing(&self) -> bool {
         self.is_low_hp()
             || (self.is_out_of_ammo()
-                && self.placement.doctrine.out_of_ammo_behavior == OutOfAmmoBehavior::Withdraw)
+                && self.doctrine.out_of_ammo_behavior == OutOfAmmoBehavior::Withdraw)
     }
 
     pub(crate) fn from_placement(
         placement: UnitPlacement,
+        doctrine: Doctrine,
         loadouts: &[NamedLoadout],
     ) -> Result<Self, String> {
         let def = unit_spec(&placement.definition_id)
@@ -339,6 +342,7 @@ impl Unit {
             },
             inventory,
             def,
+            doctrine,
             placement,
             needs_decision: true,
         })
@@ -346,6 +350,8 @@ impl Unit {
 
     #[cfg(test)]
     pub(crate) fn new(placement: UnitPlacement) -> Self {
-        Self::from_placement(placement, &[]).expect("valid test unit placement")
+        let mut doctrine = crate::definitions::catalog().default_doctrine;
+        doctrine.apply_overrides(&placement.doctrine);
+        Self::from_placement(placement, doctrine, &[]).expect("valid test unit placement")
     }
 }

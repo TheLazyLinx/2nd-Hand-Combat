@@ -1,14 +1,16 @@
 # Map Maker
 
-Map Maker authors complete Skirmish scenarios in the browser. It uses the same map, faction, soldier, doctrine, loadout, seed, and time-limit definitions as Skirmish. Scenarios require at least two distinct factions (Skirmish defaults to two and caps each faction at eight infantry, while Map Maker can add, rename, recolor, and remove factions).
+Map Maker authors complete Skirmish scenarios in the browser. It uses the same map, faction, group, soldier, doctrine, loadout, seed, and time-limit definitions as Skirmish. Scenarios require at least two distinct factions (Skirmish defaults to two and caps each faction at eight infantry, while Map Maker can add, rename, recolor, and remove factions).
 
 ## Authoring and testing
 
-Start with a blank map, copy a built-in map, or open a document from the browser library. Paint surfaces, sculpt vertex elevations, place rectangular obstacles, order patrol points, configure factions (name, colour, patrol direction), and place soldiers with individual doctrine. A blank map has open ground, zero elevation, default North/South factions, and no patrol points or soldiers. Soldiers without patrol points react to visible enemies but do not patrol while searching.
+Start with a blank map, copy a built-in map, or open a document from the browser library. Paint surfaces, sculpt vertex elevations, place rectangular obstacles, order patrol points, configure factions (name, colour, patrol direction, and optional faction doctrine overrides), organize soldiers into optional recursive groups (fireteams, sections, platoons, or higher echelons with a parent group, optional designated leader, and group doctrine overrides), and place soldiers with per-soldier doctrine overrides. A blank map has open ground, zero elevation, default North/South factions, and no groups, patrol points, or soldiers. Soldiers without patrol points react to visible enemies but do not patrol while searching.
+
+Doctrine resolves hierarchically before battle from most general to most specific: `game default → faction overrides → ancestor groups (root to leaf) → soldier overrides`. Top-level doctrine fields are individually overridable (`grenades` and `medical` override as whole sub-structures). Selecting a faction, group, or soldier displays effective doctrine values alongside their inherited source and offers an `Inherit` action to clear local overrides. Ungrouped soldiers resolve `game default → faction → soldier`.
 
 Use Fit Map, zoom, and pan to navigate maps from 1 to 128 cells in either dimension. Coordinates refer to world cells; rendering and camera transforms never change the scenario. Editing gestures are undoable. Selecting an object exposes its properties; numeric coordinates provide a keyboard-accessible alternative to canvas placement.
 
-Drafts may contain editable layout errors, such as a soldier standing inside a newly painted obstacle. Rust analysis locates errors and reports warnings for cliffs, disconnected regions, and missing patrol points. Structurally malformed data is rejected before terrain queries or rendering. Save and Export allow structurally safe drafts; Test battle requires a valid starting scenario.
+Drafts may contain editable layout errors, such as a soldier standing inside a newly painted obstacle, an invalid group leader, or a cross-faction parent. Rust analysis locates errors and reports warnings for cliffs, disconnected regions, missing patrol points, empty groups, and leaderless groups. Structurally malformed data (including group cycles or nesting deeper than 8 levels) is rejected before terrain queries or rendering. Save and Export allow structurally safe drafts; Test battle requires a valid starting scenario.
 
 Test battle opens a detached copy in Skirmish setup. Start runs the normal simulation. Return to MapMaker restores the editor document, history, tool, selection, and camera. Changes made in Skirmish do not change the editor document. Battle reset restores the exact starting scenario rather than reloading a potentially changed library record.
 
@@ -27,7 +29,7 @@ Portable JSON documents have this envelope:
 ```json
 {
   "format": "2nd-hand-combat-scenario",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "name": "My scenario",
   "description": "Optional description",
   "scenario": {
@@ -39,9 +41,10 @@ Portable JSON documents have this envelope:
     },
     "seed": 1,
     "factions": [
-      { "id": 0, "name": "North", "color": 3235682, "patrolDirection": "forward" },
-      { "id": 1, "name": "South", "color": 10637106, "patrolDirection": "reverse" }
+      { "id": 0, "name": "North", "color": 3235682, "patrolDirection": "forward", "doctrine": {} },
+      { "id": 1, "name": "South", "color": 10637106, "patrolDirection": "reverse", "doctrine": {} }
     ],
+    "groups": [],
     "loadouts": [],
     "units": [],
     "timeLimit": 600
@@ -49,9 +52,9 @@ Portable JSON documents have this envelope:
 }
 ```
 
-This minimal draft has no soldiers and cannot start a battle. The map contains row-major surface cells and vertex elevations, obstacles, and ordered patrol points. Vertex rows have `width + 1` entries. Factions define stable IDs, display names, 24-bit RGB colours, and patrol directions. Scenarios may define named `loadouts` composed of game-wide catalog item IDs and quantities; each unit placement carries a stable ID, faction ID, unit `definitionId`, position, doctrine, and an optional `loadout` override (omitting `loadout` uses the unit type's `defaultLoadout`). `timeLimit` defaults to 600 seconds (10 minutes), accepts numeric limits in seconds (1–3600), or `null` for unlimited battles (toggled via "No time limit"). See [TERRAIN.md](TERRAIN.md) for terrain semantics. Export includes unfinished but structurally safe scenarios. Imports create new local records, never silently overwrite an existing one, and pass runtime format checks and Rust structural analysis before use. Unsupported versions and malformed files produce visible errors. Files are limited to 8 MiB. If storing an import fails, it remains open as an unsaved draft for export or testing.
+This minimal draft has no soldiers and cannot start a battle. The map contains row-major surface cells and vertex elevations, obstacles, and ordered patrol points. Vertex rows have `width + 1` entries. Factions define stable IDs, display names, 24-bit RGB colours, patrol directions, and optional partial `doctrine` overrides. Optional `groups` form a per-faction tree (up to 8 levels deep): each group carries a unique `id`, `name`, `faction`, optional `parent` group ID (same faction, acyclic), optional designated `leader` (a direct member unit ID of that group), and partial `doctrine` overrides. Scenarios may define named `loadouts` composed of game-wide catalog item IDs and quantities; each unit placement carries a stable ID, faction ID, unit `definitionId`, position, optional `group` ID, partial `doctrine` overrides, and an optional `loadout` override (omitting `loadout` uses the unit type's `defaultLoadout`). `timeLimit` defaults to 600 seconds (10 minutes), accepts numeric limits in seconds (1–3600), or `null` for unlimited battles (toggled via "No time limit"). See [TERRAIN.md](TERRAIN.md) for terrain semantics. Export includes unfinished but structurally safe scenarios. Imports create new local records, never silently overwrite an existing one, and pass runtime format checks and Rust structural analysis before use. Unsupported versions and malformed files produce visible errors. Files are limited to 8 MiB. If storing an import fails, it remains open as an unsaved draft for export or testing.
 
-Version 1 and version 2 documents are normalized in memory to version 3 using current Rust catalog defaults (upgrading numeric faction IDs to faction definitions, defaulting `loadouts` to `[]`, and filling absent doctrine fields). Loading does not rewrite stored records or change the IndexedDB schema; save, rename, duplicate, and export produce version 3. Old documents receive the unit type's default loadout. See [INVENTORY.md](INVENTORY.md).
+Version 1, version 2, and version 3 documents are normalized in memory to version 4 using current Rust catalog defaults (upgrading numeric faction IDs to faction definitions with empty `doctrine` overrides, defaulting `groups` and `loadouts` to `[]`, filling absent v1/v2 doctrine fields, and preserving every authored unit doctrine field as explicit v4 overrides so migrated battles produce identical outcomes). Loading does not rewrite stored records or change the IndexedDB schema; save, rename, duplicate, and export produce version 4. Old documents receive the unit type's default loadout. See [INVENTORY.md](INVENTORY.md).
 
 ## Implementation boundaries
 

@@ -20,7 +20,7 @@ impl PositionCandidate {
 
 fn position_score(ctx: &DecisionContext<'_>, p: Point) -> f64 {
     let me = ctx.input.unit;
-    let pref = me.placement.doctrine.position_preference;
+    let pref = me.doctrine.position_preference;
     ctx.threats
         .iter()
         .copied()

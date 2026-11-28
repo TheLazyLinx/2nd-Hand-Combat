@@ -6,6 +6,7 @@ mod consumables;
 mod decisions;
 mod definitions;
 mod dispersion;
+mod groups;
 mod inventory;
 mod item_actions;
 mod map;
@@ -28,6 +29,9 @@ pub use compact_snapshot::{
     COMPACT_FLAG_REVEALED, COMPACT_UNIT_BYTES,
 };
 pub use definitions::{catalog, default_factions};
+pub use groups::{
+    resolve_group_doctrine, resolve_unit_doctrine, ENGINE_MAX_GROUPS, ENGINE_MAX_GROUP_DEPTH,
+};
 pub use types::*;
 pub use validation::{
     analyze_scenario, analyze_scenario_with_rules, analyze_skirmish_scenario, validate_scenario,

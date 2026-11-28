@@ -157,11 +157,12 @@ mod tests {
         let mut map = ArenaMap::flat(16, 8);
         map.surfaces[2 * 16 + 3] = Surface::Mud;
         map.surfaces[2 * 16 + 7] = Surface::Woodland;
-        let doctrine = crate::catalog().default_doctrine;
+        let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
         let scenario = Scenario {
             map,
             seed: 7,
             factions: default_factions(),
+            groups: vec![],
             loadouts: vec![],
             time_limit: Some(60.0),
             units: vec![
@@ -171,6 +172,7 @@ mod tests {
                     definition_id: "infantry".into(),
                     position: Point { x: 3.5, y: 2.5 },
                     doctrine: doctrine.clone(),
+                    group: None,
                     loadout: None,
                 },
                 UnitPlacement {
@@ -179,6 +181,7 @@ mod tests {
                     definition_id: "infantry".into(),
                     position: Point { x: 7.5, y: 2.5 },
                     doctrine,
+                    group: None,
                     loadout: None,
                 },
             ],

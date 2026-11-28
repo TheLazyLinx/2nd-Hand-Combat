@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct Doctrine {
@@ -18,6 +18,181 @@ pub struct Doctrine {
     pub fire_while_moving: bool,
 }
 
+impl Doctrine {
+    /// Applies partial doctrine overrides onto this concrete doctrine in place.
+    pub fn apply_overrides(&mut self, overrides: &DoctrineOverrides) {
+        if let Some(v) = overrides.engagement_distance {
+            self.engagement_distance = v;
+        }
+        if let Some(v) = overrides.fallback_hp {
+            self.fallback_hp = v;
+        }
+        if let Some(v) = overrides.position_preference {
+            self.position_preference = v;
+        }
+        if let Some(v) = overrides.route_preference {
+            self.route_preference = v;
+        }
+        if let Some(ref v) = overrides.grenades {
+            self.grenades = v.clone();
+        }
+        if let Some(ref v) = overrides.medical {
+            self.medical = v.clone();
+        }
+        if let Some(v) = overrides.out_of_ammo_behavior {
+            self.out_of_ammo_behavior = v;
+        }
+        if let Some(v) = overrides.fire_while_moving {
+            self.fire_while_moving = v;
+        }
+    }
+}
+
+/// Partial doctrine overrides applied at faction, group, or unit level (ADR 0010).
+/// Top-level fields are individually overridable; `grenades` and `medical` override as whole sub-structures.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct DoctrineOverrides {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub engagement_distance: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fallback_hp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub position_preference: Option<PositionPreference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub route_preference: Option<RoutePreference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub grenades: Option<GrenadeDoctrine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub medical: Option<MedicalDoctrine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub out_of_ammo_behavior: Option<OutOfAmmoBehavior>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fire_while_moving: Option<bool>,
+}
+
+impl DoctrineOverrides {
+    pub fn from_doctrine(doctrine: &Doctrine) -> Self {
+        Self {
+            engagement_distance: Some(doctrine.engagement_distance),
+            fallback_hp: Some(doctrine.fallback_hp),
+            position_preference: Some(doctrine.position_preference),
+            route_preference: Some(doctrine.route_preference),
+            grenades: Some(doctrine.grenades.clone()),
+            medical: Some(doctrine.medical.clone()),
+            out_of_ammo_behavior: Some(doctrine.out_of_ammo_behavior),
+            fire_while_moving: Some(doctrine.fire_while_moving),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.engagement_distance.is_none()
+            && self.fallback_hp.is_none()
+            && self.position_preference.is_none()
+            && self.route_preference.is_none()
+            && self.grenades.is_none()
+            && self.medical.is_none()
+            && self.out_of_ammo_behavior.is_none()
+            && self.fire_while_moving.is_none()
+    }
+}
+
+impl From<Doctrine> for DoctrineOverrides {
+    fn from(doctrine: Doctrine) -> Self {
+        Self::from_doctrine(&doctrine)
+    }
+}
+
+impl From<&Doctrine> for DoctrineOverrides {
+    fn from(doctrine: &Doctrine) -> Self {
+        Self::from_doctrine(doctrine)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "ts-export",
+    derive(ts_rs::TS),
+    ts(tag = "kind", rename_all = "camelCase")
+)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DoctrineSource {
+    GameDefault,
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    Faction {
+        faction_id: u32,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    Group {
+        group_id: u32,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    Unit {
+        unit_id: u32,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct DoctrineProvenance {
+    pub engagement_distance: DoctrineSource,
+    pub fallback_hp: DoctrineSource,
+    pub position_preference: DoctrineSource,
+    pub route_preference: DoctrineSource,
+    pub grenades: DoctrineSource,
+    pub medical: DoctrineSource,
+    pub out_of_ammo_behavior: DoctrineSource,
+    pub fire_while_moving: DoctrineSource,
+}
+
+impl DoctrineProvenance {
+    pub fn game_default() -> Self {
+        Self {
+            engagement_distance: DoctrineSource::GameDefault,
+            fallback_hp: DoctrineSource::GameDefault,
+            position_preference: DoctrineSource::GameDefault,
+            route_preference: DoctrineSource::GameDefault,
+            grenades: DoctrineSource::GameDefault,
+            medical: DoctrineSource::GameDefault,
+            out_of_ammo_behavior: DoctrineSource::GameDefault,
+            fire_while_moving: DoctrineSource::GameDefault,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedUnitDoctrine {
+    pub unit_id: u32,
+    pub effective: Doctrine,
+    pub provenance: DoctrineProvenance,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedGroupDoctrine {
+    pub group_id: u32,
+    pub effective: Doctrine,
+    pub provenance: DoctrineProvenance,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -28,7 +203,7 @@ pub enum GrenadePolicy {
     EmptyRifleOnly,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct GrenadeDoctrine {
@@ -57,7 +232,7 @@ pub enum MedicalPolicy {
     LowHealth,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct MedicalDoctrine {

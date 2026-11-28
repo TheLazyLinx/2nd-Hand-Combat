@@ -47,7 +47,7 @@ fn can_attack(unit: &Unit) -> bool {
     match unit.combat.behavior {
         Behavior::Engaging | Behavior::Defending => true,
         Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating => {
-            unit.placement.doctrine.fire_while_moving
+            unit.doctrine.fire_while_moving
         }
         Behavior::Searching | Behavior::Dead => false,
     }
@@ -79,7 +79,7 @@ struct ActionContext<'a> {
 
 fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     let u = ctx.unit;
-    let med = &u.placement.doctrine.medical;
+    let med = &u.doctrine.medical;
     let hp_cutoff = u.vitals.max_hp * med.hp_threshold / 100.0;
     if u.vitals.hp > hp_cutoff || u.vitals.hp >= u.vitals.max_hp {
         return None;
@@ -136,7 +136,7 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     if !can_attack(u) || !u.combat.attack_ready() {
         return None;
     }
-    let grenade = &u.placement.doctrine.grenades;
+    let grenade = &u.doctrine.grenades;
     if grenade.policy == GrenadePolicy::Never
         || (grenade.policy == GrenadePolicy::EmptyRifleOnly && u.has_weapon_ammo())
     {

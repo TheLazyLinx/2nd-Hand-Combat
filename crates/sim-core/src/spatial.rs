@@ -346,7 +346,8 @@ mod tests {
             faction,
             definition_id: "infantry".into(),
             position: Point { x, y },
-            doctrine: catalog().default_doctrine,
+            doctrine: catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         });
         if !alive {

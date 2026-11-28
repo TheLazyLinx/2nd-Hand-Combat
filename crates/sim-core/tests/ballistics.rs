@@ -32,7 +32,8 @@ fn armed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> Uni
         faction,
         definition_id: "infantry".into(),
         position,
-        doctrine,
+        doctrine: doctrine.into(),
+        group: None,
         loadout: None,
     }
 }
@@ -43,7 +44,8 @@ fn unarmed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> U
         faction,
         definition_id: "infantry".into(),
         position,
-        doctrine,
+        doctrine: doctrine.into(),
+        group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
     }
 }
@@ -57,6 +59,7 @@ fn single_shot_outcome(
         map,
         seed,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units,
         time_limit: Some(60.0),
@@ -365,6 +368,7 @@ fn same_seed_produces_identical_impacts_and_incremental_cursor_streams_cleanly()
         map,
         seed: 7,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         units: vec![
             armed_unit(1, 0, pt(4.5, 4.5), static_doctrine(12.0)),

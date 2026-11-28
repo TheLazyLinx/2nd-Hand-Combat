@@ -223,6 +223,17 @@ mod ts_export_tests {
             map: ArenaMap::flat(8, 8),
             seed: 1,
             factions: cat.default_factions.clone(),
+            groups: vec![GroupDefinition {
+                id: 1,
+                name: "Alpha Section".into(),
+                faction: 0,
+                parent: None,
+                leader: Some(1),
+                doctrine: DoctrineOverrides {
+                    engagement_distance: Some(6.0),
+                    ..Default::default()
+                },
+            }],
             loadouts: vec![NamedLoadout {
                 name: "Light".into(),
                 entries: vec![LoadoutEntry {
@@ -236,7 +247,8 @@ mod ts_export_tests {
                     faction: 0,
                     definition_id: cat.units[0].id.clone(),
                     position: Point { x: 2.5, y: 2.5 },
-                    doctrine: cat.default_doctrine.clone(),
+                    doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+                    group: Some(1),
                     loadout: None,
                 },
                 UnitPlacement {
@@ -244,7 +256,8 @@ mod ts_export_tests {
                     faction: 1,
                     definition_id: cat.units[0].id.clone(),
                     position: Point { x: 5.5, y: 2.5 },
-                    doctrine: cat.default_doctrine.clone(),
+                    doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+                    group: None,
                     loadout: Some(UnitLoadout::Named {
                         name: "Light".into(),
                     }),
@@ -253,8 +266,36 @@ mod ts_export_tests {
             time_limit: Some(1.0),
         };
         assert_json_keys_match_ts(&decls, "Scenario", &scenario, false);
+        assert_json_keys_match_ts(&decls, "GroupDefinition", &scenario.groups[0], true);
+        assert_json_keys_match_ts(
+            &decls,
+            "GroupDefinition",
+            &GroupDefinition {
+                id: 2,
+                name: "Sub".into(),
+                faction: 0,
+                parent: Some(1),
+                leader: Some(1),
+                doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "DoctrineOverrides",
+            &DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+            false,
+        );
         assert_json_keys_match_ts(&decls, "UnitPlacement", &scenario.units[0], true);
-        assert_json_keys_match_ts(&decls, "UnitPlacement", &scenario.units[1], false);
+        assert_json_keys_match_ts(
+            &decls,
+            "UnitPlacement",
+            &UnitPlacement {
+                group: Some(1),
+                ..scenario.units[1].clone()
+            },
+            false,
+        );
         let unit_loadout_decl = decls
             .get("UnitLoadout")
             .expect("missing TS declaration for UnitLoadout");
@@ -292,6 +333,46 @@ mod ts_export_tests {
 
         let analysis = crate::analyze_scenario(&scenario);
         assert_json_keys_match_ts(&decls, "ScenarioAnalysis", &analysis, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "ResolvedUnitDoctrine",
+            &analysis.unit_doctrines[0],
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "ResolvedGroupDoctrine",
+            &analysis.group_doctrines[0],
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "DoctrineProvenance",
+            &analysis.unit_doctrines[0].provenance,
+            false,
+        );
+        let doctrine_source_decl = decls
+            .get("DoctrineSource")
+            .expect("missing TS declaration for DoctrineSource");
+        for variant in [
+            DoctrineSource::GameDefault,
+            DoctrineSource::Faction {
+                faction_id: 0,
+                name: "North".into(),
+            },
+            DoctrineSource::Group {
+                group_id: 1,
+                name: "Alpha Section".into(),
+            },
+            DoctrineSource::Unit { unit_id: 1 },
+        ] {
+            let val = serde_json::to_value(&variant).expect("serialize DoctrineSource");
+            let kind = val.get("kind").and_then(|v| v.as_str()).expect("kind tag");
+            assert!(
+                doctrine_source_decl.contains(&format!("\"{kind}\"")),
+                "DoctrineSource kind {kind} missing from TS union `{doctrine_source_decl}`"
+            );
+        }
         assert_json_keys_match_ts(&decls, "TerrainCellInfo", &analysis.cells[0], false);
         assert_json_keys_match_ts(
             &decls,
@@ -444,6 +525,8 @@ mod ts_export_tests {
                 IssueCode::InvalidObstacle,
                 IssueCode::ExcessiveObstacleFootprint,
                 IssueCode::NonFiniteValue,
+                IssueCode::GroupCycle,
+                IssueCode::GroupDepthExceeded,
                 IssueCode::TooFewFactions,
                 IssueCode::DuplicateFactionId,
                 IssueCode::InvalidFactionName,
@@ -452,6 +535,16 @@ mod ts_export_tests {
                 IssueCode::InvalidLoadoutName,
                 IssueCode::DuplicateLoadoutName,
                 IssueCode::InvalidLoadout,
+                IssueCode::DuplicateGroupId,
+                IssueCode::InvalidGroupName,
+                IssueCode::UnknownGroupFaction,
+                IssueCode::UnknownGroupParent,
+                IssueCode::GroupParentFactionMismatch,
+                IssueCode::InvalidGroupLeader,
+                IssueCode::UnknownUnitGroup,
+                IssueCode::UnitGroupFactionMismatch,
+                IssueCode::EmptyGroup,
+                IssueCode::GroupWithoutLeader,
                 IssueCode::OverlappingObstacle,
                 IssueCode::BlockedPatrolPoint,
                 IssueCode::DuplicateUnitId,

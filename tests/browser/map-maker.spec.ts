@@ -1,4 +1,5 @@
 ﻿import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { observeWorkers } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -175,4 +176,112 @@ test('Map Maker can add and remove factions and test a three-faction battle in S
   await expect(page.getByRole('button', { name: '#3 East', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('editor-faction-2')).toBeVisible();
+});
+
+test('Map Maker builds a two-level group tree, overrides doctrine with provenance, and tests effective doctrine in Skirmish', async ({
+  page,
+}, info) => {
+  // Place two North soldiers (#1, #2) and one South soldier (#3).
+  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  for (const [factionId, col, row] of [
+    ['0', '3', '4'],
+    ['0', '3', '6'],
+    ['1', '24', '5'],
+  ] as const) {
+    await page.getByLabel('Faction', { exact: true }).selectOption(factionId);
+    await page.getByLabel('Edit column').fill(col);
+    await page.getByLabel('Edit row').fill(row);
+    await page.getByRole('button', { name: 'Apply at coordinates' }).click();
+  }
+
+  // Override faction-level route preference for North.
+  await page.getByTestId('edit-faction-doctrine-0').click();
+  await expect(page.getByTestId('faction-doctrine-editor')).toBeVisible();
+  await page.getByTestId('faction-route-preference').selectOption('protected');
+  await expect(page.getByTestId('faction-source-routePreference')).toHaveText('Faction: North');
+
+  // Create root group "1st Platoon" and override engagement distance to 4.
+  await page.getByTestId('add-group-0').click();
+  await page.getByTestId('group-name').fill('1st Platoon');
+  await page.getByTestId('group-name').press('Tab');
+  await page.getByTestId('group-engagement-distance').fill('4');
+  await expect(page.getByTestId('group-source-engagementDistance')).toHaveText(
+    'Group: 1st Platoon',
+  );
+  await expect(page.getByTestId('group-source-routePreference')).toHaveText('Faction: North');
+
+  // Create child group "Alpha Section" under 1st Platoon and verify inherited values/sources.
+  await page.getByTestId('add-group-0').click();
+  await page.getByTestId('group-name').fill('Alpha Section');
+  await page.getByTestId('group-name').press('Tab');
+  await page.getByTestId('group-parent').selectOption('1');
+  await expect(page.getByTestId('group-engagement-distance')).toHaveValue('4');
+  await expect(page.getByTestId('group-source-engagementDistance')).toHaveText(
+    'Group: 1st Platoon',
+  );
+  await expect(page.getByTestId('group-source-routePreference')).toHaveText('Faction: North');
+
+  // Assign soldiers #1 and #2 to Alpha Section.
+  for (const label of ['#1 North', '#2 North']) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await page.getByTestId('unit-group').selectOption('2');
+  }
+
+  // Set Soldier #1 as designated leader of Alpha Section.
+  await page.getByTestId('select-group-2').click();
+  await page.getByTestId('group-leader').selectOption('1');
+  await expect(page.getByTestId('select-group-2')).toContainText('2u · L#1');
+
+  // Inspect Soldier #1: verify inherited sources, soldier override, and Inherit reset.
+  await page.getByRole('button', { name: '#1 North', exact: true }).click();
+  await expect(page.getByTestId('engagement-distance')).toHaveValue('4');
+  await expect(page.getByTestId('source-engagementDistance')).toHaveText('Group: 1st Platoon');
+  await expect(page.getByTestId('route-preference')).toHaveValue('protected');
+  await expect(page.getByTestId('source-routePreference')).toHaveText('Faction: North');
+  await expect(page.getByTestId('source-fallbackHp')).toHaveText('Game default');
+
+  await page.getByTestId('fallback-hp').fill('60');
+  await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
+  await page.getByTestId('reset-fallbackHp').click();
+  await expect(page.getByTestId('fallback-hp')).toHaveValue('30');
+  await expect(page.getByTestId('source-fallbackHp')).toHaveText('Game default');
+
+  // Apply a soldier-level fallback override while leaving other fields inherited.
+  await page.getByTestId('fallback-hp').fill('55');
+  await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
+
+  // Export v4 JSON and verify partial overrides and group hierarchy.
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const path = info.outputPath('grouped-v4.json');
+  await (await downloaded).saveAs(path);
+  const exportedDoc = JSON.parse(await readFile(path, 'utf8'));
+  expect(exportedDoc.schemaVersion).toBe(4);
+  expect(exportedDoc.scenario.factions[0].doctrine).toEqual({ routePreference: 'protected' });
+  expect(exportedDoc.scenario.groups).toEqual([
+    { id: 1, name: '1st Platoon', faction: 0, doctrine: { engagementDistance: 4 } },
+    { id: 2, name: 'Alpha Section', faction: 0, parent: 1, leader: 1, doctrine: {} },
+  ]);
+  expect(exportedDoc.scenario.units[0].group).toBe(2);
+  expect(exportedDoc.scenario.units[0].doctrine).toEqual({ fallbackHp: 55 });
+  expect(exportedDoc.scenario.units[1].group).toBe(2);
+  expect(exportedDoc.scenario.units[1].doctrine).toEqual({});
+
+  // Test battle in Skirmish: verify effective doctrine, provenance, and real WASM execution.
+  await expect(page.getByRole('button', { name: 'Test battle', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Test battle', exact: true }).click();
+  await expect(page.getByTestId('faction-0')).toContainText('Alpha Section');
+  await page
+    .getByTestId('faction-0')
+    .getByRole('button', { name: /Infantry #1/ })
+    .click();
+  await expect(page.getByTestId('engagement-distance')).toHaveValue('4');
+  await expect(page.getByTestId('source-engagementDistance')).toHaveText('Group: 1st Platoon');
+  await expect(page.getByTestId('route-preference')).toHaveValue('protected');
+  await expect(page.getByTestId('source-routePreference')).toHaveText('Faction: North');
+  await expect(page.getByTestId('fallback-hp')).toHaveValue('55');
+  await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
+
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
 });
