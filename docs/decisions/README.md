@@ -14,6 +14,8 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0006](0006-automated-verification-and-ci.md) | Automated verification, generated contracts, and CI | Accepted | 0A, 0B, 0C |
 | [0007](0007-agent-workflow-and-human-checkpoints.md) | Agent-maintained workflow and human-approval checkpoints | Accepted | 0D |
 | [0008](0008-scaling-spatial-grid-and-storage-layout.md) | Spatial grid, compact binary snapshots, and storage layout evaluation | Accepted | 6 |
+| [0009](0009-two-term-dispersion-and-traced-shots.md) | Two-term angular dispersion and traced shots | Accepted | 9 |
+| [0010](0010-recursive-groups-and-doctrine-inheritance.md) | Recursive groups and doctrine inheritance | Accepted | 10, 11 |
 
 ## Adding or updating records
 

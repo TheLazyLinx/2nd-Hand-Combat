@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 19 November 2026 against `main` `0acc5c8`). Phase 0 (0A–0D), Phase 1, and Phase 2 are complete; Phase 3 is next. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 28 November 2026 against `main` `88b037f`). Phases 0–7 are complete. Sprint C (Phases 8–13) is next; Phases 8–11 are committed and 12–13 are below the cut line. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -272,6 +272,90 @@ Begin only after Phases 1–2 and after measuring 100 / 1,000 / 5,000 units with
 
 ---
 
+## Sprint C — Combat correctness, ballistics, groups, and shared perception (Phases 8–13)
+
+Planned 28 November 2026. Goal: give every shot a real trajectory and give soldiers units, leaders, and a shared picture. These are the foundations that suppression, fatigue, morale, and leadership (next sprint) build on. Agents execute this sprint with [docs/prompts/sprint-c.md](docs/prompts/sprint-c.md), one phase per pull request, in order.
+
+Long-term constraints that shape every phase (do not implement them, but do not design against them):
+- Engagements will eventually span 4 km (attack helicopters) while urban fights need about 1 m detail, possibly in the same battle. Do not add new 1 m-cell assumptions to groups, sharing, events, or fog of war. Use world-space metres and radii, not cell counts.
+- Scenarios will eventually follow one unit through multi-day combat (for example six days). Keep new per-tick work bounded and cadence-staggered.
+- The realistic scale target is a platoon or company per side. The long-term ambition is a division.
+
+**Cut line:** Phases 8–11 are the committed sprint. Phases 12–13 slip to the next sprint if time runs out.
+
+### Phase 8 — Combat correctness
+
+Fix the two open findings that block multiple weapons and correct target choice ([Issue and Bug list.md](Issue%20and%20Bug%20list.md) items 2 and 3).
+
+- [ ] **Target selection (#2):** rifle selection checks visible targets in distance order (then unit ID) until one offers a valid shot, instead of only the nearest visible enemy. Add the seeded regression scenario from the finding: an exposed enemy behind a nearer enemy in shot-blocking cover receives fire.
+- [ ] **Definition-driven sight and movement (#3):** sight, exposure, and detection read eye height and sample heights from the observing and observed units' definitions instead of `INFANTRY_SPEC`. Movement and travel time read the moving unit's speed instead of `SPEED`. Remove the remaining `INFANTRY_SPEC` and `SPEED` uses from `map.rs` hot paths without per-call allocation.
+- [ ] **Weapon-aware approach (#3):** approach and engage decisions use `min(doctrine engagement distance, equipped weapon range)`. Validation and analysis warn when engagement distance exceeds the equipped weapon's range.
+- [ ] Exercise both paths with a test-only second weapon (short range) and a test-only unit definition (different speed and eye height), using `#[cfg(test)]` catalog entries. Do not add player-facing content.
+- [ ] Update [Issue and Bug list.md](Issue%20and%20Bug%20list.md) to mark items 2 and 3 resolved with the fixing commit.
+- [ ] Expected impact: the #3 work leaves fingerprints unchanged (one rifle, one unit type). The #2 fix may change them. Any change needs a before/after doctrine report and human approval (checkpoint 3).
+
+### Phase 9 — Two-term dispersion and traced shots
+
+Implements [ADR 0009](docs/decisions/0009-two-term-dispersion-and-traced-shots.md).
+
+- [ ] Catalog fields: `WeaponSpec.dispersion_moa`, `WeaponSpec.max_range` (separate from effective `range`), `UnitSpec.marksmanship_moa`, `UnitSpec.muzzle_height`, `UnitSpec.body_radius`, `UnitSpec.body_height`, throw dispersion for grenades, and `SurfaceDefinition` vegetation height and stop chance per metre. Remove `WeaponSpec.hit_chance`. Re-specify `moving_fire_multiplier` as a shooter-term dispersion multiplier (still `1.0`).
+- [ ] Dispersion math in one small module: MOA ↔ radians, the 50%-circle-diameter convention, quadrature combination, seeded Box–Muller draws in unit-ID order. A modifier list on the shooter term with only the moving modifier active, plus documented reserved slots (stance, fatigue, suppression, morale).
+- [ ] 3D shot trace through the terrain grid (reusing the Phase 1 traversal kernel) with first-hit collision against bodies of any faction except the shooter, obstacles, ground, and vegetation. Hits damage whoever is struck.
+- [ ] Grenades: dispersed landing point. Fragment damage to every soldier in radius with a clear segment from 0.3 m above the landing point. The doctrine safety check stays on the aim point.
+- [ ] Bounded impact events for shots and blasts, carried with JSON and compact snapshots, with generated TypeScript types. Renderer draws short-lived tracers and impact marks from events only (rendering never decides hits).
+- [ ] Provisional calibration of `marksmanship_moa` and `dispersion_moa` so the standard doctrine suite still discriminates between doctrines at current map scale. Record the chosen values and the reasoning in [INVENTORY.md](INVENTORY.md) or [TERRAIN.md](TERRAIN.md) as provisional.
+- [ ] Tests (native): hit rate falls with range for a fixed exposed target across many seeds. A target behind partial cover is hit less and the wall records impacts. A friendly standing on the line of fire can be hit. Vegetation stops some rounds. A grenade blast behind a wall does not damage a soldier on the far side. The same seed gives the same impacts. The quadrature result is checked numerically against known values.
+- [ ] Benchmarks: all [ADR 0001](docs/decisions/0001-performance-targets.md) native targets still met at 8 v 8. Record `sweep-1000-contact` before and after.
+- [ ] Update TERRAIN.md, INVENTORY.md, and MVP.md text that describes hit chance (MVP.md is a scope document: checkpoint 5). Outcome fingerprints will change: checkpoint 3, with before/after doctrine reports.
+
+### Phase 10 — Recursive groups and doctrine inheritance
+
+Implements [ADR 0010](docs/decisions/0010-recursive-groups-and-doctrine-inheritance.md) (data model and doctrine only; no behaviour change).
+
+- [ ] Scenario schema v4: `groups` (`id`, `name`, `faction`, `parent`, `leader`, doctrine overrides), faction doctrine overrides, `UnitPlacement.group`, `UnitPlacement.doctrine` as overrides. Checkpoint 2.
+- [ ] Rust validation and analysis issues for every rule in ADR 0010, with typed `IssueCode`s. Structurally unsafe documents (cycles, depth beyond the limit) are rejected before terrain queries. Recoverable problems stay editable drafts.
+- [ ] Doctrine resolution at `Battle::new` and in `analyze_scenario`, with per-field provenance (game default, faction, group name, or unit) available to Map Maker.
+- [ ] Acting-leader query (designated leader if alive, else the lowest-ID living direct member) with unit tests. No behaviour uses it yet.
+- [ ] Migration v3 → v4 (and v1/v2 through v3) in memory in `scenario-library.ts` without rewriting stored records. Browser tests for v1, v2, and v3 documents from IndexedDB and JSON.
+- [ ] Map Maker: create, rename, and delete groups; set a parent; assign selected soldiers; set a leader; edit group and faction doctrine overrides; show effective doctrine with its source. Skirmish shows effective doctrine. Per-soldier editing stays available.
+- [ ] Invariant test: every built-in preset and every fingerprinted doctrine scenario, migrated to v4, produces **identical** fingerprints. Phase 10 must not change outcomes.
+- [ ] Update MAP_MAKER.md. Update SCOPE.md and MVP.md wording for command hierarchies (checkpoint 5).
+
+### Phase 11 — Contact sharing along the group tree
+
+- [ ] Record the sharing and fog-of-war design as ADR 0011 at the start of this phase, following ADR 0010's channel rules and the items below.
+- [ ] Definitions: `UnitSpec.voice_range` (provisional 25 m) and `UnitSpec.report_delay_seconds` (provisional 2 s) as world-space values, with a per-hop position error in `TUNING`.
+- [ ] Channels: direct members of the same group with each other, and each group's acting leader with its parent group's acting leader. A pair exchanges only while within voice range. Ungrouped soldiers share nothing.
+- [ ] Shared contact record: enemy ID, the position **as observed by the original observer at the time of observation** (never a live position), observation tick, hop count, and position error radius. Each hop adds the report delay and error.
+- [ ] Receivers store reports in `PerceptionMemory` tagged `Reported`. A unit's own sighting always supersedes reports of the same or older observation tick. Reports expire on the existing memory expiry measured from the observation tick. Reported contacts drive investigation, approach, and protected routing like remembered threats, and can never be fired at directly.
+- [ ] Sharing runs on a staggered lower cadence with bounded work (iterate group membership, not all units).
+- [ ] Snapshots expose the inspected unit's contacts with their source (seen or reported, age, hops, error) for the UI.
+- [ ] Tests (native): a member without line of sight learns of an enemy seen by a group-mate within voice range and acts on it. The same pair outside voice range does not. Reports arrive only after the delay. A report relays from a section to its platoon leader only when the two leaders are in range. Reported positions equal the observed position plus bounded error, never the enemy's later true position (no-unseen-enemy-leak invariant). An ungrouped battle is identical with and without the sharing system. Same seed, same result.
+- [ ] Add a company-scale benchmark scenario (around 120 v 120 in a three-level group tree) to `sim-bench`. Record baseline timings. No pass/fail gate yet beyond the existing 8 v 8 targets.
+- [ ] MVP.md currently states soldiers do not share sightings: update it (checkpoint 5). Grouped-scenario fingerprints are new; existing fingerprints must not change.
+
+*Cut line: Phases 12–13 may slip to the next sprint.*
+
+### Phase 12 — Fog of war for the viewed unit
+
+- [ ] Viewer selection in Skirmish and Map Maker test battles: All-seeing (default, matches today), a faction, or a group (that group and its descendants). The viewer can change during a battle. It is presentation only and never changes simulation state.
+- [ ] Rust computes the viewer's known contacts: the union of viewer units' current sightings and memories (seen and reported), deduplicated by enemy ID, keeping the freshest. In non-omniscient views, snapshots omit live state for enemies no viewer unit currently sees, so the browser never holds information the viewer does not have.
+- [ ] Renderer: currently seen enemies drawn normally, reported contacts as hollow markers with error rings, last-known contacts as fading ghosts with age. Impact events whose shooter the viewer cannot see omit the origin.
+- [ ] Tests: native tests that viewer changes leave outcomes identical. Browser test that an enemy behind a wall is absent from a faction-view snapshot and the rendered field, and present in All-seeing.
+
+### Phase 13 — Deployment and forward decision records
+
+- [ ] GitHub Pages workflow that builds `dist/` with the same pinned toolchain and checksum-verified `wasm-pack` as `verify.yml`, sets the Vite base path for the project site, and deploys on pushes to `main` after verification passes. Use only SHA-pinned official `actions/*` actions and flag them in the handoff. Enabling Pages in repository settings is a human step.
+- [ ] Add the play link to README.md once the site is live.
+- [ ] ADR 0012 (Proposed): world scale and terrain resolution for kilometre-range engagements alongside metre-scale urban detail. Compare chunked multi-resolution grids with a coarse heightfield plus building geometry. Cover altitude for air units, ray cost versus ray length, navigation, map size limits, Map Maker, and migration of existing presets and of the Phase 9 provisional calibration.
+- [ ] ADR 0013 (Proposed): time compression for multi-day sequences. Cover contact versus quiet step regimes, event wake-ups, determinism across regime switches, and real-world rates for food, water, exertion, and sleep debt.
+
+### Not in Sprint C
+
+Issue list items 1 (rename overwrite) and 4 (unenforced performance checks); stance; suppression; fatigue; morale states; leadership effects; 1914 setting content; random map generation; new terrain surfaces; terrain damage; radios.
+
+---
+
 ## Phase order and dependencies
 
 ```mermaid
@@ -289,6 +373,13 @@ flowchart LR
   P3 --> P6["6 Many units"]
   P0A --> P7["7 Frontend & Svelte 5"]
   P3 --> P7
+  P7 --> P8["8 Combat correctness"]
+  P8 --> P9["9 Dispersion & traced shots"]
+  P8 --> P10["10 Groups & doctrine inheritance"]
+  P10 --> P11["11 Contact sharing"]
+  P11 --> P12["12 Fog of war"]
+  P9 -.-> P12
+  P7 --> P13["13 Deploy & forward ADRs"]
 ```
 
 Notes for parallel work:
@@ -316,5 +407,8 @@ Notes for parallel work:
 | 7 | New dev dependencies | Approved: `ts-rs` or `specta`, Prettier + ESLint + `prettier-plugin-svelte`, `cargo-deny` | 0A, 0B |
 | 8 | Human approval checkpoints | Approved: new deps, schema version bump, doctrine meaning / fingerprint change, loosened/deleted tests, scope docs, new assets | 0D |
 | 9 | Storage layout (`Vec<Unit>` vs ECS) | Keep componentized `Vec<Unit>` + packed 32-byte `SpatialEntry` CSR grid; no ECS crate ([ADR 0008](docs/decisions/0008-scaling-spatial-grid-and-storage-layout.md)) | 6 |
+| 10 | Accuracy model | Weapon MOA and shooter MOA combined in quadrature; every shot traced in 3D; misses hit whatever is on the line ([ADR 0009](docs/decisions/0009-two-term-dispersion-and-traced-shots.md)) | 9 |
+| 11 | Unit organisation | Recursive group tree with acting leaders; doctrine inherited game → faction → groups → unit; schema v4 ([ADR 0010](docs/decisions/0010-recursive-groups-and-doctrine-inheritance.md)) | 10, 11 |
+| 12 | World scale | One world unit stays one real metre; terrain resolution, not the unit, changes for long ranges (ADR 0012, Phase 13) | 13 |
 
 Still open: which machine serves as the reference "mid-range laptop" for browser measurements, and mobile targets.
