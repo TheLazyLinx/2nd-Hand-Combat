@@ -89,7 +89,15 @@ pub(crate) fn write_units(
             .perception
             .target
             .and_then(|id| find_living_unit_by_id(units, id))
-            .map(|other| 1.0 - map::shot_fraction_t(terrain, other.nav.position, u.nav.position));
+            .map(|other| {
+                1.0 - map::shot_fraction_t(
+                    terrain,
+                    other.nav.position,
+                    u.nav.position,
+                    other.def,
+                    u.def,
+                )
+            });
         let mut flags = 0u8;
         if revealed {
             flags |= COMPACT_FLAG_REVEALED;

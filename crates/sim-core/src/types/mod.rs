@@ -452,6 +452,7 @@ mod ts_export_tests {
                 IssueCode::NoPatrolPoints,
                 IssueCode::SteepTransitions,
                 IssueCode::DisconnectedRegions,
+                IssueCode::EngagementDistanceExceedsWeaponRange,
             ],
         );
         assert_enum_variants_match_ts(

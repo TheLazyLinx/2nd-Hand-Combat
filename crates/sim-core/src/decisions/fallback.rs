@@ -33,16 +33,26 @@ impl FallbackCandidate {
 }
 
 fn safety(ctx: &DecisionContext<'_>, p: Point) -> (f64, f64) {
+    let me = ctx.input.unit;
     let exposure = ctx
         .threats
         .iter()
         .copied()
-        .map(|enemy| map::exposure_t(ctx.terrain, enemy, p, ctx.revealed))
+        .map(|enemy| {
+            map::exposure_t(
+                ctx.terrain,
+                enemy.position,
+                p,
+                enemy.def,
+                me.def,
+                ctx.revealed,
+            )
+        })
         .fold(0.0_f64, f64::max);
     let nearest = ctx
         .threats
         .iter()
-        .map(|enemy| p.distance(*enemy))
+        .map(|enemy| p.distance(enemy.position))
         .fold(f64::INFINITY, f64::min);
     (1.0 - exposure, nearest)
 }
@@ -64,7 +74,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     let current = safety(ctx, me.nav.position);
     if let (Some(goal), Some(old_threat)) = (me.nav.fallback_goal, me.nav.fallback_threat) {
         let safe = safety(ctx, goal);
-        if old_threat.distance(enemy) < TUNING.threat_moved_distance
+        if old_threat.distance(enemy.position) < TUNING.threat_moved_distance
             && (safe.0 > current.0 + tol
                 || (safe.0 >= current.0 - tol
                     && me.nav.position.distance(goal) > TUNING.fallback_arrive_distance)
@@ -114,14 +124,8 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         }
     }
 
-    scratch.run_dijkstra(
-        ctx.terrain,
-        me.nav.position,
-        ctx.threats,
-        ctx.preference,
-        ctx.revealed,
-        Some(&targets),
-    );
+    let params = ctx.search_params();
+    scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
 
     let mut best: Option<FallbackCandidate> = None;
     for p in targets {

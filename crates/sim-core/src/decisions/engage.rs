@@ -21,18 +21,18 @@ impl ApproachCandidate {
 pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) -> Option<Decision> {
     let me = ctx.input.unit;
     let enemy = ctx.input.visible_enemy?;
-    let engagement_distance = me.placement.doctrine.engagement_distance;
-    let distance = me.nav.position.distance(enemy);
+    let engagement_distance = me.effective_engagement_distance();
+    let distance = me.nav.position.distance(enemy.position);
     if distance <= engagement_distance {
         return None;
     }
 
     let ratio = (distance - engagement_distance) / distance;
     let desired = Point {
-        x: me.nav.position.x + (enemy.x - me.nav.position.x) * ratio,
-        y: me.nav.position.y + (enemy.y - me.nav.position.y) * ratio,
+        x: me.nav.position.x + (enemy.position.x - me.nav.position.x) * ratio,
+        y: me.nav.position.y + (enemy.position.y - me.nav.position.y) * ratio,
     };
-    if map::travel_time_t(ctx.terrain, me.nav.position, desired).is_some() {
+    if map::travel_time_t(ctx.terrain, me.nav.position, desired, me.def.speed).is_some() {
         return Some(Decision::move_to(
             Behavior::Advancing,
             desired,
@@ -45,7 +45,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     // Only cells within engagement_distance of the enemy can be valid firing positions.
     let map = ctx.terrain.map;
     let width = ctx.terrain.cache.width;
-    let (x0, x1, y0, y1) = grid_window(map, enemy, engagement_distance);
+    let (x0, x1, y0, y1) = grid_window(map, enemy.position, engagement_distance);
     let mut firing_cells = Vec::new();
     for y in y0..=y1 {
         let row = y as usize * width;
@@ -57,8 +57,15 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
                 x: x as f64 + 0.5,
                 y: y as f64 + 0.5,
             };
-            if p.distance(enemy) <= engagement_distance
-                && map::exposure_t(ctx.terrain, p, enemy, ctx.input.visible_enemy_revealed) > 0.0
+            if p.distance(enemy.position) <= engagement_distance
+                && map::exposure_t(
+                    ctx.terrain,
+                    p,
+                    enemy.position,
+                    me.def,
+                    enemy.def,
+                    ctx.input.visible_enemy_revealed,
+                ) > 0.0
             {
                 firing_cells.push(p);
             }

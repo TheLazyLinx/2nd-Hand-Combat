@@ -4,11 +4,7 @@
 //! every query accelerated by `TerrainCache` must match the uncached reference oracles in
 //! `oracles.rs` for obstacle occlusion, corner grazing, swept-radius clearance, and travel times.
 
-use crate::{
-    definitions::{surface_definition, SPEED},
-    map,
-    types::*,
-};
+use crate::{definitions::surface_definition, map, types::*};
 
 /// 8-connected neighbor directions matching `navigation::Search` expansion order.
 pub(crate) const DIRS: [(i32, i32); 8] = [
@@ -22,8 +18,8 @@ pub(crate) const DIRS: [(i32, i32); 8] = [
     (1, -1),
 ];
 
-/// Maximum possible unit travel speed on any surface/slope (`1.3` speed multiplier cap * `SPEED`).
-pub(crate) const MAX_SPEED: f64 = 1.3 * SPEED;
+/// Maximum combined surface and slope speed multiplier (`1.3` cap in `map.rs`).
+pub(crate) const MAX_TERRAIN_SPEED_MULTIPLIER: f64 = 1.3;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CellSurface {
@@ -45,7 +41,7 @@ pub(crate) struct TerrainCache {
     pub occupied: Vec<bool>,
     pub obstacle_height: Vec<f64>,
     pub cell_surfaces: Vec<CellSurface>,
-    pub neighbor_time: Vec<[f64; 8]>,
+    pub neighbor_distance: Vec<[f64; 8]>,
     pub dir_offsets: [isize; 8],
     pub has_obstacles: bool,
     pub is_flat: bool,
@@ -61,7 +57,7 @@ pub(crate) struct TerrainCache {
 impl TerrainCache {
     pub(crate) fn new(map: &ArenaMap) -> Self {
         let mut cache = Self::without_neighbors(map);
-        cache.build_neighbor_times(map);
+        cache.build_neighbor_distances(map);
         cache
     }
 
@@ -116,7 +112,7 @@ impl TerrainCache {
             occupied,
             obstacle_height,
             cell_surfaces,
-            neighbor_time: Vec::new(),
+            neighbor_distance: Vec::new(),
             dir_offsets,
             has_obstacles,
             is_flat,
@@ -134,11 +130,11 @@ impl TerrainCache {
         }
     }
 
-    fn build_neighbor_times(&mut self, map: &ArenaMap) {
+    fn build_neighbor_distances(&mut self, map: &ArenaMap) {
         let width = self.width;
         let height = self.height;
         let len = width * height;
-        let mut neighbor_time = vec![[f64::INFINITY; 8]; len];
+        let mut neighbor_distance = vec![[f64::INFINITY; 8]; len];
         let terrain = Terrain { map, cache: self };
 
         for y in 0..height {
@@ -174,13 +170,13 @@ impl TerrainCache {
                         x: nxu as f64 + 0.5,
                         y: nyu as f64 + 0.5,
                     };
-                    if let Some(time) = map::segment_travel_time(terrain, from, to) {
-                        neighbor_time[from_idx][dir] = time;
+                    if let Some(dist) = map::segment_terrain_distance(terrain, from, to) {
+                        neighbor_distance[from_idx][dir] = dist;
                     }
                 }
             }
         }
-        self.neighbor_time = neighbor_time;
+        self.neighbor_distance = neighbor_distance;
     }
 
     #[inline]
@@ -204,8 +200,8 @@ impl TerrainCache {
     }
 
     #[inline]
-    pub(crate) fn neighbor_times(&self, index: usize) -> &[f64; 8] {
-        &self.neighbor_time[index]
+    pub(crate) fn neighbor_distances(&self, index: usize) -> &[f64; 8] {
+        &self.neighbor_distance[index]
     }
 
     #[cfg(test)]

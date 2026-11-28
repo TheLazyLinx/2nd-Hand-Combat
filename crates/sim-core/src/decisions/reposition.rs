@@ -19,15 +19,26 @@ impl PositionCandidate {
 }
 
 fn position_score(ctx: &DecisionContext<'_>, p: Point) -> f64 {
-    let pref = ctx.input.unit.placement.doctrine.position_preference;
+    let me = ctx.input.unit;
+    let pref = me.placement.doctrine.position_preference;
     ctx.threats
         .iter()
         .copied()
         .map(|enemy| match pref {
-            PositionPreference::Balanced => map::exposure_t(ctx.terrain, enemy, p, ctx.revealed),
-            PositionPreference::Cover => map::shot_fraction_t(ctx.terrain, enemy, p),
+            PositionPreference::Balanced => map::exposure_t(
+                ctx.terrain,
+                enemy.position,
+                p,
+                enemy.def,
+                me.def,
+                ctx.revealed,
+            ),
+            PositionPreference::Cover => {
+                map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.def, me.def)
+            }
             PositionPreference::Concealment => {
-                1.0 / (1.0 + map::spotting_cost_t(ctx.terrain, enemy, p))
+                1.0 / (1.0
+                    + map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.def, me.def))
             }
         })
         .fold(0.0_f64, f64::max)
@@ -36,8 +47,8 @@ fn position_score(ctx: &DecisionContext<'_>, p: Point) -> f64 {
 pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) -> Option<Decision> {
     let me = ctx.input.unit;
     let enemy = ctx.input.visible_enemy?;
-    let engagement_distance = me.placement.doctrine.engagement_distance;
-    if me.nav.position.distance(enemy) > engagement_distance {
+    let engagement_distance = me.effective_engagement_distance();
+    if me.nav.position.distance(enemy.position) > engagement_distance {
         return None;
     }
 
@@ -46,8 +57,15 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     if let Some(goal) = me.nav.goal {
         if me.combat.behavior == Behavior::Advancing
             && me.nav.position.distance(goal) > TUNING.advance_arrive_distance
-            && goal.distance(enemy) <= engagement_distance
-            && map::exposure_t(ctx.terrain, goal, enemy, ctx.input.visible_enemy_revealed) > 0.0
+            && goal.distance(enemy.position) <= engagement_distance
+            && map::exposure_t(
+                ctx.terrain,
+                goal,
+                enemy.position,
+                me.def,
+                enemy.def,
+                ctx.input.visible_enemy_revealed,
+            ) > 0.0
             && position_score(ctx, goal) <= current + tol
         {
             return Some(Decision::move_to(
@@ -77,8 +95,15 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
                 y: y as f64 + 0.5,
             };
             if me.nav.position.distance(p) > radius
-                || p.distance(enemy) > engagement_distance
-                || map::exposure_t(ctx.terrain, p, enemy, ctx.input.visible_enemy_revealed) <= 0.0
+                || p.distance(enemy.position) > engagement_distance
+                || map::exposure_t(
+                    ctx.terrain,
+                    p,
+                    enemy.position,
+                    me.def,
+                    enemy.def,
+                    ctx.input.visible_enemy_revealed,
+                ) <= 0.0
             {
                 continue;
             }
@@ -99,14 +124,8 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     }
 
     let targets: Vec<_> = candidates.iter().map(|(p, _)| *p).collect();
-    scratch.run_dijkstra(
-        ctx.terrain,
-        me.nav.position,
-        ctx.threats,
-        ctx.preference,
-        ctx.revealed,
-        Some(&targets),
-    );
+    let params = ctx.search_params();
+    scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
 
     let mut best: Option<PositionCandidate> = None;
     for (p, score) in candidates {

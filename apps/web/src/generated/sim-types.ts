@@ -122,7 +122,8 @@ export type IssueCode =
   | 'emptyFaction'
   | 'noPatrolPoints'
   | 'steepTransitions'
-  | 'disconnectedRegions';
+  | 'disconnectedRegions'
+  | 'engagementDistanceExceedsWeaponRange';
 export type IssueSeverity = 'error' | 'warning';
 export type ItemCategory = 'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water';
 export type ItemDefinition = {

@@ -5,7 +5,7 @@
 //! (solid obstacles block at `>=`, ground blocks at `>`, corner grazing blocks both directions).
 
 use crate::{
-    definitions::{surface_definition, INFANTRY_SPEC, SPEED},
+    definitions::{surface_definition, UnitSpec},
     terrain::Terrain,
     types::*,
 };
@@ -318,51 +318,87 @@ pub(crate) fn visible_t(t: Terrain<'_>, a: Point, b: Point, ah: f64, bh: f64) ->
     eval_rays_t(t, a, b, cuts.as_slice(), [ga + ah], [gb + bh], true)[0]
 }
 
-pub(crate) fn clear_t(t: Terrain<'_>, a: Point, b: Point) -> bool {
-    visible_t(t, a, b, INFANTRY_SPEC.eye_height, INFANTRY_SPEC.eye_height)
+pub(crate) fn clear_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    observer: &UnitSpec,
+    target: &UnitSpec,
+) -> bool {
+    visible_t(t, a, b, observer.eye_height, target.eye_height)
 }
 
-pub(crate) fn shot_fraction_t(t: Terrain<'_>, a: Point, b: Point) -> f64 {
+pub(crate) fn shot_fraction_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    shooter: &UnitSpec,
+    target: &UnitSpec,
+) -> f64 {
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
     let cuts = breaks(t.map, a, b);
-    let th = INFANTRY_SPEC.target_heights;
+    let th = target.target_heights;
     let open = eval_rays_t(
         t,
         a,
         b,
         cuts.as_slice(),
-        [ga + INFANTRY_SPEC.muzzle_height; 3],
+        [ga + shooter.muzzle_height; 3],
         [gb + th[0], gb + th[1], gb + th[2]],
         false,
     );
     open.into_iter().filter(|ok| *ok).count() as f64 / 3.0
 }
 
-pub(crate) fn spotting_cost_t(t: Terrain<'_>, a: Point, b: Point) -> f64 {
+pub(crate) fn spotting_cost_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    observer: &UnitSpec,
+    target: &UnitSpec,
+) -> f64 {
     let cuts = breaks(t.map, a, b);
-    spotting_cost_with_cuts_t(t, a, b, cuts.as_slice())
+    spotting_cost_with_cuts_t(
+        t,
+        a,
+        b,
+        cuts.as_slice(),
+        observer.eye_height,
+        target.eye_height,
+    )
 }
 
-fn spotting_cost_with_cuts_t(t: Terrain<'_>, a: Point, b: Point, cuts: &[f64]) -> f64 {
+fn spotting_cost_with_cuts_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    cuts: &[f64],
+    observer_eye: f64,
+    target_eye: f64,
+) -> f64 {
     let len = a.distance(b);
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    let eye = INFANTRY_SPEC.eye_height;
-    let za = ga + eye;
-    let zb = gb + eye;
-    let is_flat = t.cache.is_flat;
+    let za = ga + observer_eye;
+    let zb = gb + target_eye;
+    let is_flat_ray = t.cache.is_flat && (observer_eye - target_eye).abs() < EPS;
     let mut cost = 0.0;
     for pair in cuts.windows(2) {
         let mid = (pair[0] + pair[1]) * 0.5;
         let def = t.cache.cell_surface(point(a, b, mid));
         let mut fraction = 0.0;
         if def.veg_height > 0.0 {
-            if is_flat {
-                fraction = if def.veg_height >= eye { 1.0 } else { 0.0 };
+            if is_flat_ray {
+                fraction = if def.veg_height >= observer_eye {
+                    1.0
+                } else {
+                    0.0
+                };
             } else {
                 let delta = |u: f64| {
-                    ground_height(t.map, point(a, b, u)) + def.veg_height - (za + (zb - za) * u)
+                    t.cache.ground_height(t.map, point(a, b, u)) + def.veg_height
+                        - (za + (zb - za) * u)
                 };
                 let d0 = delta(pair[0]);
                 let d1 = delta(pair[1]);
@@ -385,45 +421,75 @@ fn spotting_cost_with_cuts_t(t: Terrain<'_>, a: Point, b: Point, cuts: &[f64]) -
     cost
 }
 
-pub(crate) fn detectable_t(t: Terrain<'_>, a: Point, b: Point, revealed: bool) -> bool {
+pub(crate) fn detectable_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    observer: &UnitSpec,
+    target: &UnitSpec,
+    revealed: bool,
+) -> bool {
     let distance = a.distance(b);
-    let spotting_range = INFANTRY_SPEC.spotting_range;
+    let spotting_range = observer.spotting_range;
     if distance > spotting_range {
         return false;
     }
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    let eye = INFANTRY_SPEC.eye_height;
     let cuts = breaks(t.map, a, b);
-    if !eval_rays_t(t, a, b, cuts.as_slice(), [ga + eye], [gb + eye], true)[0] {
+    if !eval_rays_t(
+        t,
+        a,
+        b,
+        cuts.as_slice(),
+        [ga + observer.eye_height],
+        [gb + target.eye_height],
+        true,
+    )[0]
+    {
         return false;
     }
     revealed
         || distance <= 2.0
-        || spotting_cost_with_cuts_t(t, a, b, cuts.as_slice()) <= spotting_range + EPS
+        || spotting_cost_with_cuts_t(
+            t,
+            a,
+            b,
+            cuts.as_slice(),
+            observer.eye_height,
+            target.eye_height,
+        ) <= spotting_range + EPS
 }
 
 /// Detection multiplied by target exposure, sharing break points and grid traversal for all four rays.
-/// Matches `if detectable_t(t, a, b, revealed) { shot_fraction_t(t, a, b) } else { 0.0 }`.
-pub(crate) fn exposure_t(t: Terrain<'_>, a: Point, b: Point, revealed: bool) -> f64 {
+/// Matches `if detectable_t(t, a, b, shooter, target, revealed) { shot_fraction_t(t, a, b, shooter, target) } else { 0.0 }`.
+pub(crate) fn exposure_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    shooter: &UnitSpec,
+    target: &UnitSpec,
+    revealed: bool,
+) -> f64 {
     let distance = a.distance(b);
-    let spotting_range = INFANTRY_SPEC.spotting_range;
+    let spotting_range = shooter.spotting_range;
     if distance > spotting_range {
         return 0.0;
     }
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    let eye = INFANTRY_SPEC.eye_height;
-    let muzzle = INFANTRY_SPEC.muzzle_height;
-    let th = INFANTRY_SPEC.target_heights;
+    let eye_a = shooter.eye_height;
+    let eye_b = target.eye_height;
+    let muzzle = shooter.muzzle_height;
+    let th = target.target_heights;
     let cuts = breaks(t.map, a, b);
     let open = eval_rays_t(
         t,
         a,
         b,
         cuts.as_slice(),
-        [ga + eye, ga + muzzle, ga + muzzle, ga + muzzle],
-        [gb + eye, gb + th[0], gb + th[1], gb + th[2]],
+        [ga + eye_a, ga + muzzle, ga + muzzle, ga + muzzle],
+        [gb + eye_b, gb + th[0], gb + th[1], gb + th[2]],
         true,
     );
     if !open[0] {
@@ -431,7 +497,7 @@ pub(crate) fn exposure_t(t: Terrain<'_>, a: Point, b: Point, revealed: bool) -> 
     }
     if !revealed
         && distance > 2.0
-        && spotting_cost_with_cuts_t(t, a, b, cuts.as_slice()) > spotting_range + EPS
+        && spotting_cost_with_cuts_t(t, a, b, cuts.as_slice(), eye_a, eye_b) > spotting_range + EPS
     {
         return 0.0;
     }
@@ -583,10 +649,11 @@ pub(crate) fn ground_traversable(m: &ArenaMap, a: Point, b: Point) -> bool {
         .all(|pair| multiplier(m, point(a, b, pair[0]), point(a, b, pair[1])) > 0.0)
 }
 
-/// Travel time along an already sweep-cleared segment `a -> b` (used to precompute neighbor edges).
-pub(crate) fn segment_travel_time(t: Terrain<'_>, a: Point, b: Point) -> Option<f64> {
+/// Speed-independent terrain-weighted distance along an already sweep-cleared segment `a -> b`.
+/// Divide by a unit's `speed` to obtain travel time in seconds.
+pub(crate) fn segment_terrain_distance(t: Terrain<'_>, a: Point, b: Point) -> Option<f64> {
     let cuts = breaks(t.map, a, b);
-    let mut time = 0.0;
+    let mut dist = 0.0;
     for pair in cuts.as_slice().windows(2) {
         let p = point(a, b, pair[0]);
         let q = point(a, b, pair[1]);
@@ -594,21 +661,27 @@ pub(crate) fn segment_travel_time(t: Terrain<'_>, a: Point, b: Point) -> Option<
         if speed <= 0.0 {
             return None;
         }
-        time += p.distance(q) / (speed * SPEED);
+        dist += p.distance(q) / speed;
     }
-    Some(time)
+    Some(dist)
 }
 
-pub(crate) fn travel_time_t(t: Terrain<'_>, a: Point, b: Point) -> Option<f64> {
-    if !sweep_clear_t(t, a, b) {
+pub(crate) fn travel_time_t(t: Terrain<'_>, a: Point, b: Point, base_speed: f64) -> Option<f64> {
+    if base_speed <= 0.0 || !sweep_clear_t(t, a, b) {
         return None;
     }
-    segment_travel_time(t, a, b)
+    segment_terrain_distance(t, a, b).map(|dist| dist / base_speed)
 }
 
 /// Single-pass advancement along `a -> b` with time budget `budget`, preserving whole-segment validity.
-pub(crate) fn advance_toward_t(t: Terrain<'_>, a: Point, b: Point, budget: f64) -> (Point, f64) {
-    if budget <= 0.0 || !sweep_clear_t(t, a, b) {
+pub(crate) fn advance_toward_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    budget: f64,
+    base_speed: f64,
+) -> (Point, f64) {
+    if budget <= 0.0 || base_speed <= 0.0 || !sweep_clear_t(t, a, b) {
         return (a, 0.0);
     }
     let cuts = breaks(t.map, a, b);
@@ -622,7 +695,7 @@ pub(crate) fn advance_toward_t(t: Terrain<'_>, a: Point, b: Point, budget: f64) 
             return (a, 0.0);
         }
         if stopped.is_none() {
-            let time = p.distance(q) / (speed * SPEED);
+            let time = p.distance(q) / (speed * base_speed);
             if spent + time > budget {
                 stopped = Some((point(p, q, (budget - spent) / time), budget));
             } else {
@@ -633,7 +706,7 @@ pub(crate) fn advance_toward_t(t: Terrain<'_>, a: Point, b: Point, budget: f64) 
     stopped.unwrap_or((b, spent))
 }
 
-// Convenience wrappers for standalone tests that operate on a raw `&ArenaMap`.
+// Convenience wrappers for standalone tests that operate on a raw `&ArenaMap` with baseline infantry metrics.
 #[cfg(test)]
 pub(crate) fn blocked(m: &ArenaMap, p: Point) -> bool {
     let cache = TerrainCache::without_neighbors(m);
@@ -647,37 +720,44 @@ pub(crate) fn visible(m: &ArenaMap, a: Point, b: Point, ah: f64, bh: f64) -> boo
 #[cfg(test)]
 pub(crate) fn clear(m: &ArenaMap, a: Point, b: Point) -> bool {
     let cache = TerrainCache::without_neighbors(m);
-    clear_t(cache.view(m), a, b)
+    let unit = crate::definitions::default_unit_spec();
+    clear_t(cache.view(m), a, b, unit, unit)
 }
 #[cfg(test)]
 pub(crate) fn shot_fraction(m: &ArenaMap, a: Point, b: Point) -> f64 {
     let cache = TerrainCache::without_neighbors(m);
-    shot_fraction_t(cache.view(m), a, b)
+    let unit = crate::definitions::default_unit_spec();
+    shot_fraction_t(cache.view(m), a, b, unit, unit)
 }
 #[cfg(test)]
 pub(crate) fn spotting_cost(m: &ArenaMap, a: Point, b: Point) -> f64 {
     let cache = TerrainCache::without_neighbors(m);
-    spotting_cost_t(cache.view(m), a, b)
+    let unit = crate::definitions::default_unit_spec();
+    spotting_cost_t(cache.view(m), a, b, unit, unit)
 }
 #[cfg(test)]
 pub(crate) fn detectable(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> bool {
     let cache = TerrainCache::without_neighbors(m);
-    detectable_t(cache.view(m), a, b, revealed)
+    let unit = crate::definitions::default_unit_spec();
+    detectable_t(cache.view(m), a, b, unit, unit, revealed)
 }
 #[cfg(test)]
 pub(crate) fn exposure(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> f64 {
     let cache = TerrainCache::without_neighbors(m);
-    exposure_t(cache.view(m), a, b, revealed)
+    let unit = crate::definitions::default_unit_spec();
+    exposure_t(cache.view(m), a, b, unit, unit, revealed)
 }
 #[cfg(test)]
 pub(crate) fn travel_time(m: &ArenaMap, a: Point, b: Point) -> Option<f64> {
     let cache = TerrainCache::without_neighbors(m);
-    travel_time_t(cache.view(m), a, b)
+    let unit = crate::definitions::default_unit_spec();
+    travel_time_t(cache.view(m), a, b, unit.speed)
 }
 #[cfg(test)]
 pub(crate) fn advance_toward(m: &ArenaMap, a: Point, b: Point, budget: f64) -> (Point, f64) {
     let cache = TerrainCache::without_neighbors(m);
-    advance_toward_t(cache.view(m), a, b, budget)
+    let unit = crate::definitions::default_unit_spec();
+    advance_toward_t(cache.view(m), a, b, budget, unit.speed)
 }
 
 #[cfg(test)]
@@ -918,5 +998,21 @@ mod tests {
         let (q, used) = advance_toward(&m, a, b, 10.0);
         assert_eq!(q, b);
         assert!((used - expected).abs() < 1e-8);
+    }
+    #[test]
+    fn asymmetric_eye_heights_integrate_vegetation_crossing_on_flat_ground() {
+        let mut m = ArenaMap::flat(8, 3);
+        m.surfaces.fill(Surface::Brush); // veg_height = 1.8, spot_mult = 2.0
+        let cache = TerrainCache::without_neighbors(&m);
+        let terrain = cache.view(&m);
+        let low = crate::definitions::default_unit_spec(); // eye_height = 1.6
+        let tall = crate::definitions::unit_spec("test-scout").unwrap(); // eye_height = 2.2
+                                                                         // Ray goes linearly from z=1.6 to z=2.2 across 6 m: crosses 1.8 m at 1/3 of the distance (2 m below canopy).
+        let cost = spotting_cost_t(terrain, p(1.0, 1.5), p(7.0, 1.5), low, tall);
+        let expected = 6.0 * (1.0 + (2.0 - 1.0) * (1.0 / 3.0));
+        assert!(
+            (cost - expected).abs() < 1e-8,
+            "expected {expected}, got {cost}"
+        );
     }
 }

@@ -114,6 +114,7 @@ pub enum IssueCode {
     NoPatrolPoints,
     SteepTransitions,
     DisconnectedRegions,
+    EngagementDistanceExceedsWeaponRange,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

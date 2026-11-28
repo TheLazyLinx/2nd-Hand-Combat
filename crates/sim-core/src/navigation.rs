@@ -5,15 +5,17 @@
 //! multi-target Dijkstra with early exit for candidate scoring in `decisions`.
 
 use crate::{
+    definitions::UnitSpec,
     map,
-    terrain::{Terrain, MAX_SPEED},
+    terrain::{Terrain, MAX_TERRAIN_SPEED_MULTIPLIER},
     types::*,
+    unit::ThreatInfo,
 };
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 #[cfg(test)]
-use crate::terrain::TerrainCache;
+use crate::{definitions::default_unit_spec, terrain::TerrainCache};
 
 #[derive(Clone, Default)]
 pub(crate) struct Route {
@@ -67,6 +69,7 @@ pub(crate) struct SearchScratch {
     risk_cache: Vec<f64>,
     queue: BinaryHeap<Entry>,
     start: Point,
+    unit_speed: f64,
     revealed: bool,
 }
 
@@ -91,7 +94,8 @@ enum StopMode<'a, F> {
 
 pub(crate) struct SearchParams<'a> {
     pub start: Point,
-    pub threats: &'a [Point],
+    pub unit_def: &'static UnitSpec,
+    pub threats: &'a [ThreatInfo],
     pub preference: RoutePreference,
     pub revealed: bool,
 }
@@ -114,11 +118,19 @@ impl SearchScratch {
             risk_cache: vec![0.0; risk_len],
             queue: BinaryHeap::new(),
             start: Point { x: 0.0, y: 0.0 },
+            unit_speed: 0.0,
             revealed: false,
         }
     }
 
-    fn reset(&mut self, width: usize, height: usize, start: Point, revealed: bool) {
+    fn reset(
+        &mut self,
+        width: usize,
+        height: usize,
+        start: Point,
+        unit_speed: f64,
+        revealed: bool,
+    ) {
         if self.width != width || self.height != height {
             *self = Self::new(width, height);
         }
@@ -132,6 +144,7 @@ impl SearchScratch {
         }
         self.queue.clear();
         self.start = start;
+        self.unit_speed = unit_speed;
         self.revealed = revealed;
     }
 
@@ -176,22 +189,20 @@ impl SearchScratch {
     pub(crate) fn run_dijkstra(
         &mut self,
         terrain: Terrain<'_>,
-        start: Point,
-        threats: &[Point],
-        preference: RoutePreference,
-        revealed: bool,
+        params: &SearchParams<'_>,
         targets: Option<&[Point]>,
     ) {
-        let width = terrain.cache.width;
-        let height = terrain.cache.height;
-        self.reset(width, height, start, revealed);
+        self.reset(
+            terrain.cache.width,
+            terrain.cache.height,
+            params.start,
+            params.unit_def.speed,
+            params.revealed,
+        );
+        if params.unit_def.speed <= 0.0 {
+            return;
+        }
 
-        let params = SearchParams {
-            start,
-            threats,
-            preference,
-            revealed,
-        };
         let stop = match targets {
             Some(targets) => {
                 let remaining = self.mark_targets(terrain, targets);
@@ -203,10 +214,10 @@ impl SearchScratch {
             None => StopMode::All,
         };
 
-        self.seed_start(terrain, &params, None, f64::INFINITY);
+        self.seed_start(terrain, params, None, f64::INFINITY);
         self.expand(
             terrain,
-            &params,
+            params,
             f64::INFINITY,
             stop as StopMode<'_, fn(Point) -> bool>,
         );
@@ -226,9 +237,10 @@ impl SearchScratch {
             terrain.cache.width,
             terrain.cache.height,
             params.start,
+            params.unit_def.speed,
             params.revealed,
         );
-        if self.mark_targets(terrain, targets) == 0 {
+        if params.unit_def.speed <= 0.0 || self.mark_targets(terrain, targets) == 0 {
             return;
         }
         self.seed_start(terrain, params, None, max_cost);
@@ -255,8 +267,12 @@ impl SearchScratch {
             terrain.cache.width,
             terrain.cache.height,
             params.start,
+            params.unit_def.speed,
             params.revealed,
         );
+        if params.unit_def.speed <= 0.0 {
+            return None;
+        }
         self.seed_start(terrain, params, None, max_cost);
         let mut found = None;
         self.expand(
@@ -275,35 +291,41 @@ impl SearchScratch {
     pub(crate) fn run_astar(
         &mut self,
         terrain: Terrain<'_>,
-        start: Point,
+        params: &SearchParams<'_>,
         goal: Point,
-        threats: &[Point],
-        preference: RoutePreference,
-        revealed: bool,
     ) {
         let width = terrain.cache.width;
         let height = terrain.cache.height;
-        self.reset(width, height, start, revealed);
+        self.reset(
+            width,
+            height,
+            params.start,
+            params.unit_def.speed,
+            params.revealed,
+        );
+        if params.unit_def.speed <= 0.0 {
+            return;
+        }
 
         let Some(goal_index) = self.index(goal) else {
             return;
         };
         if terrain.cache.occupied[goal_index]
-            || map::travel_time_t(terrain, center(width, goal_index), goal).is_none()
+            || map::travel_time_t(
+                terrain,
+                center(width, goal_index),
+                goal,
+                params.unit_def.speed,
+            )
+            .is_none()
         {
             return;
         }
         let goal_center = center(width, goal_index);
-        let params = SearchParams {
-            start,
-            threats,
-            preference,
-            revealed,
-        };
-        self.seed_start(terrain, &params, Some(goal_center), f64::INFINITY);
+        self.seed_start(terrain, params, Some(goal_center), f64::INFINITY);
         self.expand(
             terrain,
-            &params,
+            params,
             f64::INFINITY,
             StopMode::AStar {
                 goal_index,
@@ -321,6 +343,8 @@ impl SearchScratch {
     ) {
         let width = terrain.cache.width;
         let height = terrain.cache.height;
+        let unit_speed = params.unit_def.speed;
+        let max_speed = MAX_TERRAIN_SPEED_MULTIPLIER * unit_speed;
         let sx = params.start.x.floor() as i32;
         let sy = params.start.y.floor() as i32;
         for y in (sy - 1)..=(sy + 1) {
@@ -333,12 +357,13 @@ impl SearchScratch {
                     continue;
                 }
                 let point = center(width, index);
-                if let Some(time) = map::travel_time_t(terrain, params.start, point) {
+                if let Some(time) = map::travel_time_t(terrain, params.start, point, unit_speed) {
                     let cost = weighted_t(
                         terrain,
                         params.start,
                         point,
                         time,
+                        params.unit_def,
                         params.threats,
                         params.preference,
                         params.revealed,
@@ -346,7 +371,7 @@ impl SearchScratch {
                     if cost > max_cost {
                         continue;
                     }
-                    let h = heuristic_goal.map_or(0.0, |g| point.distance(g) / MAX_SPEED);
+                    let h = heuristic_goal.map_or(0.0, |g| point.distance(g) / max_speed);
                     self.set_cost(index, cost, index);
                     self.queue.push(Entry {
                         priority: cost + h,
@@ -371,6 +396,8 @@ impl SearchScratch {
         let use_risk =
             params.preference == RoutePreference::Protected && !params.threats.is_empty();
         let dir_offsets = terrain.cache.dir_offsets;
+        let inv_speed = 1.0 / params.unit_def.speed;
+        let max_speed = MAX_TERRAIN_SPEED_MULTIPLIER * params.unit_def.speed;
 
         while let Some(Entry { cost, index, .. }) = self.queue.pop() {
             if cost > self.cost_at(index) {
@@ -427,11 +454,12 @@ impl SearchScratch {
                 _ => max_cost,
             };
 
-            let times = terrain.cache.neighbor_times(index);
-            for (dir, &time) in times.iter().enumerate() {
-                if !time.is_finite() {
+            let distances = terrain.cache.neighbor_distances(index);
+            for (dir, &dist) in distances.iter().enumerate() {
+                if !dist.is_finite() {
                     continue;
                 }
+                let time = dist * inv_speed;
                 let next = (index as isize + dir_offsets[dir]) as usize;
                 let existing = self.cost_at(next);
                 if cost + time + 1e-10 >= existing || cost + time > effective_cap {
@@ -452,7 +480,13 @@ impl SearchScratch {
                         let value = if self.risk_gen[key] == gen {
                             self.risk_cache[key]
                         } else {
-                            let v = exposure(terrain, p, params.threats, params.revealed);
+                            let v = exposure(
+                                terrain,
+                                p,
+                                params.unit_def,
+                                params.threats,
+                                params.revealed,
+                            );
                             self.risk_gen[key] = gen;
                             self.risk_cache[key] = v;
                             v
@@ -469,7 +503,7 @@ impl SearchScratch {
                 let candidate = cost + edge_cost;
                 if candidate <= effective_cap && candidate + 1e-10 < existing {
                     self.set_cost(next, candidate, index);
-                    let h = astar_goal.map_or(0.0, |g| to.distance(g) / MAX_SPEED);
+                    let h = astar_goal.map_or(0.0, |g| to.distance(g) / max_speed);
                     self.queue.push(Entry {
                         priority: candidate + h,
                         cost: candidate,
@@ -500,13 +534,13 @@ impl SearchScratch {
         &self,
         terrain: Terrain<'_>,
         goal: Point,
-        threats: &[Point],
+        threats: &[ThreatInfo],
         preference: RoutePreference,
     ) -> Route {
         let mut path = self.path(terrain, goal);
         if preference == RoutePreference::Fastest {
             if let (Some(direct), Some(grid)) = (
-                map::travel_time_t(terrain, self.start, goal),
+                map::travel_time_t(terrain, self.start, goal, self.unit_speed),
                 self.cost(goal),
             ) {
                 if direct <= grid + 1e-9 {
@@ -516,7 +550,7 @@ impl SearchScratch {
         }
         Route {
             goal: Some(goal),
-            threats: threats.to_vec(),
+            threats: threats.iter().map(|t| t.position).collect(),
             revealed: self.revealed,
             preference: Some(preference),
             path,
@@ -532,7 +566,7 @@ impl SearchScratch {
             return vec![];
         }
         let mut path = Vec::new();
-        if map::travel_time_t(terrain, center(self.width, index), goal).is_none() {
+        if map::travel_time_t(terrain, center(self.width, index), goal, self.unit_speed).is_none() {
             return path;
         }
         path.push(goal);
@@ -562,6 +596,14 @@ pub(crate) struct Search {
 }
 #[cfg(test)]
 impl Search {
+    fn threat_infos(threats: &[Point]) -> Vec<ThreatInfo> {
+        let def = default_unit_spec();
+        threats
+            .iter()
+            .copied()
+            .map(|position| ThreatInfo { position, def })
+            .collect()
+    }
     pub(crate) fn new(
         map: &ArenaMap,
         start: Point,
@@ -580,7 +622,15 @@ impl Search {
     ) -> Self {
         let cache = TerrainCache::new(map);
         let mut scratch = SearchScratch::new(cache.width, cache.height);
-        scratch.run_dijkstra(cache.view(map), start, threats, preference, revealed, None);
+        let threat_infos = Self::threat_infos(threats);
+        let params = SearchParams {
+            start,
+            unit_def: default_unit_spec(),
+            threats: &threat_infos,
+            preference,
+            revealed,
+        };
+        scratch.run_dijkstra(cache.view(map), &params, None);
         let costs = (0..scratch.costs.len())
             .map(|i| scratch.cost_at(i))
             .collect();
@@ -596,14 +646,15 @@ impl Search {
     ) -> Self {
         let cache = TerrainCache::new(map);
         let mut scratch = SearchScratch::new(cache.width, cache.height);
-        scratch.run_dijkstra(
-            cache.view(map),
+        let threat_infos = Self::threat_infos(threats);
+        let params = SearchParams {
             start,
-            threats,
+            unit_def: default_unit_spec(),
+            threats: &threat_infos,
             preference,
             revealed,
-            Some(targets),
-        );
+        };
+        scratch.run_dijkstra(cache.view(map), &params, Some(targets));
         let costs = (0..scratch.costs.len())
             .map(|i| scratch.cost_at(i))
             .collect();
@@ -630,8 +681,9 @@ impl Search {
         preference: RoutePreference,
     ) -> Route {
         let cache = TerrainCache::without_neighbors(map);
+        let threat_infos = Self::threat_infos(threats);
         self.scratch
-            .route_with_threats(cache.view(map), goal, threats, preference)
+            .route_with_threats(cache.view(map), goal, &threat_infos, preference)
     }
     fn path(&self, map: &ArenaMap, goal: Point) -> Vec<Point> {
         let cache = TerrainCache::without_neighbors(map);
@@ -647,12 +699,14 @@ fn center(width: usize, index: usize) -> Point {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn weighted_t(
     terrain: Terrain<'_>,
     a: Point,
     b: Point,
     time: f64,
-    threats: &[Point],
+    unit_def: &UnitSpec,
+    threats: &[ThreatInfo],
     preference: RoutePreference,
     revealed: bool,
 ) -> f64 {
@@ -668,7 +722,7 @@ fn weighted_t(
         b,
     ]
     .into_iter()
-    .map(|p| exposure(terrain, p, threats, revealed))
+    .map(|p| exposure(terrain, p, unit_def, threats, revealed))
     .fold(0.0_f64, f64::max);
     time * (1.0 + 2.0 * risk)
 }
@@ -684,13 +738,41 @@ fn weighted(
     revealed: bool,
 ) -> f64 {
     let cache = TerrainCache::without_neighbors(map);
-    weighted_t(cache.view(map), a, b, time, threats, preference, revealed)
+    let def = default_unit_spec();
+    let threat_infos: Vec<_> = threats
+        .iter()
+        .copied()
+        .map(|position| ThreatInfo { position, def })
+        .collect();
+    weighted_t(
+        cache.view(map),
+        a,
+        b,
+        time,
+        def,
+        &threat_infos,
+        preference,
+        revealed,
+    )
 }
 
-fn exposure(terrain: Terrain<'_>, p: Point, threats: &[Point], revealed: bool) -> f64 {
+fn exposure(
+    terrain: Terrain<'_>,
+    p: Point,
+    unit_def: &UnitSpec,
+    threats: &[ThreatInfo],
+    revealed: bool,
+) -> f64 {
     let mut risk = 0.0_f64;
-    for &enemy in threats {
-        risk = risk.max(map::exposure_t(terrain, enemy, p, revealed));
+    for threat in threats {
+        risk = risk.max(map::exposure_t(
+            terrain,
+            threat.position,
+            p,
+            threat.def,
+            unit_def,
+            revealed,
+        ));
         if risk >= 1.0 {
             break;
         }
@@ -701,7 +783,8 @@ fn exposure(terrain: Terrain<'_>, p: Point, threats: &[Point], revealed: bool) -
 pub(crate) struct RouteRequest<'a> {
     pub from: Point,
     pub goal: Point,
-    pub threats: &'a [Point],
+    pub unit_def: &'static UnitSpec,
+    pub threats: &'a [ThreatInfo],
     pub preference: RoutePreference,
     pub revealed: bool,
 }
@@ -713,11 +796,10 @@ impl Route {
         scratch: &mut SearchScratch,
         req: RouteRequest<'_>,
     ) {
-        let same_threat =
-            self.threats.len() == req.threats.len()
-                && self.threats.iter().zip(req.threats).all(|(a, b)| {
-                    a.distance(*b) < crate::definitions::TUNING.threat_moved_distance
-                });
+        let same_threat = self.threats.len() == req.threats.len()
+            && self.threats.iter().zip(req.threats).all(|(a, b)| {
+                a.distance(b.position) < crate::definitions::TUNING.threat_moved_distance
+            });
         if self.goal == Some(req.goal)
             && same_threat
             && self.preference == Some(req.preference)
@@ -725,14 +807,14 @@ impl Route {
         {
             return;
         }
-        scratch.run_astar(
-            terrain,
-            req.from,
-            req.goal,
-            req.threats,
-            req.preference,
-            req.revealed,
-        );
+        let params = SearchParams {
+            start: req.from,
+            unit_def: req.unit_def,
+            threats: req.threats,
+            preference: req.preference,
+            revealed: req.revealed,
+        };
+        scratch.run_astar(terrain, &params, req.goal);
         *self = scratch.route_with_threats(terrain, req.goal, req.threats, req.preference);
     }
 
@@ -741,10 +823,11 @@ impl Route {
         terrain: Terrain<'_>,
         mut position: Point,
         mut budget: f64,
+        base_speed: f64,
     ) -> Point {
         while self.next < self.path.len() && budget > 1e-10 {
             let target = self.path[self.next];
-            let (next, used) = map::advance_toward_t(terrain, position, target, budget);
+            let (next, used) = map::advance_toward_t(terrain, position, target, budget, base_speed);
             position = next;
             budget -= used;
             if position.distance(target) < 1e-7 {
@@ -768,13 +851,20 @@ impl Route {
     ) {
         let cache = TerrainCache::new(map);
         let mut scratch = SearchScratch::new(cache.width, cache.height);
+        let def = default_unit_spec();
+        let threat_infos: Vec<_> = threats
+            .iter()
+            .copied()
+            .map(|position| ThreatInfo { position, def })
+            .collect();
         self.prepare_with(
             cache.view(map),
             &mut scratch,
             RouteRequest {
                 from,
                 goal,
-                threats,
+                unit_def: def,
+                threats: &threat_infos,
                 preference,
                 revealed,
             },
@@ -784,7 +874,7 @@ impl Route {
     #[cfg(test)]
     pub(crate) fn advance(&mut self, map: &ArenaMap, position: Point, budget: f64) -> Point {
         let cache = TerrainCache::without_neighbors(map);
-        self.advance_t(cache.view(map), position, budget)
+        self.advance_t(cache.view(map), position, budget, default_unit_spec().speed)
     }
 
     pub(crate) fn clear(&mut self) {
