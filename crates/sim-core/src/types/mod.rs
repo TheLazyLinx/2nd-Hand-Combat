@@ -43,6 +43,7 @@ pub fn export_typescript_types() -> String {
     collector.visit::<Scenario>();
     collector.visit::<Snapshot>();
     collector.visit::<UnitInventoryUpdate>();
+    collector.visit::<UnitContactsUpdate>();
     collector.visit::<Validation>();
     collector.visit::<ScenarioAnalysis>();
 
@@ -398,6 +399,29 @@ mod ts_export_tests {
         assert_json_keys_match_ts(&decls, "Sustainment", &snap.units[0].sustainment, false);
         assert_json_keys_match_ts(
             &decls,
+            "ContactSnapshot",
+            &ContactSnapshot {
+                enemy_id: 2,
+                position: Point { x: 5.5, y: 2.5 },
+                source: ContactSource::Reported,
+                observed_tick: 10,
+                age_seconds: 1.5,
+                hops: 1,
+                error_radius: 1.5,
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "UnitContactsUpdate",
+            &UnitContactsUpdate {
+                unit_id: 1,
+                contacts: vec![],
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
             "ImpactEvent",
             &ImpactEvent {
                 tick: 1,
@@ -585,6 +609,11 @@ mod ts_export_tests {
                 ItemUseKind::Ration,
                 ItemUseKind::Water,
             ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "ContactSource",
+            &[ContactSource::Seen, ContactSource::Reported],
         );
         assert_enum_variants_match_ts(
             &decls,

@@ -26,6 +26,27 @@ pub struct TerrainStatus {
     pub protection: Option<f64>,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum ContactSource {
+    Seen,
+    Reported,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ContactSnapshot {
+    pub enemy_id: u32,
+    pub position: Point,
+    pub source: ContactSource,
+    pub observed_tick: u32,
+    pub age_seconds: f64,
+    pub hops: u32,
+    pub error_radius: f64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +62,8 @@ pub struct UnitSnapshot {
     pub inventory: InventorySnapshot,
     pub sustainment: Sustainment,
     pub mobility_factor: f64,
+    #[serde(default)]
+    pub contacts: Vec<ContactSnapshot>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -136,4 +159,12 @@ pub struct UnitInventoryUpdate {
     pub unit_id: u32,
     pub version: u32,
     pub inventory: InventorySnapshot,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct UnitContactsUpdate {
+    pub unit_id: u32,
+    pub contacts: Vec<ContactSnapshot>,
 }

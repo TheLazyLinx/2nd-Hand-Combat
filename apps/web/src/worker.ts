@@ -11,6 +11,7 @@ import type {
   ImpactEvent,
   ScenarioAnalysis,
   Snapshot,
+  UnitContactsUpdate,
   UnitInventoryUpdate,
   Validation,
   WorkerCommand,
@@ -90,6 +91,7 @@ function publishCompact() {
   const result = resultJson ? (JSON.parse(resultJson) as BattleResult) : null;
   const impacts = JSON.parse(battle.impacts_since_json(lastPublishedTick)) as ImpactEvent[];
   let inspectedInventory: UnitInventoryUpdate | null = null;
+  let inspectedContacts: UnitContactsUpdate | null = null;
   if (inspectedUnitId !== null) {
     const invJson = battle.unit_inventory_if_changed_json(
       inspectedUnitId,
@@ -98,6 +100,10 @@ function publishCompact() {
     if (invJson) {
       inspectedInventory = JSON.parse(invJson) as UnitInventoryUpdate;
       inspectedInventoryVersion = inspectedInventory.version;
+    }
+    const contactsJson = battle.unit_contacts_json(inspectedUnitId);
+    if (contactsJson) {
+      inspectedContacts = JSON.parse(contactsJson) as UnitContactsUpdate;
     }
   }
   const buffer =
@@ -115,6 +121,7 @@ function publishCompact() {
     result,
     impacts,
     inspectedInventory,
+    inspectedContacts,
   };
   self.postMessage(reply, [buffer]);
   finishIfResult(result);
@@ -234,6 +241,11 @@ async function command(message: WorkerCommand) {
         const update = JSON.parse(invJson) as UnitInventoryUpdate;
         inspectedInventoryVersion = update.version;
         send({ type: 'unitInventory', battleId, update });
+      }
+      const contactsJson = battle.unit_contacts_json(inspectedUnitId);
+      if (contactsJson) {
+        const update = JSON.parse(contactsJson) as UnitContactsUpdate;
+        send({ type: 'unitContacts', battleId, update });
       }
     }
   } else if (message.type === 'pause') {

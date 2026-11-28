@@ -6,6 +6,7 @@ use crate::{
     definitions::TUNING,
     navigation::SearchScratch,
     perception,
+    sharing::SharingState,
     spatial::SpatialGrid,
     terrain::TerrainCache,
     types::*,
@@ -133,6 +134,7 @@ pub struct Battle {
     post_observations: Vec<Vec<usize>>,
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
+    sharing: SharingState,
     units: Vec<Unit>,
     tick: u32,
     rng: u64,
@@ -167,6 +169,7 @@ impl Battle {
         let terrain = TerrainCache::new(&scenario.map);
         let spatial = SpatialGrid::new(scenario.map.width, scenario.map.height);
         let scratch = SearchScratch::new(terrain.width, terrain.height);
+        let sharing = SharingState::new(&scenario.groups, &units);
         let unit_count = units.len();
         Ok(Self {
             rng: scenario.seed as u64 + 1,
@@ -181,6 +184,7 @@ impl Battle {
             post_observations: vec![Vec::new(); unit_count],
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
+            sharing,
             units,
             tick: 0,
             result: None,
@@ -242,6 +246,22 @@ impl Battle {
             .or_else(|| self.units.iter().find(|u| u.placement.id == unit_id))?;
         let version = unit.inventory.version();
         (version != last_version).then(|| (version, unit.inventory.snapshot()))
+    }
+    /// Returns the inspected unit's currently known contacts (seen and reported, unexpired)
+    /// for UI inspection in compact-snapshot mode.
+    pub fn unit_contacts(&self, unit_id: u32) -> Option<Vec<ContactSnapshot>> {
+        let unit = self
+            .units
+            .binary_search_by_key(&unit_id, |u| u.placement.id)
+            .ok()
+            .map(|idx| &self.units[idx])
+            .or_else(|| self.units.iter().find(|u| u.placement.id == unit_id))?;
+        Some(unit.perception.contacts_snapshot(self.tick))
+    }
+    /// Test helper for verifying ungrouped battles are bit-identical with sharing enabled vs disabled.
+    #[cfg(test)]
+    pub fn set_sharing_enabled(&mut self, enabled: bool) {
+        self.sharing.set_enabled(enabled);
     }
     /// Immediately concludes an unfinished battle as a draw (`reason: "stopped"`).
     /// Preserves the existing terminal result if the battle has already ended.
@@ -311,6 +331,8 @@ impl Battle {
                 self.units[i].needs_decision = true;
             }
         }
+        self.sharing
+            .step(&mut self.units, terrain, self.tick, &mut self.rng);
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
         for i in 0..self.units.len() {
@@ -447,6 +469,7 @@ impl Battle {
                         hydration_shortage: crate::sustainment::shortage(u.sustainment.hydration),
                     },
                     mobility_factor: u.inventory.load_factor() * u.needs_factor(),
+                    contacts: u.perception.contacts_snapshot(self.tick),
                     terrain: TerrainStatus {
                         surface: crate::map::surface(&self.scenario.map, u.nav.position),
                         elevation: self

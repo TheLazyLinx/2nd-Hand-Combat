@@ -87,6 +87,10 @@ pub(crate) struct UnitSpec {
     pub body_height: f64,
     pub target_heights: [f64; 3],
     pub spotting_range: f64,
+    /// World-space distance (metres) over which this unit can exchange voice contact reports (ADR 0011).
+    pub voice_range: f64,
+    /// Per-hop voice contact report latency in seconds (ADR 0011).
+    pub report_delay_seconds: f64,
     /// Baseline shooter angular dispersion (50%-circle diameter in MOA).
     pub marksmanship_moa: f64,
     /// Shooter-term dispersion multiplier applied while moving (still 1.0 in Phase 9).
@@ -117,6 +121,9 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     body_height: 1.75,
     target_heights: [0.4, 0.9, 1.4],
     spotting_range: 14.0,
+    // Provisional voice communication defaults (see ADR 0011).
+    voice_range: 25.0,
+    report_delay_seconds: 2.0,
     // Provisional calibration for current <=12 m engagement scale (see ADR 0009 & INVENTORY.md).
     marksmanship_moa: 360.0,
     moving_fire_multiplier: 1.0,
@@ -141,6 +148,8 @@ pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
     body_height: 2.3,
     target_heights: [0.6, 1.2, 1.9],
     spotting_range: 18.0,
+    voice_range: 25.0,
+    report_delay_seconds: 2.0,
     marksmanship_moa: 360.0,
     moving_fire_multiplier: 1.0,
     max_weight_grams: 20_000,
@@ -173,7 +182,10 @@ pub(crate) const DAMAGE: f64 = WEAPONS[0].damage;
 /// and consumables. Keeps gameplay parameters in one place rather than scattered literals.
 pub(crate) struct Tuning {
     pub decision_interval_ticks: u32,
+    pub sharing_interval_ticks: u32,
     pub memory_expiry_ticks: u32,
+    pub contact_report_error_per_hop: f64,
+    pub max_contact_hops: u32,
     pub threat_moved_distance: f64,
     pub score_tolerance: f64,
     pub advance_arrive_distance: f64,
@@ -201,7 +213,10 @@ pub(crate) struct Tuning {
 
 pub(crate) const TUNING: Tuning = Tuning {
     decision_interval_ticks: 10,
+    sharing_interval_ticks: 10,
     memory_expiry_ticks: 200,
+    contact_report_error_per_hop: 1.5,
+    max_contact_hops: 8,
     threat_moved_distance: 2.0,
     score_tolerance: 0.01,
     advance_arrive_distance: 0.2,
@@ -426,6 +441,8 @@ fn unit_definitions() -> Vec<UnitDefinition> {
             body_height: u.body_height,
             target_heights: u.target_heights.to_vec(),
             spotting_range: u.spotting_range,
+            voice_range: u.voice_range,
+            report_delay_seconds: u.report_delay_seconds,
             marksmanship_moa: u.marksmanship_moa,
             moving_fire_multiplier: u.moving_fire_multiplier,
             max_weight_grams: u.max_weight_grams,

@@ -8,6 +8,7 @@
 import type {
   BattleResult,
   Behavior,
+  ContactSnapshot,
   ImpactEvent,
   InventorySnapshot,
   Snapshot,
@@ -104,7 +105,11 @@ export class CompactSnapshotView {
     return { hp: this.hp(index), behavior: this.behavior(index) };
   }
 
-  unitSnapshot(id: number, inventory: InventorySnapshot): UnitSnapshot | null {
+  unitSnapshot(
+    id: number,
+    inventory: InventorySnapshot,
+    contacts: ContactSnapshot[] = [],
+  ): UnitSnapshot | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
     const base = index * COMPACT_UNIT_BYTES;
@@ -137,6 +142,7 @@ export class CompactSnapshotView {
         hydrationShortage: (flags & FLAG_HYDRATION_SHORTAGE) !== 0,
       },
       mobilityFactor: this.view.getFloat32(base + 52, true),
+      contacts,
     };
   }
 }

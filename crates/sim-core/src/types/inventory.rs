@@ -14,6 +14,8 @@ pub struct UnitDefinition {
     pub body_height: f64,
     pub target_heights: Vec<f64>,
     pub spotting_range: f64,
+    pub voice_range: f64,
+    pub report_delay_seconds: f64,
     pub marksmanship_moa: f64,
     pub moving_fire_multiplier: f64,
     pub max_weight_grams: u32,

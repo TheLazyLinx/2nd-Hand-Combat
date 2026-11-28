@@ -25,5 +25,29 @@
       ? 'No current target'
       : `${Math.round(state.terrain.protection * 100)}% directional protection against target #${state.targetId}`}
   </p>
+  <div class="contacts-panel" data-testid="unit-contacts">
+    <strong>Known contacts ({state.contacts.length})</strong>
+    {#if state.contacts.length === 0}
+      <p class="contacts-empty">No known contacts</p>
+    {:else}
+      <ul class="contacts-list">
+        {#each state.contacts as contact (contact.enemyId)}
+          <li data-testid={`contact-${contact.enemyId}`}>
+            <span class="contact-id">Enemy #{contact.enemyId}</span>
+            <span class="source-tag" data-testid={`contact-source-${contact.enemyId}`}>
+              {contact.source === 'seen'
+                ? 'Seen'
+                : `Reported (${contact.hops} ${contact.hops === 1 ? 'hop' : 'hops'}, ±${contact.errorRadius.toFixed(1)} m)`}
+            </span>
+            <small>
+              {contact.ageSeconds.toFixed(1)}s ago · ({contact.position.x.toFixed(1)}, {contact.position.y.toFixed(
+                1,
+              )})
+            </small>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
 </section>
 <InventoryDisplay {catalog} inventory={state.inventory} live={state} />
