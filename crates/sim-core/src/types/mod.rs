@@ -42,6 +42,7 @@ pub fn export_typescript_types() -> String {
     collector.visit::<Catalog>();
     collector.visit::<Scenario>();
     collector.visit::<Snapshot>();
+    collector.visit::<Viewer>();
     collector.visit::<UnitInventoryUpdate>();
     collector.visit::<UnitContactsUpdate>();
     collector.visit::<Validation>();
@@ -422,12 +423,43 @@ mod ts_export_tests {
         );
         assert_json_keys_match_ts(
             &decls,
+            "ViewerContact",
+            &ViewerContact {
+                enemy_id: 2,
+                faction: 1,
+                position: Point { x: 5.5, y: 2.5 },
+                source: ContactSource::Reported,
+                currently_seen: false,
+                observed_tick: 10,
+                age_seconds: 1.5,
+                hops: 1,
+                error_radius: 1.5,
+            },
+            false,
+        );
+        let viewer_decl = decls
+            .get("Viewer")
+            .expect("missing TS declaration for Viewer");
+        for variant in [
+            Viewer::AllSeeing,
+            Viewer::Faction { faction_id: 0 },
+            Viewer::Group { group_id: 1 },
+        ] {
+            let val = serde_json::to_value(&variant).expect("serialize Viewer");
+            let kind = val.get("kind").and_then(|v| v.as_str()).expect("kind tag");
+            assert!(
+                viewer_decl.contains(&format!("\"{kind}\"")),
+                "Viewer kind {kind} missing from TS union `{viewer_decl}`"
+            );
+        }
+        assert_json_keys_match_ts(
+            &decls,
             "ImpactEvent",
             &ImpactEvent {
                 tick: 1,
                 shooter_id: 1,
                 source: ImpactSource::Shot,
-                origin: Point { x: 2.5, y: 2.5 },
+                origin: Some(Point { x: 2.5, y: 2.5 }),
                 impact: Point { x: 5.5, y: 2.5 },
                 kind: ImpactKind::Soldier,
                 hit_unit_id: Some(2),

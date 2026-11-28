@@ -10,6 +10,8 @@ import type {
   UnitContactsUpdate,
   UnitInventoryUpdate,
   Validation,
+  Viewer,
+  ViewerContact,
 } from '../generated/sim-types';
 
 export type * from '../generated/sim-types';
@@ -26,7 +28,8 @@ export type WorkerCommand =
   | { type: 'initialize' }
   | { type: 'analyze'; requestId: number; revision: number; scenario: Scenario }
   | { type: 'validate'; requestId: number; scenario: Scenario; forStart: boolean }
-  | { type: 'start'; battleId: number; scenario: Scenario; compact?: boolean }
+  | { type: 'start'; battleId: number; scenario: Scenario; compact?: boolean; viewer?: Viewer }
+  | { type: 'setViewer'; battleId: number; viewer: Viewer }
   | { type: 'inspect'; battleId: number; unitId: number | null }
   | { type: 'pause' | 'resume' | 'stop' | 'reset'; battleId: number };
 
@@ -44,6 +47,7 @@ export type WorkerReply =
       buffer: ArrayBuffer;
       result: BattleResult | null;
       impacts: ImpactEvent[];
+      viewerContacts: ViewerContact[];
       inspectedInventory: UnitInventoryUpdate | null;
       inspectedContacts: UnitContactsUpdate | null;
     }

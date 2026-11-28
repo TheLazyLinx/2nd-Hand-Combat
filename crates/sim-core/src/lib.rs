@@ -6,6 +6,7 @@ mod consumables;
 mod decisions;
 mod definitions;
 mod dispersion;
+mod fog;
 mod groups;
 mod inventory;
 mod item_actions;

@@ -54,17 +54,23 @@
     <button
       class:active={selected === unit.id}
       class="roster-unit"
-      disabled={busy}
+      disabled={busy || (!editable && !live)}
       onclick={() => onSelect(unit.id)}
     >
       <span class="unit-icon">&#10022;</span>
       <span>
         <strong>{unitDef?.name ?? unit.definitionId} #{unit.id}</strong><small>
-          {live ? behaviorLabel(live.behavior) : groupName ? groupName : 'Ready for deployment'}
+          {live
+            ? behaviorLabel(live.behavior)
+            : !editable
+              ? 'Not spotted'
+              : groupName
+                ? groupName
+                : 'Ready for deployment'}
         </small>
       </span>
       <span class="unit-hp">
-        {live?.hp ?? unitDef?.maxHp} HP
+        {live ? `${live.hp} HP` : !editable ? '—' : `${unitDef?.maxHp} HP`}
       </span>
     </button>
   {/each}

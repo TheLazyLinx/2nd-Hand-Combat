@@ -21,6 +21,7 @@ pub(crate) struct ThreatInfo {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ThreatMemory {
     pub id: u32,
+    pub faction: u32,
     pub position: Point,
     pub def: &'static UnitSpec,
     /// Simulation tick when the original observer saw this enemy.
@@ -63,7 +64,7 @@ impl PerceptionMemory {
     pub(crate) fn update_observations(
         &mut self,
         tick: u32,
-        contacts: &[(u32, Point, &'static UnitSpec)],
+        contacts: &[(u32, u32, Point, &'static UnitSpec)],
     ) -> bool {
         if !contacts.is_empty() {
             self.last_contact = tick;
@@ -71,8 +72,9 @@ impl PerceptionMemory {
         let previous_target = self.target;
         self.threats
             .retain(|memory| tick - memory.tick <= TUNING.memory_expiry_ticks);
-        for &(id, position, def) in contacts {
+        for &(id, faction, position, def) in contacts {
             if let Some(memory) = self.threats.iter_mut().find(|memory| memory.id == id) {
+                memory.faction = faction;
                 memory.position = position;
                 memory.def = def;
                 memory.tick = tick;
@@ -83,6 +85,7 @@ impl PerceptionMemory {
             } else {
                 self.threats.push(ThreatMemory {
                     id,
+                    faction,
                     position,
                     def,
                     tick,
@@ -94,7 +97,7 @@ impl PerceptionMemory {
             }
         }
         self.threats.sort_by_key(|memory| memory.id);
-        if let Some(&(id, _, _)) = contacts.first() {
+        if let Some(&(id, _, _, _)) = contacts.first() {
             self.target = Some(id);
             self.primary_id = Some(id);
             previous_target != Some(id)
@@ -141,6 +144,7 @@ impl PerceptionMemory {
         &mut self,
         current_tick: u32,
         enemy_id: u32,
+        enemy_faction: u32,
         position: Point,
         def: &'static UnitSpec,
         observed_tick: u32,
@@ -160,6 +164,7 @@ impl PerceptionMemory {
             {
                 return false;
             }
+            memory.faction = enemy_faction;
             memory.position = position;
             memory.def = def;
             memory.tick = observed_tick;
@@ -170,6 +175,7 @@ impl PerceptionMemory {
         } else {
             self.threats.push(ThreatMemory {
                 id: enemy_id,
+                faction: enemy_faction,
                 position,
                 def,
                 tick: observed_tick,
@@ -246,6 +252,7 @@ impl PerceptionMemory {
         } else {
             self.threats.push(ThreatMemory {
                 id: SYNTHETIC_ID,
+                faction: 1,
                 position,
                 def,
                 tick,

@@ -1,7 +1,8 @@
 <script lang="ts">
-  /** Skirmish map controls, time-limit controls, terrain inspector/legend, and coordinate deploy. */
+  /** Skirmish map controls, viewer selector, time-limit controls, terrain inspector/legend, and coordinate deploy. */
+  import { orderedGroupsForFaction } from '../../lib/doctrine';
   import type { SavedScenario } from '../../lib/scenario-library';
-  import type { Catalog, Scenario, TerrainCellInfo } from '../../lib/types';
+  import type { Catalog, Scenario, TerrainCellInfo, Viewer } from '../../lib/types';
 
   interface Props {
     catalog: Catalog;
@@ -11,6 +12,7 @@
     description: string;
     phase: 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
     busy: boolean;
+    viewer: Viewer;
     terrainOverlay: boolean;
     inspectX: number;
     inspectY: number;
@@ -21,6 +23,7 @@
     onFit: () => void;
     onZoom: (factor: number) => void;
     onChangeMap: (id: string) => void;
+    onViewerChange: (viewer: Viewer) => void;
     onTimeLimitInput: (input: HTMLInputElement) => void;
     onToggleNoTimeLimit: (unlimited: boolean) => void;
     onOverlayChange: (enabled: boolean) => void;
@@ -37,6 +40,7 @@
     description,
     phase,
     busy,
+    viewer,
     terrainOverlay,
     inspectX,
     inspectY,
@@ -47,6 +51,7 @@
     onFit,
     onZoom,
     onChangeMap,
+    onViewerChange,
     onTimeLimitInput,
     onToggleNoTimeLimit,
     onOverlayChange,
@@ -54,6 +59,24 @@
     onDeployChange,
     onPlaceAt,
   }: Props = $props();
+
+  const viewerValue = $derived(
+    viewer.kind === 'allSeeing'
+      ? 'all'
+      : viewer.kind === 'faction'
+        ? `faction:${viewer.factionId}`
+        : `group:${viewer.groupId}`,
+  );
+
+  function parseViewer(raw: string): Viewer {
+    if (raw.startsWith('faction:')) {
+      return { kind: 'faction', factionId: Number(raw.slice('faction:'.length)) };
+    }
+    if (raw.startsWith('group:')) {
+      return { kind: 'group', groupId: Number(raw.slice('group:'.length)) };
+    }
+    return { kind: 'allSeeing' };
+  }
 </script>
 
 <div class="terrain-controls">
@@ -100,6 +123,33 @@
       checked={scenario.timeLimit === null}
       onchange={(e) => onToggleNoTimeLimit(e.currentTarget.checked)}
     /> No time limit
+  </label>
+  <label>
+    Viewer <select
+      aria-label="Viewer"
+      data-testid="viewer-select"
+      value={viewerValue}
+      disabled={phase === 'loading' || phase === 'error'}
+      onchange={(e) => onViewerChange(parseViewer(e.currentTarget.value))}
+    >
+      <option value="all">All-seeing</option>
+      <optgroup label="Factions">
+        {#each scenario.factions as f (f.id)}
+          <option value={`faction:${f.id}`}>{f.name}</option>
+        {/each}
+      </optgroup>
+      {#if scenario.groups.length > 0}
+        <optgroup label="Groups">
+          {#each scenario.factions as f (f.id)}
+            {#each orderedGroupsForFaction(scenario.groups, f.id) as { group, depth } (group.id)}
+              <option value={`group:${group.id}`}>
+                {f.name}: {'— '.repeat(depth)}{group.name}
+              </option>
+            {/each}
+          {/each}
+        </optgroup>
+      {/if}
+    </select>
   </label>
   <label>
     <input

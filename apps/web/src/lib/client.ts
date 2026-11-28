@@ -1,4 +1,11 @@
-import type { Scenario, ScenarioAnalysis, Validation, WorkerCommand, WorkerReply } from './types';
+import type {
+  Scenario,
+  ScenarioAnalysis,
+  Validation,
+  Viewer,
+  WorkerCommand,
+  WorkerReply,
+} from './types';
 
 interface PendingRequest {
   resolve: (value: never) => void;
@@ -91,14 +98,20 @@ export class BattleClient {
     });
   }
 
-  start(scenario: Scenario, options?: { compact?: boolean }) {
+  start(scenario: Scenario, options?: { compact?: boolean; viewer?: Viewer }) {
     this.send({
       type: 'start',
       battleId: ++this.battleId,
       scenario,
       ...(options?.compact !== undefined ? { compact: options.compact } : {}),
+      ...(options?.viewer !== undefined ? { viewer: options.viewer } : {}),
     });
     return this.battleId;
+  }
+
+  setViewer(viewer: Viewer) {
+    if (this.battleId === 0) return;
+    this.send({ type: 'setViewer', battleId: this.battleId, viewer });
   }
 
   inspect(unitId: number | null) {

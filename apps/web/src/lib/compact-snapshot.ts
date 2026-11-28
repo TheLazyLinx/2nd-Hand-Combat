@@ -14,6 +14,7 @@ import type {
   Snapshot,
   Surface,
   UnitSnapshot,
+  ViewerContact,
 } from './types';
 
 export const COMPACT_UNIT_BYTES = 72;
@@ -47,6 +48,7 @@ export class CompactSnapshotView {
     readonly buffer: ArrayBuffer,
     readonly result: BattleResult | null,
     readonly impacts: readonly ImpactEvent[] = [],
+    readonly viewerContacts: readonly ViewerContact[] = [],
   ) {
     if (buffer.byteLength < unitCount * COMPACT_UNIT_BYTES) {
       throw new Error('Compact snapshot buffer is smaller than unitCount * COMPACT_UNIT_BYTES.');

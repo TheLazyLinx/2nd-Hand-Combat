@@ -33,6 +33,7 @@
     ScenarioDocument,
     UnitContactsUpdate,
     UnitPlacement,
+    Viewer,
     WorkerReply,
   } from '../lib/types';
 
@@ -70,6 +71,7 @@
   let startingMapId = $state('');
   let inspectX = $state(0);
   let inspectY = $state(0);
+  let viewer = $state.raw<Viewer>({ kind: 'allSeeing' });
   let terrainOverlay = $state(true);
   let lastNumericTimeLimit = 600;
 
@@ -191,20 +193,28 @@
       error = '';
     } else if (message.type === 'snapshot') {
       snapshot = message.snapshot;
+      if (selected !== null && !message.snapshot.units.some((u) => u.id === selected)) {
+        selected = null;
+      }
       if (message.snapshot.result) {
         result = message.snapshot.result;
         behindRealTime = false;
         phase = 'finished';
       }
     } else if (message.type === 'compactSnapshot') {
-      snapshot = new CompactSnapshotView(
+      const compact = new CompactSnapshotView(
         message.tick,
         message.elapsed,
         message.unitCount,
         message.buffer,
         message.result,
         message.impacts,
+        message.viewerContacts,
       );
+      snapshot = compact;
+      if (selected !== null && compact.indexOf(selected) === undefined) {
+        selected = null;
+      }
       if (message.inspectedInventory) {
         inspectedInventory = {
           unitId: message.inspectedInventory.unitId,
@@ -294,6 +304,7 @@
     selected = null;
     placement = null;
     modalFaction = null;
+    viewer = { kind: 'allSeeing' };
     busy = false;
   }
 
@@ -436,6 +447,7 @@
         if (token === generation) busy = false;
       }
     } else return;
+    viewer = { kind: 'allSeeing' };
     selected = null;
     placement = null;
     inspectX = 0;
@@ -481,7 +493,7 @@
       result = null;
       selected = null;
       placement = null;
-      client.start(candidate);
+      client.start(candidate, { viewer });
       if (document.hidden) {
         client.pause();
         phase = 'paused';
@@ -526,6 +538,15 @@
   function endBattle() {
     if (phase === 'running' || phase === 'paused') {
       client?.stop();
+    }
+  }
+
+  function changeViewer(next: Viewer) {
+    viewer = next;
+    if (client && (phase === 'running' || phase === 'paused' || phase === 'finished')) {
+      inspectedInventory = null;
+      inspectedContacts = null;
+      client.setViewer(next);
     }
   }
 
@@ -630,6 +651,7 @@
           {description}
           {phase}
           {busy}
+          {viewer}
           {terrainOverlay}
           {inspectX}
           {inspectY}
@@ -640,6 +662,7 @@
           onFit={() => battlefield?.fit()}
           onZoom={(factor) => battlefield?.zoomBy(factor)}
           onChangeMap={changeMap}
+          onViewerChange={changeViewer}
           onTimeLimitInput={changeTimeLimitMinutes}
           onToggleNoTimeLimit={toggleNoTimeLimit}
           onOverlayChange={(enabled) => (terrainOverlay = enabled)}

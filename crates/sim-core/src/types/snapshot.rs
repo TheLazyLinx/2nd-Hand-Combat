@@ -26,6 +26,24 @@ pub struct TerrainStatus {
     pub protection: Option<f64>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "ts-export",
+    derive(ts_rs::TS),
+    ts(tag = "kind", rename_all = "camelCase")
+)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Viewer {
+    #[default]
+    AllSeeing,
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    Faction { faction_id: u32 },
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    Group { group_id: u32 },
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +59,22 @@ pub struct ContactSnapshot {
     pub enemy_id: u32,
     pub position: Point,
     pub source: ContactSource,
+    pub observed_tick: u32,
+    pub age_seconds: f64,
+    pub hops: u32,
+    pub error_radius: f64,
+}
+
+/// Deduplicated enemy contact known to a non-omniscient viewer (ADR 0011, Phase 12).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ViewerContact {
+    pub enemy_id: u32,
+    pub faction: u32,
+    pub position: Point,
+    pub source: ContactSource,
+    pub currently_seen: bool,
     pub observed_tick: u32,
     pub age_seconds: f64,
     pub hops: u32,
@@ -135,7 +169,8 @@ pub struct ImpactEvent {
     pub tick: u32,
     pub shooter_id: u32,
     pub source: ImpactSource,
-    pub origin: Point,
+    // Shot origin in world coordinates; omitted (`None`) in non-omniscient views when the shooter is unseen.
+    pub origin: Option<Point>,
     pub impact: Point,
     pub kind: ImpactKind,
     pub hit_unit_id: Option<u32>,
@@ -143,13 +178,16 @@ pub struct ImpactEvent {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub tick: u32,
     pub elapsed: f64,
     pub units: Vec<UnitSnapshot>,
     pub result: Option<BattleResult>,
     pub impacts: Vec<ImpactEvent>,
+    #[serde(default)]
+    pub viewer_contacts: Vec<ViewerContact>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
