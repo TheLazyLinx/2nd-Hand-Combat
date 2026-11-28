@@ -14,6 +14,7 @@ import type {
   UnitContactsUpdate,
   UnitInventoryUpdate,
   Validation,
+  ViewerContact,
   WorkerCommand,
   WorkerReply,
 } from './lib/types';
@@ -21,6 +22,7 @@ import type {
 const STEP_MS = 50;
 const MAX_CATCHUP_STEPS = 5;
 const COMPACT_SNAPSHOT_THRESHOLD = 32;
+const COMPACT_UNIT_BYTES = 72;
 const CAUGHT_UP_PUMPS_TO_CLEAR = 10;
 
 let initialized = false;
@@ -85,11 +87,12 @@ function publishCompact() {
   if (!battle) throw new Error('No battle has been started.');
   const tick = battle.tick();
   const elapsed = battle.elapsed();
-  const unitCount = battle.unit_count();
   const bytes = battle.compact_units_bytes();
+  const unitCount = Math.floor(bytes.byteLength / COMPACT_UNIT_BYTES);
   const resultJson = battle.result_json();
   const result = resultJson ? (JSON.parse(resultJson) as BattleResult) : null;
   const impacts = JSON.parse(battle.impacts_since_json(lastPublishedTick)) as ImpactEvent[];
+  const viewerContacts = JSON.parse(battle.viewer_contacts_json()) as ViewerContact[];
   let inspectedInventory: UnitInventoryUpdate | null = null;
   let inspectedContacts: UnitContactsUpdate | null = null;
   if (inspectedUnitId !== null) {
@@ -120,6 +123,7 @@ function publishCompact() {
     buffer,
     result,
     impacts,
+    viewerContacts,
     inspectedInventory,
     inspectedContacts,
   };
@@ -198,6 +202,9 @@ async function command(message: WorkerCommand) {
   if (message.type === 'start') {
     if (message.battleId <= battleId) throw new Error('Cannot start a stale battle.');
     const next = new WasmBattle(JSON.stringify(message.scenario));
+    if (message.viewer) {
+      next.set_viewer_json(JSON.stringify(message.viewer));
+    }
     stop();
     battle?.free();
     battle = next;
@@ -227,6 +234,12 @@ async function command(message: WorkerCommand) {
   }
   if (message.battleId !== battleId) return;
   if (!battle) throw new Error('No battle has been started.');
+  if (message.type === 'setViewer') {
+    battle.set_viewer_json(JSON.stringify(message.viewer));
+    inspectedInventoryVersion = 0;
+    publish();
+    return;
+  }
   if (message.type === 'inspect') {
     if (inspectedUnitId !== message.unitId) {
       inspectedUnitId = message.unitId;

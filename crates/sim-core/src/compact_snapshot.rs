@@ -69,35 +69,48 @@ pub(crate) fn find_living_unit_by_id(units: &[Unit], id: u32) -> Option<&Unit> {
         .find(|other| other.placement.id == id && other.vitals.hp > 0.0)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn write_units(
     units: &[Unit],
     map_data: &ArenaMap,
     terrain_cache: &TerrainCache,
     terrain: Terrain<'_>,
     tick: u32,
+    visible_filter: Option<&[bool]>,
+    viewer_faction: Option<u32>,
     out: &mut Vec<u8>,
-) {
+) -> usize {
     out.clear();
-    out.reserve(units.len() * COMPACT_UNIT_BYTES);
-    for u in units {
+    let count = visible_filter.map_or(units.len(), |f| f.iter().filter(|&&v| v).count());
+    out.reserve(count * COMPACT_UNIT_BYTES);
+    let mut written = 0usize;
+    for (idx, u) in units.iter().enumerate() {
+        if visible_filter.is_some_and(|f| !f.get(idx).copied().unwrap_or(false)) {
+            continue;
+        }
+        written += 1;
+        let hide_private = viewer_faction.is_some_and(|vf| is_hostile(u.placement.faction, vf));
         let needs_factor = u.needs_factor();
         let mobility_factor = u.inventory.load_factor() * needs_factor;
         let surface = map::surface(map_data, u.nav.position);
         let elevation = terrain_cache.ground_height(map_data, u.nav.position);
         let revealed = tick < u.combat.revealed_until;
-        let protection = u
-            .perception
-            .target
-            .and_then(|id| find_living_unit_by_id(units, id))
-            .map(|other| {
-                1.0 - map::shot_fraction_t(
-                    terrain,
-                    other.nav.position,
-                    u.nav.position,
-                    other.def,
-                    u.def,
-                )
-            });
+        let protection = if hide_private {
+            None
+        } else {
+            u.perception
+                .target
+                .and_then(|id| find_living_unit_by_id(units, id))
+                .map(|other| {
+                    1.0 - map::shot_fraction_t(
+                        terrain,
+                        other.nav.position,
+                        u.nav.position,
+                        other.def,
+                        u.def,
+                    )
+                })
+        };
         let mut flags = 0u8;
         if revealed {
             flags |= COMPACT_FLAG_REVEALED;
@@ -111,7 +124,11 @@ pub(crate) fn write_units(
         if crate::sustainment::shortage(u.sustainment.hydration) {
             flags |= COMPACT_FLAG_HYDRATION_SHORTAGE;
         }
-        let target_id = u.perception.target.map_or(-1i32, |id| id as i32);
+        let target_id = if hide_private {
+            -1i32
+        } else {
+            u.perception.target.map_or(-1i32, |id| id as i32)
+        };
 
         out.extend_from_slice(&u.nav.position.x.to_le_bytes());
         out.extend_from_slice(&u.nav.position.y.to_le_bytes());
@@ -132,6 +149,7 @@ pub(crate) fn write_units(
         out.push(flags);
         out.push(0);
     }
+    written
 }
 
 #[cfg(test)]

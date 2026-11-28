@@ -128,7 +128,7 @@ export type ImpactEvent = {
   tick: number;
   shooterId: number;
   source: ImpactSource;
-  origin: Point;
+  origin: Point | null;
   impact: Point;
   kind: ImpactKind;
   hitUnitId: number | null;
@@ -273,6 +273,7 @@ export type Snapshot = {
   units: Array<UnitSnapshot>;
   result: BattleResult | null;
   impacts: Array<ImpactEvent>;
+  viewerContacts: Array<ViewerContact>;
 };
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
 export type SurfaceDefinition = {
@@ -352,6 +353,21 @@ export type UnitSnapshot = {
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };
+export type Viewer =
+  | { kind: 'allSeeing' }
+  | { kind: 'faction'; factionId: number }
+  | { kind: 'group'; groupId: number };
+export type ViewerContact = {
+  enemyId: number;
+  faction: number;
+  position: Point;
+  source: ContactSource;
+  currentlySeen: boolean;
+  observedTick: number;
+  ageSeconds: number;
+  hops: number;
+  errorRadius: number;
+};
 export type WeaponDefinition = {
   id: string;
   range: number;

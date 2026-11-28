@@ -212,24 +212,71 @@ impl Battle {
     }
     /// Returns bounded recent impact events strictly newer than `after_tick`.
     pub fn impacts_since(&self, after_tick: u32) -> Vec<ImpactEvent> {
-        self.recent_impacts
+        self.impacts_since_for_viewer(&Viewer::AllSeeing, after_tick)
+    }
+    /// Returns bounded recent impact events newer than `after_tick`, omitting `origin` when the
+    /// shooter is unseen by `viewer` (ADR 0011, Phase 12).
+    pub fn impacts_since_for_viewer(&self, viewer: &Viewer, after_tick: u32) -> Vec<ImpactEvent> {
+        let filtered: Vec<ImpactEvent> = self
+            .recent_impacts
             .iter()
             .filter(|event| event.tick > after_tick)
             .cloned()
-            .collect()
+            .collect();
+        if matches!(viewer, Viewer::AllSeeing) {
+            return filtered;
+        }
+        let terrain = self.terrain.view(&self.scenario.map);
+        let vis = crate::fog::ViewerVisibility::compute(
+            &self.scenario,
+            &self.units,
+            &self.post_observations,
+            terrain,
+            viewer,
+        );
+        vis.filter_impacts(&filtered, &self.units)
     }
     /// Writes fixed-stride little-endian binary records (`COMPACT_UNIT_BYTES` bytes per unit)
     /// for all units without serializing nested inventory JSON.
     pub fn write_compact_units(&self, out: &mut Vec<u8>) {
+        self.write_compact_units_for_viewer(&Viewer::AllSeeing, out);
+    }
+    /// Writes fixed-stride binary records only for units visible under `viewer`, returning the
+    /// number of unit records written (omitting unseen enemies in non-omniscient views).
+    pub fn write_compact_units_for_viewer(&self, viewer: &Viewer, out: &mut Vec<u8>) -> usize {
         let terrain = self.terrain.view(&self.scenario.map);
+        let vis = crate::fog::ViewerVisibility::compute(
+            &self.scenario,
+            &self.units,
+            &self.post_observations,
+            terrain,
+            viewer,
+        );
         crate::compact_snapshot::write_units(
             &self.units,
             &self.scenario.map,
             &self.terrain,
             terrain,
             self.tick,
+            vis.visible_flags(),
+            vis.viewer_faction(),
             out,
+        )
+    }
+    /// Computes the deduplicated known enemy contacts for `viewer` (empty for `AllSeeing`).
+    pub fn viewer_contacts(&self, viewer: &Viewer) -> Vec<ViewerContact> {
+        if matches!(viewer, Viewer::AllSeeing) {
+            return Vec::new();
+        }
+        let terrain = self.terrain.view(&self.scenario.map);
+        let vis = crate::fog::ViewerVisibility::compute(
+            &self.scenario,
+            &self.units,
+            &self.post_observations,
+            terrain,
+            viewer,
         );
+        vis.viewer_contacts(&self.units, &self.post_observations, self.tick)
     }
     /// Returns `(version, InventorySnapshot)` for `unit_id` only when its inventory version
     /// differs from `last_version` (pass `0` for initial fetch).
@@ -238,6 +285,28 @@ impl Battle {
         unit_id: u32,
         last_version: u32,
     ) -> Option<(u32, InventorySnapshot)> {
+        self.unit_inventory_if_changed_for_viewer(&Viewer::AllSeeing, unit_id, last_version)
+    }
+    /// Viewer-gated variant of `unit_inventory_if_changed`; returns `None` for hidden enemies.
+    pub fn unit_inventory_if_changed_for_viewer(
+        &self,
+        viewer: &Viewer,
+        unit_id: u32,
+        last_version: u32,
+    ) -> Option<(u32, InventorySnapshot)> {
+        if !matches!(viewer, Viewer::AllSeeing) {
+            let terrain = self.terrain.view(&self.scenario.map);
+            let vis = crate::fog::ViewerVisibility::compute(
+                &self.scenario,
+                &self.units,
+                &self.post_observations,
+                terrain,
+                viewer,
+            );
+            if !vis.is_id_visible(&self.units, unit_id) {
+                return None;
+            }
+        }
         let unit = self
             .units
             .binary_search_by_key(&unit_id, |u| u.placement.id)
@@ -250,12 +319,36 @@ impl Battle {
     /// Returns the inspected unit's currently known contacts (seen and reported, unexpired)
     /// for UI inspection in compact-snapshot mode.
     pub fn unit_contacts(&self, unit_id: u32) -> Option<Vec<ContactSnapshot>> {
+        self.unit_contacts_for_viewer(&Viewer::AllSeeing, unit_id)
+    }
+    /// Viewer-gated variant of `unit_contacts`; hides contacts for unseen or hostile units.
+    pub fn unit_contacts_for_viewer(
+        &self,
+        viewer: &Viewer,
+        unit_id: u32,
+    ) -> Option<Vec<ContactSnapshot>> {
         let unit = self
             .units
             .binary_search_by_key(&unit_id, |u| u.placement.id)
             .ok()
             .map(|idx| &self.units[idx])
             .or_else(|| self.units.iter().find(|u| u.placement.id == unit_id))?;
+        if !matches!(viewer, Viewer::AllSeeing) {
+            let terrain = self.terrain.view(&self.scenario.map);
+            let vis = crate::fog::ViewerVisibility::compute(
+                &self.scenario,
+                &self.units,
+                &self.post_observations,
+                terrain,
+                viewer,
+            );
+            if !vis.is_id_visible(&self.units, unit_id) {
+                return None;
+            }
+            if vis.is_hostile_to_viewer(unit.placement.faction) {
+                return Some(Vec::new());
+            }
+        }
         Some(unit.perception.contacts_snapshot(self.tick))
     }
     /// Test helper for verifying ungrouped battles are bit-identical with sharing enabled vs disabled.
@@ -322,7 +415,7 @@ impl Battle {
             contacts.clear();
             contacts.extend(seen.iter().map(|&j| {
                 let u = &self.units[j];
-                (u.placement.id, u.nav.position, u.def)
+                (u.placement.id, u.placement.faction, u.nav.position, u.def)
             }));
             if self.units[i]
                 .perception
@@ -445,20 +538,39 @@ impl Battle {
         timer.mark_results();
     }
     pub fn snapshot(&self) -> Snapshot {
+        self.snapshot_for_viewer(&Viewer::AllSeeing)
+    }
+    /// Presentation-only filtered snapshot for `viewer` (ADR 0011, Phase 12).
+    /// Omits unseen enemies, clears hostile units' private contact memories, computes deduplicated
+    /// `viewer_contacts`, and omits `origin` on impacts whose shooter is unseen.
+    pub fn snapshot_for_viewer(&self, viewer: &Viewer) -> Snapshot {
         let terrain = self.terrain.view(&self.scenario.map);
-        Snapshot {
-            tick: self.tick,
-            elapsed: self.tick as f64 * crate::definitions::STEP,
-            units: self
-                .units
-                .iter()
-                .map(|u| UnitSnapshot {
+        let vis = crate::fog::ViewerVisibility::compute(
+            &self.scenario,
+            &self.units,
+            &self.post_observations,
+            terrain,
+            viewer,
+        );
+        let units = self
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| vis.is_index_visible(*idx))
+            .map(|(_, u)| {
+                let hide_private =
+                    !vis.is_all_seeing() && vis.is_hostile_to_viewer(u.placement.faction);
+                UnitSnapshot {
                     id: u.placement.id,
                     faction: u.placement.faction,
                     position: u.nav.position,
                     hp: u.vitals.hp,
                     behavior: u.combat.behavior.clone(),
-                    target_id: u.perception.target,
+                    target_id: if hide_private {
+                        None
+                    } else {
+                        u.perception.target
+                    },
                     shots_fired: u.combat.shots,
                     inventory: u.inventory.snapshot(),
                     sustainment: Sustainment {
@@ -469,7 +581,11 @@ impl Battle {
                         hydration_shortage: crate::sustainment::shortage(u.sustainment.hydration),
                     },
                     mobility_factor: u.inventory.load_factor() * u.needs_factor(),
-                    contacts: u.perception.contacts_snapshot(self.tick),
+                    contacts: if hide_private {
+                        Vec::new()
+                    } else {
+                        u.perception.contacts_snapshot(self.tick)
+                    },
                     terrain: TerrainStatus {
                         surface: crate::map::surface(&self.scenario.map, u.nav.position),
                         elevation: self
@@ -477,26 +593,37 @@ impl Battle {
                             .ground_height(&self.scenario.map, u.nav.position),
                         movement_multiplier: u.nav.movement_multiplier,
                         revealed: self.tick < u.combat.revealed_until,
-                        protection: u
-                            .perception
-                            .target
-                            .and_then(|id| {
-                                crate::compact_snapshot::find_living_unit_by_id(&self.units, id)
-                            })
-                            .map(|other| {
-                                1.0 - crate::map::shot_fraction_t(
-                                    terrain,
-                                    other.nav.position,
-                                    u.nav.position,
-                                    other.def,
-                                    u.def,
-                                )
-                            }),
+                        protection: if hide_private {
+                            None
+                        } else {
+                            u.perception
+                                .target
+                                .and_then(|id| {
+                                    crate::compact_snapshot::find_living_unit_by_id(&self.units, id)
+                                })
+                                .map(|other| {
+                                    1.0 - crate::map::shot_fraction_t(
+                                        terrain,
+                                        other.nav.position,
+                                        u.nav.position,
+                                        other.def,
+                                        u.def,
+                                    )
+                                })
+                        },
                     },
-                })
-                .collect(),
+                }
+            })
+            .collect();
+        let impacts = vis.filter_impacts(&self.recent_impacts, &self.units);
+        let viewer_contacts = vis.viewer_contacts(&self.units, &self.post_observations, self.tick);
+        Snapshot {
+            tick: self.tick,
+            elapsed: self.tick as f64 * crate::definitions::STEP,
+            units,
             result: self.result.clone(),
-            impacts: self.recent_impacts.clone(),
+            impacts,
+            viewer_contacts,
         }
     }
 }

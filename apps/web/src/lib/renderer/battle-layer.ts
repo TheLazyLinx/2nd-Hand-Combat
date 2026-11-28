@@ -10,6 +10,7 @@ import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
 import { resolveUnitDoctrineLocal } from '../doctrine';
 import { factionColor, unitDefinition } from '../factions';
 import type { Catalog, ImpactKind, ImpactSource, Point, Scenario } from '../types';
+import { ContactsLayer } from './contacts-layer';
 import type { MapView } from './map-view';
 
 const DEAD_COLOR = 0x777368;
@@ -31,11 +32,12 @@ interface UnitView {
   hp: number;
   maxHp: number;
   hasState: boolean;
+  hiddenByFog: boolean;
   visible: boolean;
 }
 
 interface ActiveImpact {
-  origin: Point;
+  origin: Point | null;
   impact: Point;
   source: ImpactSource;
   kind: ImpactKind;
@@ -46,6 +48,7 @@ interface ActiveImpact {
 
 export class BattleLayer {
   readonly range = new Graphics();
+  readonly contactsLayer: ContactsLayer;
   readonly unitsLayer = new Container();
   readonly hpLayer = new Graphics();
   readonly labelsLayer = new Container();
@@ -61,10 +64,19 @@ export class BattleLayer {
   private running = false;
   private activeEffects: ActiveImpact[] = [];
 
-  constructor(private readonly mapView: MapView) {}
+  constructor(private readonly mapView: MapView) {
+    this.contactsLayer = new ContactsLayer(mapView);
+  }
 
   get layers(): Container[] {
-    return [this.range, this.unitsLayer, this.hpLayer, this.labelsLayer, this.effects];
+    return [
+      this.range,
+      ...this.contactsLayer.layers,
+      this.unitsLayer,
+      this.hpLayer,
+      this.labelsLayer,
+      this.effects,
+    ];
   }
 
   private unitTexture(color: number): Texture {
@@ -103,7 +115,7 @@ export class BattleLayer {
   }
 
   private syncUnitVisibility(view: UnitView, showLabels: boolean) {
-    const visible = this.mapView.inView(view.x, view.y);
+    const visible = !view.hiddenByFog && this.mapView.inView(view.x, view.y);
     view.visible = visible;
     view.sprite.visible = visible;
     if (visible) {
@@ -120,12 +132,15 @@ export class BattleLayer {
     this.hpLayer.clear();
     let visibleUnits = 0;
     let culledUnits = 0;
+    const renderedIds: number[] = [];
     for (const view of this.units.values()) {
+      if (view.hiddenByFog) continue;
       if (!view.visible) {
         culledUnits++;
         continue;
       }
       visibleUnits++;
+      renderedIds.push(view.id);
       if (view.id === this.selectedId) {
         this.hpLayer.circle(view.x, view.y, 0.48).stroke({ color: 0xf6e3ad, width: 0.07 });
       }
@@ -135,8 +150,10 @@ export class BattleLayer {
         this.hpLayer.rect(view.x - 0.4, view.y - 0.65, 0.8 * ratio, 0.09).fill(0xe4c77e);
       }
     }
+    renderedIds.sort((a, b) => a - b);
     this.mapView.host.dataset.visibleUnits = String(visibleUnits);
     this.mapView.host.dataset.culledUnits = String(culledUnits);
+    this.mapView.host.dataset.renderedUnitIds = renderedIds.join(',');
     this.mapView.host.dataset.unitTextures = String(this.unitTextures.size);
   }
 
@@ -146,6 +163,7 @@ export class BattleLayer {
       this.syncUnitVisibility(view, showLabels);
     }
     this.drawUnitOverlays();
+    this.contactsLayer.redraw();
   }
 
   update(
@@ -206,10 +224,12 @@ export class BattleLayer {
         }
       }
 
+      const hiddenByFog = snapshot !== null && !hasState;
       const baseColor = factionColor(scenario.factions, placement.faction);
       const textureColor = stateDead ? DEAD_COLOR : baseColor;
       const unitMaxHp = unitDefinition(catalog, placement.definitionId).maxHp;
       let view = this.units.get(placement.id);
+      const wasHidden = view?.hiddenByFog ?? false;
       if (!view) {
         const sprite = new Sprite(this.unitTexture(textureColor));
         sprite.anchor.set(0.5, 0.5);
@@ -230,7 +250,8 @@ export class BattleLayer {
           hp: stateHp,
           maxHp: unitMaxHp,
           hasState,
-          visible: true,
+          hiddenByFog,
+          visible: !hiddenByFog,
         };
         this.units.set(placement.id, view);
       }
@@ -248,24 +269,25 @@ export class BattleLayer {
         view.target.y = placement.position.y;
         view.x = placement.position.x;
         view.y = placement.position.y;
+      } else if (hasState && (wasHidden || !running)) {
+        view.from.x = stateX;
+        view.from.y = stateY;
+        view.target.x = stateX;
+        view.target.y = stateY;
+        view.x = stateX;
+        view.y = stateY;
+        view.started = now;
       } else if (newTick && hasState) {
         view.from.x = view.x;
         view.from.y = view.y;
         view.target.x = stateX;
         view.target.y = stateY;
         view.started = now;
-        if (!running) {
-          view.x = stateX;
-          view.y = stateY;
-        }
-      }
-      if (!running && hasState) {
-        view.x = stateX;
-        view.y = stateY;
       }
       view.hp = stateHp;
       view.maxHp = unitMaxHp;
       view.hasState = hasState;
+      view.hiddenByFog = hiddenByFog;
       this.syncUnitVisibility(view, showLabels);
     }
 
@@ -286,6 +308,7 @@ export class BattleLayer {
       });
     }
     if (!snapshot) {
+      this.contactsLayer.clear();
       this.lastImpactTick = 0;
       this.renderedImpactCount = 0;
       this.activeEffects = [];
@@ -294,6 +317,7 @@ export class BattleLayer {
       this.mapView.host.dataset.activeTracers = '0';
       return;
     }
+    this.contactsLayer.update(scenario, snapshot.viewerContacts);
     if (snapshot.tick < this.lastImpactTick) {
       this.lastImpactTick = 0;
       this.renderedImpactCount = 0;
@@ -337,7 +361,7 @@ export class BattleLayer {
       if (e.expiresAt <= now) continue;
       this.activeEffects[write++] = e;
       if (
-        !this.mapView.inView(e.origin.x, e.origin.y) &&
+        !(e.origin !== null && this.mapView.inView(e.origin.x, e.origin.y)) &&
         !this.mapView.inView(e.impact.x, e.impact.y)
       ) {
         continue;
@@ -353,10 +377,12 @@ export class BattleLayer {
         continue;
       }
       const tracerColor = e.friendlyFire ? 0xff6b57 : e.kind === 'soldier' ? 0xffe08a : 0xf4e3b2;
-      this.effects
-        .moveTo(e.origin.x, e.origin.y)
-        .lineTo(e.impact.x, e.impact.y)
-        .stroke({ color: tracerColor, width: 0.08, alpha: 0.85 * alpha });
+      if (e.origin !== null) {
+        this.effects
+          .moveTo(e.origin.x, e.origin.y)
+          .lineTo(e.impact.x, e.impact.y)
+          .stroke({ color: tracerColor, width: 0.08, alpha: 0.85 * alpha });
+      }
       if (e.kind === 'soldier') {
         this.effects
           .circle(e.impact.x, e.impact.y, 0.22)

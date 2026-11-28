@@ -2,7 +2,7 @@
 
 use sim_core::{
     analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, Scenario,
-    UnitContactsUpdate, UnitInventoryUpdate, COMPACT_UNIT_BYTES,
+    UnitContactsUpdate, UnitInventoryUpdate, Viewer, COMPACT_UNIT_BYTES,
 };
 use wasm_bindgen::prelude::*;
 
@@ -30,6 +30,8 @@ pub fn analyze_scenario_json(json: &str) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub struct WasmBattle {
     battle: Battle,
+    /// Presentation-only fog-of-war viewer; never passed into `Battle::step()`.
+    viewer: Viewer,
 }
 
 #[wasm_bindgen]
@@ -39,7 +41,13 @@ impl WasmBattle {
         let scenario: Scenario = serde_json::from_str(json).map_err(js_error)?;
         Ok(Self {
             battle: Battle::new(scenario).map_err(js_error)?,
+            viewer: Viewer::AllSeeing,
         })
+    }
+
+    pub fn set_viewer_json(&mut self, json: &str) -> Result<(), JsValue> {
+        self.viewer = serde_json::from_str(json).map_err(js_error)?;
+        Ok(())
     }
 
     pub fn advance(&mut self, steps: u32) -> Result<(), JsValue> {
@@ -71,16 +79,26 @@ impl WasmBattle {
     }
 
     pub fn snapshot_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.snapshot()).map_err(js_error)
+        serde_json::to_string(&self.battle.snapshot_for_viewer(&self.viewer)).map_err(js_error)
     }
 
     pub fn impacts_since_json(&self, after_tick: u32) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.impacts_since(after_tick)).map_err(js_error)
+        serde_json::to_string(
+            &self
+                .battle
+                .impacts_since_for_viewer(&self.viewer, after_tick),
+        )
+        .map_err(js_error)
+    }
+
+    pub fn viewer_contacts_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.battle.viewer_contacts(&self.viewer)).map_err(js_error)
     }
 
     pub fn compact_units_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.battle.unit_count() * COMPACT_UNIT_BYTES);
-        self.battle.write_compact_units(&mut bytes);
+        self.battle
+            .write_compact_units_for_viewer(&self.viewer, &mut bytes);
         bytes
     }
 
@@ -90,7 +108,8 @@ impl WasmBattle {
         last_version: u32,
     ) -> Result<Option<String>, JsValue> {
         let Some((version, inventory)) =
-            self.battle.unit_inventory_if_changed(unit_id, last_version)
+            self.battle
+                .unit_inventory_if_changed_for_viewer(&self.viewer, unit_id, last_version)
         else {
             return Ok(None);
         };
@@ -103,7 +122,7 @@ impl WasmBattle {
     }
 
     pub fn unit_contacts_json(&self, unit_id: u32) -> Result<Option<String>, JsValue> {
-        let Some(contacts) = self.battle.unit_contacts(unit_id) else {
+        let Some(contacts) = self.battle.unit_contacts_for_viewer(&self.viewer, unit_id) else {
             return Ok(None);
         };
         let update = UnitContactsUpdate { unit_id, contacts };

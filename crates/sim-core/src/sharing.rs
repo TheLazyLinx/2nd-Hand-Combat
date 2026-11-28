@@ -47,6 +47,7 @@ impl GroupRuntime {
 #[derive(Clone, Copy, Debug)]
 struct PendingReport {
     enemy_id: u32,
+    enemy_faction: u32,
     position: Point,
     def: &'static UnitSpec,
     observed_tick: u32,
@@ -173,6 +174,7 @@ impl SharingState {
                 if units[receiver_idx].perception.receive_report(
                     tick,
                     report.enemy_id,
+                    report.enemy_faction,
                     report.position,
                     report.def,
                     report.observed_tick,
@@ -296,6 +298,7 @@ impl SharingState {
                 clamp_traversable(terrain, contact.position, radius * cos_a, radius * sin_a);
             let report = PendingReport {
                 enemy_id: contact.id,
+                enemy_faction: contact.faction,
                 position,
                 def: contact.def,
                 observed_tick: contact.tick,
@@ -354,7 +357,7 @@ mod tests {
         let reported_pos = Point { x: 11.0, y: 5.0 };
 
         // Direct sighting at tick 50.
-        mem.update_observations(50, &[(9, seen_pos, def)]);
+        mem.update_observations(50, &[(9, 1, seen_pos, def)]);
         assert_eq!(mem.threats().len(), 1);
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].hops, 0);
@@ -362,28 +365,28 @@ mod tests {
         // Lose direct sight at tick 51; memory remains Seen(tick=50).
         mem.update_observations(51, &[]);
         // Report with same observed_tick (50) or older (40) must NOT supersede own Seen sighting.
-        assert!(!mem.receive_report(60, 9, reported_pos, def, 50, 1, 1.5));
-        assert!(!mem.receive_report(60, 9, reported_pos, def, 40, 1, 1.5));
+        assert!(!mem.receive_report(60, 9, 1, reported_pos, def, 50, 1, 1.5));
+        assert!(!mem.receive_report(60, 9, 1, reported_pos, def, 40, 1, 1.5));
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].position, seen_pos);
 
         // Strictly fresher report (observed_tick = 55 > 50) updates stale memory to Reported.
-        assert!(mem.receive_report(60, 9, reported_pos, def, 55, 2, 3.0));
+        assert!(mem.receive_report(60, 9, 1, reported_pos, def, 55, 2, 3.0));
         assert_eq!(mem.threats()[0].source, ContactSource::Reported);
         assert_eq!(mem.threats()[0].hops, 2);
         assert_eq!(mem.threats()[0].position, reported_pos);
 
         // Same observed_tick with fewer hops (1 < 2) improves the report.
-        assert!(mem.receive_report(61, 9, seen_pos, def, 55, 1, 1.5));
+        assert!(mem.receive_report(61, 9, 1, seen_pos, def, 55, 1, 1.5));
         assert_eq!(mem.threats()[0].hops, 1);
 
         // Already-expired report is ignored.
         let expired_tick = 61 + TUNING.memory_expiry_ticks + 1;
-        assert!(!mem.receive_report(expired_tick, 10, reported_pos, def, 55, 1, 1.5));
+        assert!(!mem.receive_report(expired_tick, 10, 1, reported_pos, def, 55, 1, 1.5));
         assert!(mem.threats().iter().all(|m| m.id != 10));
 
         // Own sighting at tick 62 immediately supersedes Reported back to Seen(hops=0).
-        mem.update_observations(62, &[(9, seen_pos, def)]);
+        mem.update_observations(62, &[(9, 1, seen_pos, def)]);
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].hops, 0);
         assert_eq!(mem.threats()[0].error_radius, 0.0);
