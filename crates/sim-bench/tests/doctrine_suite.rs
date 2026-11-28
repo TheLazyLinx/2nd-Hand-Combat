@@ -2,6 +2,10 @@ use sim_bench::doctrine_suite::{
     fingerprints_from_reports, load_fingerprints, run_scenario, run_standard_suite,
     standard_scenarios, DEFAULT_SEEDS,
 };
+use sim_bench::metrics::run_battle_metrics;
+use sim_core::{
+    catalog, default_factions, DoctrineOverrides, GroupDefinition, Point, Scenario, UnitPlacement,
+};
 use std::path::Path;
 
 fn scenario(name: &str) -> sim_bench::doctrine_suite::StandardScenario {
@@ -211,5 +215,192 @@ fn standard_doctrine_outcome_fingerprints_match_baseline() {
              inspect the before/after report, and document the change in your handoff (requires human approval).",
             diffs.join("\n")
         );
+    }
+}
+
+#[test]
+fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints() {
+    let cat = catalog();
+    let default_doctrine = cat.default_doctrine;
+
+    // 1. Every built-in preset map produces bit-identical fingerprints when:
+    //    (a) every unit carries full v3-migrated explicit overrides,
+    //    (b) every unit uses empty v4 overrides inheriting game defaults, and
+    //    (c) units belong to a two-level group tree whose resolved doctrine equals the same values.
+    let preset_seeds = [1_u32, 2, 3];
+    for preset in &cat.maps {
+        for &seed in &preset_seeds {
+            let build_preset = |unit_overrides: DoctrineOverrides, with_groups: bool| {
+                let groups = if with_groups {
+                    vec![
+                        GroupDefinition {
+                            id: 1,
+                            name: "1st Platoon".into(),
+                            faction: 0,
+                            parent: None,
+                            leader: None,
+                            doctrine: DoctrineOverrides {
+                                engagement_distance: Some(default_doctrine.engagement_distance),
+                                ..DoctrineOverrides::default()
+                            },
+                        },
+                        GroupDefinition {
+                            id: 2,
+                            name: "Alpha Section".into(),
+                            faction: 0,
+                            parent: Some(1),
+                            leader: Some(1),
+                            doctrine: DoctrineOverrides {
+                                fallback_hp: Some(default_doctrine.fallback_hp),
+                                ..DoctrineOverrides::default()
+                            },
+                        },
+                        GroupDefinition {
+                            id: 3,
+                            name: "Bravo Section".into(),
+                            faction: 1,
+                            parent: None,
+                            leader: Some(4),
+                            doctrine: DoctrineOverrides::default(),
+                        },
+                    ]
+                } else {
+                    vec![]
+                };
+                Scenario {
+                    map: preset.map.clone(),
+                    seed,
+                    factions: default_factions(),
+                    groups,
+                    loadouts: vec![],
+                    units: vec![
+                        UnitPlacement {
+                            id: 1,
+                            faction: 0,
+                            definition_id: "infantry".into(),
+                            position: Point { x: 4.5, y: 7.5 },
+                            doctrine: unit_overrides.clone(),
+                            group: with_groups.then_some(2),
+                            loadout: None,
+                        },
+                        UnitPlacement {
+                            id: 2,
+                            faction: 0,
+                            definition_id: "infantry".into(),
+                            position: Point { x: 4.5, y: 12.5 },
+                            doctrine: unit_overrides.clone(),
+                            group: with_groups.then_some(2),
+                            loadout: None,
+                        },
+                        UnitPlacement {
+                            id: 3,
+                            faction: 1,
+                            definition_id: "infantry".into(),
+                            position: Point { x: 27.5, y: 7.5 },
+                            doctrine: unit_overrides.clone(),
+                            group: with_groups.then_some(3),
+                            loadout: None,
+                        },
+                        UnitPlacement {
+                            id: 4,
+                            faction: 1,
+                            definition_id: "infantry".into(),
+                            position: Point { x: 27.5, y: 12.5 },
+                            doctrine: unit_overrides,
+                            group: with_groups.then_some(3),
+                            loadout: None,
+                        },
+                    ],
+                    time_limit: Some(180.0),
+                }
+            };
+
+            let v3_migrated =
+                run_battle_metrics(build_preset(default_doctrine.clone().into(), false), 1200);
+            let v4_default =
+                run_battle_metrics(build_preset(DoctrineOverrides::default(), false), 1200);
+            let v4_grouped =
+                run_battle_metrics(build_preset(DoctrineOverrides::default(), true), 1200);
+
+            assert_eq!(
+                v3_migrated.fingerprint, v4_default.fingerprint,
+                "preset `{}` seed {seed}: v3-migrated explicit overrides differed from v4 defaults",
+                preset.id
+            );
+            assert_eq!(
+                v3_migrated.fingerprint, v4_grouped.fingerprint,
+                "preset `{}` seed {seed}: v4 grouped inheritance differed from ungrouped baseline",
+                preset.id
+            );
+        }
+    }
+
+    // 2. Every standard doctrine scenario produces bit-identical fingerprints when per-unit
+    //    doctrines are hoisted into faction/group inheritance layers in a two-level group tree.
+    for std_scenario in standard_scenarios() {
+        for &seed in &[1_u32, 2, 3] {
+            let baseline_scenario = (std_scenario.build)(seed);
+            let baseline = run_battle_metrics(baseline_scenario.clone(), 1200);
+
+            let mut inherited = baseline_scenario.clone();
+            let mut next_group_id = 1_u32;
+            for faction in &inherited.factions {
+                let first_unit = inherited
+                    .units
+                    .iter()
+                    .find(|u| u.faction == faction.id)
+                    .cloned();
+                let Some(sample) = first_unit else {
+                    continue;
+                };
+                let root_id = next_group_id;
+                next_group_id += 1;
+                let leaf_id = next_group_id;
+                next_group_id += 1;
+                inherited.groups.push(GroupDefinition {
+                    id: root_id,
+                    name: format!("{} Platoon", faction.name),
+                    faction: faction.id,
+                    parent: None,
+                    leader: None,
+                    doctrine: DoctrineOverrides {
+                        engagement_distance: sample.doctrine.engagement_distance,
+                        fallback_hp: sample.doctrine.fallback_hp,
+                        position_preference: sample.doctrine.position_preference,
+                        route_preference: sample.doctrine.route_preference,
+                        ..DoctrineOverrides::default()
+                    },
+                });
+                inherited.groups.push(GroupDefinition {
+                    id: leaf_id,
+                    name: format!("{} Section", faction.name),
+                    faction: faction.id,
+                    parent: Some(root_id),
+                    leader: Some(sample.id),
+                    doctrine: DoctrineOverrides {
+                        grenades: sample.doctrine.grenades.clone(),
+                        medical: sample.doctrine.medical.clone(),
+                        out_of_ammo_behavior: sample.doctrine.out_of_ammo_behavior,
+                        fire_while_moving: sample.doctrine.fire_while_moving,
+                        ..DoctrineOverrides::default()
+                    },
+                });
+                for u in &mut inherited.units {
+                    if u.faction == faction.id {
+                        u.group = Some(leaf_id);
+                        if u.doctrine == sample.doctrine {
+                            u.doctrine = DoctrineOverrides::default();
+                        }
+                    }
+                }
+            }
+
+            let inherited_run = run_battle_metrics(inherited, 1200);
+            assert_eq!(
+                baseline.fingerprint, inherited_run.fingerprint,
+                "standard scenario `{}` seed {seed}: inherited v4 group tree changed outcome fingerprint",
+                std_scenario.name
+            );
+        }
     }
 }

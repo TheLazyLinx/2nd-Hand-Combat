@@ -287,7 +287,8 @@ mod tests {
             faction: id - 1,
             definition_id: "infantry".into(),
             position: Point { x, y: 2.5 },
-            doctrine: catalog().default_doctrine,
+            doctrine: catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         });
         unit.combat.behavior = Behavior::Engaging;
@@ -432,7 +433,7 @@ mod tests {
         for _ in 0..60 {
             units[0].inventory.consume("rifle-ammo").unwrap();
         }
-        units[0].placement.doctrine.grenades.policy = GrenadePolicy::Never;
+        units[0].doctrine.grenades.policy = GrenadePolicy::Never;
         units[1].combat.set_attack_cooldown(10);
         let mut rng = 2;
         execute(&mut units, &map, &mut rng, 1);
@@ -452,7 +453,7 @@ mod tests {
         });
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.9), soldier(3, 8.1)];
         units[2].placement.faction = 1;
-        units[0].placement.doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
+        units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
         units[1].combat.set_attack_cooldown(10);
         units[2].combat.set_attack_cooldown(10);
         execute(&mut units, &map, &mut 2, 1);
@@ -468,7 +469,7 @@ mod tests {
             let mut units = vec![soldier(1, 2.5), soldier(2, 8.5)];
             units[0].vitals.hp = 20.0;
             units[0].combat.revealed_until = 100;
-            units[0].placement.doctrine.medical.safe_seconds = 0.0;
+            units[0].doctrine.medical.safe_seconds = 0.0;
             let mut rng = seed;
             let mut impacts = Vec::new();
             execute_recording(&mut units, &map, &mut rng, 1, &mut impacts);
@@ -491,14 +492,14 @@ mod tests {
         let map = ArenaMap::flat(16, 6);
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
         units[0].vitals.hp = 40.0;
-        units[0].placement.doctrine.medical.policy = MedicalPolicy::LowHealth;
+        units[0].doctrine.medical.policy = MedicalPolicy::LowHealth;
         units[1].combat.set_attack_cooldown(10);
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].vitals.hp, 65.0);
         assert_eq!(units[0].inventory.count("medical-supply"), 1);
         units[0].vitals.hp = 40.0;
         units[0].combat.last_medical = None;
-        units[0].placement.doctrine.medical.policy = MedicalPolicy::OutOfContact;
+        units[0].doctrine.medical.policy = MedicalPolicy::OutOfContact;
         execute(&mut units, &map, &mut 2, 2);
         assert_eq!(units[0].vitals.hp, 40.0);
         assert_eq!(units[0].inventory.count("medical-supply"), 1);
@@ -524,7 +525,7 @@ mod tests {
         map.surfaces.fill(Surface::Woodland);
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.5), soldier(3, 7.5)];
         units[2].placement.faction = 1;
-        units[0].placement.doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
+        units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
         units[1].combat.set_attack_cooldown(10);
         units[2].combat.set_attack_cooldown(10);
         assert_eq!(perception::observe_all(&units, &map, 0, 1), vec![1]);
@@ -538,8 +539,8 @@ mod tests {
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
         units[0].vitals.hp = 20.0;
         units[1].vitals.hp = 40.0;
-        units[0].placement.doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
-        units[1].placement.doctrine.grenades.policy = GrenadePolicy::Never;
+        units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
+        units[1].doctrine.grenades.policy = GrenadePolicy::Never;
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!((units[0].vitals.hp, units[1].vitals.hp), (0.0, 0.0));
         assert_eq!(units[0].inventory.count("frag-grenade"), 1);
@@ -556,8 +557,8 @@ mod tests {
             // Default off: neither rifle nor grenade attacks while moving.
             let mut off = vec![soldier(1, 2.5), soldier(2, 6.5)];
             off[0].combat.behavior = behavior.clone();
-            off[0].placement.doctrine.fire_while_moving = false;
-            off[0].placement.doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
+            off[0].doctrine.fire_while_moving = false;
+            off[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
             off[1].combat.set_attack_cooldown(10);
             execute(&mut off, &map, &mut 2, 1);
             assert_eq!(off[0].combat.shots, 0, "{behavior:?} off should not fire");
@@ -570,8 +571,8 @@ mod tests {
             // Enabled: throws grenade when policy matches, or fires rifle when grenades disabled.
             let mut on_grenade = vec![soldier(1, 2.5), soldier(2, 6.5)];
             on_grenade[0].combat.behavior = behavior.clone();
-            on_grenade[0].placement.doctrine.fire_while_moving = true;
-            on_grenade[0].placement.doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
+            on_grenade[0].doctrine.fire_while_moving = true;
+            on_grenade[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
             on_grenade[1].combat.set_attack_cooldown(10);
             execute(&mut on_grenade, &map, &mut 2, 1);
             assert_eq!(
@@ -582,8 +583,8 @@ mod tests {
 
             let mut on_rifle = vec![soldier(1, 2.5), soldier(2, 6.5)];
             on_rifle[0].combat.behavior = behavior.clone();
-            on_rifle[0].placement.doctrine.fire_while_moving = true;
-            on_rifle[0].placement.doctrine.grenades.policy = GrenadePolicy::Never;
+            on_rifle[0].doctrine.fire_while_moving = true;
+            on_rifle[0].doctrine.grenades.policy = GrenadePolicy::Never;
             on_rifle[1].combat.set_attack_cooldown(10);
             execute(&mut on_rifle, &map, &mut 2, 1);
             assert_eq!(
@@ -597,7 +598,7 @@ mod tests {
     fn combat_ticks_cooldowns_independently_of_movement() {
         let map = ArenaMap::flat(16, 6);
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
-        units[0].placement.doctrine.grenades.policy = GrenadePolicy::Never;
+        units[0].doctrine.grenades.policy = GrenadePolicy::Never;
         units[0].combat.set_attack_cooldown(2);
         units[1].combat.set_attack_cooldown(10);
         let mut rng = 2;
@@ -622,7 +623,7 @@ mod tests {
         let mut shooter = soldier(1, 2.5);
         shooter.nav.position = Point { x: 2.5, y: 4.5 };
         shooter.placement.faction = 0;
-        shooter.placement.doctrine.grenades.policy = GrenadePolicy::Never;
+        shooter.doctrine.grenades.policy = GrenadePolicy::Never;
 
         let mut covered = soldier(2, 7.5);
         covered.nav.position = Point { x: 7.5, y: 4.5 };

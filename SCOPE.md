@@ -23,7 +23,7 @@ The central gameplay test is whether changing doctrine produces visible, underst
 - Keep decisions separate from movement and combat execution so future control methods can be added.
 - Allow customization later without implementing a general customization framework in the MVP.
 
-The current slice offers per-soldier engagement distance, fallback health, position and route preferences, grenade and medical rules, and empty-rifle behavior. See [INVENTORY.md](INVENTORY.md). Broader doctrine presets, triggers, and configuration hierarchy remain open.
+The current slice offers engagement distance, fallback health, position and route preferences, fire on the move, grenade and medical rules, and empty-rifle behavior, configured through optional recursive unit groups with doctrine inheritance (game default → faction → ancestor groups → soldier) as well as per-soldier overrides. See [INVENTORY.md](INVENTORY.md) and [MAP_MAKER.md](MAP_MAKER.md). Broader doctrine presets and behavioral triggers remain open.
 
 ## Intended modes
 
@@ -48,7 +48,7 @@ Live orders or direct unit control remain possibilities. Preserve a boundary thr
 
 The MVP is a handful of soldiers, a handful of weapons, simple terrain, and a few behavior rules. See [MVP.md](MVP.md) for the first playable baseline.
 
-Campaign progression, puzzle content, advanced doctrine editors, command hierarchies, vehicles, artillery, complex logistics, terrain deformation, nuclear effects, and LLM controllers are outside that baseline.
+Campaign progression, puzzle content, advanced doctrine editors, leadership/morale systems and division-scale command structures, vehicles, artillery, complex logistics, terrain deformation, nuclear effects, and LLM controllers are outside that baseline.
 
 Large battles are a long-term ambition, not a requirement to build every underlying system before demonstrating the core mechanic.
 

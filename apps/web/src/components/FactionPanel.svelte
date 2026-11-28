@@ -47,6 +47,10 @@
   {#each roster as unit (unit.id)}
     {@const unitDef = catalog ? unitDefinition(catalog, unit.definitionId) : null}
     {@const live = frameUnitSummary(snapshot, unit.id)}
+    {@const groupName =
+      unit.group !== undefined
+        ? scenario?.groups.find((g) => g.id === unit.group)?.name
+        : undefined}
     <button
       class:active={selected === unit.id}
       class="roster-unit"
@@ -56,7 +60,7 @@
       <span class="unit-icon">&#10022;</span>
       <span>
         <strong>{unitDef?.name ?? unit.definitionId} #{unit.id}</strong><small>
-          {live ? behaviorLabel(live.behavior) : 'Ready for deployment'}
+          {live ? behaviorLabel(live.behavior) : groupName ? groupName : 'Ready for deployment'}
         </small>
       </span>
       <span class="unit-hp">

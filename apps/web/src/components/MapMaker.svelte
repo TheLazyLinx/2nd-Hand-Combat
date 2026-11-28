@@ -8,10 +8,13 @@
   import { Battlefield } from '../lib/battlefield';
   import { BattleClient } from '../lib/client';
   import {
+    addGroup,
     applyBrushStroke,
+    assignUnitGroup,
     blankDocument,
     copy,
     createSession,
+    deleteGroup,
     dragSelection,
     fingerprint,
     isBrushTool,
@@ -120,6 +123,16 @@
       ? (scenario?.units.find((u) => u.id === session?.selection?.index) ?? null)
       : null,
   );
+  const selectedGroup = $derived(
+    session?.selection?.kind === 'group'
+      ? (scenario?.groups.find((g) => g.id === session?.selection?.index) ?? null)
+      : null,
+  );
+  const selectedFaction = $derived(
+    session?.selection?.kind === 'faction'
+      ? (scenario?.factions.find((f) => f.id === session?.selection?.index) ?? null)
+      : null,
+  );
   const selectedObstacle = $derived(
     session?.selection?.kind === 'obstacle'
       ? (scenario?.map.obstacles[session.selection.index] ?? null)
@@ -149,6 +162,11 @@
       catalog,
       terrainOverlay,
     );
+    const sel = session.selection;
+    const spatialSelection =
+      sel && (sel.kind === 'unit' || sel.kind === 'obstacle' || sel.kind === 'patrol')
+        ? { kind: sel.kind, index: sel.index }
+        : null;
     battlefield.setEditor({
       onStart: startGesture,
       onMove: moveGesture,
@@ -172,7 +190,7 @@
         height > 0
           ? { width, height }
           : undefined,
-      selection: session.selection,
+      selection: spatialSelection,
     });
   });
 
@@ -598,9 +616,13 @@
     if (!session?.selection) return;
     const s = session.selection;
     edit((d) => {
-      if (s.kind === 'unit') d.scenario.units = d.scenario.units.filter((u) => u.id !== s.index);
-      else if (s.kind === 'obstacle') d.scenario.map.obstacles.splice(s.index, 1);
-      else d.scenario.map.patrol.splice(s.index, 1);
+      if (s.kind === 'unit') {
+        d.scenario.units = d.scenario.units.filter((u) => u.id !== s.index);
+        for (const g of d.scenario.groups) {
+          if (g.leader === s.index) delete g.leader;
+        }
+      } else if (s.kind === 'obstacle') d.scenario.map.obstacles.splice(s.index, 1);
+      else if (s.kind === 'patrol') d.scenario.map.patrol.splice(s.index, 1);
     });
     session = { ...session, selection: null };
     publish();
@@ -690,6 +712,126 @@
     });
   }
 
+  function resetUnitDoctrine(field: keyof Doctrine) {
+    if (!selectedUnit) return;
+    const id = selectedUnit.id;
+    edit((d) => {
+      const u = d.scenario.units.find((unit) => unit.id === id);
+      if (u) {
+        const next = { ...u.doctrine };
+        delete next[field];
+        u.doctrine = next;
+      }
+    });
+  }
+
+  function changeUnitGroup(groupId: number | undefined) {
+    if (!selectedUnit) return;
+    const id = selectedUnit.id;
+    edit((d) => {
+      assignUnitGroup(d.scenario, id, groupId);
+    });
+  }
+
+  function createGroup(factionId: number) {
+    let createdId: number | null = null;
+    edit((d) => {
+      createdId = addGroup(d.scenario, factionId);
+    });
+    if (createdId !== null && session) {
+      session = { ...session, selection: { kind: 'group', index: createdId } };
+      publish();
+    }
+  }
+
+  function removeGroup(groupId: number) {
+    edit((d) => {
+      deleteGroup(d.scenario, groupId);
+    });
+    if (session?.selection?.kind === 'group' && session.selection.index === groupId) {
+      session = { ...session, selection: null };
+      publish();
+    }
+  }
+
+  function renameGroup(groupId: number, input: HTMLInputElement) {
+    if (!scenario) return;
+    const name = input.value.trim();
+    const existing = scenario.groups.find((g) => g.id === groupId);
+    if (!existing) return;
+    if (!name || name.length > 64) {
+      error = 'Group names must be non-empty and at most 64 characters.';
+      input.value = existing.name;
+      return;
+    }
+    edit((d) => {
+      const target = d.scenario.groups.find((g) => g.id === groupId);
+      if (target) target.name = name;
+    });
+  }
+
+  function setGroupParent(groupId: number, parentId: number | undefined) {
+    edit((d) => {
+      const target = d.scenario.groups.find((g) => g.id === groupId);
+      if (!target) return;
+      if (parentId !== undefined) target.parent = parentId;
+      else delete target.parent;
+    });
+  }
+
+  function setGroupLeader(groupId: number, leaderId: number | undefined) {
+    edit((d) => {
+      const target = d.scenario.groups.find((g) => g.id === groupId);
+      if (!target) return;
+      if (leaderId !== undefined) target.leader = leaderId;
+      else delete target.leader;
+    });
+  }
+
+  function changeGroupDoctrine(
+    groupId: number,
+    field: keyof Doctrine,
+    value: Doctrine[keyof Doctrine],
+  ) {
+    edit((d) => {
+      const g = d.scenario.groups.find((entry) => entry.id === groupId);
+      if (g) g.doctrine = { ...g.doctrine, [field]: value };
+    });
+  }
+
+  function resetGroupDoctrine(groupId: number, field: keyof Doctrine) {
+    edit((d) => {
+      const g = d.scenario.groups.find((entry) => entry.id === groupId);
+      if (g) {
+        const next = { ...g.doctrine };
+        delete next[field];
+        g.doctrine = next;
+      }
+    });
+  }
+
+  function changeFactionDoctrine(
+    factionId: number,
+    field: keyof Doctrine,
+    value: Doctrine[keyof Doctrine],
+  ) {
+    edit((d) => {
+      const f = d.scenario.factions.find((entry) => entry.id === factionId);
+      if (f) f.doctrine = { ...f.doctrine, [field]: value };
+    });
+  }
+
+  function resetFactionDoctrine(factionId: number, field: keyof Doctrine) {
+    edit((d) => {
+      const f = d.scenario.factions.find((entry) => entry.id === factionId);
+      if (f) {
+        const next = { ...f.doctrine };
+        delete next[field];
+        f.doctrine = next;
+      }
+    });
+  }
+
   function changeFaction(value: number) {
     if (
       !selectedUnit ||
@@ -706,7 +848,10 @@
     const id = selectedUnit.id;
     edit((d) => {
       const unit = d.scenario.units.find((entry) => entry.id === id);
-      if (unit) unit.faction = value;
+      if (unit) {
+        assignUnitGroup(d.scenario, id, undefined);
+        unit.faction = value;
+      }
     });
   }
 
@@ -714,9 +859,15 @@
     if (!scenario || scenario.factions.length <= 2) return;
     edit((d) => {
       d.scenario.factions = d.scenario.factions.filter((f) => f.id !== id);
+      d.scenario.groups = d.scenario.groups.filter((g) => g.faction !== id);
       d.scenario.units = d.scenario.units.filter((u) => u.faction !== id);
     });
-    if (selectedUnit?.faction === id && session) {
+    if (
+      (selectedUnit?.faction === id ||
+        selectedGroup?.faction === id ||
+        selectedFaction?.id === id) &&
+      session
+    ) {
       session = { ...session, selection: null };
       publish();
     }
@@ -850,6 +1001,8 @@
           {catalog}
           {scenario}
           {selectedUnit}
+          {selectedGroup}
+          {selectedFaction}
           {selectedObstacle}
           {selectedPatrol}
           {selectedPatrolIndex}
@@ -857,7 +1010,17 @@
           checking={pending || analyzedRevision !== revision}
           onMoveSelected={moveSelected}
           onChangeFaction={changeFaction}
+          onAssignUnitGroup={changeUnitGroup}
           onChangeDoctrine={changeDoctrine}
+          onResetUnitDoctrine={resetUnitDoctrine}
+          onRenameGroup={renameGroup}
+          onSetGroupParent={setGroupParent}
+          onSetGroupLeader={setGroupLeader}
+          onChangeGroupDoctrine={changeGroupDoctrine}
+          onResetGroupDoctrine={resetGroupDoctrine}
+          onDeleteGroup={removeGroup}
+          onChangeFactionDoctrine={changeFactionDoctrine}
+          onResetFactionDoctrine={resetFactionDoctrine}
           onClearSelection={() => {
             if (session) session = { ...session, selection: null };
           }}
@@ -874,6 +1037,8 @@
         {doc}
         {scenario}
         {saved}
+        selectedGroupId={selectedGroup?.id ?? null}
+        selectedFactionId={selectedFaction?.id ?? null}
         bind:width
         bind:height
         bind:newWidth
@@ -900,11 +1065,22 @@
             const target = d.scenario.factions.find((f) => f.id === id);
             if (target) target.patrolDirection = direction;
           })}
+        onSelectFactionDoctrine={(id) => {
+          if (!session) return;
+          session = { ...session, selection: { kind: 'faction', index: id } };
+          publish();
+        }}
         onRemoveFaction={removeFaction}
         onAddFaction={() =>
           edit((d) => {
             d.scenario.factions.push(nextFactionDefinition(d.scenario.factions));
           })}
+        onAddGroup={createGroup}
+        onSelectGroup={(groupId) => {
+          if (!session) return;
+          session = { ...session, selection: { kind: 'group', index: groupId } };
+          publish();
+        }}
         onApplyResize={applyResize}
         onSelectUnit={(id) => {
           if (!session) return;

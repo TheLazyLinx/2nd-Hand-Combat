@@ -51,6 +51,26 @@ export type Doctrine = {
   outOfAmmoBehavior: OutOfAmmoBehavior;
   fireWhileMoving: boolean;
 };
+export type DoctrineOverrides = {
+  engagementDistance?: number;
+  fallbackHp?: number;
+  positionPreference?: PositionPreference;
+  routePreference?: RoutePreference;
+  grenades?: GrenadeDoctrine;
+  medical?: MedicalDoctrine;
+  outOfAmmoBehavior?: OutOfAmmoBehavior;
+  fireWhileMoving?: boolean;
+};
+export type DoctrineProvenance = {
+  engagementDistance: DoctrineSource;
+  fallbackHp: DoctrineSource;
+  positionPreference: DoctrineSource;
+  routePreference: DoctrineSource;
+  grenades: DoctrineSource;
+  medical: DoctrineSource;
+  outOfAmmoBehavior: DoctrineSource;
+  fireWhileMoving: DoctrineSource;
+};
 export type DoctrineRules = {
   grenadeMaxDistance: Rule;
   grenadeMinEnemies: Rule;
@@ -59,6 +79,11 @@ export type DoctrineRules = {
   medicalSafeSeconds: Rule;
   medicalCooldownSeconds: Rule;
 };
+export type DoctrineSource =
+  | { kind: 'gameDefault' }
+  | { kind: 'faction'; factionId: number; name: string }
+  | { kind: 'group'; groupId: number; name: string }
+  | { kind: 'unit'; unitId: number };
 export type EditorRules = {
   minDimension: number;
   maxDimension: number;
@@ -71,6 +96,7 @@ export type FactionDefinition = {
   name: string;
   color: number;
   patrolDirection: PatrolDirection;
+  doctrine: DoctrineOverrides;
 };
 export type FactionResult = { faction: number; survivors: number; casualties: number };
 export type GrenadeDoctrine = {
@@ -80,6 +106,14 @@ export type GrenadeDoctrine = {
   safetyMargin: number;
 };
 export type GrenadePolicy = 'never' | 'clusters' | 'anySafeTarget' | 'emptyRifleOnly';
+export type GroupDefinition = {
+  id: number;
+  name: string;
+  faction: number;
+  parent?: number;
+  leader?: number;
+  doctrine: DoctrineOverrides;
+};
 export type ImpactEvent = {
   tick: number;
   shooterId: number;
@@ -112,6 +146,8 @@ export type IssueCode =
   | 'invalidObstacle'
   | 'excessiveObstacleFootprint'
   | 'nonFiniteValue'
+  | 'groupCycle'
+  | 'groupDepthExceeded'
   | 'tooFewFactions'
   | 'duplicateFactionId'
   | 'invalidFactionName'
@@ -120,6 +156,16 @@ export type IssueCode =
   | 'invalidLoadoutName'
   | 'duplicateLoadoutName'
   | 'invalidLoadout'
+  | 'duplicateGroupId'
+  | 'invalidGroupName'
+  | 'unknownGroupFaction'
+  | 'unknownGroupParent'
+  | 'groupParentFactionMismatch'
+  | 'invalidGroupLeader'
+  | 'unknownUnitGroup'
+  | 'unitGroupFactionMismatch'
+  | 'emptyGroup'
+  | 'groupWithoutLeader'
   | 'overlappingObstacle'
   | 'blockedPatrolPoint'
   | 'duplicateUnitId'
@@ -180,6 +226,16 @@ export type OutOfAmmoBehavior = 'withdraw' | 'continueDoctrine';
 export type PatrolDirection = 'forward' | 'reverse';
 export type Point = { x: number; y: number };
 export type PositionPreference = 'balanced' | 'cover' | 'concealment';
+export type ResolvedGroupDoctrine = {
+  groupId: number;
+  effective: Doctrine;
+  provenance: DoctrineProvenance;
+};
+export type ResolvedUnitDoctrine = {
+  unitId: number;
+  effective: Doctrine;
+  provenance: DoctrineProvenance;
+};
 export type ResultReason = 'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped';
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };
@@ -187,6 +243,7 @@ export type Scenario = {
   map: ArenaMap;
   seed: number;
   factions: Array<FactionDefinition>;
+  groups: Array<GroupDefinition>;
   units: Array<UnitPlacement>;
   loadouts: Array<NamedLoadout>;
   timeLimit: number | null;
@@ -197,6 +254,8 @@ export type ScenarioAnalysis = {
   issues: Array<AnalysisIssue>;
   cells: Array<TerrainCellInfo>;
   steepEdges: Array<Point>;
+  unitDoctrines: Array<ResolvedUnitDoctrine>;
+  groupDoctrines: Array<ResolvedGroupDoctrine>;
 };
 export type Snapshot = {
   tick: number;
@@ -260,7 +319,8 @@ export type UnitPlacement = {
   faction: number;
   definitionId: string;
   position: Point;
-  doctrine: Doctrine;
+  doctrine: DoctrineOverrides;
+  group?: number;
   loadout?: UnitLoadout;
 };
 export type UnitSnapshot = {

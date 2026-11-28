@@ -1,9 +1,21 @@
 <script lang="ts">
-  /** Selected-entity property controls (soldier, obstacle, patrol) and live validation panel for MapMaker. */
-  import { previewUnitInventory } from '../../lib/factions';
+  /**
+   * Selected-entity property controls (soldier, group, faction, obstacle, patrol)
+   * and live validation panel for MapMaker.
+   */
+  import {
+    groupEffectiveDoctrine,
+    orderedGroupsForFaction,
+    resolveFactionDoctrineLocal,
+    unitEffectiveDoctrine,
+    validParentOptions,
+  } from '../../lib/doctrine';
+  import { previewUnitInventory, unitDefinition } from '../../lib/factions';
   import type {
     Catalog,
     Doctrine,
+    FactionDefinition,
+    GroupDefinition,
     Obstacle,
     Point,
     Scenario,
@@ -17,6 +29,8 @@
     catalog: Catalog;
     scenario: Scenario;
     selectedUnit: UnitPlacement | null;
+    selectedGroup: GroupDefinition | null;
+    selectedFaction: FactionDefinition | null;
     selectedObstacle: Obstacle | null;
     selectedPatrol: Point | null;
     selectedPatrolIndex: number | null;
@@ -24,7 +38,25 @@
     checking: boolean;
     onMoveSelected: (axis: 'x' | 'y', value: number) => void;
     onChangeFaction: (faction: number) => void;
+    onAssignUnitGroup: (groupId: number | undefined) => void;
     onChangeDoctrine: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
+    onResetUnitDoctrine: (field: keyof Doctrine) => void;
+    onRenameGroup: (groupId: number, input: HTMLInputElement) => void;
+    onSetGroupParent: (groupId: number, parentId: number | undefined) => void;
+    onSetGroupLeader: (groupId: number, leaderId: number | undefined) => void;
+    onChangeGroupDoctrine: (
+      groupId: number,
+      field: keyof Doctrine,
+      value: Doctrine[keyof Doctrine],
+    ) => void;
+    onResetGroupDoctrine: (groupId: number, field: keyof Doctrine) => void;
+    onDeleteGroup: (groupId: number) => void;
+    onChangeFactionDoctrine: (
+      factionId: number,
+      field: keyof Doctrine,
+      value: Doctrine[keyof Doctrine],
+    ) => void;
+    onResetFactionDoctrine: (factionId: number, field: keyof Doctrine) => void;
     onClearSelection: () => void;
     onRemoveSelected: () => void;
     onSizeObstacle: (axis: 'width' | 'height', value: number) => void;
@@ -36,6 +68,8 @@
     catalog,
     scenario,
     selectedUnit,
+    selectedGroup,
+    selectedFaction,
     selectedObstacle,
     selectedPatrol,
     selectedPatrolIndex,
@@ -43,13 +77,48 @@
     checking,
     onMoveSelected,
     onChangeFaction,
+    onAssignUnitGroup,
     onChangeDoctrine,
+    onResetUnitDoctrine,
+    onRenameGroup,
+    onSetGroupParent,
+    onSetGroupLeader,
+    onChangeGroupDoctrine,
+    onResetGroupDoctrine,
+    onDeleteGroup,
+    onChangeFactionDoctrine,
+    onResetFactionDoctrine,
     onClearSelection,
     onRemoveSelected,
     onSizeObstacle,
     onObstacleHeight,
     onReorderPatrol,
   }: Props = $props();
+
+  const resolvedUnit = $derived(
+    selectedUnit
+      ? unitEffectiveDoctrine(analysis, scenario, selectedUnit, catalog.defaultDoctrine)
+      : null,
+  );
+  const resolvedGroup = $derived(
+    selectedGroup
+      ? groupEffectiveDoctrine(analysis, scenario, selectedGroup.id, catalog.defaultDoctrine)
+      : null,
+  );
+  const resolvedFaction = $derived(
+    selectedFaction ? resolveFactionDoctrineLocal(selectedFaction, catalog.defaultDoctrine) : null,
+  );
+  const unitGroupOptions = $derived(
+    selectedUnit ? orderedGroupsForFaction(scenario.groups, selectedUnit.faction) : [],
+  );
+  const groupParentOptions = $derived(
+    selectedGroup
+      ? validParentOptions(scenario.groups, selectedGroup.id, selectedGroup.faction)
+      : [],
+  );
+  const groupDirectMembers = $derived(
+    selectedGroup ? scenario.units.filter((u) => u.group === selectedGroup.id) : [],
+  );
 </script>
 
 {#if selectedUnit || selectedPatrol || selectedObstacle}
@@ -73,7 +142,7 @@
     </label>
   </div>
 {/if}
-{#if selectedUnit}
+{#if selectedUnit && resolvedUnit}
   <div class="controls">
     <label>
       Selected faction <select
@@ -86,15 +155,120 @@
           </option>{/each}
       </select>
     </label>
+    <label>
+      Assigned group <select
+        aria-label="Assigned group"
+        data-testid="unit-group"
+        value={selectedUnit.group === undefined ? '' : String(selectedUnit.group)}
+        onchange={(e) =>
+          onAssignUnitGroup(
+            e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value),
+          )}
+      >
+        <option value="">Ungrouped</option>
+        {#each unitGroupOptions as { group, depth } (group.id)}
+          <option value={String(group.id)}>
+            {'— '.repeat(depth)}{group.name}
+          </option>
+        {/each}
+      </select>
+    </label>
   </div>
   <DoctrineEditor
-    unit={selectedUnit}
+    title={`${unitDefinition(catalog, selectedUnit.definitionId).name} #${selectedUnit.id}`}
+    effective={resolvedUnit.effective}
+    overrides={selectedUnit.doctrine}
+    provenance={resolvedUnit.provenance}
     {catalog}
     busy={false}
     onClose={onClearSelection}
     onChange={onChangeDoctrine}
+    onReset={onResetUnitDoctrine}
     onRemove={onRemoveSelected}
   /><InventoryDisplay {catalog} inventory={previewUnitInventory(catalog, scenario, selectedUnit)} />
+{/if}
+{#if selectedGroup && resolvedGroup}
+  <div class="controls" data-testid="selected-group-controls">
+    <strong>Group #{selectedGroup.id}</strong>
+    <label>
+      Name <input
+        aria-label="Group name"
+        data-testid="group-name"
+        maxlength="64"
+        value={selectedGroup.name}
+        onchange={(e) => onRenameGroup(selectedGroup.id, e.currentTarget)}
+      />
+    </label>
+    <label>
+      Parent group <select
+        aria-label="Parent group"
+        data-testid="group-parent"
+        value={selectedGroup.parent === undefined ? '' : String(selectedGroup.parent)}
+        onchange={(e) =>
+          onSetGroupParent(
+            selectedGroup.id,
+            e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value),
+          )}
+      >
+        <option value="">None (top-level)</option>
+        {#each groupParentOptions as candidate (candidate.id)}
+          <option value={String(candidate.id)}>{candidate.name}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      Designated leader <select
+        aria-label="Group leader"
+        data-testid="group-leader"
+        value={selectedGroup.leader === undefined ? '' : String(selectedGroup.leader)}
+        onchange={(e) =>
+          onSetGroupLeader(
+            selectedGroup.id,
+            e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value),
+          )}
+      >
+        <option value="">None (lowest living ID)</option>
+        {#each groupDirectMembers as member (member.id)}
+          <option value={String(member.id)}>
+            #{member.id}
+            {unitDefinition(catalog, member.definitionId).name}
+          </option>
+        {/each}
+      </select>
+    </label>
+  </div>
+  <DoctrineEditor
+    eyebrow="GROUP DOCTRINE"
+    title={selectedGroup.name}
+    testId="group-doctrine-editor"
+    idPrefix="group-"
+    effective={resolvedGroup.effective}
+    overrides={selectedGroup.doctrine}
+    provenance={resolvedGroup.provenance}
+    {catalog}
+    busy={false}
+    onClose={onClearSelection}
+    onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
+    onReset={(field) => onResetGroupDoctrine(selectedGroup.id, field)}
+    onRemove={() => onDeleteGroup(selectedGroup.id)}
+    removeLabel="Delete group"
+  />
+{/if}
+{#if selectedFaction && resolvedFaction}
+  <DoctrineEditor
+    eyebrow="FACTION DOCTRINE"
+    title={selectedFaction.name}
+    testId="faction-doctrine-editor"
+    idPrefix="faction-"
+    effective={resolvedFaction.effective}
+    overrides={selectedFaction.doctrine}
+    provenance={resolvedFaction.provenance}
+    {catalog}
+    busy={false}
+    onClose={onClearSelection}
+    onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}
+    onReset={(field) => onResetFactionDoctrine(selectedFaction.id, field)}
+  />
 {/if}
 {#if selectedObstacle}
   <div class="controls">

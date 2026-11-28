@@ -7,6 +7,7 @@
 
 import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
+import { resolveUnitDoctrineLocal } from '../doctrine';
 import { factionColor, unitDefinition } from '../factions';
 import type { Catalog, ImpactKind, ImpactSource, Point, Scenario } from '../types';
 import type { MapView } from './map-view';
@@ -273,13 +274,16 @@ export class BattleLayer {
     this.range.clear();
     const selection = !snapshot ? scenario.units.find((unit) => unit.id === selected) : undefined;
     if (selection) {
-      this.range
-        .circle(selection.position.x, selection.position.y, selection.doctrine.engagementDistance)
-        .stroke({
-          color: factionColor(scenario.factions, selection.faction),
-          alpha: 0.45,
-          width: 0.06,
-        });
+      const effectiveEngagement = resolveUnitDoctrineLocal(
+        scenario,
+        selection,
+        catalog.defaultDoctrine,
+      ).effective.engagementDistance;
+      this.range.circle(selection.position.x, selection.position.y, effectiveEngagement).stroke({
+        color: factionColor(scenario.factions, selection.faction),
+        alpha: 0.45,
+        width: 0.06,
+      });
     }
     if (!snapshot) {
       this.lastImpactTick = 0;

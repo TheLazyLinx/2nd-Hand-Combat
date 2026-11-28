@@ -51,7 +51,7 @@ pub(crate) fn execute_with(
                     goal,
                     unit_def: u.def,
                     threats: threats.as_slice(),
-                    preference: u.placement.doctrine.route_preference,
+                    preference: u.doctrine.route_preference,
                     revealed: tick < u.combat.revealed_until,
                 },
             );
@@ -94,7 +94,8 @@ mod tests {
             faction: 0,
             definition_id: "infantry".into(),
             position: start,
-            doctrine: crate::definitions::catalog().default_doctrine,
+            doctrine: crate::definitions::catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         });
         u.nav.goal = Some(Point { x: 2.53, y: 2.5 });
@@ -111,7 +112,8 @@ mod tests {
             faction: 0,
             definition_id: "infantry".into(),
             position: Point { x: 1.5, y: 2.5 },
-            doctrine: crate::definitions::catalog().default_doctrine,
+            doctrine: crate::definitions::catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         });
         unit.nav.goal = Some(Point { x: 6.5, y: 2.5 });
@@ -147,7 +149,8 @@ mod tests {
             faction: 0,
             definition_id: "infantry".into(),
             position: Point { x: 2.5, y: 2.5 },
-            doctrine: crate::definitions::catalog().default_doctrine,
+            doctrine: crate::definitions::catalog().default_doctrine.into(),
+            group: None,
             loadout: None,
         });
         u.combat.set_attack_cooldown(3);

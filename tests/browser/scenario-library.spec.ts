@@ -63,7 +63,7 @@ async function upgradedV2(page: Page, document: ReturnType<typeof fixture>) {
     };
   }, document);
 }
-async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
+async function upgradedV3(page: Page, document: ReturnType<typeof fixture>) {
   return page.evaluate((document) => {
     const ready = window.observedWorkers
       .at(-1)!
@@ -77,9 +77,45 @@ async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
       scenario: {
         ...document.scenario,
         factions: document.scenario.factions.map((id, index) => ({
+          id,
+          name: defaultFactions[index].name,
+          color: defaultFactions[index].color,
+          patrolDirection: defaultFactions[index].patrolDirection,
+        })),
+        loadouts: [],
+        units: document.scenario.units.map((unit) => ({
+          ...unit,
+          doctrine: {
+            ...unit.doctrine,
+            grenades: structuredClone(defaults.grenades),
+            medical: structuredClone(defaults.medical),
+            outOfAmmoBehavior: defaults.outOfAmmoBehavior,
+            fireWhileMoving: defaults.fireWhileMoving,
+          },
+        })),
+      },
+    };
+  }, document);
+}
+async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
+  return page.evaluate((document) => {
+    const ready = window.observedWorkers
+      .at(-1)!
+      .received.find((message) => message.type === 'ready');
+    if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
+    const defaults = ready.catalog.defaultDoctrine;
+    const defaultFactions = ready.catalog.defaultFactions;
+    return {
+      ...document,
+      schemaVersion: 4 as const,
+      scenario: {
+        ...document.scenario,
+        factions: document.scenario.factions.map((id, index) => ({
           ...structuredClone(defaultFactions[index]),
           id,
+          doctrine: {},
         })),
+        groups: [],
         loadouts: [],
         units: document.scenario.units.map((unit) => ({
           ...unit,
@@ -449,7 +485,7 @@ test('a sparse pointer stroke paints continuously and undo removes the entire ge
   ).toBe(true);
 });
 
-test('inventory doctrines round trip through v3 export and the scenario library', async ({
+test('inventory doctrines round trip through v4 export and the scenario library', async ({
   page,
 }, info) => {
   await openMaker(page);
@@ -479,8 +515,8 @@ test('inventory doctrines round trip through v3 export and the scenario library'
   await page.getByTestId('medical-cooldown').fill('12');
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
-  const document = await exported(page, info.outputPath('inventory-doctrine-v3.json'));
-  expect(document.schemaVersion).toBe(3);
+  const document = await exported(page, info.outputPath('inventory-doctrine-v4.json'));
+  expect(document.schemaVersion).toBe(4);
   expect(document.scenario.timeLimit).toBeNull();
   expect(document.scenario.units[0].doctrine).toMatchObject({
     grenades: { policy: 'clusters', maxDistance: 5.5, minEnemies: 3, safetyMargin: 0.75 },
@@ -517,16 +553,19 @@ test('malformed supplied inventory doctrines are rejected without changing the d
 }) => {
   await openMaker(page);
   const originalName = await page.getByLabel('Name', { exact: true }).inputValue();
-  const valid = await upgraded(page, fixture('Invalid doctrine'));
+  const valid = await upgradedV3(page, fixture('Invalid doctrine'));
   const missing = structuredClone(valid);
   Reflect.deleteProperty(missing.scenario.units[0].doctrine, 'medical');
   const unknownPolicy = structuredClone(valid);
   (unknownPolicy.scenario.units[0].doctrine.grenades as { policy: string }).policy = 'invalid';
+  const v4PartialMed = await upgraded(page, fixture('Malformed v4 medical override'));
+  Object.assign(v4PartialMed.scenario.units[0].doctrine, { medical: { policy: 'never' } });
   const legacyMalformed = fixture('Malformed legacy doctrine');
   Object.assign(legacyMalformed.scenario.units[0].doctrine, { grenades: { policy: 'never' } });
   for (const [document, error] of [
     [missing, /Medical doctrine/],
     [unknownPolicy, /unknown variant|policy/i],
+    [v4PartialMed, /Medical|hpThreshold|threshold/i],
     [legacyMalformed, /maxDistance|Maximum throw distance/i],
   ] as const) {
     await page.locator('input[type=file]').setInputFiles({
@@ -656,11 +695,11 @@ test(
             }),
         ),
       )
-      .toBe(3);
+      .toBe(4);
   },
 );
 
-test('opening and importing v2 scenarios upgrades in memory to v3 without mutating stored records', async ({
+test('opening and importing v2 scenarios upgrades in memory to v4 without mutating stored records', async ({
   page,
 }, info) => {
   await openMaker(page);
@@ -710,10 +749,11 @@ test('opening and importing v2 scenarios upgrades in memory to v3 without mutati
     .click();
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v2.name);
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-  const exportedDoc = await exported(page, info.outputPath('legacy-v2-upgraded-v3.json'));
-  expect(exportedDoc.schemaVersion).toBe(3);
+  const exportedDoc = await exported(page, info.outputPath('legacy-v2-upgraded-v4.json'));
+  expect(exportedDoc.schemaVersion).toBe(4);
   expect(exportedDoc.scenario.factions).toHaveLength(2);
-  expect(exportedDoc.scenario.factions[0]).toMatchObject({ id: 0, name: 'North' });
+  expect(exportedDoc.scenario.factions[0]).toMatchObject({ id: 0, name: 'North', doctrine: {} });
+  expect(exportedDoc.scenario.groups).toEqual([]);
   expect(exportedDoc.scenario.loadouts).toEqual([]);
   expect(exportedDoc.scenario.units[0].doctrine.grenades).toEqual(
     v2.scenario.units[0].doctrine.grenades,
@@ -742,16 +782,105 @@ test('opening and importing v2 scenarios upgrades in memory to v3 without mutati
   );
   expect(stored.document).toEqual(v2);
   expect(stored.updatedAt).toBe('2026-02-01T00:00:00.000Z');
-  // JSON import of v2 document also upgrades cleanly to v3.
+  // JSON import of v2 document also upgrades cleanly to v4.
   const importedV2 = structuredClone(v2);
   importedV2.name = 'Imported v2 JSON';
   await importFile(page, importedV2);
-  const importedExport = await exported(page, info.outputPath('imported-v2-upgraded-v3.json'));
-  expect(importedExport.schemaVersion).toBe(3);
+  const importedExport = await exported(page, info.outputPath('imported-v2-upgraded-v4.json'));
+  expect(importedExport.schemaVersion).toBe(4);
+  expect(importedExport.scenario.groups).toEqual([]);
   expect(importedExport.scenario.units[0].doctrine.grenades).toEqual(
     v2.scenario.units[0].doctrine.grenades,
   );
   expect(importedExport.scenario.units[0].doctrine.fireWhileMoving).toBe(false);
+});
+
+test('opening and importing v3 scenarios upgrades in memory to v4 without mutating stored records', async ({
+  page,
+}, info) => {
+  await openMaker(page);
+  const v3 = await upgradedV3(page, fixture('Legacy v3 scenario'));
+  v3.scenario.factions[0].name = 'Vanguard';
+  v3.scenario.units[0].doctrine.fireWhileMoving = true;
+  v3.scenario.units[0].doctrine.engagementDistance = 10;
+  await page.evaluate(
+    (document) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('2nd-hand-combat', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result,
+            tx = db.transaction('scenarios', 'readwrite');
+          tx.objectStore('scenarios').put({
+            id: 'legacy-v3-record',
+            updatedAt: '2026-03-01T00:00:00.000Z',
+            document,
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    v3,
+  );
+  await page.reload();
+  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await page
+    .locator('.library-item')
+    .filter({ hasText: v3.name })
+    .getByRole('button', { name: 'Open', exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Unsaved changes' })
+    .getByRole('button', { name: 'Discard', exact: true })
+    .click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v3.name);
+  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+  const exportedDoc = await exported(page, info.outputPath('legacy-v3-upgraded-v4.json'));
+  expect(exportedDoc.schemaVersion).toBe(4);
+  expect(exportedDoc.scenario.groups).toEqual([]);
+  expect(exportedDoc.scenario.factions[0]).toMatchObject({
+    id: 0,
+    name: 'Vanguard',
+    doctrine: {},
+  });
+  expect(exportedDoc.scenario.units[0].doctrine).toEqual(v3.scenario.units[0].doctrine);
+  // Stored IndexedDB record remains untouched v3 until an explicit save.
+  const stored = await page.evaluate(
+    () =>
+      new Promise<{ document: unknown; updatedAt: string }>((resolve, reject) => {
+        const request = indexedDB.open('2nd-hand-combat', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result,
+            tx = db.transaction('scenarios', 'readonly');
+          const entry = tx.objectStore('scenarios').get('legacy-v3-record');
+          tx.oncomplete = () => {
+            db.close();
+            resolve(entry.result);
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+  );
+  expect(stored.document).toEqual(v3);
+  expect(stored.updatedAt).toBe('2026-03-01T00:00:00.000Z');
+  // JSON import of v3 document also upgrades cleanly to v4.
+  const importedV3 = structuredClone(v3);
+  importedV3.name = 'Imported v3 JSON';
+  await importFile(page, importedV3);
+  const importedExport = await exported(page, info.outputPath('imported-v3-upgraded-v4.json'));
+  expect(importedExport.schemaVersion).toBe(4);
+  expect(importedExport.scenario.groups).toEqual([]);
+  expect(importedExport.scenario.units[0].doctrine).toEqual(v3.scenario.units[0].doctrine);
 });
 
 test('legacy upgrades preserve supplied valid inventory doctrine and fill only absent settings', async ({
@@ -764,7 +893,7 @@ test('legacy upgrades preserve supplied valid inventory doctrine and fill only a
   await importFile(page, legacy);
   const document = await exported(page, info.outputPath('partly-extended-legacy.json'));
   const defaults = await upgraded(page, fixture());
-  expect(document.schemaVersion).toBe(3);
+  expect(document.schemaVersion).toBe(4);
   expect(document.scenario.units[0].doctrine.grenades).toEqual(grenades);
   expect(document.scenario.units[0].doctrine.medical).toEqual(
     defaults.scenario.units[0].doctrine.medical,

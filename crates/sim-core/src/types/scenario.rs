@@ -2,9 +2,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use super::{
-    ArenaMap, Doctrine, DoctrineRules, EditorRules, InventorySnapshot, ItemDefinition,
-    ItemUseProperties, MapPreset, NamedLoadout, Point, SurfaceDefinition, TerrainCellInfo,
-    UnitDefinition, UnitLoadout, WeaponDefinition,
+    ArenaMap, Doctrine, DoctrineOverrides, DoctrineRules, EditorRules, InventorySnapshot,
+    ItemDefinition, ItemUseProperties, MapPreset, NamedLoadout, Point, ResolvedGroupDoctrine,
+    ResolvedUnitDoctrine, SurfaceDefinition, TerrainCellInfo, UnitDefinition, UnitLoadout,
+    WeaponDefinition,
 };
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -16,7 +17,7 @@ pub enum PatrolDirection {
     Reverse,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct FactionDefinition {
@@ -25,6 +26,27 @@ pub struct FactionDefinition {
     pub color: u32,
     #[serde(default)]
     pub patrol_direction: PatrolDirection,
+    #[serde(default)]
+    pub doctrine: DoctrineOverrides,
+}
+
+/// Recursive command/organization group node (ADR 0010).
+/// The same structure represents fireteam, section, platoon, company, and higher echelons.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDefinition {
+    pub id: u32,
+    pub name: String,
+    pub faction: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub parent: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub leader: Option<u32>,
+    #[serde(default)]
+    pub doctrine: DoctrineOverrides,
 }
 
 /// Central hostility query between two faction IDs.
@@ -42,7 +64,11 @@ pub struct UnitPlacement {
     pub faction: u32,
     pub definition_id: String,
     pub position: Point,
-    pub doctrine: Doctrine,
+    #[serde(default)]
+    pub doctrine: DoctrineOverrides,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub group: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub loadout: Option<UnitLoadout>,
@@ -55,6 +81,8 @@ pub struct Scenario {
     pub map: ArenaMap,
     pub seed: u32,
     pub factions: Vec<FactionDefinition>,
+    #[serde(default)]
+    pub groups: Vec<GroupDefinition>,
     pub units: Vec<UnitPlacement>,
     #[serde(default)]
     pub loadouts: Vec<NamedLoadout>,
@@ -69,6 +97,10 @@ impl Scenario {
 
     pub fn faction(&self, id: u32) -> Option<&FactionDefinition> {
         self.factions.iter().find(|f| f.id == id)
+    }
+
+    pub fn group(&self, id: u32) -> Option<&GroupDefinition> {
+        self.groups.iter().find(|g| g.id == id)
     }
 }
 
@@ -91,6 +123,8 @@ pub enum IssueCode {
     InvalidObstacle,
     ExcessiveObstacleFootprint,
     NonFiniteValue,
+    GroupCycle,
+    GroupDepthExceeded,
     TooFewFactions,
     DuplicateFactionId,
     InvalidFactionName,
@@ -99,6 +133,16 @@ pub enum IssueCode {
     InvalidLoadoutName,
     DuplicateLoadoutName,
     InvalidLoadout,
+    DuplicateGroupId,
+    InvalidGroupName,
+    UnknownGroupFaction,
+    UnknownGroupParent,
+    GroupParentFactionMismatch,
+    InvalidGroupLeader,
+    UnknownUnitGroup,
+    UnitGroupFactionMismatch,
+    EmptyGroup,
+    GroupWithoutLeader,
     OverlappingObstacle,
     BlockedPatrolPoint,
     DuplicateUnitId,
@@ -153,6 +197,8 @@ pub struct ScenarioAnalysis {
     pub issues: Vec<AnalysisIssue>,
     pub cells: Vec<TerrainCellInfo>,
     pub steep_edges: Vec<Point>,
+    pub unit_doctrines: Vec<ResolvedUnitDoctrine>,
+    pub group_doctrines: Vec<ResolvedGroupDoctrine>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

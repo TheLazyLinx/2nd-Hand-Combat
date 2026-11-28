@@ -7,6 +7,7 @@
   import { BattleClient } from '../lib/client';
   import { Battlefield } from '../lib/battlefield';
   import { CompactSnapshotView, isCompactFrame, type LiveFrame } from '../lib/compact-snapshot';
+  import { unitEffectiveDoctrine } from '../lib/doctrine';
   import {
     factionColorHex,
     factionName,
@@ -170,6 +171,7 @@
             map: copy(catalog.maps[0].map),
             seed: catalog.defaultSeed,
             factions: copy(catalog.defaultFactions),
+            groups: [],
             units: [],
             loadouts: [],
             timeLimit: catalog.defaultTimeLimit,
@@ -314,7 +316,7 @@
         faction,
         definitionId,
         position: { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 },
-        doctrine: copy(catalog.defaultDoctrine),
+        doctrine: {},
       });
       const token = generation;
       busy = true;
@@ -351,6 +353,13 @@
   function doctrine(field: keyof Doctrine, value: Doctrine[keyof Doctrine]) {
     if (selectedUnit)
       editUnit(selectedUnit.id, { doctrine: { ...selectedUnit.doctrine, [field]: value } });
+  }
+
+  function resetDoctrine(field: keyof Doctrine) {
+    if (!selectedUnit) return;
+    const next = { ...selectedUnit.doctrine };
+    delete next[field];
+    editUnit(selectedUnit.id, { doctrine: next });
   }
 
   function changeTimeLimitMinutes(input: HTMLInputElement) {
@@ -390,6 +399,7 @@
         map: copy(preset.map),
         seed: catalog.defaultSeed,
         factions: copy(catalog.defaultFactions),
+        groups: [],
         units: [],
         loadouts: [],
         timeLimit: catalog.defaultTimeLimit,
@@ -425,7 +435,17 @@
 
   function removeUnit() {
     if (!scenario || selected === null || busy) return;
-    scenario = { ...scenario, units: scenario.units.filter((unit) => unit.id !== selected) };
+    const removedId = selected;
+    scenario = {
+      ...scenario,
+      groups: scenario.groups.map((g) => {
+        if (g.leader !== removedId) return g;
+        const next = { ...g };
+        delete next.leader;
+        return next;
+      }),
+      units: scenario.units.filter((unit) => unit.id !== removedId),
+    };
     selected = null;
   }
 
@@ -663,12 +683,27 @@
         />
       {/each}
       {#if catalog && scenario && selectedUnit && phase === 'setup'}
+        {@const resolvedSelected = unitEffectiveDoctrine(
+          analysis,
+          scenario,
+          selectedUnit,
+          catalog.defaultDoctrine,
+        )}
+        {@const unitGroupName =
+          selectedUnit.group !== undefined
+            ? (scenario.groups.find((g) => g.id === selectedUnit.group)?.name ?? '')
+            : ''}
         <DoctrineEditor
-          unit={selectedUnit}
+          title={`${unitDefinition(catalog, selectedUnit.definitionId).name} #${selectedUnit.id}`}
+          subtitle={unitGroupName ? `Group: ${unitGroupName}` : ''}
+          effective={resolvedSelected.effective}
+          overrides={selectedUnit.doctrine}
+          provenance={resolvedSelected.provenance}
           {catalog}
           {busy}
           onClose={() => (selected = null)}
           onChange={doctrine}
+          onReset={resetDoctrine}
           onRemove={removeUnit}
         />
         <InventoryDisplay

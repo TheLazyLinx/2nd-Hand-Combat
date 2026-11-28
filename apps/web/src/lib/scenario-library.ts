@@ -1,12 +1,19 @@
 /**
- * Portable scenario JSON parsing, v1/v2 -> v3 in-memory migration, and IndexedDB persistence.
+ * Portable scenario JSON parsing, v1/v2/v3 -> v4 in-memory migration, and IndexedDB persistence.
  *
- * Invariant: opening legacy v1 or v2 records from IndexedDB upgrades only the in-memory copy;
+ * Invariant: opening legacy v1, v2, or v3 records from IndexedDB upgrades only the in-memory copy;
  * stored records are never rewritten automatically until an explicit Save or Rename.
  */
 
 import { defaultLegacyFaction } from './factions';
-import type { Catalog, Doctrine, FactionDefinition, ScenarioDocument } from './types';
+import type {
+  Catalog,
+  Doctrine,
+  DoctrineOverrides,
+  FactionDefinition,
+  GroupDefinition,
+  ScenarioDocument,
+} from './types';
 
 export interface SavedScenario {
   id: string;
@@ -41,12 +48,34 @@ function text(
     );
 }
 
-/** Upgrade only absent legacy doctrine fields. Rust validates field values, enums, and numeric limits. */
-function migrateDoctrine(
-  doctrine: Record<string, unknown>,
-  schemaVersion: 1 | 2 | 3,
+/** Checks partial v4 DoctrineOverrides container shapes; Rust validates values, enums, and numeric limits. */
+function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
+  if (raw === undefined) return {};
+  const overrides = record(raw, label);
+  const out: Record<string, unknown> = { ...overrides };
+  if (overrides.grenades !== undefined)
+    out.grenades = record(overrides.grenades, 'Grenade doctrine');
+  if (overrides.medical !== undefined) out.medical = record(overrides.medical, 'Medical doctrine');
+  if (overrides.outOfAmmoBehavior !== undefined && typeof overrides.outOfAmmoBehavior !== 'string')
+    throw new Error('Unknown empty-rifle behavior.');
+  if (overrides.fireWhileMoving !== undefined && typeof overrides.fireWhileMoving !== 'boolean')
+    throw new Error('Fire while moving doctrine must be a boolean.');
+  return out as DoctrineOverrides;
+}
+
+/**
+ * Upgrade legacy v1/v2/v3 unit doctrines to v4 overrides (preserving every field set on v3 so
+ * migration never changes simulation outcomes) or normalize partial v4 overrides.
+ */
+function migrateUnitDoctrine(
+  raw: unknown,
+  schemaVersion: 1 | 2 | 3 | 4,
   defaults?: Doctrine,
-) {
+): DoctrineOverrides {
+  if (schemaVersion === 4) {
+    return normalizeOverrides(raw, 'Doctrine');
+  }
+  const doctrine = record(raw, 'Doctrine');
   function requireDefaults(): Doctrine {
     if (!defaults) throw new Error('The simulation catalog is required to open legacy scenarios.');
     return defaults;
@@ -65,13 +94,19 @@ function migrateDoctrine(
       : doctrine.fireWhileMoving;
   if (typeof fireWhileMoving !== 'boolean')
     throw new Error('Fire while moving doctrine must be a boolean.');
-  return { ...doctrine, grenades, medical, outOfAmmoBehavior, fireWhileMoving };
+  return {
+    ...doctrine,
+    grenades,
+    medical,
+    outOfAmmoBehavior,
+    fireWhileMoving,
+  } as DoctrineOverrides;
 }
 
-/** Upgrade numeric v1/v2 faction arrays to v3 FactionDefinition objects; validate v3 faction objects. */
+/** Upgrade numeric v1/v2 faction arrays and v3 faction definitions to v4 (adding doctrine overrides). */
 function migrateFactions(
   raw: unknown,
-  schemaVersion: 1 | 2 | 3,
+  schemaVersion: 1 | 2 | 3 | 4,
   defaultFactions?: FactionDefinition[],
 ): FactionDefinition[] {
   const entries = list(raw, 'Factions');
@@ -96,16 +131,29 @@ function migrateFactions(
       throw new Error('Faction color must be a valid 24-bit RGB integer.');
     if (f.patrolDirection !== 'forward' && f.patrolDirection !== 'reverse')
       throw new Error('Faction patrol direction must be forward or reverse.');
+    const doctrine = schemaVersion === 4 ? normalizeOverrides(f.doctrine, 'Faction doctrine') : {};
     return {
       id: f.id,
       name: f.name,
       color: f.color,
       patrolDirection: f.patrolDirection,
+      doctrine,
     };
   });
 }
 
-/** Checks portable envelope and upgrades v1/v2 in memory to v3; Rust owns gameplay validation. */
+function migrateGroups(raw: unknown, schemaVersion: 1 | 2 | 3 | 4): GroupDefinition[] {
+  if (schemaVersion < 4 || raw === undefined) return [];
+  return list(raw, 'Groups').map((value) => {
+    const g = record(value, 'Group');
+    return {
+      ...g,
+      doctrine: normalizeOverrides(g.doctrine, 'Group doctrine'),
+    } as unknown as GroupDefinition;
+  });
+}
+
+/** Checks portable envelope and upgrades v1/v2/v3 in memory to v4; Rust owns gameplay validation. */
 export function parseScenarioDocument(
   json: string,
   defaults?: MigrationDefaults,
@@ -121,7 +169,12 @@ export function parseScenarioDocument(
   const doc = record(parsed, 'Scenario document');
   if (doc.format !== '2nd-hand-combat-scenario')
     throw new Error('This file is not a 2nd Hand Combat scenario.');
-  if (doc.schemaVersion !== 1 && doc.schemaVersion !== 2 && doc.schemaVersion !== 3)
+  if (
+    doc.schemaVersion !== 1 &&
+    doc.schemaVersion !== 2 &&
+    doc.schemaVersion !== 3 &&
+    doc.schemaVersion !== 4
+  )
     throw new Error('This scenario version is not supported.');
   const version = doc.schemaVersion;
   text(doc.name, 'Scenario name', 100, true);
@@ -129,24 +182,25 @@ export function parseScenarioDocument(
   text(description, 'Description', 2000);
   const scenario = record(doc.scenario, 'Scenario');
   const factions = migrateFactions(scenario.factions, version, defaults?.defaultFactions);
+  const groups = migrateGroups(scenario.groups, version);
   const loadouts = scenario.loadouts === undefined ? [] : list(scenario.loadouts, 'Loadouts');
   const units = list(scenario.units, 'Units').map((value) => {
     const unit = record(value, 'Soldier');
-    const doctrine = record(unit.doctrine, 'Doctrine');
     return {
       ...unit,
-      doctrine: migrateDoctrine(doctrine, version, defaults?.defaultDoctrine),
+      doctrine: migrateUnitDoctrine(unit.doctrine, version, defaults?.defaultDoctrine),
     };
   });
   // Parsing makes a detached plain-data document. Unknown metadata has no executable behavior.
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 3,
+    schemaVersion: 4,
     name: doc.name,
     description,
     scenario: {
       ...scenario,
       factions,
+      groups,
       loadouts,
       units,
     } as unknown as ScenarioDocument['scenario'],

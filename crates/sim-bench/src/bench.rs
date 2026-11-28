@@ -58,7 +58,8 @@ fn spawn_sides(per_side: u32, map: &ArenaMap, route_pref: RoutePreference) -> Ve
                     faction,
                     definition_id: "infantry".into(),
                     position: Point { x, y },
-                    doctrine: doctrine.clone(),
+                    doctrine: doctrine.clone().into(),
+                    group: None,
                     loadout: None,
                 });
                 id += 1;
@@ -118,7 +119,8 @@ fn spawn_grid(per_side: u32, map: &ArenaMap, route_pref: RoutePreference) -> Vec
                 faction,
                 definition_id: "infantry".into(),
                 position: Point { x, y },
-                doctrine: doctrine.clone(),
+                doctrine: doctrine.clone().into(),
+                group: None,
                 loadout: None,
             });
             id += 1;
@@ -154,7 +156,8 @@ fn spawn_contact_grid(
                 faction,
                 definition_id: "infantry".into(),
                 position: Point { x, y },
-                doctrine: doctrine.clone(),
+                doctrine: doctrine.clone().into(),
+                group: None,
                 loadout: None,
             });
             id += 1;
@@ -175,6 +178,7 @@ fn run_one(
         map,
         seed: 1,
         factions: default_factions(),
+        groups: vec![],
         loadouts: vec![],
         time_limit: Some(180.0),
     };

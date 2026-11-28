@@ -8,7 +8,10 @@ import type { ArenaMap, Catalog, Point, Scenario, ScenarioDocument, Surface } fr
 export type EditorTool =
   'surface' | 'raise' | 'lower' | 'set' | 'smooth' | 'obstacle' | 'select' | 'patrol' | 'soldier';
 
-export type EditorSelection = { kind: 'unit' | 'obstacle' | 'patrol'; index: number };
+export type EditorSelection = {
+  kind: 'unit' | 'obstacle' | 'patrol' | 'group' | 'faction';
+  index: number;
+};
 
 export interface EditorSettings {
   surface: Surface;
@@ -57,7 +60,7 @@ export function createSession(
 export function blankDocument(catalog: Catalog, width = 32, height = 20): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 3,
+    schemaVersion: 4,
     name: 'Untitled scenario',
     description: '',
     scenario: {
@@ -71,6 +74,7 @@ export function blankDocument(catalog: Catalog, width = 32, height = 20): Scenar
       },
       seed: catalog.defaultSeed,
       factions: copy(catalog.defaultFactions),
+      groups: [],
       units: [],
       loadouts: [],
       timeLimit: catalog.defaultTimeLimit,
@@ -104,13 +108,21 @@ export function resizeMap(map: ArenaMap, width: number, height: number): ArenaMa
   };
 }
 export function resizeScenario(scenario: Scenario, width: number, height: number): Scenario {
+  const units = scenario.units.filter(
+    (u) => u.position.x >= 0 && u.position.y >= 0 && u.position.x < width && u.position.y < height,
+  );
+  const surviving = new Set(units.map((u) => u.id));
+  const groups = scenario.groups.map((g) => {
+    if (g.leader === undefined || surviving.has(g.leader)) return g;
+    const rest = { ...g };
+    delete rest.leader;
+    return rest;
+  });
   return {
     ...scenario,
     map: resizeMap(scenario.map, width, height),
-    units: scenario.units.filter(
-      (u) =>
-        u.position.x >= 0 && u.position.y >= 0 && u.position.x < width && u.position.y < height,
-    ),
+    groups,
+    units,
   };
 }
 export function paint(
@@ -233,9 +245,54 @@ export function placeSoldier(
     faction,
     definitionId: catalog.units[0].id,
     position: { x: Math.floor(point.x) + 0.5, y: Math.floor(point.y) + 0.5 },
-    doctrine: copy(catalog.defaultDoctrine),
+    doctrine: {},
   });
   return id;
+}
+
+export function addGroup(scenario: Scenario, faction: number, parent?: number): number {
+  const used = new Set(scenario.groups.map((g) => g.id));
+  let id = 1;
+  while (used.has(id)) id++;
+  const sameFactionCount = scenario.groups.filter((g) => g.faction === faction).length;
+  scenario.groups.push({
+    id,
+    name: `Group ${sameFactionCount + 1}`,
+    faction,
+    ...(parent !== undefined ? { parent } : {}),
+    doctrine: {},
+  });
+  return id;
+}
+
+export function deleteGroup(scenario: Scenario, groupId: number): void {
+  const target = scenario.groups.find((g) => g.id === groupId);
+  if (!target) return;
+  scenario.groups = scenario.groups
+    .filter((g) => g.id !== groupId)
+    .map((g) => {
+      if (g.parent !== groupId) return g;
+      const next = { ...g };
+      if (target.parent !== undefined) next.parent = target.parent;
+      else delete next.parent;
+      return next;
+    });
+  for (const unit of scenario.units) {
+    if (unit.group === groupId) delete unit.group;
+  }
+}
+
+export function assignUnitGroup(scenario: Scenario, unitId: number, groupId?: number): void {
+  const unit = scenario.units.find((u) => u.id === unitId);
+  if (!unit) return;
+  const previousGroup = unit.group;
+  if (previousGroup === groupId) return;
+  if (previousGroup !== undefined) {
+    const oldGroup = scenario.groups.find((g) => g.id === previousGroup);
+    if (oldGroup?.leader === unitId) delete oldGroup.leader;
+  }
+  if (groupId !== undefined) unit.group = groupId;
+  else delete unit.group;
 }
 
 export function placeObstacle(
@@ -265,7 +322,7 @@ export function dragSelection(scenario: Scenario, selection: EditorSelection, po
     if (unit) unit.position = snapped;
   } else if (selection.kind === 'patrol') {
     scenario.map.patrol[selection.index] = snapped;
-  } else {
+  } else if (selection.kind === 'obstacle') {
     const obstacle = scenario.map.obstacles[selection.index];
     if (obstacle) {
       obstacle.x = Math.max(0, Math.min(scenario.map.width - obstacle.width, Math.floor(point.x)));
@@ -298,6 +355,7 @@ export function moveSelectedAxis(
     point[axis] = value;
     return true;
   }
+  if (selection.kind !== 'obstacle') return false;
   const obstacle = scenario.map.obstacles[selection.index];
   if (!obstacle) return false;
   const size = axis === 'x' ? obstacle.width : obstacle.height;

@@ -15,7 +15,7 @@ export type * from '../generated/sim-types';
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 3;
+  schemaVersion: 4;
   name: string;
   description: string;
   scenario: Scenario;
