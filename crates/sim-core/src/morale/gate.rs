@@ -99,6 +99,7 @@ pub(crate) fn interim_routing_decision(
         threats: &[],
         preference: RoutePreference::Fastest,
         revealed: tick < unit.combat.revealed_until,
+        coarse_risk: false,
     };
     scratch.run_astar(terrain, &params, goal);
     scratch.cost(goal)?;
@@ -134,6 +135,7 @@ pub(crate) fn routing_decision(
         threats: threats_buf.as_slice(),
         preference: RoutePreference::Protected,
         revealed: tick < unit.combat.revealed_until,
+        coarse_risk: true,
     };
     let map = terrain.map;
     let goal = scratch.run_dijkstra_first_matching(terrain, &params, f64::INFINITY, |p| {

@@ -91,6 +91,7 @@ impl<'a> DecisionContext<'a> {
             threats: self.threats,
             preference: self.preference,
             revealed: self.revealed,
+            coarse_risk: false,
         }
     }
 }

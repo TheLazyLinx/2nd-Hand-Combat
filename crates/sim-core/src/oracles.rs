@@ -680,6 +680,7 @@ fn astar_single_goal_matches_dijkstra_oracle_costs_across_presets_and_generated_
                 threats: &threat_infos,
                 preference: pref,
                 revealed,
+                coarse_risk: false,
             };
             for goal in goals {
                 scratch.run_astar(terrain, &params, goal);

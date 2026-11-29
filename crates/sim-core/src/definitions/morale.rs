@@ -6,10 +6,11 @@
 
 use super::UnitSpec;
 
-/// Routing search bounds (ADR 0016 §7 amendment, option E). Provisional: a broken soldier keeps
-/// following its route and replans at most this often, weighing only the nearest threats.
+/// Routing search bounds (ADR 0016 §7 amendment, options E and L). Provisional: a broken soldier
+/// keeps following its route and replans at most this often, weighing only the nearest threat
+/// (option L narrowed E's nearest four to the nearest one).
 pub(crate) const ROUTING_REPLAN_SECONDS: f64 = 2.0;
-pub(crate) const ROUTING_THREAT_LIMIT: usize = 4;
+pub(crate) const ROUTING_THREAT_LIMIT: usize = 1;
 /// Protected routing searches allowed per tick (option I). Provisional: one search costs about
 /// 21 ms at 1914 scale, so two in one tick would already exceed the 40 ms step gate.
 pub(crate) const ROUTING_SEARCHES_PER_TICK: u32 = 1;

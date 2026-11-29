@@ -1,5 +1,5 @@
 //! Routing search bounds (ADR 0016 §7 amendment): a routing soldier weighs only its nearest
-//! remembered threats (option E), and protected routing searches are rationed per tick, with
+//! remembered threat (options E and L), and protected routing searches are rationed per tick, with
 //! waiting soldiers running straight back meanwhile (option I).
 
 use super::*;
@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[test]
-fn routing_weighs_only_the_nearest_remembered_threats_in_distance_order() {
+fn routing_weighs_only_the_nearest_remembered_threat() {
     let mut u = Unit::new(soldier(1, 0, "fr-infantry-1914", pt(10.5, 10.5), None));
     let def = crate::definitions::default_unit_spec();
     // Six remembered enemies, IDs deliberately out of distance order.
@@ -26,8 +26,8 @@ fn routing_weighs_only_the_nearest_remembered_threats_in_distance_order() {
         .iter()
         .map(|t| t.position.distance(u.nav.position))
         .collect();
-    assert_eq!(ROUTING_THREAT_LIMIT, 4);
-    assert_eq!(got, vec![20.0, 30.0, 60.0, 90.0]);
+    assert_eq!(ROUTING_THREAT_LIMIT, 1);
+    assert_eq!(got, vec![20.0]);
 }
 
 #[test]

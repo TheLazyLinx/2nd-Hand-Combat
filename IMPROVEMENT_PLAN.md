@@ -332,7 +332,8 @@ Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured ma
 - [x] Approved optimizations E–G (ADR 0016 §7 amendment): bounded routing searches (2 s replan, nearest 4 threats), staggered first decisions for 1914 units, merged break points (bit-identical).
 - [x] Staggered breaking (ADR 0014 amendment, 1914: up to 1 s by unit ID) and option I (one protected routing search per tick; waiting soldiers run straight back on a fastest route).
 - [x] Option M (1914 fastest routes ignore threat-list changes) and a 20-tick staggered-start window.
-- [ ] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **42–50 ms** across runs after M, every peak a routing tick (one protected search plus sight); option L reported.
+- [x] Option L: routing searches sample risk at cell centres only and weigh the nearest threat only.
+- [ ] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **41.5–43.6 ms** across benchmark runs after L (36 ms in per-tick traces); a routing search is still about 19 ms, almost all one long exposure check per cell; further options reported.
 
 Benchmark (`npm run bench:rust:quick`, native release):
 
@@ -345,6 +346,7 @@ Benchmark (`npm run bench:rust:quick`, native release):
 | 1914-fr48-vs-de32 (after E–G) | 183 | 19.99 | 271.54 | 317.14 | 6 | 7.91 | 9.36 | 1.95 | 0.69 |
 | 1914-fr48-vs-de32 (after I and staggered breaking) | 153 | 18.77 | 44.63 | 45.53 | 0 | 8.14 | 7.46 | 2.36 | 0.74 |
 | 1914-fr48-vs-de32 (after M and a 20-tick F window) | 146 | 18.39 | 41.83 | 50.53 | 1 | 8.91 | 5.94 | 2.72 | 0.74 |
+| 1914-fr48-vs-de32 (after L) | 146 | 16.73 | 40.35 | 41.49 | 0 | 7.84 | 5.56 | 2.56 | 0.70 |
 
 Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After M and the wider F window, start ticks cost about 20 ms. A second run measured a 42.0 ms worst step (noise is about ±5 ms). Every remaining peak is a routing tick: one protected search, 22–37 ms, plus sight.
 

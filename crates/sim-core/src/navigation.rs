@@ -98,6 +98,9 @@ pub(crate) struct SearchParams<'a> {
     pub threats: &'a [ThreatInfo],
     pub preference: RoutePreference,
     pub revealed: bool,
+    /// Protected cost sampled at cell centres only (no edge midpoints): about a quarter of the
+    /// exposure evaluations. Used by routing searches (ADR 0016 §7 amendment, option L).
+    pub coarse_risk: bool,
 }
 
 impl SearchScratch {
@@ -468,14 +471,17 @@ impl SearchScratch {
                 let to = center(width, next);
                 let edge_cost = if use_risk {
                     let mut risk = 0.0_f64;
-                    for p in [
-                        from,
-                        Point {
-                            x: (from.x + to.x) * 0.5,
-                            y: (from.y + to.y) * 0.5,
-                        },
-                        to,
-                    ] {
+                    let mid = Point {
+                        x: (from.x + to.x) * 0.5,
+                        y: (from.y + to.y) * 0.5,
+                    };
+                    let samples = [from, mid, to];
+                    let samples: &[Point] = if params.coarse_risk {
+                        &[from, to]
+                    } else {
+                        &samples
+                    };
+                    for &p in samples {
                         let key = (p.y * 2.0) as usize * risk_width + (p.x * 2.0) as usize;
                         let value = if self.risk_gen[key] == gen {
                             self.risk_cache[key]
@@ -629,6 +635,7 @@ impl Search {
             threats: &threat_infos,
             preference,
             revealed,
+            coarse_risk: false,
         };
         scratch.run_dijkstra(cache.view(map), &params, None);
         let costs = (0..scratch.costs.len())
@@ -653,6 +660,7 @@ impl Search {
             threats: &threat_infos,
             preference,
             revealed,
+            coarse_risk: false,
         };
         scratch.run_dijkstra(cache.view(map), &params, Some(targets));
         let costs = (0..scratch.costs.len())
@@ -818,6 +826,7 @@ impl Route {
             threats: req.threats,
             preference: req.preference,
             revealed: req.revealed,
+            coarse_risk: false,
         };
         scratch.run_astar(terrain, &params, req.goal);
         *self = scratch.route_with_threats(terrain, req.goal, req.threats, req.preference);
@@ -1233,5 +1242,60 @@ mod preference_tests {
         let (safe_steps, safe_exposure) = measure(&mut safe);
         assert!(safe_steps > fast_steps);
         assert!(safe_exposure < fast_exposure);
+    }
+}
+
+#[cfg(test)]
+mod coarse_risk_tests {
+    use super::*;
+
+    /// Coarse risk (cell centres only, option L) still steers a protected route behind cover.
+    #[test]
+    fn coarse_protected_search_still_routes_behind_cover() {
+        let mut map = ArenaMap::flat(16, 12);
+        map.obstacles.push(Obstacle {
+            x: 3,
+            y: 4,
+            width: 10,
+            height: 1,
+            height_metres: 2.5,
+        });
+        let cache = TerrainCache::new(&map);
+        let terrain = cache.view(&map);
+        let def = default_unit_spec();
+        let start = Point { x: 1.5, y: 3.5 };
+        let goal = Point { x: 14.5, y: 3.5 };
+        let enemy = Point { x: 7.5, y: 0.5 };
+        let threats = [ThreatInfo {
+            position: enemy,
+            def,
+        }];
+        let exposure_along = |preference: RoutePreference, coarse_risk: bool| {
+            let mut scratch = SearchScratch::new(cache.width, cache.height);
+            let params = SearchParams {
+                start,
+                unit_def: def,
+                threats: &threats,
+                preference,
+                revealed: false,
+                coarse_risk,
+            };
+            scratch.run_astar(terrain, &params, goal);
+            let mut route = scratch.route_with_threats(terrain, goal, &threats, preference);
+            let (mut p, mut exposure) = (start, 0.0);
+            for _ in 0..400 {
+                p = route.advance(&map, p, 0.05);
+                if map::detectable(&map, enemy, p, false) {
+                    exposure += 0.05 * map::shot_fraction(&map, enemy, p);
+                }
+            }
+            assert!(p.distance(goal) < 0.001, "reaches the goal");
+            exposure
+        };
+        let fastest = exposure_along(RoutePreference::Fastest, false);
+        let fine = exposure_along(RoutePreference::Protected, false);
+        let coarse = exposure_along(RoutePreference::Protected, true);
+        assert!(fine < fastest, "fine {fine} vs fastest {fastest}");
+        assert!(coarse < fastest, "coarse {coarse} vs fastest {fastest}");
     }
 }

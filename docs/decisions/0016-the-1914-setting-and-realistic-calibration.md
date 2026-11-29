@@ -3,7 +3,7 @@
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
-- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C, E–G, I, and M, staggered breaking (ADR 0014 amendment), and the step gate raised from 20 ms to 40 ms by the project owner
+- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C, E–G, I, L, and M, staggered breaking (ADR 0014 amendment), and the step gate raised from 20 ms to 40 ms by the project owner
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context
@@ -114,7 +114,13 @@ The project owner then approved option M, noting it may need adjusting as more f
 
 - **M. Fastest routes ignore threat-list changes** (`TacticsSpec.fastest_route_ignores_threats`, 1914 units only). Threats do not enter fastest-route costs, so a new or moved threat no longer replans a fastest route. Goal, preference, and reveal changes still replan. M made no measurable difference to this fixture, because the start-up cost turned out to be first route plans rather than replans. That is what led to the wider F window above.
 
-With M and the 20-tick F window, the fixture averages 18.4–18.7 ms per step. The worst step is 42.0–50.5 ms across runs (run-to-run noise is about ±5 ms). The start ticks are about 20 ms. Every remaining peak over 33 ms is a routing tick: one protected search (22–37 ms, rising as more soldiers route) plus a sight peak. Option L (cheaper exposure in routing searches) targets exactly this and remains a possibility. Further options are reported in the Sprint D handoff, not built.
+With M and the 20-tick F window, the fixture averages 18.4–18.7 ms per step. The worst step is 42.0–50.5 ms across runs (run-to-run noise is about ±5 ms). The start ticks are about 20 ms. Every remaining peak over 33 ms is a routing tick: one protected search (22–37 ms, rising as more soldiers route) plus a sight peak.
+
+The project owner then approved option L:
+
+- **L. Cheaper risk in routing searches.** `SearchParams.coarse_risk` samples protected cost at cell centres only, not at edge midpoints, and only routing searches use it. `ROUTING_THREAT_LIMIT` narrows from E's nearest four to the nearest one.
+
+L helped less than estimated. On open ground the first sample at a cell is already fully exposed, so the loop stopped before the midpoints anyway. One search still pops about 1,600 cells at about 12 µs each, about 19 ms in all, nearly all of it one four-ray exposure check of a 200 m line per cell. The fixture now averages 16.4–16.7 ms per step, with a worst step of 41.5–43.6 ms across benchmark runs and 36 ms in per-tick traces. Further options are reported in the Sprint D handoff, not built.
 
 ### 8. Built-in scenario and framing (D9)
 
