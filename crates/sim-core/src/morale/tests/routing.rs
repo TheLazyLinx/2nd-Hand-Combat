@@ -65,3 +65,31 @@ fn soldiers_breaking_together_get_protected_routes_one_tick_at_a_time() {
     }
     assert_eq!(count(&battle), (4, 4), "one more protected route each tick");
 }
+
+#[test]
+fn a_1914_retreat_is_planned_in_stages_toward_the_edge() {
+    // French at x 100 on a 160 × 200 map: the nearest (retreat) edge is MaxX, 60 m away.
+    let mut map = ArenaMap::flat(160, 200);
+    map.patrol.clear();
+    box_around(&mut map, 20, 100);
+    let units = vec![
+        soldier(1, 0, "fr-infantry-1914", pt(100.5, 100.5), None),
+        soldier(2, 0, "fr-infantry-1914", pt(100.5, 104.5), None),
+        soldier(100, 1, "de-infantry-1914", pt(20.5, 100.5), None),
+    ];
+    let mut battle = Battle::new(scenario(map, 1, vec![], units)).unwrap();
+    battle.step();
+    with_morale(&mut battle, 1, |m| m.morale = 0.0);
+    // Past the 1 s break hesitation and the routing search budget.
+    for _ in 0..30 {
+        battle.step();
+    }
+    let u = unit_by_id(&battle, 1);
+    assert_eq!(u.combat.behavior, Behavior::Routing);
+    let goal = u.nav.goal.expect("a retreat stage");
+    let from_edge = 160.0 - goal.x;
+    assert!(
+        (25.0..=31.0).contains(&from_edge),
+        "the first stage ends about 30 m nearer the edge, {from_edge:.1} m short of it"
+    );
+}

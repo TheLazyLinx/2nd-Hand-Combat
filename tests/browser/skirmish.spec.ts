@@ -1413,3 +1413,23 @@ test(
     await expect(battlefield).toHaveAttribute('data-rendered-unit-ids', '1,2,3,4');
   },
 );
+
+test(
+  'the built-in 1914 scenario loads in Skirmish and opens as an unsaved Map Maker copy',
+  { tag: '@smoke' },
+  async ({ page }) => {
+    await openSkirmish(page);
+    await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
+    await expect(page.getByTestId('faction-0')).toContainText('Republic of France');
+    await expect(page.getByTestId('faction-1')).toContainText('German Empire');
+    await expect(page.getByTestId('start-battle')).toBeEnabled();
+    await page.getByTestId('open-in-maker').click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+      'Bois-le-Comte, 22 August 1914',
+    );
+    await expect(page.getByLabel('Width', { exact: true })).toHaveValue('384');
+    await expect(page.getByLabel('Faction 0 name')).toHaveValue('Republic of France');
+    // An unsaved copy: nothing was written to the browser library.
+    await expect(page.locator('strong', { hasText: 'Bois-le-Comte' })).toHaveCount(0);
+  },
+);

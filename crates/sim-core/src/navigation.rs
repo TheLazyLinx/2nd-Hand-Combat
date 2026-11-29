@@ -896,6 +896,7 @@ impl Route {
     }
 
     /// Planned with the `Protected` preference.
+    #[cfg(test)]
     #[inline]
     pub(crate) fn is_protected(&self) -> bool {
         self.preference == Some(RoutePreference::Protected)

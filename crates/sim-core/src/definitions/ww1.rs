@@ -453,8 +453,8 @@ const TACTICS_1914: TacticsSpec = TacticsSpec {
     reposition_radius: 10.0,
     fallback_radius: 40.0,
     investigate_max_radius: 250.0,
-    // Capped search budget (ADR 0016 §7 amendment): about 150 s of travel.
-    investigate_max_cost: 150.0,
+    // Capped search budget (ADR 0016 §7 amendment): 150, lowered to 60 by option W.
+    investigate_max_cost: 60.0,
     threat_moved_distance: 5.0,
     // Half the decision rate while no seen enemy is within 100 m.
     quiet_decision_interval_ticks: 20,
@@ -465,6 +465,7 @@ const TACTICS_1914: TacticsSpec = TacticsSpec {
     reposition_threat_limit: 4,
     reposition_sample_spacing: 2.0,
     decide_on_retarget: false,
+    investigate_within_hold_radius: true,
 };
 
 const FR_INFANTRY_LOADOUT: &[(ItemId, u32)] = &[

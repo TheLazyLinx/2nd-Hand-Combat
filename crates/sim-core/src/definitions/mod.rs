@@ -27,7 +27,8 @@ pub(crate) use melee::{bayonet_spec, blade_spec, BayonetSpec, BladeSpec, Grip, M
 pub(crate) use morale::TEST_RIFLEMAN_SPEC;
 pub(crate) use morale::{
     MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_REPLAN_STAGGER_SECONDS,
-    ROUTING_SEARCHES_PER_TICK, ROUTING_STAGE_METRES, ROUTING_THREAT_LIMIT,
+    ROUTING_SEARCHES_PER_TICK, ROUTING_STAGE_COST_FACTOR, ROUTING_STAGE_METRES,
+    ROUTING_THREAT_LIMIT,
 };
 
 pub(crate) const STEP: f64 = 0.05;
@@ -201,6 +202,9 @@ pub(crate) struct TacticsSpec {
     /// A change of nearest visible target forces a new decision; when `false`, only gaining or
     /// losing all targets does, and position is otherwise reconsidered on cadence (option R).
     pub decide_on_retarget: bool,
+    /// A `hold` soldier investigates only within its hold radius (option W); otherwise the
+    /// mission filter discards the result after a costly search.
+    pub investigate_within_hold_radius: bool,
 }
 
 /// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
@@ -218,6 +222,7 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     reposition_threat_limit: 0,
     reposition_sample_spacing: 0.0,
     decide_on_retarget: true,
+    investigate_within_hold_radius: false,
 };
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[

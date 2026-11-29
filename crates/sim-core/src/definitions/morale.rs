@@ -16,6 +16,11 @@ pub(crate) const ROUTING_REPLAN_STAGGER_SECONDS: f64 = 2.0;
 /// Option U: a protected retreat is planned in stages of about this many metres toward the
 /// retreat edge (search cost grows with distance squared).
 pub(crate) const ROUTING_STAGE_METRES: f64 = 30.0;
+/// Option V: a stage search stops at this multiple of the stage's straight-line travel time; a
+/// soldier with no protected stage within it runs straight back on a fastest route instead.
+/// Provisional: protected cost on open ground is about 3x travel time, so 4 leaves room for a
+/// short detour (2 capped nearly every search).
+pub(crate) const ROUTING_STAGE_COST_FACTOR: f64 = 4.0;
 pub(crate) const ROUTING_THREAT_LIMIT: usize = 1;
 /// Protected routing searches allowed per tick (option I). Provisional: one search costs about
 /// 21 ms at 1914 scale, so two in one tick would already exceed the 40 ms step gate.

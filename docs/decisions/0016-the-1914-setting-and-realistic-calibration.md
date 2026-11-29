@@ -135,7 +135,12 @@ L helped less than estimated. On open ground the first sample at a cell is alrea
 
 A pinned soldier's investigation search is now skipped. The morale gate always discarded its result, so outcomes are bit-identical, but on this map the search cost about 300 ms.
 
-After these changes and the M1–M3 morale tuning (ADR 0014), three seeds average 30–44 ms per step, with worst steps of 202–430 ms. The remaining spikes are retreat searches (about 60–80 ms each, up to 200 ms), occasional investigation searches by soldiers who are not pinned (100–300 ms), and some defenders' engage proposals (about 65 ms). Further options are reported in the Sprint D handoff.
+After these changes and the M1–M3 morale tuning (ADR 0014), three seeds average 30–44 ms per step, with worst steps of 202–430 ms. The remaining spikes are retreat searches (about 60–80 ms each, up to 200 ms), occasional investigation searches by soldiers who are not pinned (100–300 ms), and some defenders' engage proposals (about 65 ms). The project owner then approved V and W:
+
+- **V. Capped retreat stages** (`ROUTING_STAGE_COST_FACTOR`, 4). A stage search stops at 4× the stage's straight-line travel time. A soldier with no protected stage within the cap runs straight back on a fastest route, and that counts as his plan until his next replan. A cap of 2 was tried first: protected cost on open ground is about 3× travel time, so it capped 414 of 417 searches, and the soldiers re-asked every tick. Only if the straight-back route also fails does the uncapped search run, so a reachable edge is never missed by the cornered check.
+- **W. Bounded investigation** (`TacticsSpec.investigate_within_hold_radius`, 1914 only). The 1914 investigation budget falls from 150 to 60. A `hold` soldier searches only within his hold radius, with the cost capped to match; a soldier who can already observe the remembered spot does not investigate, and one with no qualifying spot marks the memory investigated.
+
+After V and W, three seeds average 35–44 ms per step, with worst steps of 169–224 ms, all in decisions. Further options are reported in the Sprint D handoff.
 
 ### 8. Built-in scenario and framing (D9)
 

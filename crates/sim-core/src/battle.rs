@@ -135,6 +135,8 @@ pub struct Battle {
     pre_observations: Vec<Vec<usize>>,
     post_observations: Vec<Vec<usize>>,
     sight_marks: perception::SightMarks,
+    /// Per unit: received a full routing plan (protected stage or capped fallback) this tick.
+    routing_planned: Vec<bool>,
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
@@ -195,6 +197,7 @@ impl Battle {
             pre_observations: vec![Vec::new(); unit_count],
             post_observations: vec![Vec::new(); unit_count],
             sight_marks: perception::SightMarks::default(),
+            routing_planned: vec![false; unit_count],
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
             sharing,
@@ -500,6 +503,8 @@ impl Battle {
         let mut decisions = Vec::with_capacity(self.units.len());
         // Protected routing searches left this tick (option I).
         let mut routing_searches = crate::definitions::ROUTING_SEARCHES_PER_TICK;
+        self.routing_planned.clear();
+        self.routing_planned.resize(self.units.len(), false);
         for i in 0..self.units.len() {
             let tactics = self.units[i].def.tactics;
             let id = self.units[i].placement.id;
@@ -562,6 +567,7 @@ impl Battle {
                     }
                 }
                 routing_searches = routing_searches.saturating_sub(1);
+                self.routing_planned[i] = true;
                 decisions.push(Some(morale::routing_decision(
                     unit,
                     edge,
@@ -619,12 +625,13 @@ impl Battle {
             // Morale decides whether this soldier complies (ADR 0014 §10).
             decisions.push(Some(morale::gate(proposal, unit)));
         }
-        for (u, decision) in self.units.iter_mut().zip(decisions) {
+        for (i, (u, decision)) in self.units.iter_mut().zip(decisions).enumerate() {
             if let Some(decision) = decision {
                 let fallback = decision.fallback_goal;
                 let old_fallback = u.nav.fallback_goal;
                 u.combat.behavior = decision.behavior;
-                if u.combat.behavior == Behavior::Routing {
+                let planned = self.routing_planned[i];
+                if u.combat.behavior == Behavior::Routing && planned {
                     if let Some(m) = u.morale.as_mut() {
                         m.routing_planned_tick = Some(self.tick);
                     }
@@ -638,10 +645,10 @@ impl Battle {
                 if decision.mark_investigated {
                     u.perception.mark_primary_investigated();
                 }
-                // A soldier on an interim (fastest) retreat keeps asking for a protected search.
-                u.needs_decision = u.combat.behavior == Behavior::Routing
-                    && u.nav.goal.is_some()
-                    && !u.nav.route.is_protected();
+                // A soldier on an interim retreat (waiting for this tick's search budget) keeps
+                // asking; a full plan, including a capped fallback, holds until its replan time.
+                u.needs_decision =
+                    u.combat.behavior == Behavior::Routing && u.nav.goal.is_some() && !planned;
                 u.nav.fallback_threat = if fallback.is_some() && fallback == old_fallback {
                     u.nav.fallback_threat
                 } else if fallback.is_some() {

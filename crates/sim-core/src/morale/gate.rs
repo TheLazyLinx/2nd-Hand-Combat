@@ -9,8 +9,8 @@ use super::system::Edge;
 use crate::{
     decisions::Decision,
     definitions::{
-        ROUTING_REPLAN_SECONDS, ROUTING_REPLAN_STAGGER_SECONDS, ROUTING_STAGE_METRES,
-        ROUTING_THREAT_LIMIT, STEP,
+        ROUTING_REPLAN_SECONDS, ROUTING_REPLAN_STAGGER_SECONDS, ROUTING_STAGE_COST_FACTOR,
+        ROUTING_STAGE_METRES, ROUTING_THREAT_LIMIT, STEP,
     },
     navigation::{SearchParams, SearchScratch},
     terrain::Terrain,
@@ -77,7 +77,6 @@ pub(crate) fn keeps_routing_route(unit: &Unit, tick: u32) -> bool {
             (ROUTING_REPLAN_STAGGER_SECONDS / STEP).round() as u32,
         );
     unit.combat.behavior == Behavior::Routing
-        && unit.nav.route.is_protected()
         && unit.nav.route.is_following(goal)
         && unit
             .morale
@@ -148,9 +147,19 @@ pub(crate) fn routing_decision(
     // Option U: plan one stage, the cheapest protected cell at least `ROUTING_STAGE_METRES`
     // nearer the edge (or the edge itself); the next stage is planned on arrival.
     let target = flee.max(edge.distance(map, unit.nav.position) - ROUTING_STAGE_METRES);
-    let goal = scratch.run_dijkstra_first_matching(terrain, &params, f64::INFINITY, |p| {
-        edge.distance(map, p) <= target
-    });
+    // Option V: cap the stage search; without a protected stage in reach, run straight back.
+    let cap = ROUTING_STAGE_COST_FACTOR * ROUTING_STAGE_METRES / unit.def.speed.max(1e-6);
+    let mut goal = scratch
+        .run_dijkstra_first_matching(terrain, &params, cap, |p| edge.distance(map, p) <= target);
+    if goal.is_none() {
+        if let Some(decision) = interim_routing_decision(unit, edge, tick, terrain, scratch) {
+            return decision;
+        }
+        // Neither: search without the cap so a reachable edge is never missed (cornered check).
+        goal = scratch.run_dijkstra_first_matching(terrain, &params, f64::INFINITY, |p| {
+            edge.distance(map, p) <= target
+        });
+    }
     match goal {
         Some(goal) => {
             let route = scratch.route_with_threats(
