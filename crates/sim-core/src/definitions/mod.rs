@@ -185,8 +185,11 @@ pub(crate) struct TacticsSpec {
     pub quiet_decision_interval_ticks: u32,
     pub contact_radius: f64,
     /// Spread first decisions (and so first route plans) over the first
-    /// `TUNING.decision_interval_ticks` ticks by unit ID (option F).
+    /// `quiet_decision_interval_ticks` ticks by unit ID (option F).
     pub stagger_first_decision: bool,
+    /// Fastest routes ignore threat-list changes when deciding whether to replan (option M):
+    /// threats do not enter fastest-route costs. Revisit if other factors start to.
+    pub fastest_route_ignores_threats: bool,
 }
 
 /// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
@@ -200,6 +203,7 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     quiet_decision_interval_ticks: 10,
     contact_radius: 0.0,
     stagger_first_decision: false,
+    fastest_route_ignores_threats: false,
 };
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[

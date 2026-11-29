@@ -796,8 +796,12 @@ impl Route {
         scratch: &mut SearchScratch,
         req: RouteRequest<'_>,
     ) {
-        let same_threat =
-            self.threats.len() == req.threats.len()
+        // Threats do not enter fastest-route costs; units whose tactics say so skip the threat
+        // comparison for fastest routes (option M). Legacy tactics always compare.
+        let ignore_threats = req.preference == RoutePreference::Fastest
+            && req.unit_def.tactics.fastest_route_ignores_threats;
+        let same_threat = ignore_threats
+            || self.threats.len() == req.threats.len()
                 && self.threats.iter().zip(req.threats).all(|(a, b)| {
                     a.distance(b.position) < req.unit_def.tactics.threat_moved_distance
                 });
@@ -898,6 +902,68 @@ impl Route {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Plans a fastest route for `def`, advances along it, then re-prepares with one more threat.
+    /// Returns whether the route was replanned (its progress reset).
+    fn replans_on_new_threat(def: &'static UnitSpec) -> bool {
+        let mut map = ArenaMap::flat(60, 20);
+        map.obstacles.push(Obstacle {
+            x: 20,
+            y: 0,
+            width: 1,
+            height: 15,
+            height_metres: 2.4,
+        });
+        let cache = TerrainCache::new(&map);
+        let terrain = cache.view(&map);
+        let mut scratch = SearchScratch::new(cache.width, cache.height);
+        let goal = Point { x: 50.5, y: 5.5 };
+        let threat = |x: f64| ThreatInfo {
+            position: Point { x, y: 18.5 },
+            def,
+        };
+        let mut route = Route::default();
+        let start = Point { x: 5.5, y: 5.5 };
+        let one = [threat(40.5)];
+        route.prepare_with(
+            terrain,
+            &mut scratch,
+            RouteRequest {
+                from: start,
+                goal,
+                unit_def: def,
+                threats: &one,
+                preference: RoutePreference::Fastest,
+                revealed: false,
+            },
+        );
+        let mut pos = start;
+        for _ in 0..200 {
+            pos = route.advance_t(terrain, pos, 0.05, def.speed);
+        }
+        assert!(route.next > 0, "the soldier made progress along the route");
+        let two = [threat(40.5), threat(45.5)];
+        route.prepare_with(
+            terrain,
+            &mut scratch,
+            RouteRequest {
+                from: pos,
+                goal,
+                unit_def: def,
+                threats: &two,
+                preference: RoutePreference::Fastest,
+                revealed: false,
+            },
+        );
+        route.next == 0
+    }
+
+    #[test]
+    fn a_new_threat_replans_legacy_fastest_routes_but_not_1914_ones() {
+        assert!(replans_on_new_threat(default_unit_spec()));
+        let french = crate::definitions::unit_spec("fr-infantry-1914").unwrap();
+        assert!(!replans_on_new_threat(french));
+    }
     fn arena() -> ArenaMap {
         ArenaMap {
             width: 7,

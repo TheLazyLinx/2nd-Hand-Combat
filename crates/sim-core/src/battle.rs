@@ -500,10 +500,11 @@ impl Battle {
         for i in 0..self.units.len() {
             let tactics = self.units[i].def.tactics;
             let id = self.units[i].placement.id;
-            // First decisions (and route plans) spread over the first cadence window (option F).
+            // First decisions (and route plans) spread over the quiet cadence window (option F).
+            let window = tactics.quiet_decision_interval_ticks;
             if tactics.stagger_first_decision
-                && self.tick <= TUNING.decision_interval_ticks
-                && !(self.tick + id).is_multiple_of(TUNING.decision_interval_ticks)
+                && self.tick <= window
+                && !(self.tick + id).is_multiple_of(window)
             {
                 decisions.push(None);
                 continue;

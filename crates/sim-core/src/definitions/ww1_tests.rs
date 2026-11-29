@@ -236,8 +236,8 @@ fn officer_draws_the_sabre_for_a_charge_and_cuts_with_it() {
             dummy(2, pt(25.5, 10.5)),
         ],
     );
-    // 1914 first decisions are staggered over the first 10 ticks by unit ID (option F).
-    while unit(&b, 1).combat.behavior != Behavior::Charging && b.tick() < 10 {
+    // 1914 first decisions are staggered over the first 20 ticks by unit ID (option F).
+    while unit(&b, 1).combat.behavior != Behavior::Charging && b.tick() < 20 {
         b.step();
     }
     let start = b.tick();

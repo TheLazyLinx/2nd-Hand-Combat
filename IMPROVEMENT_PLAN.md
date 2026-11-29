@@ -331,7 +331,8 @@ Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured ma
 - [x] Approved optimizations A–C (ADR 0016 §7 amendment): distance-tiered sight, 1,024-entry `Cuts` buffer, quiet decision cadence and a capped 1914 investigation budget.
 - [x] Approved optimizations E–G (ADR 0016 §7 amendment): bounded routing searches (2 s replan, nearest 4 threats), staggered first decisions for 1914 units, merged break points (bit-identical).
 - [x] Staggered breaking (ADR 0014 amendment, 1914: up to 1 s by unit ID) and option I (one protected routing search per tick; waiting soldiers run straight back on a fastest route).
-- [ ] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **45.5 ms** after I and staggered breaking, from two ticks early in the advance; further options reported.
+- [x] Option M (1914 fastest routes ignore threat-list changes) and a 20-tick staggered-start window.
+- [ ] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **42–50 ms** across runs after M, every peak a routing tick (one protected search plus sight); option L reported.
 
 Benchmark (`npm run bench:rust:quick`, native release):
 
@@ -343,8 +344,9 @@ Benchmark (`npm run bench:rust:quick`, native release):
 | 1914-fr48-vs-de32 (after calibration and A–C) | 126 | 36.13 | 334.14 | 358.64 | 13 | 9.60 | 18.10 | 7.64 | 0.71 |
 | 1914-fr48-vs-de32 (after E–G) | 183 | 19.99 | 271.54 | 317.14 | 6 | 7.91 | 9.36 | 1.95 | 0.69 |
 | 1914-fr48-vs-de32 (after I and staggered breaking) | 153 | 18.77 | 44.63 | 45.53 | 0 | 8.14 | 7.46 | 2.36 | 0.74 |
+| 1914-fr48-vs-de32 (after M and a 20-tick F window) | 146 | 18.39 | 41.83 | 50.53 | 1 | 8.91 | 5.94 | 2.72 | 0.74 |
 
-Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After I and staggered breaking, routing ticks peak at about 40 ms. The only ticks over the gate are two early in the advance (43 and 48 ms), from perception and fastest-route replanning as threat lists grow.
+Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After M and the wider F window, start ticks cost about 20 ms. A second run measured a 42.0 ms worst step (noise is about ±5 ms). Every remaining peak is a routing tick: one protected search, 22–37 ms, plus sight.
 
 ---
 

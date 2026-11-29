@@ -456,6 +456,7 @@ const TACTICS_1914: TacticsSpec = TacticsSpec {
     quiet_decision_interval_ticks: 20,
     contact_radius: 100.0,
     stagger_first_decision: true,
+    fastest_route_ignores_threats: true,
 };
 
 const FR_INFANTRY_LOADOUT: &[(ItemId, u32)] = &[
