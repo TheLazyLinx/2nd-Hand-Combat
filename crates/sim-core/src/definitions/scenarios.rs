@@ -109,6 +109,8 @@ fn doctrine_overrides(
         fire_while_moving: Some(fire_while_moving),
         fallback_hp: Some(0.0),
         out_of_ammo_behavior: Some(OutOfAmmoBehavior::ContinueDoctrine),
+        // Spread fire once three friends are on a target.
+        max_shooters_per_target: Some(3),
         ..DoctrineOverrides::default()
     }
 }

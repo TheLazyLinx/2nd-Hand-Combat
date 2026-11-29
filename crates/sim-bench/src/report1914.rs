@@ -35,6 +35,14 @@ pub fn variants() -> Vec<Variant> {
             apply: |s| french(s).charge_distance = Some(30.0),
         },
         Variant {
+            name: "no fire spreading (both sides)",
+            apply: |s| {
+                for f in &mut s.factions {
+                    f.doctrine.max_shooters_per_target = Some(0);
+                }
+            },
+        },
+        Variant {
             name: "French protected routes",
             apply: |s| french(s).route_preference = Some(RoutePreference::Protected),
         },

@@ -249,6 +249,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                         units[i].needs_decision = true;
                     }
                     units[i].combat.shots += 1;
+                    units[i].combat.fire_target = Some((units[target_idx].placement.id, tick));
                     // `cooldown_multiplier` is exactly 1.0 without morale (legacy-identical ticks).
                     units[i].combat.set_weapon_cooldown(
                         entry_id,

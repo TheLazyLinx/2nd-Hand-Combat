@@ -8,7 +8,10 @@
 use super::system::Edge;
 use crate::{
     decisions::Decision,
-    definitions::{ROUTING_REPLAN_SECONDS, ROUTING_THREAT_LIMIT, STEP},
+    definitions::{
+        ROUTING_REPLAN_SECONDS, ROUTING_REPLAN_STAGGER_SECONDS, ROUTING_STAGE_METRES,
+        ROUTING_THREAT_LIMIT, STEP,
+    },
     navigation::{SearchParams, SearchScratch},
     terrain::Terrain,
     types::*,
@@ -62,13 +65,17 @@ pub(crate) fn routing_threats(unit: &Unit, buf: &mut Vec<ThreatInfo>) {
     }
 }
 
-/// A routing soldier still following a route planned within `ROUTING_REPLAN_SECONDS` keeps it
-/// instead of searching again.
+/// A routing soldier still following a route planned within `ROUTING_REPLAN_SECONDS` (plus its
+/// ID-spread stagger) keeps it instead of searching again.
 pub(crate) fn keeps_routing_route(unit: &Unit, tick: u32) -> bool {
     let Some(goal) = unit.nav.goal else {
         return false;
     };
-    let replan = (ROUTING_REPLAN_SECONDS / STEP).round() as u32;
+    let replan = (ROUTING_REPLAN_SECONDS / STEP).round() as u32
+        + super::id_spread(
+            unit.placement.id,
+            (ROUTING_REPLAN_STAGGER_SECONDS / STEP).round() as u32,
+        );
     unit.combat.behavior == Behavior::Routing
         && unit.nav.route.is_protected()
         && unit.nav.route.is_following(goal)
@@ -113,8 +120,8 @@ pub(crate) fn interim_routing_decision(
     ))
 }
 
-/// Routing intention for a Broken unit: the nearest reachable point within `flee_edge_distance`
-/// of its faction's retreat edge, on a `Protected` route against remembered threats. Holds in
+/// Routing intention for a Broken unit: the next retreat stage (option U), ending at the nearest
+/// reachable point within `flee_edge_distance` of its faction's retreat edge, on a `Protected` route against remembered threats. Holds in
 /// place (still `Routing`) when no route exists, which the surrender check treats as cornered.
 pub(crate) fn routing_decision(
     unit: &Unit,
@@ -138,8 +145,11 @@ pub(crate) fn routing_decision(
         coarse_risk: true,
     };
     let map = terrain.map;
+    // Option U: plan one stage, the cheapest protected cell at least `ROUTING_STAGE_METRES`
+    // nearer the edge (or the edge itself); the next stage is planned on arrival.
+    let target = flee.max(edge.distance(map, unit.nav.position) - ROUTING_STAGE_METRES);
     let goal = scratch.run_dijkstra_first_matching(terrain, &params, f64::INFINITY, |p| {
-        edge.distance(map, p) <= flee
+        edge.distance(map, p) <= target
     });
     match goal {
         Some(goal) => {

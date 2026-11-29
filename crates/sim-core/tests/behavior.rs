@@ -37,6 +37,7 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     mission: Mission::Patrol,
                     charge_distance: 0.0,
                     bayonet: BayonetPolicy::OnCharge,
+                    max_shooters_per_target: 0,
                 }
                 .into(),
                 group: None,
@@ -59,6 +60,7 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     mission: Mission::Patrol,
                     charge_distance: 0.0,
                     bayonet: BayonetPolicy::OnCharge,
+                    max_shooters_per_target: 0,
                 }
                 .into(),
                 group: None,

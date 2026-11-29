@@ -26,7 +26,8 @@ pub(crate) use melee::{bayonet_spec, blade_spec, BayonetSpec, BladeSpec, Grip, M
 #[cfg(test)]
 pub(crate) use morale::TEST_RIFLEMAN_SPEC;
 pub(crate) use morale::{
-    MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_SEARCHES_PER_TICK, ROUTING_THREAT_LIMIT,
+    MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_REPLAN_STAGGER_SECONDS,
+    ROUTING_SEARCHES_PER_TICK, ROUTING_STAGE_METRES, ROUTING_THREAT_LIMIT,
 };
 
 pub(crate) const STEP: f64 = 0.05;
@@ -380,13 +381,16 @@ pub(crate) struct Tuning {
     pub medical_heal: f64,
     pub need_use_threshold: f64,
     pub need_restore: f64,
+    /// How long a soldier's last shot marks its target as engaged (`maxShootersPerTarget`).
+    pub fire_target_memory_seconds: f64,
 }
 
 pub(crate) const TUNING: Tuning = Tuning {
     decision_interval_ticks: 10,
-    // Provisional: beyond 50 m a 0.25 s sight sample is imperceptible; legacy spotting is 14 m.
+    // Provisional: beyond 50 m a 0.5 s sight sample (option S, was 0.25 s) is a small delay;
+    // legacy spotting is 14 m.
     sight_near_radius: 50.0,
-    sight_far_refresh_ticks: 5,
+    sight_far_refresh_ticks: 10,
     sharing_interval_ticks: 10,
     memory_expiry_ticks: 200,
     contact_report_error_per_hop: 1.5,
@@ -410,6 +414,8 @@ pub(crate) const TUNING: Tuning = Tuning {
     medical_heal: 25.0,
     need_use_threshold: 50.0,
     need_restore: 40.0,
+    // Provisional: about two bolt-action cycles.
+    fire_target_memory_seconds: 5.0,
 };
 
 pub fn default_factions() -> Vec<FactionDefinition> {
@@ -647,6 +653,8 @@ pub(crate) fn doctrine_rules() -> DoctrineRules {
         medical_cooldown_seconds: rule(1.0, 60.0, 1.0),
         // Provisional: metres; 0 = never charge (ADR 0015).
         charge_distance: rule(0.0, 200.0, 1.0),
+        // Friends already firing at a target before a soldier spreads fire; 0 = no limit.
+        max_shooters_per_target: rule(0.0, 16.0, 1.0),
     }
 }
 
@@ -683,6 +691,7 @@ pub fn catalog() -> Catalog {
             mission: Mission::Patrol,
             charge_distance: 0.0,
             bayonet: BayonetPolicy::OnCharge,
+            max_shooters_per_target: 0,
         },
         items: crate::inventory::items(),
         item_use_properties: crate::consumables::catalog(),

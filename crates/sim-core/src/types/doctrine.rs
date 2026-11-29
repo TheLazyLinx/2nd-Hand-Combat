@@ -25,6 +25,10 @@ pub struct Doctrine {
     // When to fix a bayonet (ADR 0015).
     #[serde(default)]
     pub bayonet: BayonetPolicy,
+    // Spread fire once this many friends in voice range are already firing at a target;
+    // 0 = no limit (pre-existing behaviour). Schema v5, Sprint D Phase 17.
+    #[serde(default)]
+    pub max_shooters_per_target: u32,
 }
 
 impl Doctrine {
@@ -62,6 +66,9 @@ impl Doctrine {
         }
         if let Some(v) = overrides.bayonet {
             self.bayonet = v;
+        }
+        if let Some(v) = overrides.max_shooters_per_target {
+            self.max_shooters_per_target = v;
         }
     }
 }
@@ -105,6 +112,9 @@ pub struct DoctrineOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub bayonet: Option<BayonetPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub max_shooters_per_target: Option<u32>,
 }
 
 impl DoctrineOverrides {
@@ -121,6 +131,7 @@ impl DoctrineOverrides {
             mission: Some(doctrine.mission),
             charge_distance: Some(doctrine.charge_distance),
             bayonet: Some(doctrine.bayonet),
+            max_shooters_per_target: Some(doctrine.max_shooters_per_target),
         }
     }
 
@@ -136,6 +147,7 @@ impl DoctrineOverrides {
             && self.mission.is_none()
             && self.charge_distance.is_none()
             && self.bayonet.is_none()
+            && self.max_shooters_per_target.is_none()
     }
 }
 
@@ -194,6 +206,7 @@ pub struct DoctrineProvenance {
     pub mission: DoctrineSource,
     pub charge_distance: DoctrineSource,
     pub bayonet: DoctrineSource,
+    pub max_shooters_per_target: DoctrineSource,
 }
 
 impl DoctrineProvenance {
@@ -210,6 +223,7 @@ impl DoctrineProvenance {
             mission: DoctrineSource::GameDefault,
             charge_distance: DoctrineSource::GameDefault,
             bayonet: DoctrineSource::GameDefault,
+            max_shooters_per_target: DoctrineSource::GameDefault,
         }
     }
 }
@@ -360,6 +374,7 @@ pub struct DoctrineRules {
     pub medical_safe_seconds: Rule,
     pub medical_cooldown_seconds: Rule,
     pub charge_distance: Rule,
+    pub max_shooters_per_target: Rule,
 }
 
 #[cfg(test)]

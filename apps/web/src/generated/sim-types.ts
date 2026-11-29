@@ -77,6 +77,7 @@ export type Doctrine = {
   mission: Mission;
   chargeDistance: number;
   bayonet: BayonetPolicy;
+  maxShootersPerTarget: number;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -90,6 +91,7 @@ export type DoctrineOverrides = {
   mission?: Mission;
   chargeDistance?: number;
   bayonet?: BayonetPolicy;
+  maxShootersPerTarget?: number;
 };
 export type DoctrineProvenance = {
   engagementDistance: DoctrineSource;
@@ -103,6 +105,7 @@ export type DoctrineProvenance = {
   mission: DoctrineSource;
   chargeDistance: DoctrineSource;
   bayonet: DoctrineSource;
+  maxShootersPerTarget: DoctrineSource;
 };
 export type DoctrineRules = {
   engagementDistance: Rule;
@@ -113,6 +116,7 @@ export type DoctrineRules = {
   medicalSafeSeconds: Rule;
   medicalCooldownSeconds: Rule;
   chargeDistance: Rule;
+  maxShootersPerTarget: Rule;
 };
 export type DoctrineSource =
   | { kind: 'gameDefault' }

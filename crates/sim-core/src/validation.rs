@@ -76,7 +76,10 @@ fn validate_doctrine_overrides(
             .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v))
         || overrides
             .charge_distance
-            .is_some_and(|v| !rule_valid(v, &rules.charge_distance));
+            .is_some_and(|v| !rule_valid(v, &rules.charge_distance))
+        || overrides
+            .max_shooters_per_target
+            .is_some_and(|v| !rule_valid(v as f64, &rules.max_shooters_per_target));
     if bad_basic {
         add(
             IssueCode::InvalidDoctrine,

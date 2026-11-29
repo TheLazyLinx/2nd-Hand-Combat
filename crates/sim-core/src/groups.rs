@@ -126,6 +126,10 @@ fn apply_with_provenance(
         effective.bayonet = v;
         provenance.bayonet = source.clone();
     }
+    if let Some(v) = overrides.max_shooters_per_target {
+        effective.max_shooters_per_target = v;
+        provenance.max_shooters_per_target = source.clone();
+    }
 }
 
 /// Collects group ancestors from root down to `leaf_id` (inclusive), stopping safely if a draft

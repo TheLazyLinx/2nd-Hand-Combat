@@ -1,13 +1,14 @@
 <script lang="ts">
   /**
-   * Schema v5 doctrine controls (mission, charge distance, bayonet policy) for DoctrineEditor.
+   * Schema v5 doctrine controls (mission, charge distance, bayonet policy, shooters per target)
+   * for DoctrineEditor.
    * Shows effective values with per-field provenance and Inherit buttons; bounds come from
    * `catalog.doctrineRules` (Rust owns validation).
    */
   import { formatDoctrineSource } from '../../lib/doctrine';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../../lib/types';
 
-  type Field = 'mission' | 'chargeDistance' | 'bayonet';
+  type Field = 'mission' | 'chargeDistance' | 'bayonet' | 'maxShootersPerTarget';
 
   interface Props {
     effective: Doctrine;
@@ -84,3 +85,20 @@
     Fix / draw when charging
   </option><option value="fixed"> Fixed from the start </option>
 </select>
+
+{@render head(
+  'maxShootersPerTarget',
+  'max-shooters',
+  effective.maxShootersPerTarget > 0
+    ? `Spread fire after ${effective.maxShootersPerTarget} on a target`
+    : 'No fire spreading',
+)}
+<input
+  id={tid('max-shooters')}
+  data-testid={tid('max-shooters')}
+  type="number"
+  {...catalog.doctrineRules.maxShootersPerTarget}
+  disabled={busy}
+  value={effective.maxShootersPerTarget}
+  oninput={(e) => onChange('maxShootersPerTarget', Number(e.currentTarget.value))}
+/>

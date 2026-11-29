@@ -52,6 +52,7 @@ export function defaultProvenance(): DoctrineProvenance {
     mission: src,
     chargeDistance: src,
     bayonet: src,
+    maxShootersPerTarget: src,
   };
 }
 
@@ -105,6 +106,10 @@ function applyOverrides(
   if (overrides.bayonet !== undefined) {
     effective.bayonet = overrides.bayonet;
     provenance.bayonet = source;
+  }
+  if (overrides.maxShootersPerTarget !== undefined) {
+    effective.maxShootersPerTarget = overrides.maxShootersPerTarget;
+    provenance.maxShootersPerTarget = source;
   }
 }
 

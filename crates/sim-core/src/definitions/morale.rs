@@ -9,7 +9,13 @@ use super::UnitSpec;
 /// Routing search bounds (ADR 0016 §7 amendment, options E and L). Provisional: a broken soldier
 /// keeps following its route and replans at most this often, weighing only the nearest threat
 /// (option L narrowed E's nearest four to the nearest one).
-pub(crate) const ROUTING_REPLAN_SECONDS: f64 = 2.0;
+/// Option T raised the replan interval from 2 s to 6 s, plus an ID-spread stagger of up to
+/// `ROUTING_REPLAN_STAGGER_SECONDS` so replans do not bunch on one tick.
+pub(crate) const ROUTING_REPLAN_SECONDS: f64 = 6.0;
+pub(crate) const ROUTING_REPLAN_STAGGER_SECONDS: f64 = 2.0;
+/// Option U: a protected retreat is planned in stages of about this many metres toward the
+/// retreat edge (search cost grows with distance squared).
+pub(crate) const ROUTING_STAGE_METRES: f64 = 30.0;
 pub(crate) const ROUTING_THREAT_LIMIT: usize = 1;
 /// Protected routing searches allowed per tick (option I). Provisional: one search costs about
 /// 21 ms at 1914 scale, so two in one tick would already exceed the 40 ms step gate.

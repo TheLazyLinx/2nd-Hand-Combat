@@ -522,7 +522,12 @@ impl Battle {
                 tactics.quiet_decision_interval_ticks
             };
             let cadence_due = (self.tick + self.units[i].placement.id).is_multiple_of(interval);
-            if !self.units[i].can_act() || (!cadence_due && !self.units[i].needs_decision) {
+            // A broken soldier without a current route (a stage reached, or stale) asks at once.
+            let routing_due = self.units[i].is_broken()
+                && !morale::keeps_routing_route(&self.units[i], self.tick);
+            if !self.units[i].can_act()
+                || (!cadence_due && !self.units[i].needs_decision && !routing_due)
+            {
                 decisions.push(None);
                 continue;
             }
@@ -800,6 +805,7 @@ mod tests {
                 mission: Mission::Patrol,
                 charge_distance: 0.0,
                 bayonet: BayonetPolicy::OnCharge,
+                max_shooters_per_target: 0,
             }
             .into(),
             group: None,

@@ -26,6 +26,7 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         mission: Mission::Patrol,
         charge_distance: 0.0,
         bayonet: BayonetPolicy::OnCharge,
+        max_shooters_per_target: 0,
     }
 }
 

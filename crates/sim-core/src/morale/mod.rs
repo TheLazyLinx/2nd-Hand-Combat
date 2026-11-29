@@ -28,6 +28,13 @@ use crate::{
     unit::Unit,
 };
 
+/// Deterministic per-unit spread in `0..=window` ticks (no RNG): a multiplicative hash spreads
+/// neighbouring IDs across the window. Used for break hesitation and routing replans.
+#[inline]
+pub(crate) fn id_spread(id: u32, window: u32) -> u32 {
+    (id.wrapping_mul(2_654_435_761) >> 16) % (window + 1)
+}
+
 /// Morale band latch with hysteresis (ADR 0014 §6). `Pinned` and `Surrendered` are separate latches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Band {

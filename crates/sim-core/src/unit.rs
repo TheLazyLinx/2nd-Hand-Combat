@@ -294,6 +294,8 @@ pub(crate) struct CombatState {
     pub last_medical: Option<u32>,
     /// Drawn blade and the tick it is fully drawn (ADR 0017 §2); `None` = firearm in use.
     pub blade: Option<(ItemId, u32)>,
+    /// Unit ID of the last target fired at and the tick of that shot (`maxShootersPerTarget`).
+    pub fire_target: Option<(u32, u32)>,
 }
 
 impl CombatState {
@@ -319,6 +321,7 @@ impl CombatState {
             revealed_until: 0,
             last_medical: None,
             blade: None,
+            fire_target: None,
         }
     }
 

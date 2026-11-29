@@ -12,12 +12,10 @@ use crate::{
     unit::Unit,
 };
 
-/// Deterministic per-unit hesitation in `0..=break_delay` ticks (no RNG): a multiplicative hash
-/// spreads neighbouring IDs across the window.
+/// Deterministic per-unit hesitation in `0..=break_delay` ticks (no RNG).
 #[inline]
 fn break_delay_ticks(id: u32, seconds: f64) -> u32 {
-    let window = (seconds / STEP).round() as u32;
-    (id.wrapping_mul(2_654_435_761) >> 16) % (window + 1)
+    crate::morale::id_spread(id, (seconds / STEP).round() as u32)
 }
 
 impl MoraleSystem {

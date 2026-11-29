@@ -4,7 +4,8 @@
  * Invariant: opening legacy v1-v4 records from IndexedDB upgrades only the in-memory copy;
  * stored records are never rewritten automatically until an explicit Save or Rename.
  * v4 -> v5 needs no field rewrite: overrides are partial, so the v5 doctrine fields
- * (`mission`, `chargeDistance`, `bayonet`) inherit catalog defaults (pre-v5 behaviour).
+ * (`mission`, `chargeDistance`, `bayonet`, `maxShootersPerTarget`) inherit catalog defaults
+ * (pre-v5 behaviour).
  */
 
 import { defaultLegacyFaction } from './factions';
@@ -69,6 +70,11 @@ function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
     throw new Error('Charge distance doctrine must be a number.');
   if (overrides.bayonet !== undefined && typeof overrides.bayonet !== 'string')
     throw new Error('Unknown bayonet doctrine.');
+  if (
+    overrides.maxShootersPerTarget !== undefined &&
+    typeof overrides.maxShootersPerTarget !== 'number'
+  )
+    throw new Error('Shooters per target doctrine must be a number.');
   return out as DoctrineOverrides;
 }
 

@@ -238,6 +238,10 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     } else {
         1.0
     };
+    // `maxShootersPerTarget`: skip targets already engaged by enough friends; if every valid
+    // target is, fire at the first anyway. `0` keeps the pre-existing first-valid choice.
+    let limit = u.doctrine.max_shooters_per_target;
+    let mut saturated: Option<ActionProposal> = None;
     for &j in ctx.observed {
         let target = &ctx.units[j];
         if u.nav.position.distance(target.nav.position) > weapon.range {
@@ -252,7 +256,7 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             target.def,
             ctx.tick < target.combat.revealed_until,
         ) {
-            return Some(ActionProposal {
+            let proposal = ActionProposal {
                 priority: ActionPriority::Fire,
                 action: Action::Fire {
                     entry_id,
@@ -261,10 +265,40 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
                     moving_multiplier,
                     weapon,
                 },
-            });
+            };
+            if limit == 0 || shooters_on(ctx, j) < limit {
+                return Some(proposal);
+            }
+            saturated.get_or_insert(proposal);
         }
     }
-    None
+    saturated
+}
+
+/// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, read
+/// from friendly state before this tick's fire (simultaneous resolution is kept).
+fn shooters_on(ctx: &ActionContext<'_>, j: usize) -> u32 {
+    let u = ctx.unit;
+    let target_id = ctx.units[j].placement.id;
+    let window = (crate::definitions::TUNING.fire_target_memory_seconds / STEP).round() as u32;
+    let (pos, faction, radius) = (u.nav.position, u.placement.faction, u.def.voice_range);
+    let mut n = 0;
+    ctx.spatial
+        .query_ally_radius(pos, radius, faction, |entry| {
+            let friend = &ctx.units[entry.index()];
+            if entry.faction == faction
+                && friend.placement.id != u.placement.id
+                && entry.position.distance(pos) <= radius
+                && friend.can_act()
+                && friend
+                    .combat
+                    .fire_target
+                    .is_some_and(|(id, t)| id == target_id && ctx.tick.saturating_sub(t) <= window)
+            {
+                n += 1;
+            }
+        });
+    n
 }
 
 /// In melee contact: point-blank fire at the opponent through normal ballistics when a round is
