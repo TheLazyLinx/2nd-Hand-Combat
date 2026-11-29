@@ -44,12 +44,21 @@ fn is_moving_behavior(behavior: &Behavior) -> bool {
 
 #[inline]
 fn can_attack(unit: &Unit) -> bool {
+    if unit.is_broken() {
+        return false;
+    }
     match unit.combat.behavior {
         Behavior::Engaging | Behavior::Defending => true,
         Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating => {
             unit.doctrine.fire_while_moving
         }
-        Behavior::Searching | Behavior::Dead => false,
+        // Pinned soldiers fire from where they lie; crawling to cover follows the moving rule.
+        Behavior::Pinned => unit.nav.goal.is_none() || unit.doctrine.fire_while_moving,
+        Behavior::Searching
+        | Behavior::Dead
+        | Behavior::Routing
+        | Behavior::Surrendered
+        | Behavior::Fled => false,
     }
 }
 
@@ -247,7 +256,7 @@ const PROPOSERS: [Proposer; 5] = [
 ];
 
 fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
-    if ctx.unit.vitals.hp <= 0.0 {
+    if !ctx.unit.can_act() {
         return None;
     }
     // Proposers are ordered from highest to lowest priority; select the highest-priority proposal.

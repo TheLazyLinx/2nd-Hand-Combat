@@ -1,0 +1,94 @@
+//! Morale gate between doctrine proposals and execution (ADR 0014 §10), plus the routing
+//! intention for Broken units.
+//!
+//! Doctrine (and, later, a command channel) proposes a `Decision`; `gate` decides whether this
+//! soldier will comply given its morale state. Pure functions of immutable unit state and
+//! terrain: no RNG, no world mutation.
+
+use super::system::Edge;
+use crate::{
+    decisions::Decision,
+    navigation::{SearchParams, SearchScratch},
+    terrain::Terrain,
+    types::*,
+    unit::{ThreatInfo, Unit},
+};
+
+/// Applies morale effects to a doctrine proposal. Returns `decision` unchanged for units
+/// without morale and for Steady/Shaken units.
+pub(crate) fn gate(decision: Decision, unit: &Unit) -> Decision {
+    let Some(m) = &unit.morale else {
+        return decision;
+    };
+    if m.kind() != MoraleStateKind::Pinned {
+        return decision;
+    }
+    let radius = m.spec.pinned_move_radius;
+    match decision.behavior {
+        // Withdrawal stays allowed (crawling away at prone speed).
+        Behavior::FallingBack => decision,
+        Behavior::Engaging | Behavior::Defending => match decision.goal {
+            Some(goal) if goal.distance(unit.nav.position) > radius => Decision::hold(
+                Behavior::Pinned,
+                decision.fallback_goal,
+                decision.patrol_index,
+            ),
+            _ => Decision {
+                behavior: Behavior::Pinned,
+                ..decision
+            },
+        },
+        _ => Decision::hold(
+            Behavior::Pinned,
+            decision.fallback_goal,
+            decision.patrol_index,
+        ),
+    }
+}
+
+/// Routing intention for a Broken unit: the nearest reachable point within `flee_edge_distance`
+/// of its faction's retreat edge, on a `Protected` route against remembered threats. Holds in
+/// place (still `Routing`) when no route exists, which the surrender check treats as cornered.
+pub(crate) fn routing_decision(
+    unit: &Unit,
+    edge: Edge,
+    tick: u32,
+    terrain: Terrain<'_>,
+    scratch: &mut SearchScratch,
+    threats_buf: &mut Vec<ThreatInfo>,
+) -> Decision {
+    let flee = unit
+        .morale
+        .as_ref()
+        .map_or(1.0, |m| m.spec.flee_edge_distance);
+    unit.perception.fill_threats(threats_buf);
+    let params = SearchParams {
+        start: unit.nav.position,
+        unit_def: unit.def,
+        threats: threats_buf.as_slice(),
+        preference: RoutePreference::Protected,
+        revealed: tick < unit.combat.revealed_until,
+    };
+    let map = terrain.map;
+    let goal = scratch.run_dijkstra_first_matching(terrain, &params, f64::INFINITY, |p| {
+        edge.distance(map, p) <= flee
+    });
+    match goal {
+        Some(goal) => {
+            let route = scratch.route_with_threats(
+                terrain,
+                goal,
+                threats_buf.as_slice(),
+                RoutePreference::Protected,
+            );
+            Decision::move_to(
+                Behavior::Routing,
+                goal,
+                None,
+                unit.nav.patrol_index,
+                Some(route),
+            )
+        }
+        None => Decision::hold(Behavior::Routing, None, unit.nav.patrol_index),
+    }
+}

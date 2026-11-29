@@ -18,7 +18,7 @@
 //! - `68`:     `behavior: u8` (`0..=6`)
 //! - `69`:     `surface: u8` (`0..=4`)
 //! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage)
-//! - `71`:     `reserved: u8` (`0`)
+//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone)
 
 use crate::{
     map,
@@ -44,6 +44,31 @@ pub const fn encode_behavior(behavior: &Behavior) -> u8 {
         Behavior::FallingBack => 4,
         Behavior::Defending => 5,
         Behavior::Dead => 6,
+        Behavior::Pinned => 7,
+        Behavior::Routing => 8,
+        Behavior::Surrendered => 9,
+        Behavior::Fled => 10,
+    }
+}
+
+pub const COMPACT_MORALE_PRONE: u8 = 1 << 3;
+
+/// Encodes byte 71: `0` without a morale model, else `1..=5` for the morale state plus the
+/// prone bit.
+#[inline]
+pub const fn encode_morale(state: Option<MoraleStateKind>, prone: bool) -> u8 {
+    let code = match state {
+        None => 0,
+        Some(MoraleStateKind::Steady) => 1,
+        Some(MoraleStateKind::Shaken) => 2,
+        Some(MoraleStateKind::Pinned) => 3,
+        Some(MoraleStateKind::Broken) => 4,
+        Some(MoraleStateKind::Surrendered) => 5,
+    };
+    if prone {
+        code | COMPACT_MORALE_PRONE
+    } else {
+        code
     }
 }
 
@@ -147,7 +172,14 @@ pub(crate) fn write_units(
         out.push(encode_behavior(&u.combat.behavior));
         out.push(encode_surface(surface));
         out.push(flags);
-        out.push(0);
+        let morale_byte = if hide_private {
+            0
+        } else {
+            u.morale.as_ref().map_or(0, |m| {
+                encode_morale(Some(m.kind()), m.stance == Stance::Prone)
+            })
+        };
+        out.push(morale_byte);
     }
     written
 }

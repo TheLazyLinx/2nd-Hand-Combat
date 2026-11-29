@@ -1,9 +1,11 @@
 //! Top-level simulation state machine: orchestrates fixed-step sustainment, perception,
-//! staggered tactical decisions, movement, combat, and victory evaluation.
+//! morale (ADR 0014), staggered tactical decisions behind the morale gate, movement, combat, and
+//! victory evaluation.
 
 use crate::{
     decisions,
     definitions::TUNING,
+    morale::{self, MoraleSystem},
     navigation::SearchScratch,
     perception,
     sharing::SharingState,
@@ -135,6 +137,7 @@ pub struct Battle {
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
+    morale: MoraleSystem,
     units: Vec<Unit>,
     tick: u32,
     rng: u64,
@@ -170,6 +173,7 @@ impl Battle {
         let spatial = SpatialGrid::new(scenario.map.width, scenario.map.height);
         let scratch = SearchScratch::new(terrain.width, terrain.height);
         let sharing = SharingState::new(&scenario.groups, &units);
+        let morale = MoraleSystem::new(&scenario, &units);
         let unit_count = units.len();
         Ok(Self {
             rng: scenario.seed as u64 + 1,
@@ -185,6 +189,7 @@ impl Battle {
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
             sharing,
+            morale,
             units,
             tick: 0,
             result: None,
@@ -351,6 +356,40 @@ impl Battle {
         }
         Some(unit.perception.contacts_snapshot(self.tick))
     }
+    /// Viewer-gated live morale readout for the inspected unit in compact-snapshot mode
+    /// (`None` for unseen or hostile units, and for units without a morale model).
+    pub fn unit_morale_for_viewer(&self, viewer: &Viewer, unit_id: u32) -> Option<MoraleSnapshot> {
+        let unit = self
+            .units
+            .binary_search_by_key(&unit_id, |u| u.placement.id)
+            .ok()
+            .map(|idx| &self.units[idx])?;
+        if !matches!(viewer, Viewer::AllSeeing) {
+            let terrain = self.terrain.view(&self.scenario.map);
+            let vis = crate::fog::ViewerVisibility::compute(
+                &self.scenario,
+                &self.units,
+                &self.post_observations,
+                terrain,
+                viewer,
+            );
+            if !vis.is_id_visible(&self.units, unit_id)
+                || vis.is_hostile_to_viewer(unit.placement.faction)
+            {
+                return None;
+            }
+        }
+        unit.morale.as_ref().map(|m| m.snapshot())
+    }
+    /// Test access to runtime units (morale tests inject state and inspect latches).
+    #[cfg(test)]
+    pub(crate) fn units_for_test(&self) -> &[Unit] {
+        &self.units
+    }
+    #[cfg(test)]
+    pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
+        &mut self.units
+    }
     /// Test helper for verifying ungrouped battles are bit-identical with sharing enabled vs disabled.
     #[cfg(test)]
     pub fn set_sharing_enabled(&mut self, enabled: bool) {
@@ -393,6 +432,10 @@ impl Battle {
         for u in &mut self.units {
             crate::sustainment::advance(u);
         }
+        if self.morale.enabled() {
+            // Stance changes land before perception so pre- and post-movement sight agree.
+            morale::apply_stance_transitions(&mut self.units, self.tick);
+        }
         timer.mark_sustainment();
         let terrain = self.terrain.view(&self.scenario.map);
         self.spatial.rebuild(&self.units);
@@ -409,7 +452,7 @@ impl Battle {
         }
         let mut contacts = Vec::new();
         for (i, seen) in self.pre_observations.iter().enumerate() {
-            if self.units[i].vitals.hp <= 0.0 {
+            if !self.units[i].can_act() {
                 continue;
             }
             contacts.clear();
@@ -426,16 +469,36 @@ impl Battle {
         }
         self.sharing
             .step(&mut self.units, terrain, self.tick, &mut self.rng);
+        self.morale.update(
+            &mut self.units,
+            &self.spatial,
+            terrain,
+            &self.scenario,
+            self.tick,
+            &self.moved,
+            &self.pre_observations,
+        );
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
         for i in 0..self.units.len() {
             let cadence_due = (self.tick + self.units[i].placement.id)
                 .is_multiple_of(TUNING.decision_interval_ticks);
-            if self.units[i].vitals.hp <= 0.0 || (!cadence_due && !self.units[i].needs_decision) {
+            if !self.units[i].can_act() || (!cadence_due && !self.units[i].needs_decision) {
                 decisions.push(None);
                 continue;
             }
             let unit = &self.units[i];
+            if unit.is_broken() {
+                decisions.push(Some(morale::routing_decision(
+                    unit,
+                    self.morale.retreat_edge(unit.placement.faction),
+                    self.tick,
+                    terrain,
+                    &mut self.scratch,
+                    &mut self.threats_buf,
+                )));
+                continue;
+            }
             let patrol_direction = self
                 .scenario
                 .faction(unit.placement.faction)
@@ -465,7 +528,7 @@ impl Battle {
                 self.allies_buf
                     .extend(self.allies_scratch.iter().map(|&(_, p)| p));
             }
-            decisions.push(Some(decisions::decide_with(
+            let proposal = decisions::decide_with(
                 &decisions::DecisionInput {
                     unit,
                     visible_enemy,
@@ -479,7 +542,9 @@ impl Battle {
                 &mut self.scratch,
                 &mut self.threats_buf,
                 patrol_direction,
-            )));
+            );
+            // Morale decides whether this soldier complies (ADR 0014 §10).
+            decisions.push(Some(morale::gate(proposal, unit)));
         }
         for (u, decision) in self.units.iter_mut().zip(decisions) {
             if let Some(decision) = decision {
@@ -528,6 +593,7 @@ impl Battle {
             &self.moved,
             &mut self.post_observations,
             &mut self.recent_impacts,
+            self.morale.pads(),
             timer,
         );
         if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
@@ -585,6 +651,11 @@ impl Battle {
                         Vec::new()
                     } else {
                         u.perception.contacts_snapshot(self.tick)
+                    },
+                    morale: if hide_private {
+                        None
+                    } else {
+                        u.morale.as_ref().map(|m| m.snapshot())
                     },
                     terrain: TerrainStatus {
                         surface: crate::map::surface(&self.scenario.map, u.nav.position),

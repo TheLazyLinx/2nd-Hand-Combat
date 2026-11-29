@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub(crate) fn advance(unit: &mut Unit) {
-    if unit.vitals.hp > 0.0 {
+    if unit.is_present() {
         unit.sustainment.nutrition =
             (unit.sustainment.nutrition - TUNING.nutrition_drain_per_second * STEP).max(0.0);
         unit.sustainment.hydration =

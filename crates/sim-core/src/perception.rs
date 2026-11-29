@@ -28,7 +28,7 @@ pub(crate) fn observe_all_with_grid(
 ) {
     out.clear();
     let me = &units[index];
-    if me.vitals.hp <= 0.0 {
+    if !me.can_act() {
         return;
     }
     let range = me.def.spotting_range;
@@ -45,6 +45,10 @@ pub(crate) fn observe_all_with_grid(
             return;
         }
         let target = &units[entry.index()];
+        // Surrendered soldiers are no longer threats (ADR 0014); legacy units never surrender.
+        if target.is_surrendered() {
+            return;
+        }
         if map::detectable_t(
             terrain,
             my_pos,
@@ -78,7 +82,7 @@ pub(crate) fn refresh_post_movement(
         return;
     }
     for (i, u) in units.iter().enumerate() {
-        if u.vitals.hp <= 0.0 {
+        if !u.can_act() {
             post[i].clear();
             continue;
         }
@@ -109,6 +113,9 @@ pub(crate) fn refresh_post_movement(
                 return;
             }
             let target = &units[j];
+            if target.is_surrendered() {
+                return;
+            }
             if map::detectable_t(
                 terrain,
                 my_pos,

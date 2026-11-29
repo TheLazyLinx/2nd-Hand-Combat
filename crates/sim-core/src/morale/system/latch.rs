@@ -1,0 +1,150 @@
+//! Morale update and latches with hysteresis (ADR 0014 §5–§6): suppression decay, scaled
+//! morale loss and recovery, exertion, Steady/Shaken/Broken bands, the pinned latch, surrender,
+//! flight, stance requests, and break/surrender casualty events for the next stage.
+
+use super::{inputs::Inputs, Casualty, CasualtyKind, MoraleSystem};
+use crate::{
+    definitions::STEP,
+    morale::{request_stance, Band},
+    terrain::Terrain,
+    types::*,
+    unit::Unit,
+};
+
+impl MoraleSystem {
+    pub(super) fn apply(
+        &mut self,
+        i: usize,
+        units: &mut [Unit],
+        terrain: Terrain<'_>,
+        tick: u32,
+        inp: &Inputs,
+    ) {
+        let edge = self.retreat_edge(units[i].placement.faction);
+        let u = &mut units[i];
+        let load_factor = u.inventory.load_factor().max(0.1);
+        let pos = u.nav.position;
+        let Some(m) = u.morale.as_mut() else {
+            return;
+        };
+        let spec = m.spec;
+        let dt = STEP;
+        let prev_kind = m.kind();
+        let prev_band = m.band;
+
+        let decay_mult = if inp.in_cover || m.stance == Stance::Prone {
+            spec.suppression_decay_cover_multiplier
+        } else {
+            1.0
+        };
+        m.suppression = (m.suppression + m.pending_suppression
+            - spec.suppression_decay_per_second * decay_mult * dt)
+            .clamp(0.0, 100.0);
+
+        let mut loss =
+            m.pending_loss + spec.suppression_loss_per_second * m.suppression / 100.0 * dt;
+        if inp.flanked {
+            loss += spec.flanked_loss_per_second * dt;
+        }
+        if inp.outnumber_ratio > 1.0 {
+            loss += spec.outnumbered_loss_per_second * (inp.outnumber_ratio - 1.0).min(2.0) * dt;
+        }
+        let leader_factor = if inp.leader_present {
+            spec.leader_loss_multiplier
+        } else {
+            1.0
+        };
+        let cohesion_factor =
+            1.0 - (spec.cohesion_per_ally * inp.allies as f64).min(spec.cohesion_cap);
+        let cover_factor = if inp.in_cover {
+            spec.cover_loss_multiplier
+        } else {
+            1.0
+        };
+        m.morale -= loss * spec.discipline * leader_factor * cohesion_factor * cover_factor;
+        if m.suppression < spec.recovery_suppression_max
+            && inp.quiet
+            && (m.band != Band::Broken || inp.leader_present)
+        {
+            let rate = spec.morale_recovery_per_second
+                * if inp.leader_present { 2.0 } else { 1.0 }
+                * if inp.shortage { 0.5 } else { 1.0 };
+            m.morale = (m.morale + rate * dt).min(spec.base_morale.max(m.morale));
+        }
+        m.morale = m.morale.clamp(0.0, 100.0);
+
+        if inp.moved {
+            if m.exertion < spec.exertion_walk_ceiling {
+                m.exertion = (m.exertion + spec.exertion_walk_per_second / load_factor * dt)
+                    .min(spec.exertion_walk_ceiling);
+            }
+        } else {
+            let rate = spec.exertion_recovery_per_second * if inp.shortage { 0.5 } else { 1.0 };
+            m.exertion = (m.exertion - rate * dt).max(0.0);
+        }
+
+        m.band = match m.band {
+            Band::Steady | Band::Shaken if m.morale < spec.broken_below => Band::Broken,
+            Band::Steady if m.morale < spec.shaken_below => Band::Shaken,
+            Band::Shaken if m.morale >= spec.shaken_recover => Band::Steady,
+            Band::Broken
+                if m.morale >= spec.rally_morale
+                    && m.suppression <= spec.rally_suppression_max
+                    && inp.leader_present =>
+            {
+                Band::Shaken
+            }
+            band => band,
+        };
+        if !m.pinned && m.suppression >= spec.pinned_above {
+            m.pinned = true;
+        } else if m.pinned && m.suppression <= spec.pinned_release {
+            m.pinned = false;
+        }
+        m.pending_suppression = 0.0;
+        m.pending_loss = 0.0;
+
+        let mut broke = prev_band != Band::Broken && m.band == Band::Broken;
+        if m.band == Band::Broken && inp.surrender {
+            m.surrendered = true;
+            broke = true;
+        } else if m.band == Band::Broken
+            && edge.distance(terrain.map, pos) <= spec.flee_edge_distance
+        {
+            m.fled = true;
+        }
+        let surrendered = m.surrendered;
+        let fled = m.fled;
+        let desired = if m.pinned && m.band != Band::Broken && !surrendered && !fled {
+            Stance::Prone
+        } else {
+            Stance::Standing
+        };
+        let changed = m.kind() != prev_kind || surrendered || fled;
+
+        if broke {
+            self.pending_casualties.push(Casualty {
+                idx: i,
+                position: pos,
+                kind: CasualtyKind::Broke,
+            });
+        }
+        if surrendered || fled {
+            u.combat.behavior = if surrendered {
+                Behavior::Surrendered
+            } else {
+                Behavior::Fled
+            };
+            u.nav.goal = None;
+            u.nav.fallback_goal = None;
+            u.nav.route.clear();
+            u.perception.target = None;
+            u.needs_decision = false;
+            return;
+        }
+        request_stance(u, desired, tick);
+        if changed {
+            u.needs_decision = true;
+        }
+    }
+}

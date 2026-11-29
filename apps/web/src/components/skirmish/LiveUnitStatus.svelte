@@ -25,6 +25,13 @@
       ? 'No current target'
       : `${Math.round(state.terrain.protection * 100)}% directional protection against target #${state.targetId}`}
   </p>
+  {#if state.morale}
+    <p data-testid="unit-morale">
+      Morale: {state.morale.state} ({Math.round(state.morale.morale)}) | Suppression {Math.round(
+        state.morale.suppression,
+      )} | Exertion {Math.round(state.morale.exertion)} | {state.morale.stance}
+    </p>
+  {/if}
   <div class="contacts-panel" data-testid="unit-contacts">
     <strong>Known contacts ({state.contacts.length})</strong>
     {#if state.contacts.length === 0}

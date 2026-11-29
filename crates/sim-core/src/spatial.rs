@@ -1,6 +1,6 @@
 //! Uniform CSR spatial grid for fast radius queries over living units.
 //!
-//! Invariant: `rebuild` stores only living units (`hp > 0.0`) packed into contiguous 32-byte
+//! Invariant: `rebuild` stores only living, present units (`hp > 0.0`, not fled) packed into contiguous 32-byte
 //! `SpatialEntry` records, with zero per-tick heap allocations after warm-up and conservative
 //! cell padding so radius queries never miss boundary units compared to a full linear scan.
 
@@ -69,7 +69,7 @@ impl SpatialGrid {
         cy * self.cols + cx
     }
 
-    /// Rebuilds the flat CSR grid for all living units (`hp > 0.0`).
+    /// Rebuilds the flat CSR grid for all living units still on the map (`Unit::is_present`).
     /// Preserves ascending unit-index order inside every cell.
     pub(crate) fn rebuild(&mut self, units: &[Unit]) {
         self.counts.fill(0);
@@ -78,7 +78,7 @@ impl SpatialGrid {
         self.unit_cells.reserve(units.len());
         let mut living = 0usize;
         for u in units {
-            if u.vitals.hp <= 0.0 {
+            if !u.is_present() {
                 self.unit_cells.push(u32::MAX);
                 continue;
             }

@@ -22,7 +22,17 @@ export type BattleResult = {
   factions: Array<FactionResult>;
 };
 export type Behavior =
-  'searching' | 'investigating' | 'advancing' | 'engaging' | 'fallingBack' | 'defending' | 'dead';
+  | 'searching'
+  | 'investigating'
+  | 'advancing'
+  | 'engaging'
+  | 'fallingBack'
+  | 'defending'
+  | 'dead'
+  | 'pinned'
+  | 'routing'
+  | 'surrendered'
+  | 'fled';
 export type Catalog = {
   editorRules: EditorRules;
   maps: Array<MapPreset>;
@@ -108,7 +118,13 @@ export type FactionDefinition = {
   patrolDirection: PatrolDirection;
   doctrine: DoctrineOverrides;
 };
-export type FactionResult = { faction: number; survivors: number; casualties: number };
+export type FactionResult = {
+  faction: number;
+  survivors: number;
+  casualties: number;
+  surrendered: number;
+  fled: number;
+};
 export type GrenadeDoctrine = {
   policy: GrenadePolicy;
   maxDistance: number;
@@ -224,6 +240,14 @@ export type MedicalDoctrine = {
   cooldownSeconds: number;
 };
 export type MedicalPolicy = 'never' | 'outOfContact' | 'lowHealth';
+export type MoraleSnapshot = {
+  state: MoraleStateKind;
+  morale: number;
+  suppression: number;
+  exertion: number;
+  stance: Stance;
+};
+export type MoraleStateKind = 'steady' | 'shaken' | 'pinned' | 'broken' | 'surrendered';
 export type NamedLoadout = { name: string; entries: Array<LoadoutEntry> };
 export type Obstacle = {
   x: number;
@@ -246,7 +270,8 @@ export type ResolvedUnitDoctrine = {
   effective: Doctrine;
   provenance: DoctrineProvenance;
 };
-export type ResultReason = 'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped';
+export type ResultReason =
+  'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped' | 'rout';
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };
 export type Scenario = {
@@ -275,6 +300,7 @@ export type Snapshot = {
   impacts: Array<ImpactEvent>;
   viewerContacts: Array<ViewerContact>;
 };
+export type Stance = 'standing' | 'prone';
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
 export type SurfaceDefinition = {
   id: Surface;
@@ -305,7 +331,11 @@ export type TerrainStatus = {
   revealed: boolean;
   protection: number | null;
 };
-export type UnitContactsUpdate = { unitId: number; contacts: Array<ContactSnapshot> };
+export type UnitContactsUpdate = {
+  unitId: number;
+  contacts: Array<ContactSnapshot>;
+  morale: MoraleSnapshot | null;
+};
 export type UnitDefinition = {
   id: string;
   name: string;
@@ -350,6 +380,7 @@ export type UnitSnapshot = {
   sustainment: Sustainment;
   mobilityFactor: number;
   contacts: Array<ContactSnapshot>;
+  morale: MoraleSnapshot | null;
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };

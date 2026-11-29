@@ -14,6 +14,11 @@ use crate::{
     types::*,
 };
 
+mod morale;
+#[cfg(test)]
+pub(crate) use morale::TEST_RIFLEMAN_SPEC;
+pub(crate) use morale::{MoraleSpec, ProneSpec};
+
 pub(crate) const STEP: f64 = 0.05;
 pub(crate) const REVEAL_TICKS: u32 = 40;
 pub(crate) const LOW_OBSTACLE_HEIGHT: f64 = 0.9;
@@ -98,6 +103,10 @@ pub(crate) struct UnitSpec {
     pub max_weight_grams: u32,
     pub max_stowed_volume_ml: u32,
     pub default_loadout: &'static [(ItemId, u32)],
+    /// Morale/suppression model (ADR 0014); `None` keeps legacy behaviour (no morale state).
+    pub morale: Option<&'static MoraleSpec>,
+    /// Prone posture companion spec (ADR 0014 §8); `None` means the unit never goes prone.
+    pub prone: Option<&'static ProneSpec>,
 }
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
@@ -130,6 +139,9 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     max_weight_grams: 20_000,
     max_stowed_volume_ml: 15_000,
     default_loadout: INFANTRY_DEFAULT_LOADOUT,
+    // Legacy infantry stays morale-free this sprint (Sprint D decision D1).
+    morale: None,
+    prone: None,
 };
 
 #[cfg(test)]
@@ -155,13 +167,15 @@ pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
     max_weight_grams: 20_000,
     max_stowed_volume_ml: 15_000,
     default_loadout: TEST_SCOUT_DEFAULT_LOADOUT,
+    morale: None,
+    prone: None,
 };
 
 #[cfg(not(test))]
 const UNIT_SPECS: [&UnitSpec; 1] = [&INFANTRY_SPEC];
 
 #[cfg(test)]
-const UNIT_SPECS: [&UnitSpec; 2] = [&INFANTRY_SPEC, &TEST_SCOUT_SPEC];
+const UNIT_SPECS: [&UnitSpec; 3] = [&INFANTRY_SPEC, &TEST_SCOUT_SPEC, &TEST_RIFLEMAN_SPEC];
 
 pub(crate) fn unit_spec(id: &str) -> Option<&'static UnitSpec> {
     UNIT_SPECS.iter().copied().find(|spec| spec.id == id)

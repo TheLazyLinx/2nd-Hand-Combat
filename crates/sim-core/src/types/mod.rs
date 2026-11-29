@@ -418,6 +418,25 @@ mod ts_export_tests {
             &UnitContactsUpdate {
                 unit_id: 1,
                 contacts: vec![],
+                morale: None,
+            },
+            false,
+        );
+        let morale_snapshot = MoraleSnapshot {
+            state: MoraleStateKind::Pinned,
+            morale: 55.0,
+            suppression: 62.0,
+            exertion: 12.0,
+            stance: Stance::Prone,
+        };
+        assert_json_keys_match_ts(&decls, "MoraleSnapshot", &morale_snapshot, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "UnitContactsUpdate",
+            &UnitContactsUpdate {
+                unit_id: 1,
+                contacts: vec![],
+                morale: Some(morale_snapshot.clone()),
             },
             false,
         );
@@ -549,8 +568,24 @@ mod ts_export_tests {
                 Behavior::FallingBack,
                 Behavior::Defending,
                 Behavior::Dead,
+                Behavior::Pinned,
+                Behavior::Routing,
+                Behavior::Surrendered,
+                Behavior::Fled,
             ],
         );
+        assert_enum_variants_match_ts(
+            &decls,
+            "MoraleStateKind",
+            &[
+                MoraleStateKind::Steady,
+                MoraleStateKind::Shaken,
+                MoraleStateKind::Pinned,
+                MoraleStateKind::Broken,
+                MoraleStateKind::Surrendered,
+            ],
+        );
+        assert_enum_variants_match_ts(&decls, "Stance", &[Stance::Standing, Stance::Prone]);
         assert_eq!(
             serde_json::to_string(&Behavior::FallingBack).expect("serialize Behavior"),
             "\"fallingBack\""
@@ -563,6 +598,7 @@ mod ts_export_tests {
                 ResultReason::SimultaneousElimination,
                 ResultReason::Timeout,
                 ResultReason::Stopped,
+                ResultReason::Rout,
             ],
         );
         assert_enum_variants_match_ts(

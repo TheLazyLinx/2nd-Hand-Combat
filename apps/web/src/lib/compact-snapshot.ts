@@ -3,6 +3,7 @@
  *
  * Keeps high-frequency unit state in its transferred `ArrayBuffer` (`72` bytes/unit) and
  * reconstructs full `UnitSnapshot` objects only on demand for the currently inspected soldier.
+ * Byte 71 carries the morale state code (bits 0-2, `0` = none) and the prone bit (bit 3).
  */
 
 import type {
@@ -11,6 +12,8 @@ import type {
   ContactSnapshot,
   ImpactEvent,
   InventorySnapshot,
+  MoraleSnapshot,
+  MoraleStateKind,
   Snapshot,
   Surface,
   UnitSnapshot,
@@ -32,7 +35,21 @@ const BEHAVIORS: readonly Behavior[] = [
   'fallingBack',
   'defending',
   'dead',
+  'pinned',
+  'routing',
+  'surrendered',
+  'fled',
 ];
+
+const MORALE_STATES: readonly (MoraleStateKind | null)[] = [
+  null,
+  'steady',
+  'shaken',
+  'pinned',
+  'broken',
+  'surrendered',
+];
+const MORALE_PRONE = 1 << 3;
 
 const SURFACES: readonly Surface[] = ['open', 'road', 'mud', 'brush', 'woodland'];
 
@@ -84,6 +101,13 @@ export class CompactSnapshotView {
   behavior(index: number): Behavior {
     return BEHAVIORS[this.view.getUint8(index * COMPACT_UNIT_BYTES + 68)] ?? 'dead';
   }
+  /** Morale state from byte 71, or `null` for units without a morale model (or private). */
+  moraleState(index: number): MoraleStateKind | null {
+    return MORALE_STATES[this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & 0b111] ?? null;
+  }
+  prone(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & MORALE_PRONE) !== 0;
+  }
   indexOf(id: number): number | undefined {
     return this.idToIndex.get(id);
   }
@@ -111,6 +135,7 @@ export class CompactSnapshotView {
     id: number,
     inventory: InventorySnapshot,
     contacts: ContactSnapshot[] = [],
+    morale: MoraleSnapshot | null = null,
   ): UnitSnapshot | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
@@ -145,6 +170,7 @@ export class CompactSnapshotView {
       },
       mobilityFactor: this.view.getFloat32(base + 52, true),
       contacts,
+      morale,
     };
   }
 }

@@ -20,6 +20,10 @@ const BEHAVIOR_LABELS: Record<Behavior, string> = {
   fallingBack: 'Falling back',
   defending: 'Defending',
   dead: 'Dead',
+  pinned: 'Pinned',
+  routing: 'Routing',
+  surrendered: 'Surrendered',
+  fled: 'Fled',
 };
 
 export function behaviorLabel(behavior: Behavior): string {

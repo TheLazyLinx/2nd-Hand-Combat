@@ -8,6 +8,7 @@
 use crate::{
     definitions::{unit_spec, UnitSpec, WeaponId, TUNING},
     inventory::Inventory,
+    morale::MoraleState,
     navigation::Route,
     types::*,
 };
@@ -352,7 +353,11 @@ pub(crate) struct Unit {
     pub placement: UnitPlacement,
     /// Flat resolved doctrine (game default -> faction -> ancestor groups -> unit), computed once at battle start.
     pub doctrine: Doctrine,
+    /// Current body/posture spec used by every sight, shot, and movement query. Equals
+    /// `standing_def` unless the unit is prone (ADR 0014 §8).
     pub def: &'static UnitSpec,
+    /// The unit type's standing spec (resolved from `placement.definition_id`).
+    pub standing_def: &'static UnitSpec,
     pub vitals: Vitals,
     pub nav: NavigationState,
     pub perception: PerceptionMemory,
@@ -360,9 +365,51 @@ pub(crate) struct Unit {
     pub sustainment: SustainmentState,
     pub inventory: Inventory,
     pub needs_decision: bool,
+    /// Morale state (ADR 0014); `None` when the unit type has no `MoraleSpec`.
+    pub morale: Option<MoraleState>,
 }
 
 impl Unit {
+    /// Alive and still on the battlefield (not fled). Equals `hp > 0.0` without morale.
+    #[inline]
+    pub(crate) fn is_present(&self) -> bool {
+        self.vitals.hp > 0.0 && self.morale.as_ref().is_none_or(|m| !m.fled)
+    }
+
+    /// Alive, present, and not surrendered: may perceive, decide, move, and act.
+    /// Equals `hp > 0.0` without morale.
+    #[inline]
+    pub(crate) fn can_act(&self) -> bool {
+        self.vitals.hp > 0.0
+            && self
+                .morale
+                .as_ref()
+                .is_none_or(|m| !m.fled && !m.surrendered)
+    }
+
+    #[inline]
+    pub(crate) fn is_surrendered(&self) -> bool {
+        self.morale.as_ref().is_some_and(|m| m.surrendered)
+    }
+
+    #[inline]
+    pub(crate) fn is_fled(&self) -> bool {
+        self.morale.as_ref().is_some_and(|m| m.fled)
+    }
+
+    #[inline]
+    pub(crate) fn is_broken(&self) -> bool {
+        self.morale
+            .as_ref()
+            .is_some_and(|m| m.band == crate::morale::Band::Broken)
+    }
+
+    /// Combat-effective for victory evaluation: can act and is not Broken (ADR 0014 §11).
+    #[inline]
+    pub(crate) fn is_combat_effective(&self) -> bool {
+        self.can_act() && !self.is_broken()
+    }
+
     #[inline]
     pub(crate) fn is_low_hp(&self) -> bool {
         self.vitals.hp <= self.vitals.max_hp * self.doctrine.fallback_hp / 100.0
@@ -456,9 +503,11 @@ impl Unit {
             },
             inventory,
             def,
+            standing_def: def,
             doctrine,
             placement,
             needs_decision: true,
+            morale: def.morale.map(MoraleState::new),
         })
     }
 

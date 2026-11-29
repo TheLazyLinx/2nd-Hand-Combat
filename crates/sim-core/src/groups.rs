@@ -358,6 +358,7 @@ pub(crate) fn group_warnings(s: &Scenario) -> Vec<AnalysisIssue> {
 
 /// Acting-leader query (ADR 0010): returns the designated leader if alive and a direct member of
 /// `group_id`; otherwise returns the lowest unit ID among living direct members; else `None`.
+/// Surrendered and fled units count as absent (ADR 0014); for legacy units this is `hp > 0.0`.
 pub(crate) fn acting_leader(
     groups: &[GroupDefinition],
     units: &[Unit],
@@ -366,14 +367,14 @@ pub(crate) fn acting_leader(
     let group = groups.iter().find(|g| g.id == group_id)?;
     if let Some(leader_id) = group.leader {
         if units.iter().any(|u| {
-            u.vitals.hp > 0.0 && u.placement.id == leader_id && u.placement.group == Some(group_id)
+            u.can_act() && u.placement.id == leader_id && u.placement.group == Some(group_id)
         }) {
             return Some(leader_id);
         }
     }
     units
         .iter()
-        .filter(|u| u.vitals.hp > 0.0 && u.placement.group == Some(group_id))
+        .filter(|u| u.can_act() && u.placement.group == Some(group_id))
         .map(|u| u.placement.id)
         .min()
 }

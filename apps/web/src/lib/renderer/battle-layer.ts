@@ -207,7 +207,8 @@ export class BattleLayer {
       if (compact) {
         const idx = compact.indexOf(placement.id);
         if (idx !== undefined) {
-          hasState = true;
+          // Fled soldiers have left the battlefield and are no longer drawn.
+          hasState = compact.behavior(idx) !== 'fled';
           stateX = compact.x(idx);
           stateY = compact.y(idx);
           stateHp = compact.hp(idx);
@@ -216,7 +217,7 @@ export class BattleLayer {
       } else if (snapshots) {
         const st = snapshots.get(placement.id);
         if (st) {
-          hasState = true;
+          hasState = st.behavior !== 'fled';
           stateX = st.position.x;
           stateY = st.position.y;
           stateHp = st.hp;

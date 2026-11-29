@@ -1,0 +1,105 @@
+# ADR 0016: The 1914 Setting and Realistic Calibration
+
+- **Status:** Accepted (approved 2026-11-29)
+- **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
+
+## Context
+
+The current catalog is deliberately compressed: the legacy `infantry` spots at 14 m, the `rifle` is effective to 12 m with 360 MOA shooter spread, and maps are capped at 128 × 128 m ([INVENTORY.md](../../INVENTORY.md), "Provisional dispersion calibration"). An August 1914 attack crosses 250–300 m of open ground under aimed rifle fire, which the compressed values cannot represent.
+
+Constraints: one world unit stays one metre (ADR 0012); the legacy catalog, oracles, and all 15 × 10 fingerprints stay frozen; the dense 1 m terrain grid is kept (kilometre-scale terrain from ADR 0012 is out of scope); performance is measured, not assumed (ADR 0001).
+
+## Decision
+
+### 1. Realism through new catalog entries (D2)
+
+1914 units, weapons, and items are **new** `UnitSpec`, `WeaponSpec`, and `ITEMS` entries with realistic values. There is no global realism switch. Legacy `infantry`, `rifle`, and their items keep their compressed values, and scenarios choose entries per unit as today (ADR 0002).
+
+### 2. Per-unit `TacticsSpec` (D3)
+
+Scale-dependent tactical radii move from global `TUNING` into `UnitSpec.tactics: &'static TacticsSpec`:
+
+| Field | Legacy value (exactly today's `TUNING`) | 1914 value (provisional) | Current readers |
+| --- | ---: | ---: | --- |
+| `reposition_radius` | 3.0 | 10 m | `decisions/reposition.rs` |
+| `fallback_radius` | 5.0 | 40 m | `decisions/fallback.rs`, ally query in `battle.rs` |
+| `investigate_max_radius` | 24.0 | 250 m | `decisions/investigate.rs` |
+| `investigate_max_cost` | 40.0 | 400 | `decisions/investigate.rs` (Dijkstra cost budget) |
+| `threat_moved_distance` | 2.0 | 5 m | `decisions/fallback.rs`, route reuse in `navigation.rs` |
+
+Every reader switches to the unit's own spec. Arrival tolerances, score tolerance, and cadence constants are scale-independent and stay in `TUNING`. The move is a pure refactor: the oracles and fingerprints must be unchanged, and any drift is a bug to fix, not a fingerprint to update.
+
+### 3. Magazines and reloading
+
+- `WeaponSpec.magazine: Option<MagazineSpec { capacity, reload: Reload }>`, with `Reload::PerRound { seconds }` or `Reload::Clip { rounds, seconds }`. The legacy `rifle` has `None` and keeps today's behaviour (each shot draws one round straight from inventory ammunition), so fingerprints don't change.
+- `WeaponState.loaded: u32`. At `Battle::new` the magazine is filled from inventory ammunition, so the loadout's round count includes the loaded rounds. Firing decrements `loaded`. "Out of ammunition" for withdrawal doctrine means `loaded + carried rounds == 0`.
+- `Action::Reload` is a timed action on the action cooldown, so it obeys one action per tick:
+  - `PerRound` loads one round per action. It is interruptible: the soldier can fire after any round. It is selected when `loaded == 0`, or as a top-up when `loaded < capacity` and no hostile is currently `Seen`.
+  - `Clip` loads `min(rounds, capacity − loaded, carried)` in one action of `seconds`. It is selected when `capacity − loaded ≥ rounds` (for the Gewehr 98, when empty).
+- Reload priority sits just above weapon fire in `item_actions.rs` when `loaded == 0`, and below it for top-ups.
+
+### 4. Conspicuity
+
+`UnitSpec.conspicuity: f64` (legacy `1.0`). The observer's spotting budget against a target becomes `observer.spotting_range × target.conspicuity` in the three spotting comparisons in `map.rs` (`detectable_t` and the matching exposure and aim paths). Perception radius queries use `spotting_range × battle_max_conspicuity`, precomputed in `Battle::new`. With every conspicuity at `1.0` the arithmetic is exact, so legacy sight is bit-identical.
+
+### 5. 1914 catalog (all `// Provisional`; also recorded in [INVENTORY.md](../../INVENTORY.md) when implemented)
+
+| Entry | Values |
+| --- | --- |
+| `fr-infantry-1914` | `speed 1.4`, `charge_speed_multiplier 2.2`, `spotting_range 300`, `marksmanship_moa 20`, **`conspicuity 1.25`** (madder-red trousers, blue greatcoat), `voice_range 30`, `report_delay_seconds 2.0`, `max_hp 100`, standing geometry as legacy infantry, `tactics` = 1914 column above, `morale` = ADR 0014 table, `prone` = ADR 0014 `ProneSpec`, `melee_skill 1.0`, capacity 20 kg / 15 L |
+| `de-infantry-1914` | Same as the French entry except **`conspicuity 1.0`** (feldgrau) |
+| `lebel-1886` | 4.2 kg, two hands, `range 400`, `max_range 800`, `damage 55`, `dispersion_moa 4`, `cooldown 3.5 s`, `magazine 8`, `Reload::PerRound { seconds: 2.0 }`, butt stroke `MeleeSpec { reach 0.8, strike 1.0 s, damage 30, attack 0.8, defence 0.9 }`, bayonet `lebel-bayonet` |
+| `gewehr-98` | 4.1 kg, two hands, `range 400`, `max_range 800`, `damage 55`, `dispersion_moa 4`, `cooldown 3.0 s`, `magazine 5`, `Reload::Clip { rounds: 5, seconds: 4.5 }`, butt stroke as the Lebel, bayonet `sg-98-05-bayonet` |
+| `8mm-lebel` / `792-mauser` | Cartridge items: 29 g / 12 mL and 26 g / 11 mL each |
+| `lebel-bayonet` | Long épée bayonet (~52 cm blade): 0.7 kg / 0.5 L stowed; `MeleeSpec { reach 1.8, strike 1.3 s, damage 60, attack 1.0, defence 1.0 }`, `fix_seconds 4.0`, `shooter_multiplier 1.05` |
+| `sg-98-05-bayonet` | Shorter bayonet (~37 cm blade): 0.6 kg / 0.4 L stowed; `MeleeSpec { reach 1.6, strike 1.2 s, damage 60, attack 1.0, defence 1.0 }`, `fix_seconds 4.0`, `shooter_multiplier 1.04` |
+| `field-dressing` | 0.1 kg / 0.15 L; uses the existing medical action, `heal 10` |
+| Loadouts | Rifle, 120 rounds, bayonet, entrenching tool, field dressing ×1, ration ×2, water ×2. **No grenades.** French ≈ 11.5 kg / 5.7 L stowed and German ≈ 10.9 kg / 5.4 L stowed, inside 20 kg / 15 L (French `load_factor ≈ 0.80`); the packs that were usually dropped before an attack are not modelled. |
+
+The bayonet blade lengths and reach values must be checked against sources before they are finalized (Phase 16 handoff). Damage `55` against `100` HP means one hit leaves a soldier badly wounded and two kill. The morale effect of that wound (ADR 0014) is what usually takes him out of the fight. This is revisited with the doctrine report; a real wound and incapacitation model is a later sprint.
+
+### 6. Map cap 384 × 256 (D4)
+
+- `EditorRules.max_dimension` is replaced by `max_width: 384` and `max_height: 256`. This is a Catalog wire change, not a portable-scenario change, so **no `schemaVersion` bump**. The validation message, the Map Maker inputs (`MakerSidebar.svelte`, `MapMaker.svelte`), [MAP_MAKER.md](../../MAP_MAKER.md), and the `ts-rs` types are updated together. Larger maps are rejected with a clear issue.
+- `MVP.md` and `README.md` state the 128 × 128 cap. Editing them is a scope-document change that needs **explicit approval** before it lands.
+- Memory: dense terrain and search buffers at ~180 bytes per cell (ADR 0012) come to ≈ 18 MB at 98,304 cells. That is acceptable for a desktop tab and is reported in the benchmark handoff.
+
+### 7. Performance gates (measure, don't assume)
+
+Known risks at this scale:
+
+- 300 m spotting makes radius queries cover ~75 × 75 grid cells.
+- A 300 m ray crosses ~600 cuts, which overflows `map::Cuts`'s 96-entry inline buffer into a heap allocation per ray.
+- About 3,000 hostile sight pairs are evaluated per tick in the 48 v 32 fixture.
+- Dijkstra budgets for investigation grow roughly 10×.
+
+Phase 16 adds a `384x256` open-map benchmark and a 1914 fixture to `sim-bench`, and reports mean, p99, and worst step, the stage breakdown, and Map Maker analysis time. **Stop and report options before adding any optimization machinery** if:
+
+- Map Maker analysis of a 384 × 256 map exceeds **100 ms**, or
+- the native worst step in the 1914 fixture exceeds **20 ms** (half the ADR 0001 browser 40 ms worst-case target).
+
+Candidate options to report, not pre-build: staggering perception for distant pairs, a larger inline `Cuts` buffer, per-chunk height bounds to skip open terrain (ADR 0012 §4), and a lower decision cadence for out-of-contact units.
+
+### 8. Built-in scenario and framing (D9)
+
+- A Rust-side scenario preset list in the catalog, next to the map presets and validated by Rust tests, holds *Bois-le-Comte, 22 August 1914*. It is a fictional village inspired by the Ardennes fighting, with no real regiments or named people. The factions are "Republic of France" and "German Empire", with colours from data (no assets).
+- France: a section of ~48 (a lieutenant plus 4 escouades of ~12) in a two-level group tree, `Patrol`, `chargeDistance` 60–80 m. Germany: a Zug of ~32 (a leader plus 4 Gruppen of ~8), `Hold`, `chargeDistance` 0. Time limit ~1,800 s; victory by `Rout` or `Elimination`.
+- The Skirmish launch entry and "Open in Map Maker" UI plan is stated briefly before it is built (Phase 17).
+
+## Consequences
+
+- Realistic and compressed content coexist in one catalog, and the legacy suite stays a stable regression baseline.
+- Tactical radii become data, which removes hidden scale assumptions from decision code.
+- Magazine and reload behaviour become distinct per weapon, giving a visible French and German difference in sustained fire.
+- The 384 × 256 cap is the first stress test of the dense-grid model at realistic rifle ranges. The measurements decide whether ADR 0012's representation work moves earlier.
+
+## Required tests (Sprint D Phase 16 checklist)
+
+Gewehr 98 fires 5 then clip-reloads, Lebel fires 8 then reloads per round, and 60 s sustained fire differs accordingly; a French soldier is spotted at a longer range than a German one on the same terrain; legacy oracles and every fingerprint unchanged after the `TacticsSpec` move; a 384 × 256 map validates and analyzes, and larger maps are rejected with a clear issue.
+
+## Open Questions
+
+- Whether ADR 0001's 100 ms Map Maker analysis target (stated for 128 × 128) should be restated per cell count for larger maps. This is decided only if the measurement misses it.
+- Whether the French and German entries should differ in marksmanship or discipline, or stay symmetric apart from conspicuity and equipment so doctrine and morale carry the comparison.
+- Verified bayonet and rifle dimensions (blade length, overall length) for the final `reach_m` values.

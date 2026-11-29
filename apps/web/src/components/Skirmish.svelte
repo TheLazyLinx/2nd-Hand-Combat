@@ -115,8 +115,10 @@
         : catalog && scenario && selectedUnit
           ? previewUnitInventory(catalog, scenario, selectedUnit)
           : null;
-    const contacts = inspectedContacts?.unitId === selected ? inspectedContacts.contacts : [];
-    return inv ? snapshot.unitSnapshot(selected, inv, contacts) : null;
+    const inspected = inspectedContacts?.unitId === selected ? inspectedContacts : null;
+    return inv
+      ? snapshot.unitSnapshot(selected, inv, inspected?.contacts ?? [], inspected?.morale ?? null)
+      : null;
   });
 
   $effect(() => {

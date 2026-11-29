@@ -88,6 +88,10 @@ fn behavior_key(behavior: &Behavior) -> &'static str {
         Behavior::FallingBack => "falling_back",
         Behavior::Defending => "defending",
         Behavior::Dead => "dead",
+        Behavior::Pinned => "pinned",
+        Behavior::Routing => "routing",
+        Behavior::Surrendered => "surrendered",
+        Behavior::Fled => "fled",
     }
 }
 

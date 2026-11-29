@@ -4,9 +4,9 @@
 use crate::{
     ballistics::{self, ShotParams},
     battle::StepTimer,
-    consumables,
-    dispersion::{self, ShooterModifiers},
+    consumables, dispersion,
     item_actions::Action,
+    morale::{self, events::SuppressionPads},
     perception,
     spatial::SpatialGrid,
     terrain::Terrain,
@@ -37,6 +37,7 @@ pub(crate) fn execute_recording(
     let pre = vec![Vec::new(); units.len()];
     let moved = vec![true; units.len()];
     let mut post = vec![Vec::new(); units.len()];
+    let pads = test_pads(units);
     execute_with_context(
         units,
         &mut spatial,
@@ -47,8 +48,25 @@ pub(crate) fn execute_recording(
         &moved,
         &mut post,
         impacts,
+        pads,
         &mut crate::battle::NoopTimer,
     );
+}
+
+/// Suppression pads matching `MoraleSystem::pads` for direct combat tests.
+#[cfg(test)]
+pub(crate) fn test_pads(units: &[Unit]) -> SuppressionPads {
+    let specs = || {
+        units
+            .iter()
+            .filter_map(|u| u.morale.as_ref().map(|m| m.spec))
+    };
+    SuppressionPads {
+        shot: specs().map(|s| s.suppression_radius).fold(0.0, f64::max),
+        blast: specs()
+            .map(|s| consumables::BLAST_RADIUS * s.blast_suppression_radius_factor)
+            .fold(0.0, f64::max),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -62,8 +80,11 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     moved: &[bool],
     observations: &mut [Vec<usize>],
     impacts: &mut Vec<ImpactEvent>,
+    pads: SuppressionPads,
     timer: &mut T,
 ) {
+    let mut near_misses = Vec::new();
+    let mut suppression_scratch = Vec::new();
     if moved.iter().any(|&m| m) {
         spatial.rebuild(units);
     }
@@ -149,7 +170,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     let sigma_ang = dispersion::total_sigma_rad(
                         consumables::GRENADE_THROW_DISPERSION_MOA,
                         marksmanship,
-                        ShooterModifiers::with_moving(moving_multiplier),
+                        morale::shooter_modifiers(&units[i], moving_multiplier),
                     );
                     let landing = ballistics::grenade_landing(
                         terrain,
@@ -175,6 +196,16 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                             }
                         }
                     });
+                    if pads.blast > 0.0 {
+                        morale::events::record_blast(
+                            units,
+                            spatial,
+                            terrain,
+                            landing,
+                            pads.blast,
+                            &mut suppression_scratch,
+                        );
+                    }
                     impacts.push(ImpactEvent {
                         tick,
                         shooter_id,
@@ -204,15 +235,17 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                         units[i].needs_decision = true;
                     }
                     units[i].combat.shots += 1;
+                    // `cooldown_multiplier` is exactly 1.0 without morale (legacy-identical ticks).
                     units[i].combat.set_weapon_cooldown(
                         entry_id,
-                        (weapon.cooldown / crate::definitions::STEP) as u32,
+                        (weapon.cooldown * morale::cooldown_multiplier(&units[i])
+                            / crate::definitions::STEP) as u32,
                     );
                     units[i].combat.revealed_until = tick + crate::definitions::REVEAL_TICKS;
                     let sigma_rad = dispersion::total_sigma_rad(
                         weapon.dispersion_moa,
                         units[i].def.marksmanship_moa,
-                        ShooterModifiers::with_moving(moving_multiplier),
+                        morale::shooter_modifiers(&units[i], moving_multiplier),
                     );
                     let trace = ballistics::trace_shot(
                         units,
@@ -224,9 +257,23 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                             aim_height,
                             max_range: weapon.max_range,
                             sigma_rad,
+                            suppression_pad: pads.shot,
                         },
                         rng,
+                        &mut near_misses,
                     );
+                    if pads.shot > 0.0 {
+                        morale::events::record_shot(
+                            units,
+                            spatial,
+                            terrain,
+                            i,
+                            &trace,
+                            &near_misses,
+                            pads.shot,
+                            &mut suppression_scratch,
+                        );
+                    }
                     let (hit_unit_id, friendly_fire) = if let Some(victim_idx) = trace.hit_unit_idx
                     {
                         damage[victim_idx] += weapon.damage;
@@ -261,6 +308,9 @@ pub(crate) fn execute_with_context<T: StepTimer>(
             u.perception.last_contact = tick;
         }
         u.vitals.hp = (u.vitals.hp - d).max(0.0);
+        if d > 0.0 && u.vitals.hp > 0.0 {
+            morale::events::record_wound(u, d);
+        }
         if u.vitals.hp > 0.0 && heal {
             u.vitals.hp = (u.vitals.hp + crate::consumables::MEDICAL_HEAL).min(u.vitals.max_hp);
         }

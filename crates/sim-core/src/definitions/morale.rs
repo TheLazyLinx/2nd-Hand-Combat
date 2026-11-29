@@ -1,0 +1,161 @@
+//! Morale, suppression, exertion, and prone-posture specifications (ADR 0014).
+//!
+//! Invariant: every value here is provisional tuning data, referenced by `UnitSpec.morale` /
+//! `UnitSpec.prone`. Units whose spec has `morale: None` (including legacy `infantry`) never
+//! read these tables, so legacy outcomes stay bit-identical.
+
+use super::UnitSpec;
+
+/// Per-unit-type morale constants (ADR 0014 §12). All values are provisional.
+#[derive(Debug)]
+pub(crate) struct MoraleSpec {
+    pub base_morale: f64,
+    /// Multiplier on every morale loss (lower is steadier).
+    pub discipline: f64,
+    pub suppression_radius: f64,
+    pub near_miss_suppression: f64,
+    pub impact_suppression: f64,
+    pub blast_suppression: f64,
+    pub blast_suppression_radius_factor: f64,
+    pub suppression_decay_per_second: f64,
+    pub suppression_decay_cover_multiplier: f64,
+    pub suppression_loss_per_second: f64,
+    pub wound_morale_per_hp: f64,
+    pub casualty_shock: f64,
+    pub break_shock: f64,
+    pub leader_loss_shock: f64,
+    pub flank_radius: f64,
+    pub flank_arc_degrees: f64,
+    pub flanked_loss_per_second: f64,
+    pub outnumbered_loss_per_second: f64,
+    pub leader_loss_multiplier: f64,
+    pub cohesion_radius: f64,
+    pub cohesion_per_ally: f64,
+    pub cohesion_cap: f64,
+    pub cover_protection_threshold: f64,
+    pub cover_loss_multiplier: f64,
+    pub morale_recovery_per_second: f64,
+    pub recovery_suppression_max: f64,
+    pub recovery_quiet_seconds: f64,
+    pub shaken_below: f64,
+    pub shaken_recover: f64,
+    pub pinned_above: f64,
+    pub pinned_release: f64,
+    pub broken_below: f64,
+    pub rally_morale: f64,
+    pub rally_suppression_max: f64,
+    pub surrender_range: f64,
+    pub surrender_escape_arc_degrees: f64,
+    pub flee_edge_distance: f64,
+    pub rout_speed_multiplier: f64,
+    pub shaken_advance_multiplier: f64,
+    pub pinned_cooldown_multiplier: f64,
+    pub pinned_move_radius: f64,
+    pub suppression_aim_factor: f64,
+    pub exertion_aim_factor: f64,
+    pub shaken_aim_multiplier: f64,
+    pub pinned_aim_multiplier: f64,
+    pub exertion_walk_per_second: f64,
+    pub exertion_walk_ceiling: f64,
+    pub exertion_recovery_per_second: f64,
+    pub exertion_move_penalty: f64,
+}
+
+/// Prone posture: a static companion `UnitSpec` carrying prone body geometry and crawl speed,
+/// swapped into `Unit::def` while prone so every sight/shot/cover query uses prone geometry.
+#[derive(Debug)]
+pub(crate) struct ProneSpec {
+    pub posture: &'static UnitSpec,
+    /// Shooter-term multiplier while prone (`< 1.0` is better than standing).
+    pub shooter_multiplier: f64,
+    pub down_seconds: f64,
+    pub up_seconds: f64,
+}
+
+/// Provisional test-scale morale spec (radii scaled to <= 32 m test maps; ADR 0014 §12).
+#[cfg(test)]
+pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
+    base_morale: 80.0,
+    discipline: 1.0,
+    suppression_radius: 1.5,
+    near_miss_suppression: 25.0,
+    impact_suppression: 15.0,
+    blast_suppression: 40.0,
+    blast_suppression_radius_factor: 3.0,
+    suppression_decay_per_second: 8.0,
+    suppression_decay_cover_multiplier: 1.5,
+    suppression_loss_per_second: 3.0,
+    wound_morale_per_hp: 0.5,
+    casualty_shock: 12.0,
+    break_shock: 6.0,
+    leader_loss_shock: 15.0,
+    flank_radius: 15.0,
+    flank_arc_degrees: 90.0,
+    flanked_loss_per_second: 1.5,
+    outnumbered_loss_per_second: 0.5,
+    leader_loss_multiplier: 0.6,
+    cohesion_radius: 4.0,
+    cohesion_per_ally: 0.05,
+    cohesion_cap: 0.30,
+    cover_protection_threshold: 0.5,
+    cover_loss_multiplier: 0.75,
+    morale_recovery_per_second: 1.0,
+    recovery_suppression_max: 20.0,
+    recovery_quiet_seconds: 5.0,
+    shaken_below: 60.0,
+    shaken_recover: 70.0,
+    pinned_above: 60.0,
+    pinned_release: 30.0,
+    broken_below: 20.0,
+    rally_morale: 40.0,
+    rally_suppression_max: 20.0,
+    surrender_range: 3.0,
+    surrender_escape_arc_degrees: 60.0,
+    flee_edge_distance: 1.0,
+    rout_speed_multiplier: 1.4,
+    shaken_advance_multiplier: 0.8,
+    pinned_cooldown_multiplier: 2.0,
+    pinned_move_radius: 2.0,
+    suppression_aim_factor: 1.0,
+    exertion_aim_factor: 0.6,
+    shaken_aim_multiplier: 1.25,
+    pinned_aim_multiplier: 1.5,
+    exertion_walk_per_second: 0.4,
+    exertion_walk_ceiling: 30.0,
+    exertion_recovery_per_second: 2.0,
+    exertion_move_penalty: 0.3,
+};
+
+/// Test rifleman: legacy infantry geometry, weapon, and loadout plus morale and prone posture.
+#[cfg(test)]
+const TEST_RIFLEMAN_BASE: UnitSpec = UnitSpec {
+    id: "test-rifleman",
+    name: "Test Rifleman",
+    morale: Some(&TEST_MORALE_SPEC),
+    prone: None,
+    ..super::INFANTRY_SPEC
+};
+
+#[cfg(test)]
+const TEST_RIFLEMAN_PRONE_POSTURE: UnitSpec = UnitSpec {
+    eye_height: 0.35,
+    muzzle_height: 0.30,
+    body_height: 0.45,
+    target_heights: [0.10, 0.22, 0.35],
+    speed: TEST_RIFLEMAN_BASE.speed * 0.25,
+    ..TEST_RIFLEMAN_BASE
+};
+
+#[cfg(test)]
+const TEST_RIFLEMAN_PRONE: ProneSpec = ProneSpec {
+    posture: &TEST_RIFLEMAN_PRONE_POSTURE,
+    shooter_multiplier: 0.7,
+    down_seconds: 1.0,
+    up_seconds: 1.5,
+};
+
+#[cfg(test)]
+pub(crate) const TEST_RIFLEMAN_SPEC: UnitSpec = UnitSpec {
+    prone: Some(&TEST_RIFLEMAN_PRONE),
+    ..TEST_RIFLEMAN_BASE
+};

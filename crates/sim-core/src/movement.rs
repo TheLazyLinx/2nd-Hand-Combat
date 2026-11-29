@@ -37,10 +37,16 @@ pub(crate) fn execute_with(
     for (u, has_moved) in units.iter_mut().zip(moved.iter_mut()) {
         *has_moved = false;
         u.nav.movement_multiplier = 0.0;
-        if u.vitals.hp <= 0.0 {
+        if !u.can_act() {
             continue;
         }
         let start = u.nav.position;
+        // Routing soldiers always flee along protected routes (ADR 0014); otherwise doctrine.
+        let preference = if u.combat.behavior == Behavior::Routing {
+            RoutePreference::Protected
+        } else {
+            u.doctrine.route_preference
+        };
         if let Some(goal) = u.nav.goal {
             u.perception.fill_threats(threats);
             u.nav.route.prepare_with(
@@ -51,14 +57,18 @@ pub(crate) fn execute_with(
                     goal,
                     unit_def: u.def,
                     threats: threats.as_slice(),
-                    preference: u.doctrine.route_preference,
+                    preference,
                     revealed: tick < u.combat.revealed_until,
                 },
             );
             u.nav.position = u.nav.route.advance_t(
                 terrain,
                 u.nav.position,
-                crate::definitions::STEP * u.inventory.load_factor() * u.needs_factor(),
+                // `movement_factor` is exactly 1.0 without morale (legacy-identical budget).
+                crate::definitions::STEP
+                    * u.inventory.load_factor()
+                    * u.needs_factor()
+                    * crate::morale::movement_factor(u),
                 u.def.speed,
             );
             if u.combat.behavior == Behavior::Investigating

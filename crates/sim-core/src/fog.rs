@@ -101,7 +101,7 @@ impl ViewerVisibility {
         // Enemies are visible only when at least one living viewer unit currently sees them.
         for &v_idx in &viewer_units {
             let observer = &units[v_idx];
-            if observer.vitals.hp <= 0.0 {
+            if !observer.can_act() {
                 continue;
             }
             if let Some(seen_list) = post_observations.get(v_idx) {
@@ -195,7 +195,7 @@ impl ViewerVisibility {
         let mut by_enemy: BTreeMap<u32, ViewerContact> = BTreeMap::new();
         for &v_idx in &self.viewer_units {
             let observer = &units[v_idx];
-            if observer.vitals.hp <= 0.0 {
+            if !observer.can_act() {
                 continue;
             }
             if let Some(seen_list) = post_observations.get(v_idx) {

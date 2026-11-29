@@ -1,0 +1,179 @@
+# ADR 0014: Suppression, Morale, Fatigue, and Stance
+
+- **Status:** Accepted (approved 2026-11-29)
+- **Target phase:** Sprint D Phase 14 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0013](0013-time-compression-for-multi-day-sequences.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md)
+
+## Context
+
+Today a soldier fights until its HP reaches the doctrine `fallback_hp` or zero. Nothing models being shot at without being hit, losing nerve, tiring, or going to ground. `ShooterModifiers` in `dispersion.rs` already reserves `stance`, `fatigue`, `suppression`, and `morale` slots (all fixed at `1.0`). Sprint D needs these effects to decide the 1914 scenario, and the next sprint's Officer mode needs morale to be able to **refuse an intention**, not only degrade aim.
+
+Constraints carried forward:
+
+- **Legacy behaviour is frozen.** All 15 × 10 baseline fingerprints in `crates/sim-bench/fingerprints.json` and the reference oracles must stay bit-identical.
+- **No unseen-enemy leaks** (ADR 0011). Morale may read only the unit's own `PerceptionMemory` (`Seen` / `Reported`), physical events that reach the unit, and friendly state.
+- **Determinism:** fixed 20 Hz step, battle RNG only, ID-ordered resolution, and simultaneous damage in `combat.rs`.
+- **Decisions stay separate from execution.**
+
+## Decision
+
+### 1. Opt-in per unit spec
+
+- `UnitSpec.morale: Option<&'static MoraleSpec>`. The legacy `INFANTRY_SPEC` gets `None` (D1). A unit without a `MoraleSpec` has no `MoraleState`, never changes stance, never records suppression, and every live `ShooterModifiers` slot stays exactly `1.0`. Multiplying by `1.0` is exact in IEEE-754, so the legacy dispersion product is bit-identical.
+- `UnitSpec.prone: Option<&'static ProneSpec>` holds the prone body geometry. A unit can only be `Prone` if it has both `morale` and `prone` specs.
+- Phase 14 tests use new `#[cfg(test)]` specs (`TEST_MORALE_SPEC` plus a test unit that references it) following the `TEST_SCOUT_SPEC` pattern. The 1914 values arrive in Phase 16 (ADR 0016).
+
+### 2. State
+
+A new `MoraleState` component on `Unit` (only when the spec has `morale`):
+
+| Field | Range | Meaning |
+| --- | --- | --- |
+| `morale` | `0–100` | Willingness to keep fighting. Starts at `MoraleSpec.base_morale`. |
+| `suppression` | `0–100` | Short-term pressure from rounds and blasts passing close. Decays quickly. |
+| `exertion` | `0–100` | Acute physical fatigue (the "acute" half of the ADR 0013 exertion meter; chronic fatigue stays deferred). |
+| `stance` | `Standing` / `Prone` | Physical posture (D7). |
+| `state` | `Steady` / `Shaken` / `Pinned` / `Broken` / `Surrendered` | Derived from latches below, highest precedence wins: `Surrendered > Broken > Pinned > Shaken > Steady`. |
+| `fled` | bool | Set when a Broken unit leaves the map at its retreat edge. Kept separate from `state` because fleeing is a presence change, not a morale level. |
+
+`state` is derived from three latches so that hysteresis is explicit: a **morale band** (`Steady` / `Shaken` / `Broken`), a **pinned latch** driven by suppression, and a permanent **surrendered** flag.
+
+### 3. Step pipeline placement
+
+```
+sustainment → perception & sharing → morale (new, morale.rs) → decisions → morale gate → movement → combat (records morale events) → results
+```
+
+- `combat.rs` does not change morale directly. While resolving the tick it appends **morale events** (near miss, nearby impact or blast, wound, friendly casualty, break or surrender of a friend) to a per-battle buffer in deterministic order (shooter unit-ID order, the same order shots are already resolved in). This keeps the simultaneous pre-fire reveal and damage invariant intact.
+- The morale stage at the start of the next tick consumes the buffer, sums contributions per unit in unit-index order, applies decay, recovery, and continuous inputs, and updates the latches. The 50 ms latency is deliberate: it keeps morale changes out of the same-tick simultaneous resolution.
+- The morale stage draws **no RNG** in Phase 14. The shock check (ADR 0015) is the only morale roll, and it uses a defined draw order.
+
+### 4. Inputs (all physical, perceived, or friendly)
+
+| Input | Computation | Leak argument |
+| --- | --- | --- |
+| **Near miss** | `trace_shot` widens its `spatial.query_segment` pad from `0.5 m` to `max(0.5, battle_max_suppression_radius)`, where the battle maximum is precomputed in `Battle::new` and is `0.0` when no unit has morale (pad stays `0.5`, legacy path unchanged). During the existing body query it records candidates (unit index, closest-approach parameter, distance). After the **final** `best_t` is known (including vegetation stops), only candidates whose closest approach lies strictly before the impact parameter count. Distance is the 3D gap between the traced segment and the candidate's vertical body axis, minus `body_radius`. Contribution: `near_miss_suppression × (1 − d / suppression_radius)`. The shooter and the unit actually hit are excluded (a hit is a wound, not also a near miss). Any faction is suppressed, including by friendly rounds. | Uses only the round's physical path. The suppressed unit gains **no** threat memory and no shooter position; firing reveal (`REVEAL_TICKS`) is the existing, separate perception rule. Widening the pad selects more spatial cells but cannot change the hit result: the cylinder test and the lower-ID tie-break are order-independent. |
+| **Nearby impact** | An impact (ground, obstacle, vegetation, or max range inside the map) within `suppression_radius` counts only if the line from the unit's eye to a point `0.05 m` back along the round's path is clear (`clear_t`). So a round that stops in a wall does not suppress soldiers behind the wall. Contribution: `impact_suppression × (1 − d / r)`. | Physical event; impact positions are already public impact events. |
+| **Blast** | Grenade blasts within `blast_suppression_radius_factor × blast_radius` add suppression when `blast_reaches` (fragment line of sight) is true, falling off with distance. | Physical event; existing fragment line-of-sight rule. |
+| **Own wound** | `morale −= wound_morale_per_hp × damage`. | Own state. |
+| **Friendly casualty** | When an ally is killed, breaks, or surrenders, each morale-enabled unit of the same faction within its `voice_range` of the casualty's position, **or** within spotting range with clear sight of it (`visible_t`), loses `casualty_shock` (killed) or `break_shock` (broke or surrendered). If the casualty was its group's **acting leader**, the shock is doubled for those observers and every living direct member of that group also loses `leader_loss_shock`. | Friendly state only. Candidates come from a spatial radius query; casualties are rare, so the extra line-of-sight checks are bounded. |
+| **Flanked** | From non-expired `Seen` or `Reported` threats within `flank_radius`: if the smallest arc containing all their bearings exceeds `flank_arc_degrees` (90°), lose `flanked_loss_per_second`. | `PerceptionMemory` only. |
+| **Outnumbered** | Known threats within `flank_radius` versus present, unbroken friendly units within the same radius (plus self): lose `outnumbered_loss_per_second × min(threats / friends − 1, 2)` when the ratio exceeds 1. | Known threats only; friendly positions are allowed. |
+| **Leadership** | The unit's group's acting leader is present, not Broken or Surrendered, and within `voice_range`. | Friendly state. |
+| **Cohesion** | Count of present, unbroken friendly units within `cohesion_radius`. | Friendly state. |
+| **Cover** | The unit's existing protection readout against its primary known threat (the value already shown in the inspector). | Uses the remembered threat position, never live enemy state. |
+| **Exertion** | Builds while moving at `exertion_walk_per_second / load_factor`, but walking never pushes it above `exertion_walk_ceiling`, so a normal-pace advance is sustainable. Charging and melee build it faster and without that ceiling (ADR 0015). It recovers at rest. | Own state. |
+| **Sustenance** | `sustainment::shortage` on nutrition or hydration halves morale and exertion recovery. | Own state. |
+
+### 5. Morale update (per tick, `dt = STEP`)
+
+- `suppression += Σ contributions; suppression −= decay × dt`, where decay is `suppression_decay_per_second`, multiplied by `suppression_decay_cover_multiplier` when in cover or prone. Clamped to `0–100`.
+- Morale losses are summed, then scaled by `discipline × resist`, where `resist = leader_factor × cohesion_factor × cover_factor`:
+  - `leader_factor = leader_loss_multiplier` (0.6) when leadership is present, else `1.0`.
+  - `cohesion_factor = 1 − min(cohesion_cap, cohesion_per_ally × allies)`.
+  - `cover_factor = cover_loss_multiplier` when in cover, else `1.0`.
+  - Losses include the continuous suppression term `suppression_loss_per_second × suppression / 100 × dt`, plus wounds, casualties, flanking, and outnumbering.
+- Recovery: when `suppression < recovery_suppression_max` and the unit has had no `Seen` threat for `recovery_quiet_seconds`, `morale += morale_recovery_per_second × dt`, doubled with leadership and halved with a sustenance shortage, up to `base_morale`. A **Broken** unit recovers morale only with leadership present.
+
+### 6. States, hysteresis, and effects
+
+| Transition | Enter | Leave |
+| --- | --- | --- |
+| Steady ↔ Shaken | `morale < shaken_below` (60) | `morale ≥ shaken_recover` (70) |
+| Pinned latch | `suppression ≥ pinned_above` (60) | `suppression ≤ pinned_release` (30) |
+| Broken | `morale < broken_below` (20) | **Rally** to Shaken: `morale ≥ rally_morale` (40) **and** `suppression ≤ rally_suppression_max` (20) **and** leadership present |
+| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`) | Permanent |
+| Fled | Broken and within `flee_edge_distance` of its retreat edge | Permanent |
+
+| State | Decision effect (morale gate) | Execution effect |
+| --- | --- | --- |
+| Steady | none | none |
+| Shaken | never starts a charge (ADR 0015) | `morale` shooter multiplier; advance and investigate movement × `shaken_advance_multiplier` |
+| Pinned | goes prone; replaces advance, investigate, and patrol with hold, except one short repositioning to cover within `pinned_move_radius` chosen by the existing reposition scoring | `morale` shooter multiplier; weapon cooldown × `pinned_cooldown_multiplier`; prone crawl speed |
+| Broken | replaces any intention with **Routing**: goal is the nearest reachable point on the faction's retreat edge, `Protected` route against remembered threats, speed × `rout_speed_multiplier` | does not fire or throw; stands up |
+| Surrendered | no intentions | no movement or actions; excluded from perception, threat lists, targeting, cohesion, and acting-leader resolution. The body stays physical, so stray rounds and blasts can still strike it (not special-cased; deliberately killing prisoners is not modelled) |
+| Fled | none | removed from the spatial grid, perception, physics, and acting-leader resolution |
+
+**Retreat edge:** for each faction, the map edge nearest its mean starting position, computed once in `Battle::new`. Ties break in a fixed order (north, south, west, east). No schema change is needed.
+
+**Acting leader:** for command purposes (sharing and leadership), `acting_leader` treats Surrendered and Fled units as absent, like dead units. A Broken acting leader stays the acting leader but gives no leadership bonus. For legacy units nobody can be Surrendered or Fled, so resolution is unchanged.
+
+### 7. Live shooter modifiers
+
+| Slot | Value (provisional) |
+| --- | --- |
+| `suppression` | `1 + suppression_aim_factor × suppression / 100` (1.0 → 2.0) |
+| `morale` | Steady `1.0`, Shaken `shaken_aim_multiplier` (1.25), Pinned `pinned_aim_multiplier` (1.5) |
+| `fatigue` | `1 + exertion_aim_factor × exertion / 100` (1.0 → 1.6) |
+| `stance` | Standing `1.0`, Prone `ProneSpec.shooter_multiplier` (0.7: **better** than standing) |
+
+Exertion also scales movement by `1 − exertion_move_penalty × max(0, exertion − 50) / 50`.
+
+### 8. Stance (D7)
+
+- `ProneSpec { eye_height, muzzle_height, body_height, target_heights, crawl_speed_multiplier, shooter_multiplier, down_seconds, up_seconds }`. Going prone or standing up is a timed transition that uses the action cooldown, so it obeys the one-action-per-tick rule. Movement is allowed only at crawl speed while prone.
+- Sight, spotting, shot exposure, aim height, and the body cylinder use the unit's **current body geometry**. For `Standing` this is exactly the `UnitSpec` values, so legacy queries are unchanged. Threat memories keep the geometry that was observed. Phase 14 picks the least invasive way to pass posture into the existing `&UnitSpec`-parameterized queries in `map.rs` and `ballistics.rs` (for example a static prone companion spec), after inspecting the call sites and checking that the oracles still match.
+- A Pinned unit goes prone. A unit stands when it is no longer Pinned and its decision requires moving at full speed, or when it becomes Broken.
+
+### 9. Mission doctrine (schema v5, D5)
+
+`Doctrine.mission: Patrol | Hold`, default `Patrol` (exactly today's behaviour). `Hold` keeps the unit within `TacticsSpec.reposition_radius` of its placement (ADR 0016), picks cover there with the existing `position_preference`, investigates nothing beyond that radius, and goes prone when Pinned. Adding `mission` to portable scenarios is part of the **single schema v5 bump**, which needs explicit approval before it lands.
+
+### 10. The morale gate (room for Officer mode)
+
+`decisions::decide_with` keeps producing the doctrine proposal. A new pure function `morale::gate(proposal, &MoraleState, ctx) -> Decision` then applies the state effects above. A future command channel will insert orders as proposals **before** the gate, so "will this soldier comply?" is answered in one place. No command channel is built in this sprint.
+
+### 11. Wire contract and snapshots
+
+- New `Behavior` variants: `pinned`, `routing`, `surrendered`, `fled` (camelCase, `ts-rs`, `ts_export_tests`, `npm run gen:types`). Compact codes `7..=10` fit in the existing `u8`.
+- New wire types `MoraleStateKind` and `Stance`, plus an optional `UnitSnapshot.morale: Option<MoraleSnapshot { state, morale, suppression, exertion, stance }>` (`None` for legacy units).
+- **Compact stride stays 72 bytes.** The reserved byte 71 carries `morale_state` (bits 0–2, `0` = none) and `prone` (bit 3). Numeric morale, suppression, and exertion travel on the JSON path and the inspected-unit update path, like contacts (ADR 0011). The TypeScript decoder and its tests are updated in the same change.
+- `ResultReason::Rout` (D6). `FactionResult` gains `surrendered` and `fled` counts. `survivors` = alive, present, not surrendered; `casualties` = killed + surrendered (D8); `fled` is reported separately; `survivors + casualties + fled = total`.
+- `results::evaluate` order: no faction with a living unit → `SimultaneousElimination`; no hostile pair among factions with living units (fled and surrendered soldiers still count as living here, so a side that ran or gave up loses by `Rout`, not `Elimination`; clarified during Phase 14) → `Elimination`; no hostile pair among factions with at least one **combat-effective** unit (alive, present, not Broken, not Surrendered) → `Rout`, won by the sole effective faction, or a draw if none is effective; otherwise `Timeout` or ongoing. For legacy units, effective equals surviving, so `Rout` cannot fire.
+- `sim-bench`'s `fingerprint_snapshot` is **not** changed for legacy units. If morale-aware fingerprints are added for new scenarios, they hash morale fields only when `UnitSnapshot.morale` is present, so the 15 legacy entries stay byte-identical.
+
+### 12. Provisional constants (`MoraleSpec`, all `// Provisional`)
+
+Starting values for the 1914 specs. The test spec uses the same values except for the radii, which are scaled to the ≤ 32 m test maps (`suppression_radius 1.5`, `flank_radius 15`, `cohesion_radius 4`, `surrender_range 3`, `pinned_move_radius 2`).
+
+| Constant | Value | Constant | Value |
+| --- | ---: | --- | ---: |
+| `base_morale` | 80 | `discipline` | 1.0 |
+| `suppression_radius` | 3.0 m | `near_miss_suppression` | 25 |
+| `impact_suppression` / `blast_suppression` | 15 / 40 | `blast_suppression_radius_factor` | 3.0 |
+| `cover_protection_threshold` | 0.5 | | |
+| `suppression_decay_per_second` | 8 | `suppression_decay_cover_multiplier` | 1.5 |
+| `suppression_loss_per_second` | 3.0 | `wound_morale_per_hp` | 0.5 |
+| `casualty_shock` / `break_shock` | 12 / 6 | `leader_loss_shock` | 15 |
+| `flank_radius` | 150 m | `flank_arc_degrees` | 90 |
+| `flanked_loss_per_second` | 1.5 | `outnumbered_loss_per_second` | 0.5 |
+| `leader_loss_multiplier` | 0.6 | `cohesion_radius` / `cohesion_per_ally` / `cohesion_cap` | 10 m / 0.05 / 0.30 |
+| `cover_loss_multiplier` | 0.75 | `morale_recovery_per_second` | 1.0 |
+| `recovery_suppression_max` / `recovery_quiet_seconds` | 20 / 5 s | `shaken_below` / `shaken_recover` | 60 / 70 |
+| `pinned_above` / `pinned_release` | 60 / 30 | `broken_below` / `rally_morale` / `rally_suppression_max` | 20 / 40 / 20 |
+| `surrender_range` / `surrender_escape_arc_degrees` | 15 m / 60 | `flee_edge_distance` | 1.0 m |
+| `rout_speed_multiplier` | 1.4 | `shaken_advance_multiplier` | 0.8 |
+| `pinned_cooldown_multiplier` | 2.0 | `pinned_move_radius` | 5 m |
+| `suppression_aim_factor` / `exertion_aim_factor` | 1.0 / 0.6 | `shaken_aim_multiplier` / `pinned_aim_multiplier` | 1.25 / 1.5 |
+| `exertion_walk_per_second` / `exertion_recovery_per_second` | 0.4 / 2.0 | `exertion_walk_ceiling` / `exertion_move_penalty` | 30 / 0.3 |
+| `ProneSpec` eye / muzzle / body height | 0.35 / 0.30 / 0.45 m | `ProneSpec.target_heights` | 0.10 / 0.22 / 0.35 m |
+| `ProneSpec` crawl / shooter / down / up | 0.25 / 0.7 / 1.0 s / 1.5 s | | |
+
+## Consequences
+
+- Units can now be suppressed, pinned, broken, routed, or surrendered, so fights can end in a `Rout` before anyone is eliminated.
+- Legacy battles do no morale work and draw no extra RNG, so fingerprints stay identical (verified each phase, not assumed).
+- Perception, spatial, and fog code gain "present / not surrendered" predicates. For legacy units these equal today's `hp > 0.0` checks.
+- `combat.rs` grows only an event-recording hook. The logic lives in a new `morale.rs` (under ~400 lines, split if needed).
+- Morale can veto an intention through the gate, which leaves the seam ready for Officer mode.
+
+## Required tests (Sprint D Phase 14 checklist)
+
+Near-miss suppression and the wall stop; hits not double-counted; dispersion ordered by suppression, Shaken, and prone (statistical); Pinned stops advancing and then recovers; leader present vs absent breaks later (≥ 80% over 10 seeds); Broken routes, stops firing, and flees; cornered Broken surrenders; surrendered never targeted; `Rout` accounting; no-leak (teleporting an unseen, non-firing enemy leaves the observer's morale bit-identical); viewer invariance (extend `tests/fog.rs`); `Hold` vs `Patrol` observable difference; legacy fingerprints unchanged.
+
+## Open Questions
+
+- Whether leader-loss news should reach distant group members after `report_delay_seconds` instead of on the next tick.
+- Whether `Hold` units should go prone pre-emptively when they have a known threat and no cover, not only when Pinned.
+- Voice attenuation under fire (ADR 0011 open question; Sprint D stretch goal 3).
+- An incapacitation model (a wounded soldier out of the fight without being dead). Deferred to a later wound-model sprint.

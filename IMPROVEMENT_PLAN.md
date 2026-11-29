@@ -272,6 +272,44 @@ Begin only after Phases 1–2 and after measuring 100 / 1,000 / 5,000 units with
 
 ---
 
+## Sprint D — Morale, melee, and August 1914
+
+The full plan and checklists are in [docs/sprints/SPRINT_D.md](docs/sprints/SPRINT_D.md). Sprint D phases are numbered 13–17, which overlaps the earlier Phase 13 (GitHub Pages deployment, commit `69611d8`); call them "Sprint D Phase N".
+
+### Sprint D Phase 13 — Decision records (no simulation code)
+
+- [x] [ADR 0014](docs/decisions/0014-suppression-morale-fatigue-and-stance.md) (suppression, morale, fatigue, stance), [ADR 0015](docs/decisions/0015-melee-and-the-bayonet-charge.md) (melee and the bayonet charge), and [ADR 0016](docs/decisions/0016-the-1914-setting-and-realistic-calibration.md) (1914 setting and calibration) recorded and **Accepted**.
+- [x] Human approval of ADRs 0014–0016 before Sprint D Phase 14 starts (approved 29 November 2026).
+
+Summary: documentation only, so no benchmark table. The ADRs keep legacy behaviour frozen in four ways: `UnitSpec.morale: None`, no magazine model on the legacy `rifle`, `conspicuity 1.0`, and a `TacticsSpec` holding exactly today's `TUNING` values. They also keep the 72-byte compact stride: morale state and stance go in the reserved byte 71. The single schema v5 bump (`mission`, `chargeDistance`, `bayonet`) and the `MVP.md` / `README.md` map-cap edits stay behind human checkpoints.
+
+### Sprint D Phase 14 — Suppression, morale, fatigue, and stance
+
+- [x] `MoraleSpec` / `ProneSpec` (`definitions/morale.rs`), opt-in per unit spec; legacy `infantry` has `morale: None`.
+- [x] `morale/` module: per-tick stage, events from combat (near misses up to the round's stopping point, nearby impacts with line of sight, blasts, wounds), friendly-casualty shock, leadership, cohesion, cover, flanking/outnumbering from known threats, exertion, hysteresis latches, surrender, flight, prone posture, decision gate, and routing.
+- [x] Live `ShooterModifiers` slots (suppression, morale, fatigue, stance) and the Pinned cooldown multiplier, exactly `1.0` without morale.
+- [x] `Behavior::{Pinned, Routing, Surrendered, Fled}`, `MoraleStateKind`, `Stance`, `MoraleSnapshot`, `ResultReason::Rout`, `FactionResult.{surrendered, fled}`; compact stride unchanged (byte 71 = morale state + prone bit).
+- [ ] `mission: Patrol | Hold` doctrine: waiting on the schema v5 approval (with `chargeDistance` and `bayonet`).
+
+Summary: 12 new native tests in `crates/sim-core/src/morale/tests/`. Leadership test, 10 seeds: the first break comes later with the leader in voice range in 10/10 seeds (12–19 s, or no break within 120 s in 2 seeds) than with the leader out of range (6–10 s). All 15 × 10 legacy fingerprints and the reference oracles are unchanged.
+
+Benchmark (`npm run bench:rust:quick`, native release, legacy scenarios; baseline = `main` `41e2890` measured in the same session):
+
+| Scenario | Mean before → after (ms) | p99 before → after (ms) | Worst before → after (ms) |
+| --- | ---: | ---: | ---: |
+| training-fastest | 0.153 → 0.160 | 0.64 → 0.66 | 0.69 → 0.70 |
+| training-protected | 0.641 → 0.698 | 2.74 → 3.20 | 3.37 → 3.67 |
+| ridge-fastest | 0.395 → 0.448 | 1.65 → 1.83 | 2.32 → 2.49 |
+| ridge-protected | 1.117 → 1.106 | 8.99 → 8.13 | 12.38 → 11.49 |
+| woodland-fastest | 0.321 → 0.310 | 1.38 → 1.35 | 2.07 → 2.03 |
+| woodland-protected | 0.541 → 0.513 | 2.54 → 2.56 | 7.14 → 6.51 |
+| 128x128-open-fastest | 0.228 → 0.232 | 8.91 → 8.69 | 8.91 → 8.69 |
+| 128x128-open-protected | 0.120 → 0.109 | 8.49 → 7.68 | 8.49 → 7.68 |
+
+The differences go both ways (−10% to +13%), consistent with quick-run noise; no step exceeds 50 ms. Morale-scale performance is measured with the 1914 fixture in Phase 16.
+
+---
+
 ## Phase order and dependencies
 
 ```mermaid
