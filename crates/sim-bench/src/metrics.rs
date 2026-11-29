@@ -92,6 +92,8 @@ fn behavior_key(behavior: &Behavior) -> &'static str {
         Behavior::Routing => "routing",
         Behavior::Surrendered => "surrendered",
         Behavior::Fled => "fled",
+        Behavior::Charging => "charging",
+        Behavior::Melee => "melee",
     }
 }
 

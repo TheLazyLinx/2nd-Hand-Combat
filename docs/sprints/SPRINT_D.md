@@ -131,14 +131,14 @@ Per-unit constants live in a `MoraleSpec` on `UnitSpec`, with all values provisi
 
 ### Tests
 
-- [ ] The longer reach strikes first in a new pairing.
-- [ ] Two attackers against one defender: the lone defender loses more often (≥ 80% across 10 seeds).
-- [ ] Disengaging gives the adjacent enemy a free strike.
-- [ ] Point-blank fire into a melee can hit a friendly unit (statistical).
-- [ ] Fixing a bayonet takes the specified time and blocks other actions while it happens.
-- [ ] `chargeDistance` X vs 0 gives an observable behavioural difference with the same seed.
-- [ ] Shock check: Steady defenders with their leader hold more often than Shaken defenders without one (≥ 80% across 10 seeds).
-- [ ] Melee is deterministic for the same scenario and seed.
+- [x] The longer reach strikes first in a new pairing.
+- [x] Two attackers against one defender: the lone defender loses more often (≥ 80% across 10 seeds).
+- [x] Disengaging gives the adjacent enemy a free strike.
+- [x] Point-blank fire into a melee can hit a friendly unit (statistical).
+- [x] Fixing a bayonet takes the specified time and blocks other actions while it happens.
+- [x] `chargeDistance` X vs 0 gives an observable behavioural difference with the same seed.
+- [x] Shock check: Steady defenders with their leader hold more often than Shaken defenders without one (≥ 80% across 10 seeds).
+- [x] Melee is deterministic for the same scenario and seed.
 
 ---
 

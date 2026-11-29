@@ -11,6 +11,7 @@ mod groups;
 mod inventory;
 mod item_actions;
 mod map;
+mod melee;
 mod morale;
 mod movement;
 mod navigation;

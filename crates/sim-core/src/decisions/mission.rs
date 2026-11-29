@@ -23,7 +23,13 @@ fn hold_radius() -> f64 {
 
 /// True when the proposal is compatible with the unit's mission.
 pub(super) fn allows(ctx: &DecisionContext<'_>, decision: &Decision) -> bool {
-    if !holding(ctx) || decision.behavior == Behavior::FallingBack {
+    // Withdrawal and counter-charges may leave the post (ADR 0015 §8).
+    if !holding(ctx)
+        || matches!(
+            decision.behavior,
+            Behavior::FallingBack | Behavior::Charging
+        )
+    {
         return true;
     }
     let anchor = ctx.input.unit.placement.position;

@@ -39,6 +39,8 @@ const BEHAVIORS: readonly Behavior[] = [
   'routing',
   'surrendered',
   'fled',
+  'charging',
+  'melee',
 ];
 
 const MORALE_STATES: readonly (MoraleStateKind | null)[] = [

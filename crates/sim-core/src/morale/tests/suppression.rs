@@ -75,7 +75,7 @@ fn hit_rate(configure: impl Fn(&mut Unit)) -> f64 {
     let sigma = dispersion::total_sigma_rad(
         weapon.dispersion_moa,
         units[0].def.marksmanship_moa,
-        shooter_modifiers(&units[0], 1.0),
+        shooter_modifiers(&units[0], 1.0, 0),
     );
     let trials = 2_000;
     let mut hits = 0;
@@ -125,8 +125,8 @@ fn suppression_and_shaken_widen_dispersion_while_prone_tightens_it() {
 fn legacy_unit_has_no_morale_and_unchanged_modifiers() {
     let u = Unit::new(soldier(1, 0, "infantry", pt(2.5, 2.5), None));
     assert!(u.morale.is_none());
-    let m = shooter_modifiers(&u, 1.0);
+    let m = shooter_modifiers(&u, 1.0, 0);
     assert_eq!(m.product(), 1.0);
     assert_eq!(crate::morale::cooldown_multiplier(&u), 1.0);
-    assert_eq!(crate::morale::movement_factor(&u), 1.0);
+    assert_eq!(crate::morale::movement_factor(&u, 0), 1.0);
 }

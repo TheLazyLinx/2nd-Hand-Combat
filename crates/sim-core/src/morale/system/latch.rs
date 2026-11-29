@@ -1,10 +1,11 @@
 //! Morale update and latches with hysteresis (ADR 0014 §5–§6): suppression decay, scaled
 //! morale loss and recovery, exertion, Steady/Shaken/Broken bands, the pinned latch, surrender,
-//! flight, stance requests, and break/surrender casualty events for the next stage.
+//! flight, stance requests, charge shock outcomes, and break/surrender casualty events for the
+//! next stage.
 
-use super::{inputs::Inputs, Casualty, CasualtyKind, MoraleSystem};
+use super::{inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
 use crate::{
-    definitions::STEP,
+    definitions::{MELEE, STEP},
     morale::{request_stance, Band},
     terrain::Terrain,
     types::*,
@@ -19,11 +20,14 @@ impl MoraleSystem {
         terrain: Terrain<'_>,
         tick: u32,
         inp: &Inputs,
+        shock: Shock,
     ) {
         let edge = self.retreat_edge(units[i].placement.faction);
         let u = &mut units[i];
         let load_factor = u.inventory.load_factor().max(0.1);
         let pos = u.nav.position;
+        let charging = u.combat.behavior == Behavior::Charging;
+        let in_melee = u.melee.contact;
         let Some(m) = u.morale.as_mut() else {
             return;
         };
@@ -73,7 +77,24 @@ impl MoraleSystem {
         }
         m.morale = m.morale.clamp(0.0, 100.0);
 
-        if inp.moved {
+        // Charge shock outcome (ADR 0015 §9), applied before the latches below.
+        match shock {
+            Shock::Held => m.last_shock_tick = Some(tick),
+            Shock::Broke => {
+                m.last_shock_tick = Some(tick);
+                m.morale = m.morale.min(spec.broken_below - 1.0).max(0.0);
+            }
+            Shock::GoToGround => m.suppression = m.suppression.max(spec.pinned_above),
+            Shock::None => {}
+        }
+        m.pending_casualty = false;
+
+        if in_melee {
+            m.exertion = (m.exertion + MELEE.exertion_melee_per_second * dt).min(100.0);
+        } else if inp.moved && charging {
+            m.exertion =
+                (m.exertion + MELEE.exertion_charge_per_second / load_factor * dt).min(100.0);
+        } else if inp.moved {
             if m.exertion < spec.exertion_walk_ceiling {
                 m.exertion = (m.exertion + spec.exertion_walk_per_second / load_factor * dt)
                     .min(spec.exertion_walk_ceiling);
@@ -105,7 +126,7 @@ impl MoraleSystem {
         m.pending_loss = 0.0;
 
         let mut broke = prev_band != Band::Broken && m.band == Band::Broken;
-        if m.band == Band::Broken && inp.surrender {
+        if m.band == Band::Broken && inp.cornered {
             m.surrendered = true;
             broke = true;
         } else if m.band == Band::Broken

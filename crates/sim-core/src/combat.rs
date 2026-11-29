@@ -38,6 +38,7 @@ pub(crate) fn execute_recording(
     let moved = vec![true; units.len()];
     let mut post = vec![Vec::new(); units.len()];
     let pads = test_pads(units);
+    let melee_radius = crate::melee::query_radius(units);
     execute_with_context(
         units,
         &mut spatial,
@@ -49,6 +50,7 @@ pub(crate) fn execute_recording(
         &mut post,
         impacts,
         pads,
+        melee_radius,
         &mut crate::battle::NoopTimer,
     );
 }
@@ -81,6 +83,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     observations: &mut [Vec<usize>],
     impacts: &mut Vec<ImpactEvent>,
     pads: SuppressionPads,
+    melee_radius: f64,
     timer: &mut T,
 ) {
     let mut near_misses = Vec::new();
@@ -106,7 +109,14 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     for u in units.iter_mut() {
         if u.vitals.hp > 0.0 {
             u.combat.tick_cooldowns();
+            if u.melee.strike_cooldown > 0 {
+                u.melee.strike_cooldown -= 1;
+            }
         }
+    }
+    // Close-combat contact on post-movement positions; skipped when no unit can strike.
+    if melee_radius > 0.0 {
+        crate::melee::update_contacts(units, spatial, melee_radius, tick, moved);
     }
     let actions = crate::item_actions::select(units, spatial, terrain, tick, observations);
     timer.mark_item_actions();
@@ -170,7 +180,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     let sigma_ang = dispersion::total_sigma_rad(
                         consumables::GRENADE_THROW_DISPERSION_MOA,
                         marksmanship,
-                        morale::shooter_modifiers(&units[i], moving_multiplier),
+                        morale::shooter_modifiers(&units[i], moving_multiplier, tick),
                     );
                     let landing = ballistics::grenade_landing(
                         terrain,
@@ -245,7 +255,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     let sigma_rad = dispersion::total_sigma_rad(
                         weapon.dispersion_moa,
                         units[i].def.marksmanship_moa,
-                        morale::shooter_modifiers(&units[i], moving_multiplier),
+                        morale::shooter_modifiers(&units[i], moving_multiplier, tick),
                     );
                     let trace = ballistics::trace_shot(
                         units,
@@ -298,6 +308,21 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                         friendly_fire,
                     });
                 }
+            }
+            Some(Action::FixBayonet { entry_id, bayonet }) => {
+                crate::melee::start_fixing(&mut units[i], entry_id, bayonet, tick);
+            }
+            Some(Action::Strike { target_idx, free }) => {
+                crate::melee::resolve_strike(
+                    units,
+                    i,
+                    target_idx,
+                    free,
+                    rng,
+                    tick,
+                    &mut damage,
+                    impacts,
+                );
             }
             None => {}
         }

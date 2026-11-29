@@ -51,6 +51,10 @@ pub(crate) struct MoraleState {
     pub pending_suppression: f64,
     /// Raw (unscaled) morale loss accumulated since the last morale stage.
     pub pending_loss: f64,
+    /// A friendly casualty shocked this unit since the last stage (charge attacker test).
+    pub pending_casualty: bool,
+    /// Tick of the last charge shock check (ADR 0015 §9).
+    pub last_shock_tick: Option<u32>,
 }
 
 impl MoraleState {
@@ -68,6 +72,8 @@ impl MoraleState {
             fled: false,
             pending_suppression: 0.0,
             pending_loss: 0.0,
+            pending_casualty: false,
+            last_shock_tick: None,
         }
     }
 
@@ -106,10 +112,13 @@ impl MoraleState {
     }
 }
 
-/// Live shooter modifiers (ADR 0014 §7). Returns `ShooterModifiers::with_moving(moving)`
-/// unchanged for units without morale.
-pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64) -> ShooterModifiers {
+/// Live shooter modifiers (ADR 0014 §7, ADR 0015 §1). Returns
+/// `ShooterModifiers::with_moving(moving)` unchanged for units without morale or a fixed bayonet.
+pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterModifiers {
     let mut modifiers = ShooterModifiers::with_moving(moving);
+    if let Some(bayonet) = crate::melee::fixed_bayonet(unit, tick) {
+        modifiers.equipment = bayonet.shooter_multiplier;
+    }
     let Some(m) = &unit.morale else {
         return modifiers;
     };
@@ -138,14 +147,21 @@ pub(crate) fn cooldown_multiplier(unit: &Unit) -> f64 {
     }
 }
 
-/// Movement budget multiplier from exertion, Shaken hesitancy, and routing. Exactly `1.0`
-/// without morale. Prone crawl speed comes from the prone posture spec itself.
-pub(crate) fn movement_factor(unit: &Unit) -> f64 {
+/// Movement budget multiplier from charging, exertion, Shaken hesitancy, and routing. Exactly
+/// `1.0` for units that neither charge nor have morale. Prone crawl speed comes from the prone
+/// posture spec itself.
+pub(crate) fn movement_factor(unit: &Unit, tick: u32) -> f64 {
+    let charge = if unit.combat.behavior == Behavior::Charging {
+        charge_speed(unit, tick)
+    } else {
+        1.0
+    };
     let Some(m) = &unit.morale else {
-        return 1.0;
+        return charge;
     };
     let spec = m.spec;
-    let mut factor = 1.0 - spec.exertion_move_penalty * ((m.exertion - 50.0).max(0.0) / 50.0);
+    let mut factor =
+        charge * (1.0 - spec.exertion_move_penalty * ((m.exertion - 50.0).max(0.0) / 50.0));
     match unit.combat.behavior {
         Behavior::Routing => factor *= spec.rout_speed_multiplier,
         Behavior::Advancing | Behavior::Investigating if m.band == Band::Shaken => {
@@ -154,6 +170,23 @@ pub(crate) fn movement_factor(unit: &Unit) -> f64 {
         _ => {}
     }
     factor
+}
+
+/// Charge run multiplier: full only once any bayonet the doctrine wants is fixed, and back to
+/// walking pace once winded (ADR 0015 §8).
+fn charge_speed(unit: &Unit, tick: u32) -> f64 {
+    let winded = unit
+        .morale
+        .as_ref()
+        .is_some_and(|m| m.exertion >= crate::definitions::MELEE.charge_winded_exertion);
+    let waiting_for_bayonet = crate::melee::fixing_bayonet(unit, tick)
+        || (unit.doctrine.bayonet == crate::types::BayonetPolicy::OnCharge
+            && crate::melee::unfixed_bayonet(unit).is_some());
+    if winded || waiting_for_bayonet {
+        1.0
+    } else {
+        unit.def.charge_speed_multiplier
+    }
 }
 
 /// Requests a stance change that completes after the spec's transition time. The transition

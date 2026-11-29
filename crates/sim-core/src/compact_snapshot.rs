@@ -48,6 +48,8 @@ pub const fn encode_behavior(behavior: &Behavior) -> u8 {
         Behavior::Routing => 8,
         Behavior::Surrendered => 9,
         Behavior::Fled => 10,
+        Behavior::Charging => 11,
+        Behavior::Melee => 12,
     }
 }
 

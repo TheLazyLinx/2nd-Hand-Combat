@@ -101,6 +101,17 @@ New `Behavior` variants `charging` and `melee` (compact codes `11`, `12`), `Bayo
 
 Test-only specs, scaled to the ≤ 32 m test maps: `shock_range 6 m`; test bayonet `MeleeSpec { reach 1.6, strike 1.2 s, damage 50, attack 1.0, defence 1.0 }`, `fix_seconds 4.0`, `shooter_multiplier 1.05`; test butt stroke `{ reach 0.9, strike 1.0 s, damage 30, attack 0.8, defence 0.9 }`. The 1914 values are in ADR 0016.
 
+### 12. Implementation clarifications (Sprint D Phase 15)
+
+These record how the accepted decision was built; none reverses it.
+
+- **Bayonet volume:** a fixed bayonet stays in stowed inventory accounting (weight and volume). Releasing its stowed volume when fixed is deferred; it changes no current outcome because no action depends on the freed volume.
+- **Who is in contact:** only units whose held weapon has a `MeleeSpec` get melee contact state. A unit without one, standing next to an enemy, keeps its normal behaviour and defends with `unarmed_defence` if struck.
+- **`shock_range`** is scale-dependent, so it lives in `MoraleSpec` (test `6 m`, 1914 `50 m`), not in the scale-independent `MELEE` constants.
+- **Surrender timing:** the cornered check (including melee contact) is evaluated every stage, and a unit that breaks and is cornered in the same stage surrenders at once, as §9 intends.
+- **Strikes** reveal the striker like firing does, and missed strikes are recorded as `ImpactKind::Parried`.
+- **Hold and the charge:** the `hold` mission filter lets a charge leave the post, so a holding unit with `chargeDistance > 0` can counter-charge and then returns to its placement.
+
 ## Consequences
 
 - Charges are mainly morale contests, and melee is a short, deterministic, outnumbering-sensitive contest that reuses the existing action, cooldown, and damage machinery.

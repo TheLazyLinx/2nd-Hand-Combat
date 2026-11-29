@@ -21,6 +21,10 @@ pub enum Behavior {
     Surrendered,
     // Left the battlefield at its retreat edge (ADR 0014).
     Fled,
+    // Running at the enemy with intent to close (ADR 0015).
+    Charging,
+    // In close-combat contact (ADR 0015).
+    Melee,
 }
 
 /// Morale level of a morale-enabled unit, highest precedence first:
@@ -202,6 +206,7 @@ pub struct BattleResult {
 pub enum ImpactSource {
     Shot,
     Blast,
+    Melee,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -214,6 +219,8 @@ pub enum ImpactKind {
     Vegetation,
     MaxRange,
     Blast,
+    // A melee strike that did not land (ADR 0015).
+    Parried,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

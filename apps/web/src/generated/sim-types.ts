@@ -33,7 +33,9 @@ export type Behavior =
   | 'pinned'
   | 'routing'
   | 'surrendered'
-  | 'fled';
+  | 'fled'
+  | 'charging'
+  | 'melee';
 export type Catalog = {
   editorRules: EditorRules;
   maps: Array<MapPreset>;
@@ -161,8 +163,9 @@ export type ImpactEvent = {
   hitUnitId: number | null;
   friendlyFire: boolean;
 };
-export type ImpactKind = 'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast';
-export type ImpactSource = 'shot' | 'blast';
+export type ImpactKind =
+  'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast' | 'parried';
+export type ImpactSource = 'shot' | 'blast' | 'melee';
 export type InventoryEntry = { id: number; itemId: string; quantity: number };
 export type InventorySnapshot = {
   entries: Array<InventoryEntry>;
@@ -220,7 +223,8 @@ export type IssueCode =
   | 'disconnectedRegions'
   | 'engagementDistanceExceedsWeaponRange';
 export type IssueSeverity = 'error' | 'warning';
-export type ItemCategory = 'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water';
+export type ItemCategory =
+  'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water' | 'bayonet';
 export type ItemDefinition = {
   id: string;
   name: string;

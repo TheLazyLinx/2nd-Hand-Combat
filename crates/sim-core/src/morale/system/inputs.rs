@@ -6,7 +6,6 @@ use super::MoraleSystem;
 use crate::{
     definitions::{STEP, TUNING},
     map,
-    morale::Band,
     spatial::SpatialGrid,
     sustainment,
     terrain::Terrain,
@@ -24,7 +23,8 @@ pub(super) struct Inputs {
     pub quiet: bool,
     pub shortage: bool,
     pub moved: bool,
-    pub surrender: bool,
+    /// Cornered if Broken (seen hostile across the escape, no route, or melee contact).
+    pub cornered: bool,
 }
 
 impl MoraleSystem {
@@ -114,7 +114,7 @@ impl MoraleSystem {
         let shortage = sustainment::shortage(u.sustainment.nutrition)
             || sustainment::shortage(u.sustainment.hydration);
 
-        let surrender = m.band == Band::Broken && self.cornered(u, units, seen.get(i));
+        let cornered = self.cornered(u, units, seen.get(i));
 
         Inputs {
             leader_present: self.leadership(i, units),
@@ -125,7 +125,7 @@ impl MoraleSystem {
             quiet,
             shortage,
             moved: moved.get(i).copied().unwrap_or(false),
-            surrender,
+            cornered,
         }
     }
 
@@ -135,6 +135,10 @@ impl MoraleSystem {
         let Some(m) = u.morale.as_ref() else {
             return false;
         };
+        // A broken soldier in close-combat contact surrenders instead of fighting (ADR 0015 §7).
+        if u.melee.contact {
+            return true;
+        }
         let pos = u.nav.position;
         let Some(&j) = seen.and_then(|s| s.first()) else {
             return false;

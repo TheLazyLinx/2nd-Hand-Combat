@@ -6,7 +6,7 @@
 
 use crate::{
     ballistics, consumables,
-    definitions::{weapon_spec, WeaponSpec, STEP},
+    definitions::{weapon_spec, BayonetSpec, WeaponSpec, STEP},
     inventory::ItemId,
     map,
     spatial::SpatialGrid,
@@ -32,6 +32,16 @@ pub(crate) enum Action {
         moving_multiplier: f64,
         weapon: &'static WeaponSpec,
     },
+    /// Close-combat strike at an adjacent enemy (ADR 0015 §4); `free` = disengagement strike.
+    Strike {
+        target_idx: usize,
+        free: bool,
+    },
+    /// Timed bayonet fixing (ADR 0015 §2).
+    FixBayonet {
+        entry_id: u32,
+        bayonet: &'static BayonetSpec,
+    },
 }
 
 #[inline]
@@ -54,11 +64,14 @@ fn can_attack(unit: &Unit) -> bool {
         }
         // Pinned soldiers fire from where they lie; crawling to cover follows the moving rule.
         Behavior::Pinned => unit.nav.goal.is_none() || unit.doctrine.fire_while_moving,
+        // Charging soldiers do not stop to fire; melee uses `propose_melee` instead.
         Behavior::Searching
         | Behavior::Dead
         | Behavior::Routing
         | Behavior::Surrendered
-        | Behavior::Fled => false,
+        | Behavior::Fled
+        | Behavior::Charging
+        | Behavior::Melee => false,
     }
 }
 
@@ -245,6 +258,54 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     None
 }
 
+/// In melee contact: point-blank fire at the opponent through normal ballistics when a round is
+/// ready, otherwise a strike when the strike cooldown allows (ADR 0015 §4). No other actions.
+fn propose_melee(ctx: &ActionContext<'_>) -> Option<Action> {
+    let u = ctx.unit;
+    let opponent_id = u.melee.opponent?;
+    let j = ctx
+        .units
+        .binary_search_by_key(&opponent_id, |x| x.placement.id)
+        .ok()?;
+    let target = &ctx.units[j];
+    if let Some((entry_id, weapon_id)) = u.inventory.held_weapon_entry() {
+        let weapon = weapon_spec(weapon_id);
+        if u.combat.weapon_ready(entry_id) && u.inventory.can_use_item(weapon.ammo_item) {
+            if let Some(aim_height) = map::shot_aim_height_t(
+                ctx.terrain,
+                u.nav.position,
+                target.nav.position,
+                u.def,
+                target.def,
+                ctx.tick < target.combat.revealed_until,
+            ) {
+                return Some(Action::Fire {
+                    entry_id,
+                    target_idx: j,
+                    aim_height,
+                    moving_multiplier: 1.0,
+                    weapon,
+                });
+            }
+        }
+    }
+    (u.melee.strike_cooldown == 0 && u.combat.attack_ready()).then_some(Action::Strike {
+        target_idx: j,
+        free: false,
+    })
+}
+
+/// Charging soldiers only fix a bayonet (doctrine `onCharge`); they neither fire nor use items.
+fn propose_fix_bayonet(ctx: &ActionContext<'_>) -> Option<Action> {
+    let u = ctx.unit;
+    if u.doctrine.bayonet != BayonetPolicy::OnCharge || !u.combat.attack_ready() {
+        return None;
+    }
+    let bayonet = crate::melee::unfixed_bayonet(u)?;
+    let (entry_id, _) = u.inventory.held_weapon_entry()?;
+    Some(Action::FixBayonet { entry_id, bayonet })
+}
+
 type Proposer = fn(&ActionContext<'_>) -> Option<ActionProposal>;
 
 const PROPOSERS: [Proposer; 5] = [
@@ -258,6 +319,18 @@ const PROPOSERS: [Proposer; 5] = [
 fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
     if !ctx.unit.can_act() {
         return None;
+    }
+    if let Some(target_idx) = ctx.unit.melee.free_strike {
+        return Some(Action::Strike {
+            target_idx,
+            free: true,
+        });
+    }
+    if ctx.unit.melee.contact {
+        return propose_melee(ctx);
+    }
+    if ctx.unit.combat.behavior == Behavior::Charging {
+        return propose_fix_bayonet(ctx);
     }
     // Proposers are ordered from highest to lowest priority; select the highest-priority proposal.
     let mut best: Option<ActionProposal> = None;

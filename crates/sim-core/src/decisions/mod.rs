@@ -4,6 +4,7 @@
 //! Invariant: decisions read only immutable unit perception/memory/doctrine, faction patrol
 //! direction, and terrain queries; `battle.rs` applies the returned `Decision` intention.
 
+mod charge;
 mod engage;
 mod fallback;
 mod investigate;
@@ -157,6 +158,13 @@ pub(crate) fn decide_with(
     };
 
     if let Some(decision) = fallback::propose(&ctx, scratch) {
+        return decision;
+    }
+    // Soldiers in close-combat contact stand and fight unless withdrawing (ADR 0015 §3).
+    if me.melee.contact {
+        return Decision::hold(Behavior::Melee, None, me.nav.patrol_index);
+    }
+    if let Some(decision) = charge::propose(&ctx) {
         return decision;
     }
     // Mission filter (schema v5): `patrol` accepts everything; `hold` rejects goals that leave

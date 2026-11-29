@@ -308,6 +308,16 @@ Benchmark (`npm run bench:rust:quick`, native release, legacy scenarios; baselin
 
 The differences go both ways (−10% to +13%), consistent with quick-run noise; no step exceeds 50 ms. Morale-scale performance is measured with the 1914 fixture in Phase 16.
 
+### Sprint D Phase 15 — Melee and the bayonet charge
+
+- [x] `MeleeSpec` / `BayonetSpec` / `MELEE` constants (`definitions/melee.rs`); `WeaponSpec.melee` and `compatible_bayonets` (legacy `rifle`: none); `UnitSpec.charge_speed_multiplier` and `melee_skill`; `ItemCategory::Bayonet`.
+- [x] `melee/`: contact and pairing, initiative, `A / (A + D / n)` contest, disengagement free strikes, point-blank fire through `trace_shot`, strikes in the simultaneous damage pass, `ImpactSource::Melee` / `ImpactKind::Parried`.
+- [x] Bayonet fixing as a timed action; `bayonet: fixed` fixes before battle.
+- [x] Charge (`decisions/charge.rs`): Steady trigger from known threats, Fastest route, charge speed once the bayonet is fixed, winded at exertion 95, ends on contact, target loss, Pinned, or Broken; `Behavior::{Charging, Melee}`.
+- [x] Shock checks (`morale/system/shock.rs`): defender test against seen chargers, attacker go-to-ground test on friendly casualties; a Broken soldier in contact surrenders.
+
+Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured margins: the lone defender lost in 10/10 seeds; fire into a melee hit the friend 6 times in 55 shots; Steady led defenders broke less often than Shaken leaderless ones in 10/10 seeds (0–1 vs 4–6 of 6 broke), and a no-charge control broke none, so the difference comes from the shock check. All 15 × 10 legacy fingerprints and the oracles are unchanged; melee and shock work is skipped entirely in legacy battles (`query_radius == 0`, no seen chargers).
+
 ---
 
 ## Phase order and dependencies

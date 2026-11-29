@@ -59,6 +59,8 @@ pub(crate) struct MoraleSpec {
     pub exertion_walk_ceiling: f64,
     pub exertion_recovery_per_second: f64,
     pub exertion_move_penalty: f64,
+    /// Range at which a charging (seen) enemy forces a shock check (ADR 0015 §9).
+    pub shock_range: f64,
 }
 
 /// Prone posture: a static companion `UnitSpec` carrying prone body geometry and crawl speed,
@@ -124,6 +126,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     exertion_walk_ceiling: 30.0,
     exertion_recovery_per_second: 2.0,
     exertion_move_penalty: 0.3,
+    shock_range: 6.0,
 };
 
 /// Test rifleman: legacy infantry geometry, weapon, and loadout plus morale and prone posture.
@@ -133,6 +136,8 @@ const TEST_RIFLEMAN_BASE: UnitSpec = UnitSpec {
     name: "Test Rifleman",
     morale: Some(&TEST_MORALE_SPEC),
     prone: None,
+    default_loadout: super::TEST_RIFLEMAN_LOADOUT,
+    charge_speed_multiplier: 2.0,
     ..super::INFANTRY_SPEC
 };
 

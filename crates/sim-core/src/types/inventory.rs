@@ -48,6 +48,7 @@ pub enum ItemCategory {
     Medical,
     Ration,
     Water,
+    Bayonet,
 }
 
 impl ItemCategory {

@@ -13,6 +13,7 @@ use crate::{map, spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit};
 mod edge;
 mod inputs;
 mod latch;
+mod shock;
 
 pub(crate) use edge::Edge;
 
@@ -115,6 +116,7 @@ impl MoraleSystem {
         tick: u32,
         moved: &[bool],
         seen: &[Vec<usize>],
+        rng: &mut u64,
     ) {
         if !self.enabled {
             return;
@@ -148,7 +150,8 @@ impl MoraleSystem {
                 continue;
             }
             let inputs = self.gather(i, units, spatial, terrain, tick, moved, seen);
-            self.apply(i, units, terrain, tick, &inputs);
+            let shock = self.shock_test(i, units, &inputs, tick, seen.get(i), rng);
+            self.apply(i, units, terrain, tick, &inputs, shock);
         }
         self.refresh_leaders(scenario, units);
     }
@@ -226,6 +229,7 @@ impl MoraleSystem {
         for &(j, shock) in &self.hits {
             if let Some(m) = units[j].morale.as_mut() {
                 m.pending_loss += shock;
+                m.pending_casualty = true;
             }
         }
         if was_leader {

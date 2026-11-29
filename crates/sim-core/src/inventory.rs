@@ -4,7 +4,7 @@
 //! string lookups, and failed multi-step transitions roll back without mutating inventory state.
 
 #[cfg(test)]
-use crate::definitions::WEAPON_TEST_CARBINE;
+use crate::definitions::{WEAPON_TEST_BAYONET_RIFLE, WEAPON_TEST_CARBINE};
 use crate::{
     definitions::{WeaponId, WeaponSpec, WEAPON_RIFLE},
     types::*,
@@ -22,6 +22,10 @@ pub(crate) const ITEM_RATION: ItemId = ItemId(5);
 pub(crate) const ITEM_WATER: ItemId = ItemId(6);
 #[cfg(test)]
 pub(crate) const ITEM_TEST_CARBINE: ItemId = ItemId(7);
+#[cfg(test)]
+pub(crate) const ITEM_TEST_BAYONET_RIFLE: ItemId = ItemId(8);
+#[cfg(test)]
+pub(crate) const ITEM_TEST_BAYONET: ItemId = ItemId(9);
 
 pub(crate) struct ItemSpec {
     pub id: &'static str,
@@ -107,6 +111,27 @@ const ITEM_SPEC_TEST_CARBINE: ItemSpec = ItemSpec {
     weapon: Some(WEAPON_TEST_CARBINE),
 };
 
+#[cfg(test)]
+const ITEM_SPEC_TEST_BAYONET_RIFLE: ItemSpec = ItemSpec {
+    id: "test-bayonet-rifle",
+    name: "Test bayonet rifle",
+    category: ItemCategory::Weapon,
+    mass: 4000,
+    volume: 6000,
+    hands: 2,
+    weapon: Some(WEAPON_TEST_BAYONET_RIFLE),
+};
+#[cfg(test)]
+const ITEM_SPEC_TEST_BAYONET: ItemSpec = ItemSpec {
+    id: "test-bayonet",
+    name: "Test bayonet",
+    category: ItemCategory::Bayonet,
+    mass: 500,
+    volume: 400,
+    hands: 0,
+    weapon: None,
+};
+
 #[cfg(not(test))]
 const ITEMS: [ItemSpec; 7] = [
     ITEM_SPEC_RIFLE,
@@ -119,7 +144,7 @@ const ITEMS: [ItemSpec; 7] = [
 ];
 
 #[cfg(test)]
-const ITEMS: [ItemSpec; 8] = [
+const ITEMS: [ItemSpec; 10] = [
     ITEM_SPEC_RIFLE,
     ITEM_SPEC_RIFLE_AMMO,
     ITEM_SPEC_FRAG_GRENADE,
@@ -128,6 +153,8 @@ const ITEMS: [ItemSpec; 8] = [
     ITEM_SPEC_RATION,
     ITEM_SPEC_WATER,
     ITEM_SPEC_TEST_CARBINE,
+    ITEM_SPEC_TEST_BAYONET_RIFLE,
+    ITEM_SPEC_TEST_BAYONET,
 ];
 
 #[inline]

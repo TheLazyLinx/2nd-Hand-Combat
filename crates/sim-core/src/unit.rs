@@ -7,7 +7,8 @@
 
 use crate::{
     definitions::{unit_spec, UnitSpec, WeaponId, TUNING},
-    inventory::Inventory,
+    inventory::{Inventory, ItemId},
+    melee::MeleeState,
     morale::MoraleState,
     navigation::Route,
     types::*,
@@ -272,6 +273,10 @@ pub(crate) struct WeaponState {
     pub entry_id: u32,
     pub weapon: WeaponId,
     pub cooldown: u32,
+    /// Bayonet fixed (or being fixed) on this weapon (ADR 0015).
+    pub bayonet: Option<ItemId>,
+    /// Tick from which the fixed bayonet is ready.
+    pub bayonet_ready: u32,
 }
 
 #[derive(Clone)]
@@ -293,6 +298,8 @@ impl CombatState {
                 entry_id,
                 weapon,
                 cooldown: 0,
+                bayonet: None,
+                bayonet_ready: 0,
             })
             .collect();
         Self {
@@ -367,6 +374,8 @@ pub(crate) struct Unit {
     pub needs_decision: bool,
     /// Morale state (ADR 0014); `None` when the unit type has no `MoraleSpec`.
     pub morale: Option<MoraleState>,
+    /// Close-combat state (ADR 0015); stays default for units that never strike.
+    pub melee: MeleeState,
 }
 
 impl Unit {
@@ -508,6 +517,7 @@ impl Unit {
             placement,
             needs_decision: true,
             morale: def.morale.map(MoraleState::new),
+            melee: MeleeState::default(),
         })
     }
 

@@ -572,6 +572,8 @@ mod ts_export_tests {
                 Behavior::Routing,
                 Behavior::Surrendered,
                 Behavior::Fled,
+                Behavior::Charging,
+                Behavior::Melee,
             ],
         );
         assert_enum_variants_match_ts(
@@ -673,6 +675,7 @@ mod ts_export_tests {
                 ItemCategory::Ammo,
                 ItemCategory::Grenade,
                 ItemCategory::Tool,
+                ItemCategory::Bayonet,
                 ItemCategory::Medical,
                 ItemCategory::Ration,
                 ItemCategory::Water,

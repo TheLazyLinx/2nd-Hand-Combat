@@ -5,7 +5,7 @@
 //! and referenced by compact static IDs in simulation loops; scenarios only compose loadouts.
 
 #[cfg(test)]
-use crate::inventory::ITEM_TEST_CARBINE;
+use crate::inventory::{ITEM_TEST_BAYONET, ITEM_TEST_BAYONET_RIFLE, ITEM_TEST_CARBINE};
 use crate::{
     inventory::{
         item_spec, ItemId, ITEM_ENTRENCHING_TOOL, ITEM_FRAG_GRENADE, ITEM_MEDICAL_SUPPLY,
@@ -14,7 +14,9 @@ use crate::{
     types::*,
 };
 
+mod melee;
 mod morale;
+pub(crate) use melee::{bayonet_spec, BayonetSpec, MeleeSpec, MELEE};
 #[cfg(test)]
 pub(crate) use morale::TEST_RIFLEMAN_SPEC;
 pub(crate) use morale::{MoraleSpec, ProneSpec};
@@ -30,6 +32,8 @@ pub(crate) struct WeaponId(pub(crate) usize);
 pub(crate) const WEAPON_RIFLE: WeaponId = WeaponId(0);
 #[cfg(test)]
 pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(1);
+#[cfg(test)]
+pub(crate) const WEAPON_TEST_BAYONET_RIFLE: WeaponId = WeaponId(2);
 
 #[derive(Debug)]
 pub(crate) struct WeaponSpec {
@@ -43,6 +47,10 @@ pub(crate) struct WeaponSpec {
     pub cooldown: f64,
     /// Shooter-term dispersion multiplier applied while moving (still 1.0 in Phase 9).
     pub moving_fire_multiplier: f64,
+    /// Close-combat mode without a bayonet (butt stroke); `None` = cannot strike (ADR 0015).
+    pub melee: Option<MeleeSpec>,
+    /// Bayonet items that fix onto this weapon (ADR 0015).
+    pub compatible_bayonets: &'static [ItemId],
 }
 
 const RIFLE_SPEC: WeaponSpec = WeaponSpec {
@@ -55,6 +63,9 @@ const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 1.0,
     moving_fire_multiplier: 1.0,
+    // Legacy rifle has no melee model (Sprint D: legacy behaviour frozen).
+    melee: None,
+    compatible_bayonets: &[],
 };
 
 #[cfg(test)]
@@ -67,13 +78,24 @@ const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 1.0,
     moving_fire_multiplier: 1.0,
+    melee: None,
+    compatible_bayonets: &[],
+};
+
+/// Test rifle: legacy rifle ballistics plus a butt stroke and a compatible test bayonet.
+#[cfg(test)]
+const TEST_BAYONET_RIFLE_SPEC: WeaponSpec = WeaponSpec {
+    id: "test-bayonet-rifle",
+    melee: Some(melee::TEST_BUTT_STROKE),
+    compatible_bayonets: &[ITEM_TEST_BAYONET],
+    ..RIFLE_SPEC
 };
 
 #[cfg(not(test))]
 const WEAPONS: [WeaponSpec; 1] = [RIFLE_SPEC];
 
 #[cfg(test)]
-const WEAPONS: [WeaponSpec; 2] = [RIFLE_SPEC, TEST_CARBINE_SPEC];
+const WEAPONS: [WeaponSpec; 3] = [RIFLE_SPEC, TEST_CARBINE_SPEC, TEST_BAYONET_RIFLE_SPEC];
 
 #[inline]
 pub(crate) fn weapon_spec(id: WeaponId) -> &'static WeaponSpec {
@@ -107,6 +129,10 @@ pub(crate) struct UnitSpec {
     pub morale: Option<&'static MoraleSpec>,
     /// Prone posture companion spec (ADR 0014 §8); `None` means the unit never goes prone.
     pub prone: Option<&'static ProneSpec>,
+    /// Running speed multiplier while charging (ADR 0015); `1.0` for units that never charge.
+    pub charge_speed_multiplier: f64,
+    /// Close-combat skill factor in the melee contest (ADR 0015 §4).
+    pub melee_skill: f64,
 }
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
@@ -142,6 +168,8 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     // Legacy infantry stays morale-free this sprint (Sprint D decision D1).
     morale: None,
     prone: None,
+    charge_speed_multiplier: 1.0,
+    melee_skill: 1.0,
 };
 
 #[cfg(test)]
@@ -169,7 +197,22 @@ pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
     default_loadout: TEST_SCOUT_DEFAULT_LOADOUT,
     morale: None,
     prone: None,
+    charge_speed_multiplier: 1.0,
+    melee_skill: 1.0,
 };
+
+/// Test rifleman loadout: the legacy infantry loadout with the test bayonet rifle and a bayonet.
+#[cfg(test)]
+pub(crate) const TEST_RIFLEMAN_LOADOUT: &[(ItemId, u32)] = &[
+    (ITEM_TEST_BAYONET_RIFLE, 1),
+    (ITEM_RIFLE_AMMO, 60),
+    (ITEM_TEST_BAYONET, 1),
+    (ITEM_FRAG_GRENADE, 2),
+    (ITEM_ENTRENCHING_TOOL, 1),
+    (ITEM_MEDICAL_SUPPLY, 2),
+    (ITEM_RATION, 2),
+    (ITEM_WATER, 2),
+];
 
 #[cfg(not(test))]
 const UNIT_SPECS: [&UnitSpec; 1] = [&INFANTRY_SPEC];

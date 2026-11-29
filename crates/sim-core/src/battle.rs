@@ -138,6 +138,8 @@ pub struct Battle {
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
     morale: MoraleSystem,
+    /// Close-combat contact query radius; `0.0` when no unit can strike (ADR 0015).
+    melee_radius: f64,
     units: Vec<Unit>,
     tick: u32,
     rng: u64,
@@ -165,6 +167,10 @@ impl Battle {
         }
         units.sort_by_key(|u| u.placement.id);
         for u in &mut units {
+            crate::melee::fix_at_start(u);
+        }
+        let melee_radius = crate::melee::query_radius(&units);
+        for u in &mut units {
             if !scenario.map.patrol.is_empty() {
                 u.nav.patrol_index = (u.placement.id as usize) % scenario.map.patrol.len();
             }
@@ -190,6 +196,7 @@ impl Battle {
             recent_impacts: Vec::new(),
             sharing,
             morale,
+            melee_radius,
             units,
             tick: 0,
             result: None,
@@ -477,6 +484,7 @@ impl Battle {
             self.tick,
             &self.moved,
             &self.pre_observations,
+            &mut self.rng,
         );
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
@@ -594,6 +602,7 @@ impl Battle {
             &mut self.post_observations,
             &mut self.recent_impacts,
             self.morale.pads(),
+            self.melee_radius,
             timer,
         );
         if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
