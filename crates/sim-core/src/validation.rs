@@ -1,7 +1,7 @@
 //! Scenario structural safety gate, gameplay validation, and editor terrain analysis.
 //!
 //! Invariant: engine structural limits (`ENGINE_MAX_*`) are separated from mode rules (`ModeRules`,
-//! e.g., Skirmish's 8-per-faction cap) so larger modes and benchmarks can exceed Skirmish limits.
+//! e.g., Skirmish's per-faction cap) so larger modes and benchmarks can exceed Skirmish limits.
 
 use crate::{
     definitions::unit_spec,
@@ -15,7 +15,9 @@ pub const ENGINE_MAX_UNITS: usize = 10_000;
 pub const ENGINE_MAX_FACTIONS: usize = 256;
 pub const ENGINE_MAX_LOADOUTS: usize = 256;
 pub const ENGINE_MAX_LOADOUT_ENTRIES: usize = 64;
-pub const SKIRMISH_MAX_PER_FACTION: u32 = 8;
+// Raised from 8 to 100 by the project owner on 29 November 2026 so built-in scenarios such as
+// Bois-le-Comte (49 vs 33) can start in the browser.
+pub const SKIRMISH_MAX_PER_FACTION: u32 = 100;
 
 /// Mode-level validation limits decoupled from core engine structural safety bounds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -474,7 +476,7 @@ pub fn validate_scenario(s: &Scenario, for_start: bool) -> Validation {
     validate_scenario_with_rules(s, for_start, &ModeRules::engine())
 }
 
-/// Validates a scenario using Skirmish mode rules (enforces 8 units per faction).
+/// Validates a scenario using Skirmish mode rules (enforces `SKIRMISH_MAX_PER_FACTION` units per faction).
 pub fn validate_skirmish_scenario(s: &Scenario, for_start: bool) -> Validation {
     validate_scenario_with_rules(s, for_start, &ModeRules::skirmish())
 }

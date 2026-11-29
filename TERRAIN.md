@@ -42,6 +42,6 @@ Engagement candidates are within three units. Withdrawal candidates are within f
 
 ## Presets and limits
 
-Training Ground supplies a road, low obstacles, and a central wall with openings. Ridge and Hollow supplies a gradual ridge and a 2.2 m depression. Woodland Crossing supplies vegetation, mud, an exposed road, and defensive obstacles. All are 32 × 20 and allow up to eight infantry per faction.
+Training Ground supplies a road, low obstacles, and a central wall with openings. Ridge and Hollow supplies a gradual ridge and a 2.2 m depression. Woodland Crossing supplies vegetation, mud, an exposed road, and defensive obstacles. All are 32 × 20 and allow up to 100 infantry per faction.
 
 Loading another setup replaces its map and placements. Battle reset restores its starting map, units, doctrine, and seed. The player sees the whole map; terrain status, directional protection, and bounded shot/blast impact events describe the simulation's current state. [Map Maker](MAP_MAKER.md) authors maps and complete scenarios up to 128 × 128, including browser saving and JSON transfer. Procedural generation, terrain destruction, stamina, stance, and ballistic drop/time of flight remain outside this feature. Cross-platform deterministic replay remains unproven.

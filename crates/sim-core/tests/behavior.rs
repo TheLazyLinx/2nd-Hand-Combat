@@ -419,15 +419,15 @@ fn rejects_duplicate_unit_ids() {
     assert!(Battle::new(s).is_err());
 }
 #[test]
-fn rejects_more_than_eight_units_per_faction() {
+fn rejects_more_than_the_skirmish_cap_per_faction() {
     let mut s = scenario(p(2.5, 2.5), p(25.5, 2.5));
-    for id in 3..=10 {
+    for k in 0..SKIRMISH_MAX_PER_FACTION {
         let mut u = s.units[0].clone();
-        u.id = id;
-        u.position = p(id as f64, 5.5);
+        u.id = k + 3;
+        u.position = p(1.5 + (k % 20) as f64, 5.5 + (k / 20) as f64);
         s.units.push(u);
     }
-    // Skirmish mode enforces the 8-per-faction cap; core engine permits larger battles.
+    // Skirmish mode enforces the per-faction cap; core engine permits larger battles.
     assert!(!validate_skirmish_scenario(&s, true).valid);
     assert!(validate_scenario(&s, true).valid);
     assert!(Battle::new(s).is_ok());

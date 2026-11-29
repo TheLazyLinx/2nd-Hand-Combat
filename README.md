@@ -35,7 +35,7 @@ In **2nd Hand Combat**, you never click to move or shoot during a battle. Before
 3. Select the North soldier, set **Engagement distance** to **12**, and press **Start**. Note where North opens fire and how shots disperse at long range.
 4. Press **Reset**, change only North's **Engagement distance** to **5**, and press **Start** again. Placements, equipment, and seed stay identical — watch North close the distance before firing.
 
-As you add more soldiers (up to 8 per faction in Skirmish, or larger custom battles from Map Maker), compare **Fastest** vs. **Protected** routes, **Cover** vs. **Concealment**, and **Fire while moving** on vs. off. See [INVENTORY.md](INVENTORY.md) for equipment and combat rules.
+As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), compare **Fastest** vs. **Protected** routes, **Cover** vs. **Concealment**, and **Fire while moving** on vs. off. See [INVENTORY.md](INVENTORY.md) for equipment and combat rules.
 
 ### 2. Step inside the fog of war
 

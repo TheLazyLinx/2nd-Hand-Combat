@@ -1,6 +1,6 @@
 # Map Maker
 
-Map Maker authors complete Skirmish scenarios in the browser. It uses the same map, faction, group, soldier, doctrine, loadout, seed, and time-limit definitions as Skirmish. Scenarios require at least two distinct factions (Skirmish defaults to two and caps each faction at eight infantry, while Map Maker can add, rename, recolor, and remove factions).
+Map Maker authors complete Skirmish scenarios in the browser. It uses the same map, faction, group, soldier, doctrine, loadout, seed, and time-limit definitions as Skirmish. Scenarios require at least two distinct factions (Skirmish defaults to two and caps each faction at 100 infantry, `catalog.maxPerFaction`, while Map Maker can add, rename, recolor, and remove factions).
 
 ## Authoring and testing
 

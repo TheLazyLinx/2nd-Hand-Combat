@@ -196,7 +196,7 @@ The interesting question is whether the French can close the distance before mor
 ### Plumbing
 
 - [x] A Rust-side built-in **scenario preset** list in the catalog, next to the map presets, validated by Rust tests (`definitions/scenarios.rs`, `catalog().scenarios`). The map faces east, 384 × 256, because the 256 m height cap leaves too little ground for a northward attack. Engagement distance widened to 2–400 m, capped per soldier by weapon range (approved 29 November 2026).
-- [ ] (built, browser test pending) A Skirmish entry to launch the scenario directly, plus "Open in Map Maker" to edit a copy. State the UI plan briefly before building it. Plan stated and built: a "Built-in scenarios" group in the Skirmish map list, and an "Open in Map Maker" button that opens an unsaved copy (hidden during Map Maker test battles so a draft is never replaced).
+- [ ] (built; the Skirmish cap raised from 8 to 100 per faction by the project owner on 29 November 2026 so it can start; browser test added) A Skirmish entry to launch the scenario directly, plus "Open in Map Maker" to edit a copy. State the UI plan briefly before building it. Plan stated and built: a "Built-in scenarios" group in the Skirmish map list, and an "Open in Map Maker" button that opens an unsaved copy (hidden during Map Maker test battles so a draft is never replaced).
 - [ ] (report added as `sim-bench report1914`; options P–U and morale tuning M1–M3 built 29 November 2026; worst steps still 202–430 ms) Add the scenario to `sim-bench` and to the doctrine report.
 
 ### Acceptance

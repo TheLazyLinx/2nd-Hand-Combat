@@ -354,7 +354,7 @@ Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–
 
 - [x] Engagement distance widened to 2–400 m (per-soldier slider capped by weapon range; legacy stays 2–12 m).
 - [x] Built-in scenario preset (`definitions/scenarios.rs`, `catalog().scenarios`) with Rust tests; the map faces east (384 × 256).
-- [x] Skirmish "Built-in scenarios" entry and "Open in Map Maker" (unsaved copy); browser test pending.
+- [x] Skirmish "Built-in scenarios" entry and "Open in Map Maker" (unsaved copy), with a browser smoke test. The Skirmish cap was raised from 8 to 100 per faction (approved 29 November 2026) so the preset can start.
 - [x] `maxShootersPerTarget` doctrine (schema v5, default 0 = no limit) with native tests.
 - [x] 1914 performance options P–U and the pinned-investigation skip; 1914 morale tuning M1–M3.
 - [ ] Performance: three seeds average 30–44 ms per step, worst 202–430 ms (retreat and investigation searches).

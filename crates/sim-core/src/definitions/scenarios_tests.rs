@@ -2,7 +2,7 @@
 //! resolves its forces, command trees, doctrine, and the German leader's Red 9 as authored.
 
 use super::*;
-use crate::{analyze_scenario, battle::Battle, validate_scenario};
+use crate::{analyze_skirmish_scenario, battle::Battle, validate_skirmish_scenario};
 
 fn preset() -> ScenarioPreset {
     scenario_presets()
@@ -14,9 +14,10 @@ fn preset() -> ScenarioPreset {
 #[test]
 fn every_scenario_preset_validates_and_can_start() {
     for p in scenario_presets() {
-        let validation = validate_scenario(&p.scenario, true);
+        // The browser checks with Skirmish rules (per-faction cap), so the presets must pass them.
+        let validation = validate_skirmish_scenario(&p.scenario, true);
         assert!(validation.valid, "{}: {:?}", p.id, validation.issues);
-        let analysis = analyze_scenario(&p.scenario);
+        let analysis = analyze_skirmish_scenario(&p.scenario);
         assert!(analysis.structural_valid && analysis.can_start, "{}", p.id);
         let errors: Vec<_> = analysis
             .issues
@@ -59,7 +60,7 @@ fn bois_le_comte_fields_a_french_section_against_a_german_zug() {
 #[test]
 fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
     let s = preset().scenario;
-    let analysis = analyze_scenario(&s);
+    let analysis = analyze_skirmish_scenario(&s);
     let doctrine = |id: u32| {
         let k = s.units.iter().position(|u| u.id == id).unwrap();
         analysis.unit_doctrines[k].effective.clone()

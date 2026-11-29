@@ -183,7 +183,7 @@ test('leaving and reopening terminates the old Worker and starts empty', async (
   await page.getByRole('button', { name: /Main menu/ }).click();
   await page.getByRole('button', { name: /01 Skirmish/ }).click();
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
-  await expect(page.getByTestId('faction-0')).toContainText('0 / 8');
+  await expect(page.getByTestId('faction-0')).toContainText('0 / 100');
   expect(
     await page.evaluate(() => window.observedWorkers.map((worker) => worker.terminated)),
   ).toEqual([true, false]);
@@ -270,7 +270,7 @@ test('map selection clears deployment and exposes authoritative terrain inspecti
   await expect(page.getByTestId('map-preset')).toHaveValue('training');
   await place(page, 0, 2.5, 2.5);
   await page.getByTestId('map-preset').selectOption('woodland');
-  await expect(page.getByTestId('faction-0')).toContainText('0 / 8');
+  await expect(page.getByTestId('faction-0')).toContainText('0 / 100');
   await page.getByLabel('Inspect column').fill('6');
   await page.getByLabel('Inspect row').fill('3');
   await expect(page.getByTestId('terrain-readout')).toContainText('Woodland');
