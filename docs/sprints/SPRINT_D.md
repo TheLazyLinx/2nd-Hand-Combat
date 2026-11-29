@@ -19,7 +19,9 @@ Order of priority: **morale first, melee second, then the 1914 materials and sce
 
 ## Out of scope
 
-Officer mode, Soldier mode, live orders, machine guns, artillery, officer sidearms and sabres, cavalry, trenches, wire, building interiors, kilometre-scale terrain (ADR 0012), time compression (ADR 0013), new terrain surfaces, and new art or audio assets.
+Officer mode, Soldier mode, live orders, machine guns, artillery, cavalry, trenches, wire, building interiors, kilometre-scale terrain (ADR 0012), time compression (ADR 0013), new terrain surfaces, and audio assets.
+
+> **Scope change (29 November 2026, project owner):** officer sidearms (Modèle 1892 revolver, Mauser C96, C96 "Red 9") and officer blades (sabre M1882, Degen 1889) are now **in scope** (ADR 0017, Phase 16). The owner's 1914 rifleman and officer sprite sheets are approved and registered in [ASSETS.md](../../ASSETS.md); rendering them is the new **Phase 18**.
 
 ---
 
@@ -39,6 +41,8 @@ Each line is the recommended default. Approving the plan approves these. Each on
 | D8 | Surrender | Surrender exists. Surrendered soldiers stop acting, are never chosen as targets, and count as casualties in the results. Killing prisoners is not modelled. | — |
 | D9 | Scenario framing | A fictional village, *Bois-le-Comte*, inspired by the Ardennes fighting of 22 August 1914. No real regiments or named people. | — |
 | D10 | ADR numbering | ADRs 0009 and 0010 are referenced in the code but missing from `docs/decisions/`. **Do not reuse 0009/0010.** New ADRs are 0014–0016. Flag the gap in the handoff. | — |
+| D11 | Officer equipment (added 29 November 2026) | Officers carry a pistol and a blade and switch between them as a timed action; the `bayonet` doctrine widens to "cold steel" (ADR 0017). The Red 9 is used in the 1914 scenario as a **deliberate anachronism** (service from 1916). | ADR 0017 approval |
+| D12 | Art assets (added 29 November 2026) | Owner-made sprite sheets and generator scripts, all rights reserved, permitted for project use, registered in `ASSETS.md`. Battlefield sprite rendering is Phase 18, after the scenario passes. | Approved |
 
 ---
 
@@ -203,6 +207,16 @@ The interesting question is whether the French can close the distance before mor
 
 ---
 
+## Phase 18 — Battlefield sprites for the 1914 scenario (added 29 November 2026)
+
+State the UI and renderer plan briefly before building it.
+
+- [ ] Serve the two sprite sheets from the web bundle (Vite asset import from `assets/sprites/1914/`, no new dependency). Previews and generator scripts are not shipped.
+- [ ] Presentation-only frame selection from snapshot state: ready, aim, fire (from impact events), bolt cycle or reload (from reload state), bayonet rows when fixed, officer pistol rows or command/sabre rows (blade drawn, charging, melee).
+- [ ] Facing: rotate the north-facing sprites toward the movement direction or the current target. This is renderer state only and is never read back by the simulation.
+- [ ] Wire additions the frames need (ready weapon, reload in progress), with any compact-stride change called out; legacy units and maps keep the procedural markers.
+- [ ] Real-browser tests: textures load, frames change with fire and reload, and the fog of war still hides unseen units.
+
 ## Stretch goals (only after Phase 17 passes)
 
 1. **Objective zones:** a scenario field (part of the same v5 bump if it's done this sprint), held when only one faction's combat-effective units are inside for N seconds.
@@ -220,7 +234,9 @@ The interesting question is whether the French can close the distance before mor
 | --- | --- |
 | End of Phase 13 | Approve ADRs 0014–0016 |
 | Phase 14 | Schema v5 bump (D5); any change to the compact snapshot layout gets an explicit note |
+| Before Phase 16 | Approve ADR 0017 (sidearms, blades, weapon switching, `bayonet` → cold-steel meaning change) |
 | Phase 16 | `MVP.md` / `README.md` edits for the map cap (D4) |
+| Phase 18 | Any regenerated or new sprite asset (register in `ASSETS.md`) |
 | Any phase | Any fingerprint change, loosened tolerance, or deleted test |
 | Stretch 2 | Turning morale on for legacy infantry |
 

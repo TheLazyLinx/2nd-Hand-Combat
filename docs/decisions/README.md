@@ -20,6 +20,7 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0014](0014-suppression-morale-fatigue-and-stance.md) | Suppression, morale, fatigue, and stance | Accepted | Sprint D 14 |
 | [0015](0015-melee-and-the-bayonet-charge.md) | Melee and the bayonet charge | Accepted | Sprint D 15 |
 | [0016](0016-the-1914-setting-and-realistic-calibration.md) | The 1914 setting and realistic calibration | Accepted | Sprint D 16–17 |
+| [0017](0017-officer-sidearms-blades-and-weapon-switching.md) | Officer sidearms, blades, and weapon switching | Proposed | Sprint D 16 |
 
 ## Adding or updating records
 
