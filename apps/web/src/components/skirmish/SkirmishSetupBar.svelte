@@ -30,6 +30,8 @@
     onInspectChange: (x: number, y: number) => void;
     onDeployChange: (x: number, y: number) => void;
     onPlaceAt: (x: number, y: number) => void;
+    /** Opens an unsaved Map Maker copy of the selected built-in scenario (absent: hidden). */
+    onOpenInMaker?: () => void;
   }
 
   let {
@@ -58,6 +60,7 @@
     onInspectChange,
     onDeployChange,
     onPlaceAt,
+    onOpenInMaker,
   }: Props = $props();
 
   const viewerValue = $derived(
@@ -96,13 +99,24 @@
         {#each catalog.maps as map (map.id)}<option value={map.id}>
             {map.name}
           </option>{/each}
-      </optgroup><optgroup label="My scenarios">
+      </optgroup>{#if catalog.scenarios.length}<optgroup label="Built-in scenarios">
+          {#each catalog.scenarios as preset (preset.id)}<option value={`scenario:${preset.id}`}>
+              {preset.name}
+            </option>{/each}
+        </optgroup>{/if}<optgroup label="My scenarios">
         {#each saved as entry (entry.id)}<option value={`saved:${entry.id}`}>
             {entry.document.name}
           </option>{/each}
       </optgroup>
     </select>
   </label>
+  {#if onOpenInMaker && mapId.startsWith('scenario:') && phase === 'setup'}<button
+      data-testid="open-in-maker"
+      disabled={busy}
+      onclick={onOpenInMaker}
+    >
+      Open in Map Maker
+    </button>{/if}
   <span>{description}</span><small> Selecting a map or scenario replaces the current setup. </small>
   <label>
     Time limit (min) <input

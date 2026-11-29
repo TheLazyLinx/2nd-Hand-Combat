@@ -120,7 +120,7 @@ The project owner then approved option L:
 
 - **L. Cheaper risk in routing searches.** `SearchParams.coarse_risk` samples protected cost at cell centres only, not at edge midpoints, and only routing searches use it. `ROUTING_THREAT_LIMIT` narrows from E's nearest four to the nearest one.
 
-L helped less than estimated. On open ground the first sample at a cell is already fully exposed, so the loop stopped before the midpoints anyway. One search still pops about 1,600 cells at about 12 µs each, about 19 ms in all, nearly all of it one four-ray exposure check of a 200 m line per cell. The fixture now averages 16.4–16.7 ms per step, with a worst step of 41.5–43.6 ms across benchmark runs and 36 ms in per-tick traces. Further options are reported in the Sprint D handoff, not built.
+L helped less than estimated. On open ground the first sample at a cell is already fully exposed, so the loop stopped before the midpoints anyway. One search still pops about 1,600 cells at about 12 µs each, about 19 ms in all, nearly all of it one four-ray exposure check of a 200 m line per cell. The fixture now averages 16.4–16.7 ms per step, with a worst step of 41.5–43.6 ms across benchmark runs and 36 ms in per-tick traces. The project owner **accepted** this on 29 November 2026. Long-ray cost, which drives both sight and routing searches, is to be revisited after Phase 17 (coarse height bounds, ADR 0012 §4; or a coarser routing-risk lattice).
 
 ### 8. Built-in scenario and framing (D9)
 

@@ -74,6 +74,17 @@ pub struct UnitPlacement {
     pub loadout: Option<UnitLoadout>,
 }
 
+// A built-in complete scenario: map, factions, groups, loadouts, soldiers, and doctrine.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ScenarioPreset {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub scenario: Scenario,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -207,6 +218,8 @@ pub struct ScenarioAnalysis {
 pub struct Catalog {
     pub editor_rules: EditorRules,
     pub maps: Vec<MapPreset>,
+    // Built-in complete scenarios (Sprint D Phase 17).
+    pub scenarios: Vec<ScenarioPreset>,
     pub surfaces: Vec<SurfaceDefinition>,
     pub low_obstacle_height: f64,
     pub full_obstacle_height: f64,

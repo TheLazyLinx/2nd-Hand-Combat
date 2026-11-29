@@ -351,6 +351,8 @@ pub struct Rule {
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct DoctrineRules {
+    // Metres. Decisions also cap it at the equipped weapon's range (validation warns above it).
+    pub engagement_distance: Rule,
     pub grenade_max_distance: Rule,
     pub grenade_min_enemies: Rule,
     pub grenade_safety_margin: Rule,

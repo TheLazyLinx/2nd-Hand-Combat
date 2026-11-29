@@ -24,6 +24,8 @@
     onReset?: (field: keyof Doctrine) => void;
     onRemove?: () => void;
     removeLabel?: string;
+    /** Engagement-distance slider maximum (weapon range); defaults to the doctrine rule. */
+    engagementMax?: number;
   }
 
   let {
@@ -42,7 +44,9 @@
     onReset,
     onRemove,
     removeLabel = 'Remove soldier',
+    engagementMax,
   }: Props = $props();
+  const engagementRule = $derived(catalog.doctrineRules.engagementDistance);
 
   const tid = (name: string) => `${idPrefix}${name}`;
   const hasOverride = (field: keyof Doctrine) => overrides[field] !== undefined;
@@ -87,9 +91,9 @@
     id={tid('distance')}
     data-testid={tid('engagement-distance')}
     type="range"
-    min="2"
-    max="12"
-    step="1"
+    min={engagementRule.min}
+    max={engagementMax ?? engagementRule.max}
+    step={engagementRule.step}
     disabled={busy}
     value={effective.engagementDistance}
     oninput={(e) => onChange('engagementDistance', Number(e.currentTarget.value))}

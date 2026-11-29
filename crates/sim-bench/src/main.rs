@@ -1,4 +1,4 @@
-//! CLI entry point for `sim-bench` (`bench` and `report` subcommands).
+//! CLI entry point for `sim-bench` (`bench`, `report`, and `report1914` subcommands).
 
 use sim_bench::{
     bench::{format_bench_table, run_benchmarks, BenchConfig},
@@ -54,9 +54,20 @@ Map Maker analysis, 384x256 1914 fixture: mean {mean:.1} ms, worst {worst:.1} ms
                 eprintln!("Updated {}", path.display());
             }
         }
+        "report1914" => {
+            let seed_count = args
+                .windows(2)
+                .find(|w| w[0] == "--seeds")
+                .and_then(|w| w[1].parse::<u32>().ok())
+                .filter(|&n| n > 0)
+                .unwrap_or(10);
+            let seeds: Vec<u32> = (1..=seed_count).collect();
+            print!("{}", sim_bench::report1914::format_report(&seeds));
+        }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep]\n  sim-bench report [--seeds N] [--update-fingerprints]"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep]\n  sim-bench report [--seeds N] [--update-fingerprints]
+  sim-bench report1914 [--seeds N]"
             );
             std::process::exit(2);
         }

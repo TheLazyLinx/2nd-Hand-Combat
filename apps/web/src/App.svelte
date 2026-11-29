@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import MapMaker from './components/MapMaker.svelte';
   import Skirmish from './components/Skirmish.svelte';
-  import type { EditorSession } from './lib/editor';
+  import { createSession, type EditorSession } from './lib/editor';
   import type { ScenarioDocument } from './lib/types';
 
   let screen = $state<'home' | 'options' | 'maker' | 'skirmish'>('home');
@@ -115,6 +115,11 @@
     {showHp}
     {initialDocument}
     returnToMaker={editorSession !== null && initialDocument !== null}
+    onOpenInMaker={(document) => {
+      editorSession = createSession(document);
+      initialDocument = null;
+      screen = 'maker';
+    }}
     onBack={() => {
       screen = editorSession !== null && initialDocument !== null ? 'maker' : 'home';
       initialDocument = null;

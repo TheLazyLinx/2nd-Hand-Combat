@@ -39,6 +39,7 @@ export type Behavior =
 export type Catalog = {
   editorRules: EditorRules;
   maps: Array<MapPreset>;
+  scenarios: Array<ScenarioPreset>;
   surfaces: Array<SurfaceDefinition>;
   lowObstacleHeight: number;
   fullObstacleHeight: number;
@@ -104,6 +105,7 @@ export type DoctrineProvenance = {
   bayonet: DoctrineSource;
 };
 export type DoctrineRules = {
+  engagementDistance: Rule;
   grenadeMaxDistance: Rule;
   grenadeMinEnemies: Rule;
   grenadeSafetyMargin: Rule;
@@ -311,6 +313,7 @@ export type ScenarioAnalysis = {
   unitDoctrines: Array<ResolvedUnitDoctrine>;
   groupDoctrines: Array<ResolvedGroupDoctrine>;
 };
+export type ScenarioPreset = { id: string; name: string; description: string; scenario: Scenario };
 export type Snapshot = {
   tick: number;
   elapsed: number;

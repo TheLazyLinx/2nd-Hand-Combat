@@ -63,15 +63,20 @@ fn validate_doctrine_overrides(
     unit_id: Option<u32>,
     add: &mut dyn FnMut(IssueCode, String, Option<u32>),
 ) {
+    let rules = crate::definitions::doctrine_rules();
     let bad_basic = overrides
         .engagement_distance
-        .is_some_and(|v| !v.is_finite() || !(2.0..=12.0).contains(&v))
+        // Range only: fractional distances were always accepted, so no step check.
+        .is_some_and(|v| {
+            !v.is_finite()
+                || !(rules.engagement_distance.min..=rules.engagement_distance.max).contains(&v)
+        })
         || overrides
             .fallback_hp
             .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v))
         || overrides
             .charge_distance
-            .is_some_and(|v| !rule_valid(v, &crate::definitions::doctrine_rules().charge_distance));
+            .is_some_and(|v| !rule_valid(v, &rules.charge_distance));
     if bad_basic {
         add(
             IssueCode::InvalidDoctrine,

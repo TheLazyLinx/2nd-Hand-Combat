@@ -318,7 +318,7 @@ The differences go both ways (−10% to +13%), consistent with quick-run noise; 
 
 Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured margins: the lone defender lost in 10/10 seeds; fire into a melee hit the friend 6 times in 55 shots; Steady led defenders broke less often than Shaken leaderless ones in 10/10 seeds (0–1 vs 4–6 of 6 broke), and a no-charge control broke none, so the difference comes from the shock check. All 15 × 10 legacy fingerprints and the oracles are unchanged; melee and shock work is skipped entirely in legacy battles (`query_radius == 0`, no seen chargers).
 
-### Sprint D Phase 16 — August 1914 materials and realistic scale (in progress)
+### Sprint D Phase 16 — August 1914 materials and realistic scale (complete)
 
 - [x] `TacticsSpec` per unit (legacy values identical: fingerprints and oracles unchanged).
 - [x] Physical dimensions on items, bayonets, and blades; melee reach derived from real lengths and body geometry (ADR 0017 §8).
@@ -333,7 +333,7 @@ Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured ma
 - [x] Staggered breaking (ADR 0014 amendment, 1914: up to 1 s by unit ID) and option I (one protected routing search per tick; waiting soldiers run straight back on a fastest route).
 - [x] Option M (1914 fastest routes ignore threat-list changes) and a 20-tick staggered-start window.
 - [x] Option L: routing searches sample risk at cell centres only and weigh the nearest threat only.
-- [ ] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **41.5–43.6 ms** across benchmark runs after L (36 ms in per-tick traces); a routing search is still about 19 ms, almost all one long exposure check per cell; further options reported.
+- [x] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **41.5–43.6 ms** across benchmark runs after L (36 ms in per-tick traces), **accepted by the project owner** on 29 November 2026. A routing search is still about 19 ms, almost all one long exposure check per cell; revisit with long-ray cost (coarse height bounds, ADR 0012 §4) after Phase 17.
 
 Benchmark (`npm run bench:rust:quick`, native release):
 

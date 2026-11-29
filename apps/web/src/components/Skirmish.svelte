@@ -8,9 +8,11 @@
   import { Battlefield } from '../lib/battlefield';
   import { CompactSnapshotView, isCompactFrame, type LiveFrame } from '../lib/compact-snapshot';
   import { unitEffectiveDoctrine } from '../lib/doctrine';
+  import { presetDocument } from '../lib/editor';
   import {
     factionColorHex,
     factionName,
+    engagementMax,
     previewUnitInventory,
     unitDefinition,
   } from '../lib/factions';
@@ -42,9 +44,17 @@
     initialDocument?: ScenarioDocument | null;
     onBack: () => void;
     returnToMaker?: boolean;
+    /** Opens a document as a new unsaved Map Maker draft. */
+    onOpenInMaker?: (document: ScenarioDocument) => void;
   }
 
-  let { showHp = true, initialDocument = null, onBack, returnToMaker = false }: Props = $props();
+  let {
+    showHp = true,
+    initialDocument = null,
+    onBack,
+    returnToMaker = false,
+    onOpenInMaker,
+  }: Props = $props();
 
   let catalog = $state.raw<Catalog | null>(null);
   let saved = $state.raw<SavedScenario[]>([]);
@@ -414,8 +424,15 @@
   async function changeMap(id: string) {
     if (!catalog || !scenario || !client || phase !== 'setup' || busy) return;
     const preset = catalog.maps.find((map) => map.id === id);
+    const builtIn = catalog.scenarios.find((p) => `scenario:${p.id}` === id);
     const entry = saved.find((item) => `saved:${item.id}` === id);
-    if (preset) {
+    if (builtIn) {
+      mapId = id;
+      description = builtIn.description;
+      const candidate = copy(builtIn.scenario);
+      scenario = candidate;
+      lastNumericTimeLimit = candidate.timeLimit ?? catalog.defaultTimeLimit;
+    } else if (preset) {
       mapId = id;
       description = preset.description;
       scenario = {
@@ -455,6 +472,13 @@
     inspectX = 0;
     inspectY = 0;
     error = '';
+  }
+
+  /** Hands the selected built-in scenario, with any doctrine edits, to Map Maker as a draft. */
+  function openInMaker() {
+    const builtIn = catalog?.scenarios.find((p) => `scenario:${p.id}` === mapId);
+    if (!builtIn || !scenario || !onOpenInMaker || phase !== 'setup' || busy) return;
+    onOpenInMaker(presetDocument(builtIn, scenario));
   }
 
   function removeUnit() {
@@ -664,6 +688,7 @@
           onFit={() => battlefield?.fit()}
           onZoom={(factor) => battlefield?.zoomBy(factor)}
           onChangeMap={changeMap}
+          onOpenInMaker={onOpenInMaker && !returnToMaker ? openInMaker : undefined}
           onViewerChange={changeViewer}
           onTimeLimitInput={changeTimeLimitMinutes}
           onToggleNoTimeLimit={toggleNoTimeLimit}
@@ -737,6 +762,7 @@
           overrides={selectedUnit.doctrine}
           provenance={resolvedSelected.provenance}
           {catalog}
+          engagementMax={engagementMax(catalog, scenario, [selectedUnit])}
           {busy}
           onClose={() => (selected = null)}
           onChange={doctrine}

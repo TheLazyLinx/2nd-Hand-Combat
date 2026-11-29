@@ -3,7 +3,15 @@
  * Owns session types, cloning/fingerprinting, map resizing, brush painting,
  * hit-testing, and bounds-checked entity mutations with zero Svelte/DOM/Worker imports.
  */
-import type { ArenaMap, Catalog, Point, Scenario, ScenarioDocument, Surface } from './types';
+import type {
+  ArenaMap,
+  Catalog,
+  Point,
+  Scenario,
+  ScenarioDocument,
+  ScenarioPreset,
+  Surface,
+} from './types';
 
 export type EditorTool =
   'surface' | 'raise' | 'lower' | 'set' | 'smooth' | 'obstacle' | 'select' | 'patrol' | 'soldier';
@@ -57,6 +65,20 @@ export function createSession(
     camera: null,
   };
 }
+/** A portable document for a built-in scenario (or an edited copy of its scenario). */
+export function presetDocument(
+  preset: ScenarioPreset,
+  scenario: Scenario = preset.scenario,
+): ScenarioDocument {
+  return {
+    format: '2nd-hand-combat-scenario',
+    schemaVersion: 5,
+    name: preset.name,
+    description: preset.description,
+    scenario: copy(scenario),
+  };
+}
+
 export function blankDocument(catalog: Catalog, width = 32, height = 20): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',

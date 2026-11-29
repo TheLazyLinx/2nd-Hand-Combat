@@ -158,6 +158,7 @@ mod ts_export_tests {
         assert_json_keys_match_ts(&decls, "Catalog", &cat, false);
         assert_json_keys_match_ts(&decls, "EditorRules", &cat.editor_rules, false);
         assert_json_keys_match_ts(&decls, "MapPreset", &cat.maps[0], false);
+        assert_json_keys_match_ts(&decls, "ScenarioPreset", &cat.scenarios[0], false);
         assert_json_keys_match_ts(&decls, "ArenaMap", &cat.maps[0].map, false);
         assert_json_keys_match_ts(&decls, "Obstacle", &cat.maps[0].map.obstacles[0], false);
         assert_json_keys_match_ts(&decls, "Point", &cat.maps[0].map.patrol[0], false);

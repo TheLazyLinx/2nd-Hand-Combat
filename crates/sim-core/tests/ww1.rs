@@ -163,3 +163,31 @@ fn first_1914_decisions_are_staggered_while_legacy_soldiers_all_start_at_once() 
     assert_eq!(movers_after("fr-infantry-1914", 20).len(), 20);
     assert_eq!(movers_after("infantry", 1).len(), 20);
 }
+
+/// Validation and analysis issues for a French and a legacy soldier at `engagement` metres.
+fn engagement_issues(def: &str, engagement: f64) -> (bool, Vec<IssueCode>) {
+    let mut units = vec![
+        soldier(1, 0, def, pt(10.5, 10.5)),
+        soldier(2, 1, def, pt(370.5, 240.5)),
+    ];
+    units[0].doctrine.engagement_distance = Some(engagement);
+    let s = scenario(ArenaMap::flat(384, 256), units);
+    let valid = validate_scenario(&s, true).valid;
+    let codes = analyze_scenario(&s).issues.iter().map(|i| i.code).collect();
+    (valid, codes)
+}
+
+#[test]
+fn engagement_distance_reaches_rifle_range_and_warns_past_the_weapon() {
+    let (valid, codes) = engagement_issues("fr-infantry-1914", 300.0);
+    assert!(valid, "300 m is a valid 1914 engagement distance");
+    assert!(!codes.contains(&IssueCode::EngagementDistanceExceedsWeaponRange));
+    let (valid, codes) = engagement_issues("fr-infantry-1914", 401.0);
+    assert!(
+        !valid && codes.contains(&IssueCode::InvalidDoctrine),
+        "401 m is rejected"
+    );
+    // The legacy rifle (range 12 m) accepts more but warns that it will close to 12 m.
+    let (valid, codes) = engagement_issues("infantry", 30.0);
+    assert!(valid && codes.contains(&IssueCode::EngagementDistanceExceedsWeaponRange));
+}

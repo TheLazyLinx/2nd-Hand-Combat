@@ -167,7 +167,7 @@ Per-unit constants live in a `MoraleSpec` on `UnitSpec`, with all values provisi
 - [x] **Conspicuity** on `UnitSpec`, applied in detection (`detectable_t` and the spotting path) as a multiplier on effective spotting range or concealment.
 - [x] **`TacticsSpec`** move (D3), with oracles and fingerprints verified unchanged.
 - [x] **Map cap 384 × 256** (D4; `MVP.md` / `README.md` approved and updated 29 November 2026): update `editor_rules().max_dimension` (or split it into a max width and max height), the validation message, `MAP_MAKER.md`, and, after approval, `MVP.md` and `README.md`.
-- [ ] (added; the 1914 fixture **failed the 20 ms gate**; approved options A–C, E–G, I, L, M, thresholded casualty shock, and staggered breaking built 29 November 2026; gate raised to 40 ms by the project owner; worst step now 41.5–43.6 ms across benchmark runs, every peak a routing tick; further options reported) **Benchmarks:** add a `384x256` open map and a 1914 scenario fixture to `sim-bench`. Report the mean, p99, and worst step, plus Map Maker analysis time. **Measure, don't assume:** if the analysis exceeds 100 ms, or browser-proxy steps exceed 50 ms worst-case, stop and report the options (for example, staggering perception for distant pairs) before optimizing.
+- [x] (the 1914 fixture first **failed the 20 ms gate**; approved options A–C, E–G, I, L, M, thresholded casualty shock, and staggered breaking built 29 November 2026; gate raised to 40 ms; the remaining 41.5–43.6 ms worst step was **accepted by the project owner**, to be revisited with long-ray cost after Phase 17) **Benchmarks:** add a `384x256` open map and a 1914 scenario fixture to `sim-bench`. Report the mean, p99, and worst step, plus Map Maker analysis time. **Measure, don't assume:** if the analysis exceeds 100 ms, or browser-proxy steps exceed 50 ms worst-case, stop and report the options (for example, staggering perception for distant pairs) before optimizing.
 
 ### Tests
 
@@ -195,9 +195,9 @@ The interesting question is whether the French can close the distance before mor
 
 ### Plumbing
 
-- [ ] A Rust-side built-in **scenario preset** list in the catalog, next to the map presets, validated by Rust tests.
-- [ ] A Skirmish entry to launch the scenario directly, plus "Open in Map Maker" to edit a copy. State the UI plan briefly before building it.
-- [ ] Add the scenario to `sim-bench` and to the doctrine report.
+- [x] A Rust-side built-in **scenario preset** list in the catalog, next to the map presets, validated by Rust tests (`definitions/scenarios.rs`, `catalog().scenarios`). The map faces east, 384 × 256, because the 256 m height cap leaves too little ground for a northward attack. Engagement distance widened to 2–400 m, capped per soldier by weapon range (approved 29 November 2026).
+- [ ] (built, browser test pending) A Skirmish entry to launch the scenario directly, plus "Open in Map Maker" to edit a copy. State the UI plan briefly before building it. Plan stated and built: a "Built-in scenarios" group in the Skirmish map list, and an "Open in Map Maker" button that opens an unsaved copy (hidden during Map Maker test battles so a draft is never replaced).
+- [ ] (report added as `sim-bench report1914`; **blocked on performance**) Add the scenario to `sim-bench` and to the doctrine report. Steps on the real terrain cost 0.6–4 s natively, almost all German reposition searches (about 700 ms per decision); options reported 29 November 2026.
 
 ### Acceptance
 

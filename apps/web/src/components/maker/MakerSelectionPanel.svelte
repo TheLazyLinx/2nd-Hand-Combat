@@ -10,7 +10,7 @@
     unitEffectiveDoctrine,
     validParentOptions,
   } from '../../lib/doctrine';
-  import { previewUnitInventory, unitDefinition } from '../../lib/factions';
+  import { engagementMax, previewUnitInventory, unitDefinition } from '../../lib/factions';
   import type {
     Catalog,
     Doctrine,
@@ -180,6 +180,7 @@
     overrides={selectedUnit.doctrine}
     provenance={resolvedUnit.provenance}
     {catalog}
+    engagementMax={engagementMax(catalog, scenario, [selectedUnit])}
     busy={false}
     onClose={onClearSelection}
     onChange={onChangeDoctrine}
@@ -246,6 +247,7 @@
     overrides={selectedGroup.doctrine}
     provenance={resolvedGroup.provenance}
     {catalog}
+    engagementMax={engagementMax(catalog, scenario, scenario.units)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
@@ -264,6 +266,7 @@
     overrides={selectedFaction.doctrine}
     provenance={resolvedFaction.provenance}
     {catalog}
+    engagementMax={engagementMax(catalog, scenario, scenario.units)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}
