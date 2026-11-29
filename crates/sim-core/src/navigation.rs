@@ -882,6 +882,12 @@ impl Route {
         *self = Self::default();
     }
 
+    /// Planned with the `Protected` preference.
+    #[inline]
+    pub(crate) fn is_protected(&self) -> bool {
+        self.preference == Some(RoutePreference::Protected)
+    }
+
     /// Planned toward `goal` with path points still ahead.
     #[inline]
     pub(crate) fn is_following(&self, goal: Point) -> bool {

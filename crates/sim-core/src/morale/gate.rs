@@ -70,12 +70,46 @@ pub(crate) fn keeps_routing_route(unit: &Unit, tick: u32) -> bool {
     };
     let replan = (ROUTING_REPLAN_SECONDS / STEP).round() as u32;
     unit.combat.behavior == Behavior::Routing
+        && unit.nav.route.is_protected()
         && unit.nav.route.is_following(goal)
         && unit
             .morale
             .as_ref()
             .and_then(|m| m.routing_planned_tick)
             .is_some_and(|planned| tick.saturating_sub(planned) < replan)
+}
+
+/// Interim retreat while this tick's protected routing searches are spent (option I): a fastest
+/// route straight back to the retreat edge. `None` when that point is unreachable.
+pub(crate) fn interim_routing_decision(
+    unit: &Unit,
+    edge: Edge,
+    tick: u32,
+    terrain: Terrain<'_>,
+    scratch: &mut SearchScratch,
+) -> Option<Decision> {
+    let flee = unit
+        .morale
+        .as_ref()
+        .map_or(1.0, |m| m.spec.flee_edge_distance);
+    let goal = edge.point_behind(terrain.map, unit.nav.position, 0.5 * flee);
+    let params = SearchParams {
+        start: unit.nav.position,
+        unit_def: unit.def,
+        threats: &[],
+        preference: RoutePreference::Fastest,
+        revealed: tick < unit.combat.revealed_until,
+    };
+    scratch.run_astar(terrain, &params, goal);
+    scratch.cost(goal)?;
+    let route = scratch.route_with_threats(terrain, goal, &[], RoutePreference::Fastest);
+    Some(Decision::move_to(
+        Behavior::Routing,
+        goal,
+        None,
+        unit.nav.patrol_index,
+        Some(route),
+    ))
 }
 
 /// Routing intention for a Broken unit: the nearest reachable point within `flee_edge_distance`

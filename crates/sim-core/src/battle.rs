@@ -495,6 +495,8 @@ impl Battle {
         );
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
+        // Protected routing searches left this tick (option I).
+        let mut routing_searches = crate::definitions::ROUTING_SEARCHES_PER_TICK;
         for i in 0..self.units.len() {
             let tactics = self.units[i].def.tactics;
             let id = self.units[i].placement.id;
@@ -526,9 +528,34 @@ impl Battle {
                     decisions.push(None);
                     continue;
                 }
+                let edge = self.morale.retreat_edge(unit.placement.faction);
+                if routing_searches == 0 {
+                    // Wait for a search: keep any route still being followed, else run straight
+                    // back on a fastest route.
+                    if unit.combat.behavior == Behavior::Routing
+                        && unit
+                            .nav
+                            .goal
+                            .is_some_and(|g| unit.nav.route.is_following(g))
+                    {
+                        decisions.push(None);
+                        continue;
+                    }
+                    if let Some(decision) = morale::interim_routing_decision(
+                        unit,
+                        edge,
+                        self.tick,
+                        terrain,
+                        &mut self.scratch,
+                    ) {
+                        decisions.push(Some(decision));
+                        continue;
+                    }
+                }
+                routing_searches = routing_searches.saturating_sub(1);
                 decisions.push(Some(morale::routing_decision(
                     unit,
-                    self.morale.retreat_edge(unit.placement.faction),
+                    edge,
                     self.tick,
                     terrain,
                     &mut self.scratch,
@@ -602,7 +629,10 @@ impl Battle {
                 if decision.mark_investigated {
                     u.perception.mark_primary_investigated();
                 }
-                u.needs_decision = false;
+                // A soldier on an interim (fastest) retreat keeps asking for a protected search.
+                u.needs_decision = u.combat.behavior == Behavior::Routing
+                    && u.nav.goal.is_some()
+                    && !u.nav.route.is_protected();
                 u.nav.fallback_threat = if fallback.is_some() && fallback == old_fallback {
                     u.nav.fallback_threat
                 } else if fallback.is_some() {

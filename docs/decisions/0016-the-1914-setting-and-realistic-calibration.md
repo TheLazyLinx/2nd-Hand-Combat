@@ -3,7 +3,7 @@
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
-- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C and E–G, and the step gate raised from 20 ms to 40 ms by the project owner
+- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C, E–G, and I, staggered breaking (ADR 0014 amendment), and the step gate raised from 20 ms to 40 ms by the project owner
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context
@@ -103,7 +103,12 @@ The project owner then approved three more options and raised the step gate to 4
 - **F. Staggered start** (`TacticsSpec.stagger_first_decision`, 1914 units only). First decisions, and so first route plans, spread over the first 10 ticks by unit ID.
 - **G. Merged break points** (`map::breaks`). The grid-line, row, and diagonal cuts are already ordered along the segment, so a three-way merge replaces the sort. A frozen copy of the sort-based builder in `oracles.rs` checks the result bit for bit.
 
-After E–G, the fixture averages 20.0 ms per step, with a worst step of 317 ms (6 steps over 50 ms). It still fails the 40 ms gate. The start ticks now cost about 26 ms. The spikes come from soldiers breaking together: one protected routing search costs about 21 ms, because each of about 5,000 half-cell points traces long exposure rays to the nearest threat, and 13 soldiers broke on one tick (273 ms). Further options are reported in the Sprint D handoff, not built.
+After E–G, the fixture averages 20.0 ms per step, with a worst step of 317 ms (6 steps over 50 ms). It still fails the 40 ms gate. The start ticks now cost about 26 ms. The spikes come from soldiers breaking together: one protected routing search costs about 21 ms, because each of about 5,000 half-cell points traces long exposure rays to the nearest threat, and 13 soldiers broke on one tick (273 ms). The project owner then approved option I and asked for breaking to be staggered as well. Option K (protected retreat only against close enemies) was declined, because it would stop routs being funnelled into killing fields:
+
+- **Staggered breaking** (ADR 0014 amendment): soldiers hesitate up to 1 s, spread by unit ID, before they break.
+- **I. A routing search budget** (`ROUTING_SEARCHES_PER_TICK`, 1). At most one protected routing search runs per tick. A broken soldier waiting for its turn keeps any route it is still following. Otherwise it runs straight back to the retreat edge on a fastest route, which costs about a millisecond, and asks again on the next tick. One is the limit because a single search costs about 21 ms, so two in one tick would already exceed the gate.
+
+After these, the fixture averages 18.8 ms per step, with a worst step of 45.5 ms and no step over 50 ms. Routing ticks now peak at about 40 ms. The two remaining ticks over 40 ms (43 and 48 ms) come early in the advance, from perception and from movement replanning fastest routes as threat lists grow. Option L (cheaper exposure in routing searches) remains a possibility. Further options are reported in the Sprint D handoff, not built.
 
 ### 8. Built-in scenario and framing (D9)
 

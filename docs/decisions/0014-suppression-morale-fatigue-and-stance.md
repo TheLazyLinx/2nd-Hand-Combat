@@ -1,7 +1,7 @@
 # ADR 0014: Suppression, Morale, Fatigue, and Stance
 
 - **Status:** Accepted (approved 2026-11-29)
-- **Amended:** 2026-11-29, friendly casualty shock gains a notice radius and a loss threshold (see "Amendment: thresholded casualty shock" below; approved by the project owner)
+- **Amended:** 2026-11-29, friendly casualty shock gains a notice radius and a loss threshold (see "Amendment: thresholded casualty shock" below), and breaking gains a short hesitation (see "Amendment: staggered breaking" under §6); both approved by the project owner
 - **Target phase:** Sprint D Phase 14 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0013](0013-time-compression-for-multi-day-sequences.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md)
 
@@ -110,6 +110,10 @@ The project owner expects morale to be overhauled once more factors are modelled
 **Retreat edge:** for each faction, the map edge nearest its mean starting position, computed once in `Battle::new`. Ties break in a fixed order (north, south, west, east). No schema change is needed.
 
 **Acting leader:** for command purposes (sharing and leadership), `acting_leader` treats Surrendered and Fled units as absent, like dead units. A Broken acting leader stays the acting leader but gives no leadership bonus. For legacy units nobody can be Surrendered or Fled, so resolution is unchanged.
+
+#### Amendment: staggered breaking (29 November 2026)
+
+A soldier whose morale falls below `broken_below` hesitates before breaking: it stays Shaken for `0..=break_delay_seconds` (1914: 1 s), spread across that window by a deterministic hash of its unit ID (no RNG). If its morale climbs back to `broken_below` during the hesitation, it does not break. A charge shock failure (ADR 0015 §9) still breaks at once. The break casualty event, and so `break_shock` for nearby friends, fires when the soldier actually breaks, so panic spreads over about a second instead of a single tick. The test spec uses `0.0`, keeping the Phase 14 timing.
 
 ### 7. Live shooter modifiers
 

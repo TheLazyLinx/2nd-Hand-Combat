@@ -24,6 +24,24 @@ impl Edge {
         }
     }
 
+    /// The point `inset` metres inside this edge straight behind `p`.
+    #[inline]
+    pub(crate) fn point_behind(self, map: &ArenaMap, p: Point, inset: f64) -> Point {
+        let (w, h) = (map.width as f64, map.height as f64);
+        match self {
+            Edge::MinY => Point { x: p.x, y: inset },
+            Edge::MaxY => Point {
+                x: p.x,
+                y: h - inset,
+            },
+            Edge::MinX => Point { x: inset, y: p.y },
+            Edge::MaxX => Point {
+                x: w - inset,
+                y: p.y,
+            },
+        }
+    }
+
     #[inline]
     pub(super) fn direction(self) -> (f64, f64) {
         match self {

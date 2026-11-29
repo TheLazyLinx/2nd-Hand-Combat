@@ -24,7 +24,9 @@ pub(crate) use firearms::{MagazineSpec, Reload};
 pub(crate) use melee::{bayonet_spec, blade_spec, BayonetSpec, BladeSpec, Grip, MeleeSpec, MELEE};
 #[cfg(test)]
 pub(crate) use morale::TEST_RIFLEMAN_SPEC;
-pub(crate) use morale::{MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_THREAT_LIMIT};
+pub(crate) use morale::{
+    MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_SEARCHES_PER_TICK, ROUTING_THREAT_LIMIT,
+};
 
 pub(crate) const STEP: f64 = 0.05;
 pub(crate) const REVEAL_TICKS: u32 = 40;

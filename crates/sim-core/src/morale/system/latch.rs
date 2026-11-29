@@ -12,6 +12,14 @@ use crate::{
     unit::Unit,
 };
 
+/// Deterministic per-unit hesitation in `0..=break_delay` ticks (no RNG): a multiplicative hash
+/// spreads neighbouring IDs across the window.
+#[inline]
+fn break_delay_ticks(id: u32, seconds: f64) -> u32 {
+    let window = (seconds / STEP).round() as u32;
+    (id.wrapping_mul(2_654_435_761) >> 16) % (window + 1)
+}
+
 impl MoraleSystem {
     pub(super) fn apply(
         &mut self,
@@ -23,6 +31,7 @@ impl MoraleSystem {
         shock: Shock,
     ) {
         let edge = self.retreat_edge(units[i].placement.faction);
+        let id = units[i].placement.id;
         let u = &mut units[i];
         let load_factor = u.inventory.load_factor().max(0.1);
         let pos = u.nav.position;
@@ -107,7 +116,26 @@ impl MoraleSystem {
             m.exertion = (m.exertion - rate * dt).max(0.0);
         }
 
+        // A soldier below `broken_below` hesitates up to `break_delay_seconds` (spread by ID)
+        // before breaking, and recovers if morale climbs back first. Charge shock is immediate.
+        let hesitating = m.band != Band::Broken
+            && m.morale < spec.broken_below
+            && shock != Shock::Broke
+            && spec.break_delay_seconds > 0.0;
+        if hesitating {
+            let at = *m
+                .breaking_at
+                .get_or_insert(tick + break_delay_ticks(id, spec.break_delay_seconds));
+            m.band = if tick >= at {
+                Band::Broken
+            } else {
+                Band::Shaken
+            };
+        } else {
+            m.breaking_at = None;
+        }
         m.band = match m.band {
+            _ if hesitating => m.band,
             Band::Steady | Band::Shaken if m.morale < spec.broken_below => Band::Broken,
             Band::Steady if m.morale < spec.shaken_below => Band::Shaken,
             Band::Shaken if m.morale >= spec.shaken_recover => Band::Steady,
@@ -120,6 +148,9 @@ impl MoraleSystem {
             }
             band => band,
         };
+        if m.band == Band::Broken {
+            m.breaking_at = None;
+        }
         if !m.pinned && m.suppression >= spec.pinned_above {
             m.pinned = true;
         } else if m.pinned && m.suppression <= spec.pinned_release {

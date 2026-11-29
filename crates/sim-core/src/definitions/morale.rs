@@ -10,6 +10,9 @@ use super::UnitSpec;
 /// following its route and replans at most this often, weighing only the nearest threats.
 pub(crate) const ROUTING_REPLAN_SECONDS: f64 = 2.0;
 pub(crate) const ROUTING_THREAT_LIMIT: usize = 4;
+/// Protected routing searches allowed per tick (option I). Provisional: one search costs about
+/// 21 ms at 1914 scale, so two in one tick would already exceed the 40 ms step gate.
+pub(crate) const ROUTING_SEARCHES_PER_TICK: u32 = 1;
 
 /// Per-unit-type morale constants (ADR 0014 §12). All values are provisional.
 #[derive(Debug)]
@@ -57,6 +60,9 @@ pub(crate) struct MoraleSpec {
     pub pinned_above: f64,
     pub pinned_release: f64,
     pub broken_below: f64,
+    /// Longest hesitation (spread by unit ID) between falling below `broken_below` and breaking;
+    /// `0.0` breaks at once. A charge shock always breaks at once.
+    pub break_delay_seconds: f64,
     pub rally_morale: f64,
     pub rally_suppression_max: f64,
     pub surrender_range: f64,
@@ -129,6 +135,8 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     pinned_above: 60.0,
     pinned_release: 30.0,
     broken_below: 20.0,
+    // Immediate: the Phase 14 tests keep their timing.
+    break_delay_seconds: 0.0,
     rally_morale: 40.0,
     rally_suppression_max: 20.0,
     surrender_range: 3.0,

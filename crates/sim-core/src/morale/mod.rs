@@ -16,7 +16,9 @@ mod system;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use gate::{gate, keeps_routing_route, routing_decision, routing_threats};
+pub(crate) use gate::{
+    gate, interim_routing_decision, keeps_routing_route, routing_decision, routing_threats,
+};
 pub(crate) use system::MoraleSystem;
 
 use crate::{
@@ -61,6 +63,8 @@ pub(crate) struct MoraleState {
     pub last_shock_tick: Option<u32>,
     /// Tick the current routing route was planned (option E replan bound).
     pub routing_planned_tick: Option<u32>,
+    /// Tick a hesitating soldier (morale below `broken_below`) breaks, if it has not recovered.
+    pub breaking_at: Option<u32>,
 }
 
 impl MoraleState {
@@ -83,6 +87,7 @@ impl MoraleState {
             recent_losses: 0.0,
             last_shock_tick: None,
             routing_planned_tick: None,
+            breaking_at: None,
         }
     }
 

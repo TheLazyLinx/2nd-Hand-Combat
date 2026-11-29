@@ -418,6 +418,8 @@ const MORALE_1914: MoraleSpec = MoraleSpec {
     pinned_above: 60.0,
     pinned_release: 30.0,
     broken_below: 20.0,
+    // Provisional: panic spreads over about a second rather than in one tick.
+    break_delay_seconds: 1.0,
     rally_morale: 40.0,
     rally_suppression_max: 20.0,
     surrender_range: 15.0,

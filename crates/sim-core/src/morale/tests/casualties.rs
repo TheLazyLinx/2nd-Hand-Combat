@@ -1,6 +1,7 @@
 //! Thresholded casualty shock (ADR 0014 §4 amendment) with the 1914 French infantry spec: a
 //! few losses in a full line cost little, a second tenth within seconds surges, losses spread
-//! over time stay light, and sight notice stops at `casualty_notice_radius`.
+//! over time stay light, sight notice stops at `casualty_notice_radius`, and a mass break is
+//! spread over the hesitation window.
 
 use super::*;
 
@@ -69,6 +70,8 @@ fn a_second_tenth_lost_within_seconds_surges_and_breaks_the_line() {
         second > 5.0 * first,
         "the second tenth surges: {first} then {second}"
     );
+    // Breaking follows within the 1 s hesitation window.
+    run(&mut battle, 20);
     assert_eq!(morale_of(&battle, 5).kind(), MoraleStateKind::Broken);
 }
 
@@ -107,4 +110,40 @@ fn casualties_beyond_the_notice_radius_are_not_noticed_by_sight() {
         "100 m: unnoticed"
     );
     assert!(loss_after_kill(&mut battle, &[2], 1) > 0.0, "40 m: noticed");
+}
+
+#[test]
+fn a_mass_break_spreads_over_the_hesitation_window() {
+    let mut battle = line(20);
+    kill(&mut battle, &[10, 11, 12, 13, 14, 15, 16, 17]);
+    let survivors: Vec<u32> = (1..=20).filter(|id| !(10..=17).contains(id)).collect();
+    let mut broke_at = Vec::new();
+    for _ in 0..30 {
+        battle.step();
+        for &id in &survivors {
+            if !broke_at.iter().any(|&(i, _)| i == id)
+                && morale_of(&battle, id).kind() == MoraleStateKind::Broken
+            {
+                broke_at.push((id, battle.tick()));
+            }
+        }
+    }
+    assert_eq!(
+        broke_at.len(),
+        survivors.len(),
+        "40% lost at once breaks everyone"
+    );
+    let ticks: Vec<u32> = broke_at.iter().map(|&(_, t)| t).collect();
+    let (first, last) = (*ticks.iter().min().unwrap(), *ticks.iter().max().unwrap());
+    let mut distinct = ticks.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert!(
+        distinct.len() >= 4,
+        "breaks spread over ticks: {broke_at:?}"
+    );
+    assert!(
+        last - first <= 20,
+        "all break within one second: {broke_at:?}"
+    );
 }
