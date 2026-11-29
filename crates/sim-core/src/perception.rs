@@ -32,19 +32,21 @@ pub(crate) fn observe_all_with_grid(
         return;
     }
     let range = me.def.spotting_range;
-    let range_sq = (range + 1e-6) * (range + 1e-6);
     let my_pos = me.nav.position;
     let my_faction = me.placement.faction;
-    spatial.query_hostile_radius(my_pos, range, my_faction, |entry| {
+    let query = range * crate::definitions::max_conspicuity();
+    spatial.query_hostile_radius(my_pos, query, my_faction, |entry| {
         if !is_hostile(my_faction, entry.faction) {
             return;
         }
+        let target = &units[entry.index()];
+        // Per-target budget: exactly `range` for conspicuity 1.0 (legacy-identical).
+        let r = range * target.def.conspicuity;
         let dx = entry.position.x - my_pos.x;
         let dy = entry.position.y - my_pos.y;
-        if dx * dx + dy * dy > range_sq {
+        if dx * dx + dy * dy > (r + 1e-6) * (r + 1e-6) {
             return;
         }
-        let target = &units[entry.index()];
         // Surrendered soldiers are no longer threats (ADR 0014); legacy units never surrender.
         if target.is_surrendered() {
             return;
@@ -98,21 +100,22 @@ pub(crate) fn refresh_post_movement(
             }
         }
         let range = u.def.spotting_range;
-        let range_sq = (range + 1e-6) * (range + 1e-6);
         let my_pos = u.nav.position;
         let my_faction = u.placement.faction;
         let mut added_moved = false;
-        spatial.query_hostile_radius(my_pos, range, my_faction, |entry| {
+        let query = range * crate::definitions::max_conspicuity();
+        spatial.query_hostile_radius(my_pos, query, my_faction, |entry| {
             let j = entry.index();
             if !moved[j] || !is_hostile(my_faction, entry.faction) {
                 return;
             }
+            let target = &units[j];
+            let r = range * target.def.conspicuity;
             let dx = entry.position.x - my_pos.x;
             let dy = entry.position.y - my_pos.y;
-            if dx * dx + dy * dy > range_sq {
+            if dx * dx + dy * dy > (r + 1e-6) * (r + 1e-6) {
                 return;
             }
-            let target = &units[j];
             if target.is_surrendered() {
                 return;
             }

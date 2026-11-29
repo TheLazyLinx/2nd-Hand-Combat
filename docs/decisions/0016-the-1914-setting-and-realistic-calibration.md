@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context

@@ -119,7 +119,8 @@ export type DoctrineSource =
   | { kind: 'unit'; unitId: number };
 export type EditorRules = {
   minDimension: number;
-  maxDimension: number;
+  maxWidth: number;
+  maxHeight: number;
   minElevation: number;
   maxElevation: number;
   maxObstacleHeight: number;
@@ -224,7 +225,7 @@ export type IssueCode =
   | 'engagementDistanceExceedsWeaponRange';
 export type IssueSeverity = 'error' | 'warning';
 export type ItemCategory =
-  'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water' | 'bayonet';
+  'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water' | 'bayonet' | 'blade';
 export type ItemDefinition = {
   id: string;
   name: string;
@@ -232,6 +233,8 @@ export type ItemDefinition = {
   massGrams: number;
   volumeMl: number;
   handsRequired: number;
+  lengthMm: number;
+  widthMm: number;
   weaponId: string | null;
 };
 export type ItemUse = { itemId: string; count: number };

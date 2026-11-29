@@ -37,6 +37,11 @@ pub(crate) enum Action {
         target_idx: usize,
         free: bool,
     },
+    /// Timed magazine reload (ADR 0016 §3).
+    Reload(crate::magazine::ReloadPlan),
+    /// Timed blade draw or sheathe (ADR 0017 §2).
+    DrawBlade(&'static crate::definitions::BladeSpec),
+    SheatheBlade(&'static crate::definitions::BladeSpec),
     /// Timed bayonet fixing (ADR 0015 §2).
     FixBayonet {
         entry_id: u32,
@@ -54,7 +59,8 @@ fn is_moving_behavior(behavior: &Behavior) -> bool {
 
 #[inline]
 fn can_attack(unit: &Unit) -> bool {
-    if unit.is_broken() {
+    // A drawn blade holsters the firearm (ADR 0017 §2); broken soldiers do not attack.
+    if unit.is_broken() || crate::melee::blade_out(unit) {
         return false;
     }
     match unit.combat.behavior {
@@ -77,11 +83,13 @@ fn can_attack(unit: &Unit) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ActionPriority {
-    Fire = 1,
-    Grenade = 2,
-    Ration = 3,
-    Water = 4,
-    Medical = 5,
+    ReloadTopUp = 1,
+    Fire = 2,
+    Reload = 3,
+    Grenade = 4,
+    Ration = 5,
+    Water = 6,
+    Medical = 7,
 }
 
 #[derive(Clone, Copy)]
@@ -221,7 +229,8 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         return None;
     }
     let weapon = weapon_spec(weapon_id);
-    if !u.inventory.can_use_item(weapon.ammo_item) {
+    // Magazine-less weapons check carried ammunition exactly as before (legacy-identical).
+    if !crate::magazine::can_fire(u, entry_id, weapon) {
         return None;
     }
     let moving_multiplier = if is_moving_behavior(&u.combat.behavior) {
@@ -268,9 +277,11 @@ fn propose_melee(ctx: &ActionContext<'_>) -> Option<Action> {
         .binary_search_by_key(&opponent_id, |x| x.placement.id)
         .ok()?;
     let target = &ctx.units[j];
+    let mut round_ready = false;
     if let Some((entry_id, weapon_id)) = u.inventory.held_weapon_entry() {
         let weapon = weapon_spec(weapon_id);
-        if u.combat.weapon_ready(entry_id) && u.inventory.can_use_item(weapon.ammo_item) {
+        round_ready = !crate::melee::blade_out(u) && crate::magazine::can_fire(u, entry_id, weapon);
+        if round_ready && u.combat.weapon_ready(entry_id) {
             if let Some(aim_height) = map::shot_aim_height_t(
                 ctx.terrain,
                 u.nav.position,
@@ -289,10 +300,19 @@ fn propose_melee(ctx: &ActionContext<'_>) -> Option<Action> {
             }
         }
     }
-    (u.melee.strike_cooldown == 0 && u.combat.attack_ready()).then_some(Action::Strike {
-        target_idx: j,
-        free: false,
-    })
+    // No round loaded: draw a carried blade if doctrine allows (ADR 0017 §3).
+    if !round_ready && !crate::melee::blade_out(u) && crate::melee::wants_cold_steel(u) {
+        if let Some(blade) = crate::melee::carried_blade(u) {
+            return u.combat.attack_ready().then_some(Action::DrawBlade(blade));
+        }
+    }
+    let can_strike = crate::melee::melee_spec(u, ctx.tick).is_some();
+    (can_strike && u.melee.strike_cooldown == 0 && u.combat.attack_ready()).then_some(
+        Action::Strike {
+            target_idx: j,
+            free: false,
+        },
+    )
 }
 
 /// Charging soldiers only fix a bayonet (doctrine `onCharge`); they neither fire nor use items.
@@ -301,19 +321,58 @@ fn propose_fix_bayonet(ctx: &ActionContext<'_>) -> Option<Action> {
     if u.doctrine.bayonet != BayonetPolicy::OnCharge || !u.combat.attack_ready() {
         return None;
     }
+    // Officers draw their blade for the charge (ADR 0017 §3).
+    if !crate::melee::blade_out(u) {
+        if let Some(blade) = crate::melee::carried_blade(u) {
+            return Some(Action::DrawBlade(blade));
+        }
+    }
     let bayonet = crate::melee::unfixed_bayonet(u)?;
     let (entry_id, _) = u.inventory.held_weapon_entry()?;
     Some(Action::FixBayonet { entry_id, bayonet })
 }
 
+/// Refill an empty magazine (ADR 0016 §3).
+fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    if !ctx.unit.combat.attack_ready() {
+        return None;
+    }
+    let plan = crate::magazine::plan(ctx.unit, false)?;
+    Some(ActionProposal {
+        priority: ActionPriority::Reload,
+        action: Action::Reload(plan),
+    })
+}
+
+/// Top up a partly filled per-round magazine while no enemy is in sight (ADR 0016 §3).
+fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    if !ctx.unit.combat.attack_ready() || !ctx.observed.is_empty() {
+        return None;
+    }
+    let plan = crate::magazine::plan(ctx.unit, true)?;
+    let per_round = ctx
+        .unit
+        .inventory
+        .held_weapon_spec()
+        .and_then(|w| w.magazine)
+        .is_some_and(|m| matches!(m.reload, crate::definitions::Reload::PerRound { .. }));
+    per_round.then_some(ActionProposal {
+        priority: ActionPriority::ReloadTopUp,
+        action: Action::Reload(plan),
+    })
+}
+
 type Proposer = fn(&ActionContext<'_>) -> Option<ActionProposal>;
 
-const PROPOSERS: [Proposer; 5] = [
+// Ordered from highest to lowest priority.
+const PROPOSERS: [Proposer; 7] = [
     propose_medical,
     propose_water,
     propose_ration,
     propose_grenade,
+    propose_reload,
     propose_fire,
+    propose_reload_top_up,
 ];
 
 fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
@@ -331,6 +390,17 @@ fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
     }
     if ctx.unit.combat.behavior == Behavior::Charging {
         return propose_fix_bayonet(ctx);
+    }
+    if crate::melee::blade_out(ctx.unit) && ctx.unit.combat.attack_ready() {
+        let nearest = ctx
+            .observed
+            .first()
+            .map(|&j| ctx.unit.nav.position.distance(ctx.units[j].nav.position));
+        if crate::melee::should_sheathe(ctx.unit, ctx.tick, nearest) {
+            if let Some(blade) = crate::melee::drawn_blade(ctx.unit, ctx.tick) {
+                return Some(Action::SheatheBlade(blade));
+            }
+        }
     }
     // Proposers are ordered from highest to lowest priority; select the highest-priority proposal.
     let mut best: Option<ActionProposal> = None;

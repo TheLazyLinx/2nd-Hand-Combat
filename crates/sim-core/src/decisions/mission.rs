@@ -7,18 +7,17 @@
 //! called, so pre-v5 decisions and fingerprints are unchanged.
 
 use super::{Decision, DecisionContext};
-use crate::{definitions::TUNING, types::*};
+use crate::types::*;
 
 #[inline]
 fn holding(ctx: &DecisionContext<'_>) -> bool {
     ctx.input.unit.doctrine.mission == Mission::Hold
 }
 
-/// Radius around the placement a `hold` unit may use. Provisional: `TUNING.reposition_radius`
-/// until the per-unit `TacticsSpec` lands (ADR 0016 §2).
+/// Radius around the placement a `hold` unit may use: its `TacticsSpec.reposition_radius`.
 #[inline]
-fn hold_radius() -> f64 {
-    TUNING.reposition_radius
+fn hold_radius(ctx: &DecisionContext<'_>) -> f64 {
+    ctx.input.unit.def.tactics.reposition_radius
 }
 
 /// True when the proposal is compatible with the unit's mission.
@@ -35,7 +34,7 @@ pub(super) fn allows(ctx: &DecisionContext<'_>, decision: &Decision) -> bool {
     let anchor = ctx.input.unit.placement.position;
     decision
         .goal
-        .is_none_or(|goal| goal.distance(anchor) <= hold_radius() + 1e-9)
+        .is_none_or(|goal| goal.distance(anchor) <= hold_radius(ctx) + 1e-9)
 }
 
 /// Mission fallback when no compatible proposal exists; `None` for `patrol` (use patrol logic).
@@ -45,7 +44,7 @@ pub(super) fn hold_position(ctx: &DecisionContext<'_>) -> Option<Decision> {
     }
     let me = ctx.input.unit;
     let anchor = me.placement.position;
-    if me.nav.position.distance(anchor) > hold_radius() {
+    if me.nav.position.distance(anchor) > hold_radius(ctx) {
         return Some(Decision::move_to(
             Behavior::Advancing,
             anchor,

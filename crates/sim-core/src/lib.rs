@@ -10,6 +10,7 @@ mod fog;
 mod groups;
 mod inventory;
 mod item_actions;
+mod magazine;
 mod map;
 mod melee;
 mod morale;

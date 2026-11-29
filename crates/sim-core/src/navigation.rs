@@ -796,10 +796,11 @@ impl Route {
         scratch: &mut SearchScratch,
         req: RouteRequest<'_>,
     ) {
-        let same_threat = self.threats.len() == req.threats.len()
-            && self.threats.iter().zip(req.threats).all(|(a, b)| {
-                a.distance(b.position) < crate::definitions::TUNING.threat_moved_distance
-            });
+        let same_threat =
+            self.threats.len() == req.threats.len()
+                && self.threats.iter().zip(req.threats).all(|(a, b)| {
+                    a.distance(b.position) < req.unit_def.tactics.threat_moved_distance
+                });
         if self.goal == Some(req.goal)
             && same_threat
             && self.preference == Some(req.preference)

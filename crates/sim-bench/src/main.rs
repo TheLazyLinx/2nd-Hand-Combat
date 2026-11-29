@@ -29,6 +29,11 @@ fn main() {
             };
             let results = run_benchmarks(&config);
             print!("{}", format_bench_table(&results, show_sweep_plan));
+            let (mean, worst) = sim_bench::scale1914::analysis_timing(if quick { 3 } else { 10 });
+            println!(
+                "
+Map Maker analysis, 384x256 1914 fixture: mean {mean:.1} ms, worst {worst:.1} ms"
+            );
         }
         "report" => {
             let seed_count = args

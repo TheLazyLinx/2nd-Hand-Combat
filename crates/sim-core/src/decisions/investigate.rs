@@ -2,7 +2,7 @@
 //! bounded search cost/radius, and marks unreachable memories investigated so units never stall.
 
 use super::{Decision, DecisionContext};
-use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*};
+use crate::{map, navigation::SearchScratch, types::*};
 
 pub(crate) enum InvestigateOutcome {
     Decision(Decision),
@@ -59,7 +59,7 @@ pub(crate) fn propose(
         return InvestigateOutcome::Unreachable;
     }
 
-    let max_radius = TUNING.investigate_max_radius;
+    let max_radius = me.def.tactics.investigate_max_radius;
     let spotting_range = me.def.spotting_range;
     let target_pos = memory.position;
     let target_def = memory.def;
@@ -68,9 +68,9 @@ pub(crate) fn propose(
     if let Some(goal) = scratch.run_dijkstra_first_matching(
         ctx.terrain,
         &params,
-        TUNING.investigate_max_cost,
+        me.def.tactics.investigate_max_cost,
         |p| {
-            p.distance(target_pos) <= spotting_range
+            p.distance(target_pos) <= spotting_range * target_def.conspicuity
                 && p.distance(start_pos) <= max_radius
                 && map::exposure_t(ctx.terrain, p, target_pos, me.def, target_def, false) > 0.0
         },

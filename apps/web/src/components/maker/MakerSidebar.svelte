@@ -163,14 +163,14 @@
       Width <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxWidth}
         bind:value={width}
       />
     </label><label>
       Height <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxHeight}
         bind:value={height}
       />
     </label><button onclick={() => (resizePreview = true)}>
@@ -208,14 +208,14 @@
       New map width <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxWidth}
         bind:value={newWidth}
       />
     </label><label>
       New map height <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxHeight}
         bind:value={newHeight}
       />
     </label><button
@@ -223,8 +223,8 @@
         !Number.isInteger(newHeight) ||
         newWidth < catalog.editorRules.minDimension ||
         newHeight < catalog.editorRules.minDimension ||
-        newWidth > catalog.editorRules.maxDimension ||
-        newHeight > catalog.editorRules.maxDimension}
+        newWidth > catalog.editorRules.maxWidth ||
+        newHeight > catalog.editorRules.maxHeight}
       onclick={onNewBlank}
     >
       New blank

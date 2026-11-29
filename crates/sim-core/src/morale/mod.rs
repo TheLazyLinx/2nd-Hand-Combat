@@ -179,9 +179,12 @@ fn charge_speed(unit: &Unit, tick: u32) -> f64 {
         .morale
         .as_ref()
         .is_some_and(|m| m.exertion >= crate::definitions::MELEE.charge_winded_exertion);
+    let on_charge = unit.doctrine.bayonet == crate::types::BayonetPolicy::OnCharge;
+    let blade_pending = crate::melee::carried_blade(unit).is_some()
+        && crate::melee::drawn_blade(unit, tick).is_none();
     let waiting_for_bayonet = crate::melee::fixing_bayonet(unit, tick)
-        || (unit.doctrine.bayonet == crate::types::BayonetPolicy::OnCharge
-            && crate::melee::unfixed_bayonet(unit).is_some());
+        || (on_charge && crate::melee::unfixed_bayonet(unit).is_some())
+        || (on_charge && blade_pending);
     if winded || waiting_for_bayonet {
         1.0
     } else {

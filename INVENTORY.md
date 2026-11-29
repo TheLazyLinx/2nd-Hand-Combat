@@ -54,7 +54,24 @@ Medical policies are Never, Out of contact (default), and Low HP. The health thr
 
 Scenario schema version 3 stores faction definitions, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, and full soldier doctrine (including `fireWhileMoving`). Version 1 and version 2 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 3. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
 
-### Close combat (test content only until the 1914 catalog)
+### August 1914 catalog
+
+New catalog entries model 1914 French and German infantry and officers at real scale ([ADR 0016](docs/decisions/0016-the-1914-setting-and-realistic-calibration.md), [ADR 0017](docs/decisions/0017-officer-sidearms-blades-and-weapon-switching.md)); legacy infantry and the legacy rifle are unchanged. Lengths and masses are sourced (ADR 0017 §8); ballistic, timing, and morale values are provisional.
+
+| Item | Mass as carried | Length | Notes |
+| --- | ---: | ---: | --- |
+| Lebel Mle 1886/93 | 4.24 kg | 1,303 mm | 8-round tube, reloaded one round at a time (2 s); range 400 m; damage 55 |
+| Épée bayonet Mle 1886 | 0.62 kg | 640 mm | 520 mm projection; fixed reach 1.97 m |
+| Gewehr 98 | 4.09 kg | 1,250 mm | 5-round stripper clip (4.5 s); range 400 m; damage 55 |
+| Seitengewehr 98 (long) | 0.75 kg | 650 mm | 520 mm projection; fixed reach 1.92 m |
+| Modèle 1892 revolver | 0.84 kg | 240 mm | 6 rounds; opening the cylinder (2 s) then each round (1.5 s); range 25 m |
+| Mauser C96 / C96 "Red 9" | 1.13 kg | 312 mm | 10-round charger (6 s); range 50 m; the Red 9 is a deliberate 1914 anachronism |
+| Sabre M1882 / Degen 1889 | 1.11 / 1.10 kg | 1,000 / 960 mm | one-handed; reach 1.80 / 1.77 m; drawn in 1 s, sheathed in 1.5 s |
+| Field dressing | 0.10 kg | — | heals 10 |
+
+Riflemen carry the rifle, 120 rounds, bayonet, entrenching tool, a field dressing, two rations, and two water. Officers carry a pistol, 24–40 rounds, a blade, a field dressing, a ration, and water. A magazine is filled from carried rounds before battle. Officers draw the blade for a charge, or in contact with an empty pistol, under the `bayonet` ("cold steel") doctrine; while drawn the pistol cannot fire.
+
+### Close combat
 
 Weapons may carry a melee mode (butt stroke) and a list of compatible bayonets ([ADR 0015](docs/decisions/0015-melee-and-the-bayonet-charge.md)). Fixing a bayonet is a timed action that occupies the action cooldown; `bayonet` doctrine `fixed` fixes it before the battle. In close-combat contact a soldier fires point-blank through normal ballistics when a round is ready, otherwise strikes; strikes succeed with `A / (A + D / n)` where `n` is the number of enemies on the defender, and leaving an enemy's reach grants it one free strike. The legacy `rifle` has no melee mode and no bayonet, so legacy battles are unchanged.
 

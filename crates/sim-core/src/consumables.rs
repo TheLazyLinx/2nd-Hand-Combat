@@ -11,6 +11,15 @@ pub(crate) const GRENADE_THROW_DISPERSION_MOA: f64 = TUNING.grenade_throw_disper
 pub(crate) const MEDICAL_HEAL: f64 = TUNING.medical_heal;
 pub(crate) const NEED_USE_THRESHOLD: f64 = TUNING.need_use_threshold;
 pub(crate) const NEED_RESTORE: f64 = TUNING.need_restore;
+
+/// Healing for a medical item: the field dressing heals less than the legacy kit (ADR 0016 §5).
+pub(crate) fn heal_amount(item: crate::inventory::ItemId) -> f64 {
+    if item == crate::definitions::ww1::ITEM_FIELD_DRESSING {
+        crate::definitions::ww1::FIELD_DRESSING_HEAL
+    } else {
+        MEDICAL_HEAL
+    }
+}
 pub(crate) fn catalog() -> BTreeMap<String, ItemUseProperties> {
     let mut result = BTreeMap::new();
     result.insert(
@@ -27,6 +36,13 @@ pub(crate) fn catalog() -> BTreeMap<String, ItemUseProperties> {
         "medical-supply".into(),
         ItemUseProperties {
             heal_amount: Some(MEDICAL_HEAL),
+            ..ItemUseProperties::new(ItemUseKind::Medical)
+        },
+    );
+    result.insert(
+        "field-dressing".into(),
+        ItemUseProperties {
+            heal_amount: Some(crate::definitions::ww1::FIELD_DRESSING_HEAL),
             ..ItemUseProperties::new(ItemUseKind::Medical)
         },
     );

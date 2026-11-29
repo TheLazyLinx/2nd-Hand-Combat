@@ -78,7 +78,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         }
     }
 
-    let radius = TUNING.reposition_radius;
+    let radius = me.def.tactics.reposition_radius;
     let map = ctx.terrain.map;
     let width = ctx.terrain.cache.width;
     let (x0, x1, y0, y1) = grid_window(map, me.nav.position, radius);

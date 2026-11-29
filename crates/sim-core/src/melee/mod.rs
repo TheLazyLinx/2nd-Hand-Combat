@@ -10,14 +10,19 @@
 //! - Strike randomness is drawn by combat from the battle RNG in unit-index (= ID) order, and
 //!   strike damage joins the same simultaneous damage pass as shots and blasts.
 
+mod blade;
 mod strike;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use blade::{
+    blade_out, carried_blade, draw_at_start, drawn_blade, should_sheathe, start_drawing,
+    start_sheathing, wants_cold_steel,
+};
 pub(crate) use strike::resolve_strike;
 
 use crate::{
-    definitions::{bayonet_spec, BayonetSpec, MeleeSpec, MELEE, STEP},
+    definitions::{bayonet_spec, BayonetSpec, Grip, MeleeSpec, MELEE, STEP},
     spatial::SpatialGrid,
     types::*,
     unit::Unit,
@@ -36,6 +41,8 @@ pub(crate) struct MeleeState {
     pub free_strike: Option<usize>,
     /// The next strike is the first after arriving by charge.
     pub charge_bonus: bool,
+    /// Last tick the unit was charging or in contact (blade sheathing, ADR 0017 §3).
+    pub engaged_tick: u32,
 }
 
 /// Bayonet currently fixed (and finished fixing) on the held weapon.
@@ -85,18 +92,73 @@ pub(crate) fn unfixed_bayonet(unit: &Unit) -> Option<&'static BayonetSpec> {
 
 /// Effective melee mode: the fixed bayonet, else the held weapon's butt stroke.
 pub(crate) fn melee_spec(unit: &Unit, tick: u32) -> Option<MeleeSpec> {
+    if let Some(blade) = drawn_blade(unit, tick) {
+        return Some(blade.melee);
+    }
+    if blade_out(unit) {
+        return None; // still drawing
+    }
     if let Some(bayonet) = fixed_bayonet(unit, tick) {
         return Some(bayonet.melee);
     }
     unit.inventory.held_weapon_spec().and_then(|w| w.melee)
 }
 
-/// True when the held weapon supports close combat at all.
+/// Edge-to-edge melee reach (metres) derived from real weapon lengths and the soldier's body
+/// (ADR 0017 §8): the tip's distance from the attacker's centre minus its body radius.
+pub(crate) fn reach(unit: &Unit, tick: u32) -> Option<f64> {
+    let spec = melee_spec(unit, tick)?;
+    if let Some(blade) = drawn_blade(unit, tick) {
+        let blade_m = blade.blade_length_mm as f64 / 1000.0;
+        return Some(tip_distance(unit, spec.grip, 0.0, 0.0, blade_m) - unit.def.body_radius);
+    }
+    let weapon = unit.inventory.held_weapon_entry().map(|(_, w)| w);
+    let rifle_m = weapon
+        .and_then(crate::inventory::weapon_item)
+        .map_or(0.0, |item| item.length_mm as f64 / 1000.0);
+    let projection_m = fixed_bayonet(unit, tick).map_or(0.0, |b| b.projection_mm as f64 / 1000.0);
+    Some(tip_distance(unit, spec.grip, rifle_m, projection_m, 0.0) - unit.def.body_radius)
+}
+
+/// Tip distance from the body centre for a grip (ADR 0017 §8 table).
+fn tip_distance(unit: &Unit, grip: Grip, rifle_m: f64, projection_m: f64, blade_m: f64) -> f64 {
+    let body = unit.def;
+    match grip {
+        Grip::TwoHandThrust => {
+            rifle_m + projection_m - MELEE.rear_grip_from_butt_m
+                + MELEE.two_hand_extension_m
+                + MELEE.lunge_m
+        }
+        Grip::ButtStroke => {
+            body.shoulder_offset_m + body.arm_length_m + MELEE.butt_stroke_fraction * rifle_m
+        }
+        Grip::OneHandCut => {
+            body.shoulder_offset_m
+                + body.arm_length_m
+                + blade_m
+                + MELEE.guard_to_hand_m
+                + MELEE.lunge_m
+        }
+    }
+}
+
+/// Reach the unit could bring to bear: its current reach, or a carried blade's reach when
+/// doctrine allows drawing it (used for contact before the blade is out).
+fn potential_reach(unit: &Unit, tick: u32) -> Option<f64> {
+    reach(unit, tick).or_else(|| {
+        let blade = carried_blade(unit).filter(|_| wants_cold_steel(unit))?;
+        let blade_m = blade.blade_length_mm as f64 / 1000.0;
+        Some(tip_distance(unit, blade.melee.grip, 0.0, 0.0, blade_m) - unit.def.body_radius)
+    })
+}
+
+/// True when the unit can fight hand to hand: a melee-capable weapon or a carried blade.
 #[inline]
 pub(crate) fn can_melee(unit: &Unit) -> bool {
     unit.inventory
         .held_weapon_spec()
         .is_some_and(|w| w.melee.is_some())
+        || carried_blade(unit).is_some()
 }
 
 /// Spatial query radius covering the longest possible reach plus two body radii; `0.0` when no
@@ -106,15 +168,23 @@ pub(crate) fn query_radius(units: &[Unit]) -> f64 {
     let mut body: f64 = 0.0;
     for u in units {
         body = body.max(u.standing_def.body_radius);
-        let Some(weapon) = u.inventory.held_weapon_spec() else {
+        if let Some(blade) = carried_blade(u) {
+            let blade_m = blade.blade_length_mm as f64 / 1000.0;
+            reach = reach.max(tip_distance(u, blade.melee.grip, 0.0, 0.0, blade_m));
+        }
+        let Some((_, weapon_id)) = u.inventory.held_weapon_entry() else {
             continue;
         };
+        let weapon = crate::definitions::weapon_spec(weapon_id);
+        let rifle_m = crate::inventory::weapon_item(weapon_id)
+            .map_or(0.0, |item| item.length_mm as f64 / 1000.0);
         if let Some(m) = weapon.melee {
-            reach = reach.max(m.reach_m);
+            reach = reach.max(tip_distance(u, m.grip, rifle_m, 0.0, 0.0));
         }
         for &item in weapon.compatible_bayonets {
             if let Some(b) = bayonet_spec(item) {
-                reach = reach.max(b.melee.reach_m);
+                let projection = b.projection_mm as f64 / 1000.0;
+                reach = reach.max(tip_distance(u, b.melee.grip, rifle_m, projection, 0.0));
             }
         }
     }
@@ -261,6 +331,9 @@ pub(crate) fn update_contacts(
         if scan.contact && u.combat.behavior == Behavior::Charging {
             u.melee.charge_bonus = true;
         }
+        if scan.contact || u.combat.behavior == Behavior::Charging {
+            u.melee.engaged_tick = tick;
+        }
         if scan.contact && u.combat.behavior != Behavior::Melee {
             u.combat.behavior = Behavior::Melee;
             u.nav.goal = None;
@@ -281,8 +354,8 @@ pub(crate) fn update_contacts(
         if !new_pairs.contains(&j) || units[j].melee.opponent != Some(units[i].placement.id) {
             continue;
         }
-        let reach_i = melee_spec(&units[i], tick).map_or(0.0, |m| m.reach_m);
-        let reach_j = melee_spec(&units[j], tick).map_or(0.0, |m| m.reach_m);
+        let reach_i = reach(&units[i], tick).unwrap_or(0.0);
+        let reach_j = reach(&units[j], tick).unwrap_or(0.0);
         let shorter = reach_i < reach_j - 1e-9
             || ((reach_i - reach_j).abs() <= 1e-9 && units[i].placement.id > units[j].placement.id);
         if shorter {
@@ -303,7 +376,7 @@ fn scan(
     if !u.can_act() {
         return None;
     }
-    let my_reach = melee_spec(u, tick)?.reach_m;
+    let my_reach = potential_reach(u, tick)?;
     let pos = u.nav.position;
     let faction = u.placement.faction;
     let mut out = ContactScan {
@@ -321,7 +394,7 @@ fn scan(
             return;
         }
         let edge = entry.position.distance(pos) - u.def.body_radius - other.def.body_radius;
-        let their_reach = melee_spec(other, tick).map_or(0.0, |m| m.reach_m);
+        let their_reach = potential_reach(other, tick).unwrap_or(0.0);
         if edge <= my_reach.max(their_reach) {
             out.contact = true;
         }

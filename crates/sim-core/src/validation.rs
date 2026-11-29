@@ -113,12 +113,12 @@ fn loadout_error_message(error: InventoryError) -> &'static str {
 fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
     let r = crate::definitions::editor_rules();
     let m = &s.map;
-    if !(r.min_dimension..=r.max_dimension).contains(&m.width)
-        || !(r.min_dimension..=r.max_dimension).contains(&m.height)
+    if !(r.min_dimension..=r.max_width).contains(&m.width)
+        || !(r.min_dimension..=r.max_height).contains(&m.height)
     {
         return Some((
             IssueCode::InvalidMapDimensions,
-            "Map dimensions must be between 1 and 128.",
+            "Map width must be between 1 and 384 and height between 1 and 256.",
         ));
     }
     let area = (m.width * m.height) as usize;

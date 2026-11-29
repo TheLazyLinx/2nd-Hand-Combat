@@ -676,6 +676,7 @@ mod ts_export_tests {
                 ItemCategory::Grenade,
                 ItemCategory::Tool,
                 ItemCategory::Bayonet,
+                ItemCategory::Blade,
                 ItemCategory::Medical,
                 ItemCategory::Ration,
                 ItemCategory::Water,

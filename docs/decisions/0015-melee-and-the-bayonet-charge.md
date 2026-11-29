@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phase 15 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (reach derived from real weapon dimensions instead of hand-set `reach_m`)
 - **Related:** [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [INVENTORY.md](../../INVENTORY.md)
 
 ## Context

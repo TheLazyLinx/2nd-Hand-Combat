@@ -157,24 +157,24 @@ Per-unit constants live in a `MoraleSpec` on `UnitSpec`, with all values provisi
 | `lebel-1886` rifle | 8-round tube magazine, **reloaded one round at a time** (slow); aimed-fire cooldown ≈ 3–4 s; effective range ≈ 400 m; mechanical spread ≈ 3–5 MOA |
 | `gewehr-98` rifle | 5-round internal magazine, **stripper-clip reload** (≈ 4–5 s per clip); aimed-fire cooldown ≈ 3 s; effective range ≈ 400 m; mechanical spread ≈ 3–5 MOA |
 | Ammunition | Separate `8mm-lebel` and `792-mauser` cartridge items (`ammo_item` is already per weapon) |
-| Bayonets | `lebel-bayonet` (long épée bayonet, the reach advantage) and `sg-98-05-bayonet` (shorter). Reach and lengths are provisional; verify them before finalizing. |
+| Bayonets | `lebel-bayonet` (long épée bayonet) and `sg-98-bayonet` (long Seitengewehr 98, owner's choice on 29 November 2026; ADR 0017 §8 supersedes `sg-98-05-bayonet`). Reach and lengths are provisional; verify them before finalizing. |
 | Damage | A full-power rifle hit should usually take a soldier out of the fight: provisionally about 55 against 100 HP. Revisit with the doctrine report. A real wound model is a later sprint. |
 | 1914 loadouts | Rifle, about 120 rounds, bayonet, entrenching tool, field dressing, ration, water. **No grenades.** It must fit within the weight and volume limits. |
 
 ### Engine changes
 
-- [ ] **Magazines and reloading** on `WeaponSpec` (`magazine_capacity`, plus `reload: PerRound { seconds } | Clip { rounds, seconds }`) and `WeaponState` (`loaded`). The legacy `rifle` keeps no-magazine behaviour, so fingerprints don't change.
-- [ ] **Conspicuity** on `UnitSpec`, applied in detection (`detectable_t` and the spotting path) as a multiplier on effective spotting range or concealment.
-- [ ] **`TacticsSpec`** move (D3), with oracles and fingerprints verified unchanged.
-- [ ] **Map cap 384 × 256** (D4): update `editor_rules().max_dimension` (or split it into a max width and max height), the validation message, `MAP_MAKER.md`, and, after approval, `MVP.md` and `README.md`.
-- [ ] **Benchmarks:** add a `384x256` open map and a 1914 scenario fixture to `sim-bench`. Report the mean, p99, and worst step, plus Map Maker analysis time. **Measure, don't assume:** if the analysis exceeds 100 ms, or browser-proxy steps exceed 50 ms worst-case, stop and report the options (for example, staggering perception for distant pairs) before optimizing.
+- [x] **Magazines and reloading** on `WeaponSpec` (`magazine_capacity`, plus `reload: PerRound { seconds } | Clip { rounds, seconds }`) and `WeaponState` (`loaded`). The legacy `rifle` keeps no-magazine behaviour, so fingerprints don't change.
+- [x] **Conspicuity** on `UnitSpec`, applied in detection (`detectable_t` and the spotting path) as a multiplier on effective spotting range or concealment.
+- [x] **`TacticsSpec`** move (D3), with oracles and fingerprints verified unchanged.
+- [ ] (code done; `MVP.md` / `README.md` awaiting approval) **Map cap 384 × 256** (D4): update `editor_rules().max_dimension` (or split it into a max width and max height), the validation message, `MAP_MAKER.md`, and, after approval, `MVP.md` and `README.md`.
+- [ ] (added; the 1914 fixture **fails the 20 ms gate**, options reported 29 November 2026) **Benchmarks:** add a `384x256` open map and a 1914 scenario fixture to `sim-bench`. Report the mean, p99, and worst step, plus Map Maker analysis time. **Measure, don't assume:** if the analysis exceeds 100 ms, or browser-proxy steps exceed 50 ms worst-case, stop and report the options (for example, staggering perception for distant pairs) before optimizing.
 
 ### Tests
 
-- [ ] The Gewehr 98 fires 5 rounds and then does a clip reload; the Lebel fires 8 and then reloads round by round. Sustained fire over 60 s differs accordingly.
-- [ ] With the same terrain and range, a French soldier is spotted at a longer range than a German one.
-- [ ] Legacy oracles and every baseline fingerprint (`crates/sim-bench/fingerprints.json`, currently 15 scenarios × 10 seeds) are unchanged after the `TacticsSpec` move.
-- [ ] A 384 × 256 map validates and analyzes. Larger maps are rejected with a clear issue.
+- [x] The Gewehr 98 fires 5 rounds and then does a clip reload; the Lebel fires 8 and then reloads round by round. Sustained fire over 60 s differs accordingly.
+- [x] With the same terrain and range, a French soldier is spotted at a longer range than a German one.
+- [x] Legacy oracles and every baseline fingerprint (`crates/sim-bench/fingerprints.json`, currently 15 scenarios × 10 seeds) are unchanged after the `TacticsSpec` move.
+- [x] A 384 × 256 map validates and analyzes. Larger maps are rejected with a clear issue.
 
 ---
 
@@ -234,7 +234,7 @@ State the UI and renderer plan briefly before building it.
 | --- | --- |
 | End of Phase 13 | Approve ADRs 0014–0016 |
 | Phase 14 | Schema v5 bump (D5); any change to the compact snapshot layout gets an explicit note |
-| Before Phase 16 | Approve ADR 0017 (sidearms, blades, weapon switching, `bayonet` → cold-steel meaning change) |
+| Before Phase 16 | Approve ADR 0017 (sidearms, blades, weapon switching, `bayonet` → cold-steel meaning change) — approved 29 November 2026, with reach derived from real weapon dimensions (§8) |
 | Phase 16 | `MVP.md` / `README.md` edits for the map cap (D4) |
 | Phase 18 | Any regenerated or new sprite asset (register in `ASSETS.md`) |
 | Any phase | Any fingerprint change, loosened tolerance, or deleted test |

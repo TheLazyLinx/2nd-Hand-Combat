@@ -20,13 +20,15 @@ pub(crate) const ITEM_ENTRENCHING_TOOL: ItemId = ItemId(3);
 pub(crate) const ITEM_MEDICAL_SUPPLY: ItemId = ItemId(4);
 pub(crate) const ITEM_RATION: ItemId = ItemId(5);
 pub(crate) const ITEM_WATER: ItemId = ItemId(6);
+// Indices 7..=21 are the 1914 catalog (`definitions::ww1`); test items follow.
 #[cfg(test)]
-pub(crate) const ITEM_TEST_CARBINE: ItemId = ItemId(7);
+pub(crate) const ITEM_TEST_CARBINE: ItemId = ItemId(22);
 #[cfg(test)]
-pub(crate) const ITEM_TEST_BAYONET_RIFLE: ItemId = ItemId(8);
+pub(crate) const ITEM_TEST_BAYONET_RIFLE: ItemId = ItemId(23);
 #[cfg(test)]
-pub(crate) const ITEM_TEST_BAYONET: ItemId = ItemId(9);
+pub(crate) const ITEM_TEST_BAYONET: ItemId = ItemId(24);
 
+#[derive(Clone, Copy)]
 pub(crate) struct ItemSpec {
     pub id: &'static str,
     pub name: &'static str,
@@ -35,6 +37,10 @@ pub(crate) struct ItemSpec {
     pub volume: u32,
     pub hands: u32,
     pub weapon: Option<WeaponId>,
+    /// Physical length (mm) for melee reach and future terrain collision (ADR 0017 §8).
+    pub length_mm: u32,
+    /// Largest cross-section, "bulk" (mm); reserved for future collision (ADR 0017 §8).
+    pub width_mm: u32,
 }
 
 const ITEM_SPEC_RIFLE: ItemSpec = ItemSpec {
@@ -45,6 +51,8 @@ const ITEM_SPEC_RIFLE: ItemSpec = ItemSpec {
     volume: 6000,
     hands: 2,
     weapon: Some(WEAPON_RIFLE),
+    length_mm: 1250,
+    width_mm: 130,
 };
 const ITEM_SPEC_RIFLE_AMMO: ItemSpec = ItemSpec {
     id: "rifle-ammo",
@@ -54,6 +62,8 @@ const ITEM_SPEC_RIFLE_AMMO: ItemSpec = ItemSpec {
     volume: 15,
     hands: 0,
     weapon: None,
+    length_mm: 70,
+    width_mm: 12,
 };
 const ITEM_SPEC_FRAG_GRENADE: ItemSpec = ItemSpec {
     id: "frag-grenade",
@@ -63,6 +73,8 @@ const ITEM_SPEC_FRAG_GRENADE: ItemSpec = ItemSpec {
     volume: 400,
     hands: 1,
     weapon: None,
+    length_mm: 130,
+    width_mm: 60,
 };
 const ITEM_SPEC_ENTRENCHING_TOOL: ItemSpec = ItemSpec {
     id: "entrenching-tool",
@@ -72,6 +84,8 @@ const ITEM_SPEC_ENTRENCHING_TOOL: ItemSpec = ItemSpec {
     volume: 1000,
     hands: 2,
     weapon: None,
+    length_mm: 600,
+    width_mm: 150,
 };
 const ITEM_SPEC_MEDICAL_SUPPLY: ItemSpec = ItemSpec {
     id: "medical-supply",
@@ -81,6 +95,8 @@ const ITEM_SPEC_MEDICAL_SUPPLY: ItemSpec = ItemSpec {
     volume: 600,
     hands: 2,
     weapon: None,
+    length_mm: 150,
+    width_mm: 100,
 };
 const ITEM_SPEC_RATION: ItemSpec = ItemSpec {
     id: "ration",
@@ -90,6 +106,8 @@ const ITEM_SPEC_RATION: ItemSpec = ItemSpec {
     volume: 800,
     hands: 1,
     weapon: None,
+    length_mm: 150,
+    width_mm: 80,
 };
 const ITEM_SPEC_WATER: ItemSpec = ItemSpec {
     id: "water",
@@ -99,6 +117,8 @@ const ITEM_SPEC_WATER: ItemSpec = ItemSpec {
     volume: 500,
     hands: 1,
     weapon: None,
+    length_mm: 250,
+    width_mm: 90,
 };
 #[cfg(test)]
 const ITEM_SPEC_TEST_CARBINE: ItemSpec = ItemSpec {
@@ -109,6 +129,8 @@ const ITEM_SPEC_TEST_CARBINE: ItemSpec = ItemSpec {
     volume: 4500,
     hands: 2,
     weapon: Some(WEAPON_TEST_CARBINE),
+    length_mm: 1000,
+    width_mm: 120,
 };
 
 #[cfg(test)]
@@ -120,6 +142,8 @@ const ITEM_SPEC_TEST_BAYONET_RIFLE: ItemSpec = ItemSpec {
     volume: 6000,
     hands: 2,
     weapon: Some(WEAPON_TEST_BAYONET_RIFLE),
+    length_mm: 1250,
+    width_mm: 130,
 };
 #[cfg(test)]
 const ITEM_SPEC_TEST_BAYONET: ItemSpec = ItemSpec {
@@ -130,10 +154,12 @@ const ITEM_SPEC_TEST_BAYONET: ItemSpec = ItemSpec {
     volume: 400,
     hands: 0,
     weapon: None,
+    length_mm: 500,
+    width_mm: 30,
 };
 
 #[cfg(not(test))]
-const ITEMS: [ItemSpec; 7] = [
+const ITEMS: [ItemSpec; 22] = [
     ITEM_SPEC_RIFLE,
     ITEM_SPEC_RIFLE_AMMO,
     ITEM_SPEC_FRAG_GRENADE,
@@ -141,10 +167,25 @@ const ITEMS: [ItemSpec; 7] = [
     ITEM_SPEC_MEDICAL_SUPPLY,
     ITEM_SPEC_RATION,
     ITEM_SPEC_WATER,
+    crate::definitions::ww1::ITEMS[0],
+    crate::definitions::ww1::ITEMS[1],
+    crate::definitions::ww1::ITEMS[2],
+    crate::definitions::ww1::ITEMS[3],
+    crate::definitions::ww1::ITEMS[4],
+    crate::definitions::ww1::ITEMS[5],
+    crate::definitions::ww1::ITEMS[6],
+    crate::definitions::ww1::ITEMS[7],
+    crate::definitions::ww1::ITEMS[8],
+    crate::definitions::ww1::ITEMS[9],
+    crate::definitions::ww1::ITEMS[10],
+    crate::definitions::ww1::ITEMS[11],
+    crate::definitions::ww1::ITEMS[12],
+    crate::definitions::ww1::ITEMS[13],
+    crate::definitions::ww1::ITEMS[14],
 ];
 
 #[cfg(test)]
-const ITEMS: [ItemSpec; 10] = [
+const ITEMS: [ItemSpec; 25] = [
     ITEM_SPEC_RIFLE,
     ITEM_SPEC_RIFLE_AMMO,
     ITEM_SPEC_FRAG_GRENADE,
@@ -152,6 +193,21 @@ const ITEMS: [ItemSpec; 10] = [
     ITEM_SPEC_MEDICAL_SUPPLY,
     ITEM_SPEC_RATION,
     ITEM_SPEC_WATER,
+    crate::definitions::ww1::ITEMS[0],
+    crate::definitions::ww1::ITEMS[1],
+    crate::definitions::ww1::ITEMS[2],
+    crate::definitions::ww1::ITEMS[3],
+    crate::definitions::ww1::ITEMS[4],
+    crate::definitions::ww1::ITEMS[5],
+    crate::definitions::ww1::ITEMS[6],
+    crate::definitions::ww1::ITEMS[7],
+    crate::definitions::ww1::ITEMS[8],
+    crate::definitions::ww1::ITEMS[9],
+    crate::definitions::ww1::ITEMS[10],
+    crate::definitions::ww1::ITEMS[11],
+    crate::definitions::ww1::ITEMS[12],
+    crate::definitions::ww1::ITEMS[13],
+    crate::definitions::ww1::ITEMS[14],
     ITEM_SPEC_TEST_CARBINE,
     ITEM_SPEC_TEST_BAYONET_RIFLE,
     ITEM_SPEC_TEST_BAYONET,
@@ -160,6 +216,11 @@ const ITEMS: [ItemSpec; 10] = [
 #[inline]
 pub(crate) fn item_spec(id: ItemId) -> &'static ItemSpec {
     &ITEMS[id.0]
+}
+
+/// The catalog item that carries a weapon (for its physical length).
+pub(crate) fn weapon_item(weapon: WeaponId) -> Option<&'static ItemSpec> {
+    ITEMS.iter().find(|item| item.weapon == Some(weapon))
 }
 
 pub(crate) fn item_id_by_str(id: &str) -> Result<ItemId, InventoryError> {
@@ -180,6 +241,8 @@ pub(crate) fn items() -> Vec<ItemDefinition> {
             mass_grams: d.mass,
             volume_ml: d.volume,
             hands_required: d.hands,
+            length_mm: d.length_mm,
+            width_mm: d.width_mm,
             weapon_id: d
                 .weapon
                 .map(|w| crate::definitions::weapon_spec(w).id.to_owned()),
@@ -434,6 +497,14 @@ impl Inventory {
             .iter()
             .filter(|e| e.item == item)
             .fold(0u32, |acc, e| acc.saturating_add(e.quantity))
+    }
+
+    /// Carried items in the `Blade` category (sabres and swords, ADR 0017).
+    pub(crate) fn blade_items(&self) -> impl Iterator<Item = ItemId> + '_ {
+        self.entries
+            .iter()
+            .filter(|e| e.quantity > 0 && item_spec(e.item).category == ItemCategory::Blade)
+            .map(|e| e.item)
     }
 
     pub(crate) fn weapon_entries(&self) -> Vec<(u32, WeaponId)> {

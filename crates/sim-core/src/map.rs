@@ -460,7 +460,8 @@ pub(crate) fn detectable_t(
     revealed: bool,
 ) -> bool {
     let distance = a.distance(b);
-    let spotting_range = observer.spotting_range;
+    // Conspicuity scales the observer's budget against this target (`* 1.0` for legacy).
+    let spotting_range = observer.spotting_range * target.conspicuity;
     if distance > spotting_range {
         return false;
     }
@@ -502,7 +503,7 @@ pub(crate) fn exposure_t(
     revealed: bool,
 ) -> f64 {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range;
+    let spotting_range = shooter.spotting_range * target.conspicuity;
     if distance > spotting_range {
         return 0.0;
     }
@@ -545,7 +546,7 @@ pub(crate) fn shot_aim_height_t(
     revealed: bool,
 ) -> Option<f64> {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range;
+    let spotting_range = shooter.spotting_range * target.conspicuity;
     if distance > spotting_range {
         return None;
     }

@@ -72,7 +72,7 @@
   oninput={(e) => onChange('chargeDistance', Number(e.currentTarget.value))}
 />
 
-{@render head('bayonet', 'bayonet', 'Bayonet')}
+{@render head('bayonet', 'bayonet', 'Bayonet / sabre')}
 <select
   id={tid('bayonet')}
   data-testid={tid('bayonet')}
@@ -80,9 +80,7 @@
   value={effective.bayonet}
   onchange={(e) => onChange('bayonet', e.currentTarget.value as Doctrine['bayonet'])}
 >
-  <option value="never">Never fix</option><option value="onCharge">Fix when charging</option><option
-    value="fixed"
-  >
-    Fixed from the start
-  </option>
+  <option value="never">Never</option><option value="onCharge">
+    Fix / draw when charging
+  </option><option value="fixed"> Fixed from the start </option>
 </select>

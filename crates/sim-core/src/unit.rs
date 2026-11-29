@@ -277,6 +277,11 @@ pub(crate) struct WeaponState {
     pub bayonet: Option<ItemId>,
     /// Tick from which the fixed bayonet is ready.
     pub bayonet_ready: u32,
+    /// Rounds in the magazine (ADR 0016 §3); unused for magazine-less weapons.
+    pub loaded: u32,
+    /// A per-round reload with setup (revolver cylinder open) is in progress: the weapon cannot
+    /// fire until it is full or carried rounds run out (ADR 0017 §4).
+    pub reload_in_progress: bool,
 }
 
 #[derive(Clone)]
@@ -287,6 +292,8 @@ pub(crate) struct CombatState {
     pub action_cooldown: u32,
     pub revealed_until: u32,
     pub last_medical: Option<u32>,
+    /// Drawn blade and the tick it is fully drawn (ADR 0017 §2); `None` = firearm in use.
+    pub blade: Option<(ItemId, u32)>,
 }
 
 impl CombatState {
@@ -300,6 +307,8 @@ impl CombatState {
                 cooldown: 0,
                 bayonet: None,
                 bayonet_ready: 0,
+                loaded: 0,
+                reload_in_progress: false,
             })
             .collect();
         Self {
@@ -309,6 +318,7 @@ impl CombatState {
             action_cooldown: 0,
             revealed_until: 0,
             last_medical: None,
+            blade: None,
         }
     }
 
@@ -429,18 +439,15 @@ impl Unit {
         crate::sustainment::factor(self.sustainment.nutrition, self.sustainment.hydration)
     }
 
-    /// True when the unit's currently equipped weapon has zero ammunition remaining.
+    /// True when the unit's currently equipped weapon has zero ammunition remaining
+    /// (loaded plus carried; equals the carried count for magazine-less weapons).
     pub(crate) fn is_out_of_ammo(&self) -> bool {
-        self.inventory
-            .held_weapon_spec()
-            .is_some_and(|weapon| self.inventory.count_item(weapon.ammo_item) == 0)
+        self.inventory.held_weapon_spec().is_some() && crate::magazine::rounds_available(self) == 0
     }
 
     /// True when the unit's currently equipped weapon still has ammunition available.
     pub(crate) fn has_weapon_ammo(&self) -> bool {
-        self.inventory
-            .held_weapon_spec()
-            .is_some_and(|weapon| self.inventory.count_item(weapon.ammo_item) > 0)
+        self.inventory.held_weapon_spec().is_some() && crate::magazine::rounds_available(self) > 0
     }
 
     /// Effective engagement distance capped by the currently held weapon's range.
@@ -490,7 +497,7 @@ impl Unit {
             }
         };
         let combat = CombatState::from_inventory(&inventory);
-        Ok(Self {
+        let mut unit = Self {
             vitals: Vitals {
                 hp: def.max_hp,
                 max_hp: def.max_hp,
@@ -518,7 +525,9 @@ impl Unit {
             needs_decision: true,
             morale: def.morale.map(MoraleState::new),
             melee: MeleeState::default(),
-        })
+        };
+        crate::magazine::fill_at_start(&mut unit);
+        Ok(unit)
     }
 
     #[cfg(test)]

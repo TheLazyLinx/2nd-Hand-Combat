@@ -226,9 +226,10 @@ fn disengaging_gives_the_adjacent_enemy_a_free_strike() {
     }
     let tick = free_at.expect("the withdrawing soldier draws a free strike");
     let gap = unit(&b, 1).nav.position.distance(unit(&b, 2).nav.position) - 0.5;
+    let reach = melee::reach(unit(&b, 1), tick).expect("bayonet reach");
     assert!(
-        gap > 1.6,
-        "the strike came as it left reach (edge gap {gap:.2} m at tick {tick})"
+        gap > reach,
+        "the strike came as it left reach (edge gap {gap:.2} m > reach {reach:.2} m at tick {tick})"
     );
 }
 

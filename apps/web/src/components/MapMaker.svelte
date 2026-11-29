@@ -649,8 +649,8 @@
       !Number.isInteger(height) ||
       width < catalog.editorRules.minDimension ||
       height < catalog.editorRules.minDimension ||
-      width > catalog.editorRules.maxDimension ||
-      height > catalog.editorRules.maxDimension
+      width > catalog.editorRules.maxWidth ||
+      height > catalog.editorRules.maxHeight
     )
       return;
     edit((d) => {

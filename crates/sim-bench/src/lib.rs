@@ -3,3 +3,4 @@
 pub mod bench;
 pub mod doctrine_suite;
 pub mod metrics;
+pub mod scale1914;

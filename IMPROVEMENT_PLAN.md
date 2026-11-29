@@ -318,6 +318,27 @@ The differences go both ways (−10% to +13%), consistent with quick-run noise; 
 
 Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured margins: the lone defender lost in 10/10 seeds; fire into a melee hit the friend 6 times in 55 shots; Steady led defenders broke less often than Shaken leaderless ones in 10/10 seeds (0–1 vs 4–6 of 6 broke), and a no-charge control broke none, so the difference comes from the shock check. All 15 × 10 legacy fingerprints and the oracles are unchanged; melee and shock work is skipped entirely in legacy battles (`query_radius == 0`, no seen chargers).
 
+### Sprint D Phase 16 — August 1914 materials and realistic scale (in progress)
+
+- [x] `TacticsSpec` per unit (legacy values identical: fingerprints and oracles unchanged).
+- [x] Physical dimensions on items, bayonets, and blades; melee reach derived from real lengths and body geometry (ADR 0017 §8).
+- [x] Magazines and reloading (`magazine.rs`): Lebel 8-round tube by single rounds, Gewehr 98 5-round clip, Modèle 1892 cylinder (open once, load all six), C96 / Red 9 10-round charger.
+- [x] Conspicuity on unit specs, applied to spotting budgets.
+- [x] Officer blades and weapon switching (`melee/blade.rs`, ADR 0017); `bayonet` doctrine as "cold steel".
+- [x] 1914 catalog (`definitions/ww1.rs`): French and German infantry and officers, rifles, pistols, ammunition, long Seitengewehr 98 and épée bayonets, sabre M1882, Degen 1889, field dressing.
+- [x] Map cap split into `maxWidth` 384 / `maxHeight` 256 (code and `MAP_MAKER.md`); `MVP.md` / `README.md` await approval.
+- [ ] Performance gate: **failed** for the 1914 fixture (options reported, no optimization built yet).
+
+Benchmark (`npm run bench:rust:quick`, native release):
+
+| Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50 ms | Percept | Decide | Move | PostPerc |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 384x256-open-fastest (8 v 8 legacy) | 80 | 1.34 | 81.89 | 81.89 | 1 | 0.011 | 0.001 | 1.310 | 0.011 |
+| 384x256-open-protected (8 v 8 legacy) | 80 | 1.01 | 78.28 | 78.28 | 1 | 0.012 | 0.001 | 0.982 | 0.011 |
+| 1914-fr48-vs-de32 | 64 | 116.42 | 862.76 | 862.76 | 64 | 44.81 | 20.68 | 5.67 | 45.17 |
+
+Map Maker analysis of the 384 × 256 fixture: mean 41.9 ms, worst 42.9 ms (gate 100 ms: **passes**). The 1914 fixture also ended in a `rout` after 3.2 s through a casualty-shock cascade (every soldier on the open map sees every casualty); calibration options reported with the performance options.
+
 ---
 
 ## Phase order and dependencies

@@ -121,7 +121,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     let actions = crate::item_actions::select(units, spatial, terrain, tick, observations);
     timer.mark_item_actions();
     let mut damage = vec![0.0; units.len()];
-    let mut heals = vec![false; units.len()];
+    // Heal amount per unit this tick (0.0 = none); legacy kits heal exactly `MEDICAL_HEAL`.
+    let mut heals = vec![0.0_f64; units.len()];
     for (i, action) in actions.into_iter().enumerate() {
         match action {
             Some(Action::Medical(item)) => {
@@ -132,7 +133,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 );
                 if applied.is_ok() {
                     units[i].combat.last_medical = Some(tick);
-                    heals[i] = true;
+                    heals[i] = consumables::heal_amount(item);
                 }
             }
             Some(Action::Water(item)) => {
@@ -235,13 +236,13 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 moving_multiplier,
                 weapon,
             }) => {
-                let applied = units[i].inventory.consume_item(weapon.ammo_item);
+                let applied = crate::magazine::spend_round(&mut units[i], entry_id, weapon);
                 debug_assert!(
                     applied.is_ok(),
                     "selected ammunition should remain available: {applied:?}"
                 );
                 if applied.is_ok() {
-                    if units[i].inventory.count_item(weapon.ammo_item) == 0 {
+                    if crate::magazine::rounds_available(&units[i]) == 0 {
                         units[i].needs_decision = true;
                     }
                     units[i].combat.shots += 1;
@@ -309,6 +310,15 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     });
                 }
             }
+            Some(Action::DrawBlade(blade)) => {
+                crate::melee::start_drawing(&mut units[i], blade, tick);
+            }
+            Some(Action::SheatheBlade(blade)) => {
+                crate::melee::start_sheathing(&mut units[i], blade);
+            }
+            Some(Action::Reload(plan)) => {
+                crate::magazine::apply(&mut units[i], plan);
+            }
             Some(Action::FixBayonet { entry_id, bayonet }) => {
                 crate::melee::start_fixing(&mut units[i], entry_id, bayonet, tick);
             }
@@ -336,8 +346,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         if d > 0.0 && u.vitals.hp > 0.0 {
             morale::events::record_wound(u, d);
         }
-        if u.vitals.hp > 0.0 && heal {
-            u.vitals.hp = (u.vitals.hp + crate::consumables::MEDICAL_HEAL).min(u.vitals.max_hp);
+        if u.vitals.hp > 0.0 && heal > 0.0 {
+            u.vitals.hp = (u.vitals.hp + heal).min(u.vitals.max_hp);
         }
         if was_low != u.is_low_hp() {
             u.needs_decision = true;

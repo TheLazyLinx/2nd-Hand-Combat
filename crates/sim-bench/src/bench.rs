@@ -268,7 +268,7 @@ fn run_one(
     run_one_with_groups(name, map, vec![], units, max_steps, max_secs)
 }
 
-fn run_one_with_groups(
+pub(crate) fn run_one_with_groups(
     name: &str,
     map: ArenaMap,
     groups: Vec<GroupDefinition>,
@@ -406,6 +406,29 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
             config.max_secs_per_scenario,
         ));
     }
+
+    // Sprint D Phase 16 scale gates (ADR 0016 §7).
+    let open384 = crate::scale1914::open_map();
+    for pref in [RoutePreference::Fastest, RoutePreference::Protected] {
+        let label = format!("384x256-open-{pref:?}").to_lowercase();
+        let units = spawn_sides(8, &open384, pref);
+        results.push(run_one(
+            &label,
+            open384.clone(),
+            units,
+            if config.quick { 80 } else { 600 },
+            config.max_secs_per_scenario,
+        ));
+    }
+    let (map1914, groups1914, units1914) = crate::scale1914::fixture_1914();
+    results.push(run_one_with_groups(
+        "1914-fr48-vs-de32",
+        map1914,
+        groups1914,
+        units1914,
+        if config.quick { 300 } else { 3600 },
+        config.max_secs_per_scenario,
+    ));
 
     if !config.quick {
         let dense128 = large_map(1500);

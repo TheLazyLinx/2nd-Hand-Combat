@@ -168,6 +168,7 @@ impl Battle {
         units.sort_by_key(|u| u.placement.id);
         for u in &mut units {
             crate::melee::fix_at_start(u);
+            crate::melee::draw_at_start(u);
         }
         let melee_radius = crate::melee::query_radius(&units);
         for u in &mut units {
@@ -522,7 +523,7 @@ impl Battle {
                 let my_pos = unit.nav.position;
                 let my_faction = unit.placement.faction;
                 let my_id = unit.placement.id;
-                let radius = TUNING.fallback_radius;
+                let radius = unit.def.tactics.fallback_radius;
                 self.spatial
                     .query_ally_radius(my_pos, radius, my_faction, |entry| {
                         if entry.id != my_id

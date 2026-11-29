@@ -14,9 +14,14 @@ use crate::{
     types::*,
 };
 
+mod firearms;
 mod melee;
 mod morale;
-pub(crate) use melee::{bayonet_spec, BayonetSpec, MeleeSpec, MELEE};
+pub(crate) mod ww1;
+#[cfg(test)]
+mod ww1_tests;
+pub(crate) use firearms::{MagazineSpec, Reload};
+pub(crate) use melee::{bayonet_spec, blade_spec, BayonetSpec, BladeSpec, Grip, MeleeSpec, MELEE};
 #[cfg(test)]
 pub(crate) use morale::TEST_RIFLEMAN_SPEC;
 pub(crate) use morale::{MoraleSpec, ProneSpec};
@@ -30,10 +35,11 @@ pub(crate) const FULL_OBSTACLE_HEIGHT: f64 = 2.4;
 pub(crate) struct WeaponId(pub(crate) usize);
 
 pub(crate) const WEAPON_RIFLE: WeaponId = WeaponId(0);
+// WeaponIds 1..=5 are the 1914 catalog (`ww1`); test weapons follow.
 #[cfg(test)]
-pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(1);
+pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(6);
 #[cfg(test)]
-pub(crate) const WEAPON_TEST_BAYONET_RIFLE: WeaponId = WeaponId(2);
+pub(crate) const WEAPON_TEST_BAYONET_RIFLE: WeaponId = WeaponId(7);
 
 #[derive(Debug)]
 pub(crate) struct WeaponSpec {
@@ -51,6 +57,8 @@ pub(crate) struct WeaponSpec {
     pub melee: Option<MeleeSpec>,
     /// Bayonet items that fix onto this weapon (ADR 0015).
     pub compatible_bayonets: &'static [ItemId],
+    /// Magazine and reload model (ADR 0016 §3); `None` draws rounds from carried ammunition.
+    pub magazine: Option<MagazineSpec>,
 }
 
 const RIFLE_SPEC: WeaponSpec = WeaponSpec {
@@ -66,6 +74,7 @@ const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     // Legacy rifle has no melee model (Sprint D: legacy behaviour frozen).
     melee: None,
     compatible_bayonets: &[],
+    magazine: None,
 };
 
 #[cfg(test)]
@@ -80,6 +89,7 @@ const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
     moving_fire_multiplier: 1.0,
     melee: None,
     compatible_bayonets: &[],
+    magazine: None,
 };
 
 /// Test rifle: legacy rifle ballistics plus a butt stroke and a compatible test bayonet.
@@ -92,10 +102,26 @@ const TEST_BAYONET_RIFLE_SPEC: WeaponSpec = WeaponSpec {
 };
 
 #[cfg(not(test))]
-const WEAPONS: [WeaponSpec; 1] = [RIFLE_SPEC];
+const WEAPONS: [WeaponSpec; 6] = [
+    RIFLE_SPEC,
+    ww1::LEBEL,
+    ww1::GEWEHR_98,
+    ww1::M1892,
+    ww1::C96,
+    ww1::C96_RED9,
+];
 
 #[cfg(test)]
-const WEAPONS: [WeaponSpec; 3] = [RIFLE_SPEC, TEST_CARBINE_SPEC, TEST_BAYONET_RIFLE_SPEC];
+const WEAPONS: [WeaponSpec; 8] = [
+    RIFLE_SPEC,
+    ww1::LEBEL,
+    ww1::GEWEHR_98,
+    ww1::M1892,
+    ww1::C96,
+    ww1::C96_RED9,
+    TEST_CARBINE_SPEC,
+    TEST_BAYONET_RIFLE_SPEC,
+];
 
 #[inline]
 pub(crate) fn weapon_spec(id: WeaponId) -> &'static WeaponSpec {
@@ -133,7 +159,35 @@ pub(crate) struct UnitSpec {
     pub charge_speed_multiplier: f64,
     /// Close-combat skill factor in the melee contest (ADR 0015 §4).
     pub melee_skill: f64,
+    /// Scale-dependent tactical radii (ADR 0016 §2, Sprint D decision D3).
+    pub tactics: &'static TacticsSpec,
+    /// Body geometry for melee reach (ADR 0017 §8): shoulder offset from the body centre and
+    /// shoulder-to-grip arm length (metres, provisional).
+    pub shoulder_offset_m: f64,
+    pub arm_length_m: f64,
+    /// How noticeable the uniform is: multiplies an observer's spotting budget against this
+    /// unit (ADR 0016 §4). `1.0` for legacy units, so legacy sight is unchanged.
+    pub conspicuity: f64,
 }
+
+/// Per-unit-type tactical radii that scale with engagement distances (ADR 0016 §2).
+#[derive(Debug)]
+pub(crate) struct TacticsSpec {
+    pub reposition_radius: f64,
+    pub fallback_radius: f64,
+    pub investigate_max_radius: f64,
+    pub investigate_max_cost: f64,
+    pub threat_moved_distance: f64,
+}
+
+/// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
+pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
+    reposition_radius: 3.0,
+    fallback_radius: 5.0,
+    investigate_max_radius: 24.0,
+    investigate_max_cost: 40.0,
+    threat_moved_distance: 2.0,
+};
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_RIFLE, 1),
@@ -170,6 +224,10 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     prone: None,
     charge_speed_multiplier: 1.0,
     melee_skill: 1.0,
+    tactics: &LEGACY_TACTICS,
+    shoulder_offset_m: 0.20,
+    arm_length_m: 0.65,
+    conspicuity: 1.0,
 };
 
 #[cfg(test)]
@@ -199,6 +257,10 @@ pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
     prone: None,
     charge_speed_multiplier: 1.0,
     melee_skill: 1.0,
+    tactics: &LEGACY_TACTICS,
+    shoulder_offset_m: 0.20,
+    arm_length_m: 0.65,
+    conspicuity: 1.0,
 };
 
 /// Test rifleman loadout: the legacy infantry loadout with the test bayonet rifle and a bayonet.
@@ -215,10 +277,33 @@ pub(crate) const TEST_RIFLEMAN_LOADOUT: &[(ItemId, u32)] = &[
 ];
 
 #[cfg(not(test))]
-const UNIT_SPECS: [&UnitSpec; 1] = [&INFANTRY_SPEC];
+const UNIT_SPECS: [&UnitSpec; 5] = [
+    &INFANTRY_SPEC,
+    &ww1::FR_INFANTRY,
+    &ww1::DE_INFANTRY,
+    &ww1::FR_OFFICER,
+    &ww1::DE_OFFICER,
+];
 
 #[cfg(test)]
-const UNIT_SPECS: [&UnitSpec; 3] = [&INFANTRY_SPEC, &TEST_SCOUT_SPEC, &TEST_RIFLEMAN_SPEC];
+const UNIT_SPECS: [&UnitSpec; 7] = [
+    &INFANTRY_SPEC,
+    &ww1::FR_INFANTRY,
+    &ww1::DE_INFANTRY,
+    &ww1::FR_OFFICER,
+    &ww1::DE_OFFICER,
+    &TEST_SCOUT_SPEC,
+    &TEST_RIFLEMAN_SPEC,
+];
+
+/// Largest `conspicuity` of any unit type: perception radius queries use
+/// `spotting_range × max_conspicuity()` and then apply each target's own value exactly.
+pub(crate) fn max_conspicuity() -> f64 {
+    UNIT_SPECS
+        .iter()
+        .map(|u| u.conspicuity)
+        .fold(1.0_f64, f64::max)
+}
 
 pub(crate) fn unit_spec(id: &str) -> Option<&'static UnitSpec> {
     UNIT_SPECS.iter().copied().find(|spec| spec.id == id)
@@ -243,16 +328,11 @@ pub(crate) struct Tuning {
     pub memory_expiry_ticks: u32,
     pub contact_report_error_per_hop: f64,
     pub max_contact_hops: u32,
-    pub threat_moved_distance: f64,
     pub score_tolerance: f64,
     pub advance_arrive_distance: f64,
     pub fallback_arrive_distance: f64,
     pub fallback_distance_margin: f64,
     pub patrol_arrive_distance: f64,
-    pub reposition_radius: f64,
-    pub fallback_radius: f64,
-    pub investigate_max_radius: f64,
-    pub investigate_max_cost: f64,
     pub nutrition_drain_per_second: f64,
     pub hydration_drain_per_second: f64,
     pub shortage_threshold: f64,
@@ -274,16 +354,11 @@ pub(crate) const TUNING: Tuning = Tuning {
     memory_expiry_ticks: 200,
     contact_report_error_per_hop: 1.5,
     max_contact_hops: 8,
-    threat_moved_distance: 2.0,
     score_tolerance: 0.01,
     advance_arrive_distance: 0.2,
     fallback_arrive_distance: 0.3,
     fallback_distance_margin: 0.25,
     patrol_arrive_distance: 0.4,
-    reposition_radius: 3.0,
-    fallback_radius: 5.0,
-    investigate_max_radius: 24.0,
-    investigate_max_cost: 40.0,
     nutrition_drain_per_second: 0.5,
     hydration_drain_per_second: 1.0,
     shortage_threshold: 25.0,
@@ -461,7 +536,9 @@ fn presets() -> Vec<MapPreset> {
 pub fn editor_rules() -> EditorRules {
     EditorRules {
         min_dimension: 1,
-        max_dimension: 128,
+        // 384 m × 256 m for the 1914 scale (ADR 0016 §6); gated on the Phase 16 benchmarks.
+        max_width: 384,
+        max_height: 256,
         min_elevation: -100.0,
         max_elevation: 100.0,
         max_obstacle_height: 100.0,

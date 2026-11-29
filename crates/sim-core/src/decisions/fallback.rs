@@ -74,7 +74,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     let current = safety(ctx, me.nav.position);
     if let (Some(goal), Some(old_threat)) = (me.nav.fallback_goal, me.nav.fallback_threat) {
         let safe = safety(ctx, goal);
-        if old_threat.distance(enemy.position) < TUNING.threat_moved_distance
+        if old_threat.distance(enemy.position) < me.def.tactics.threat_moved_distance
             && (safe.0 > current.0 + tol
                 || (safe.0 >= current.0 - tol
                     && me.nav.position.distance(goal) > TUNING.fallback_arrive_distance)
@@ -97,7 +97,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         }
     }
 
-    let radius = TUNING.fallback_radius;
+    let radius = ctx.input.unit.def.tactics.fallback_radius;
     let map = ctx.terrain.map;
     let width = ctx.terrain.cache.width;
     let (x0, x1, y0, y1) = grid_window(map, me.nav.position, radius);
