@@ -10,6 +10,9 @@
 //! and counts as half a loss toward the threshold. A fallen leader counts double, and their
 //! group takes `leader_loss_shock`.
 //!
+//! With `casualty_notice_group_only` (1914, M1) sight notice and local strength count only the
+//! soldier's own group beyond voice range: a man in a skirmish line watches his own section.
+//!
 //! Invariants: reads only friendly units and terrain; draws no RNG. A spec whose surge shock
 //! equals its light shock (the test spec) reproduces the original per-casualty rule.
 
@@ -75,7 +78,9 @@ impl MoraleSystem {
             }
             let d = entry.position.distance(c.position);
             let heard = d <= observer.def.voice_range;
+            let comrade = !m.spec.casualty_notice_group_only || observer.placement.group == group;
             let saw = !heard
+                && comrade
                 && d <= observer
                     .def
                     .spotting_range
@@ -128,12 +133,22 @@ impl MoraleSystem {
             };
             let pos = units[i].nav.position;
             let faction = units[i].placement.faction;
+            let group = units[i].placement.group;
+            let voice = units[i].def.voice_range;
+            let group_only = units[i]
+                .morale
+                .as_ref()
+                .is_some_and(|m| m.spec.casualty_notice_group_only);
             let mut nearby = 0usize;
             spatial.query_ally_radius(pos, reach, faction, |entry| {
                 let j = entry.index();
+                let d = entry.position.distance(pos);
+                // Local strength follows the notice rule: voice range, or own group within reach.
+                let counted = d <= voice || !group_only || units[j].placement.group == group;
                 if j != i
                     && entry.faction == faction
-                    && entry.position.distance(pos) <= reach
+                    && d <= reach
+                    && counted
                     && units[j].is_combat_effective()
                 {
                     nearby += 1;

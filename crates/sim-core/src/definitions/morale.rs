@@ -47,6 +47,9 @@ pub(crate) struct MoraleSpec {
     pub casualty_half_life_seconds: f64,
     /// Distance within which a casualty can be noticed by sight (voice range always notices).
     pub casualty_notice_radius: f64,
+    /// Sight notice (and local strength) counts only the soldier's own group; voice range
+    /// always notices (ADR 0014 §4 amendment, M1).
+    pub casualty_notice_group_only: bool,
     pub break_shock: f64,
     pub leader_loss_shock: f64,
     pub flank_radius: f64,
@@ -122,6 +125,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     casualty_threshold: 0.10,
     casualty_half_life_seconds: 5.0,
     casualty_notice_radius: f64::INFINITY,
+    casualty_notice_group_only: false,
     break_shock: 6.0,
     leader_loss_shock: 15.0,
     flank_radius: 15.0,

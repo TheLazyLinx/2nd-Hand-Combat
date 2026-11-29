@@ -350,6 +350,16 @@ Benchmark (`npm run bench:rust:quick`, native release):
 
 Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After M and the wider F window, start ticks cost about 20 ms. A second run measured a 42.0 ms worst step (noise is about ±5 ms). Every remaining peak is a routing tick: one protected search, 22–37 ms, plus sight.
 
+### Sprint D Phase 17 — *Bois-le-Comte, 22 August 1914* (in progress)
+
+- [x] Engagement distance widened to 2–400 m (per-soldier slider capped by weapon range; legacy stays 2–12 m).
+- [x] Built-in scenario preset (`definitions/scenarios.rs`, `catalog().scenarios`) with Rust tests; the map faces east (384 × 256).
+- [x] Skirmish "Built-in scenarios" entry and "Open in Map Maker" (unsaved copy); browser test pending.
+- [x] `maxShootersPerTarget` doctrine (schema v5, default 0 = no limit) with native tests.
+- [x] 1914 performance options P–U and the pinned-investigation skip; 1914 morale tuning M1–M3.
+- [ ] Performance: three seeds average 30–44 ms per step, worst 202–430 ms (retreat and investigation searches).
+- [ ] 10-seed report and doctrine contrasts (`sim-bench report1914`).
+
 ---
 
 ## Phase order and dependencies

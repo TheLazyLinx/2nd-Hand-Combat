@@ -394,10 +394,13 @@ const MORALE_1914: MoraleSpec = MoraleSpec {
     // Provisional thresholded casualty shock (ADR 0014 §4 amendment): a few losses in a full
     // line cost little; past a tenth of local strength within seconds each loss surges.
     casualty_shock: 3.0,
-    casualty_surge_shock: 50.0,
-    casualty_threshold: 0.10,
+    // M2 (29 November 2026): threshold 10% -> 15%, surge 50 -> 25.
+    casualty_surge_shock: 25.0,
+    casualty_threshold: 0.15,
     casualty_half_life_seconds: 5.0,
     casualty_notice_radius: 50.0,
+    // M1: a soldier in a skirmish line watches his own section.
+    casualty_notice_group_only: true,
     break_shock: 3.0,
     leader_loss_shock: 10.0,
     flank_radius: 150.0,
@@ -415,8 +418,9 @@ const MORALE_1914: MoraleSpec = MoraleSpec {
     recovery_quiet_seconds: 5.0,
     shaken_below: 60.0,
     shaken_recover: 70.0,
-    pinned_above: 60.0,
-    pinned_release: 30.0,
+    // M3: under fire, go to ground sooner (was 60 / 30).
+    pinned_above: 40.0,
+    pinned_release: 20.0,
     broken_below: 20.0,
     // Provisional: panic spreads over about a second rather than in one tick.
     break_delay_seconds: 1.0,

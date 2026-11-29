@@ -3,7 +3,7 @@
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
-- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C, E–G, I, L, and M, staggered breaking (ADR 0014 amendment), and the step gate raised from 20 ms to 40 ms by the project owner
+- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C, E–G, I, L, M, and P–U, staggered breaking (ADR 0014 amendment), and the step gate raised from 20 ms to 40 ms by the project owner
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context
@@ -121,6 +121,21 @@ The project owner then approved option L:
 - **L. Cheaper risk in routing searches.** `SearchParams.coarse_risk` samples protected cost at cell centres only, not at edge midpoints, and only routing searches use it. `ROUTING_THREAT_LIMIT` narrows from E's nearest four to the nearest one.
 
 L helped less than estimated. On open ground the first sample at a cell is already fully exposed, so the loop stopped before the midpoints anyway. One search still pops about 1,600 cells at about 12 µs each, about 19 ms in all, nearly all of it one four-ray exposure check of a 200 m line per cell. The fixture now averages 16.4–16.7 ms per step, with a worst step of 41.5–43.6 ms across benchmark runs and 36 ms in per-tick traces. The project owner **accepted** this on 29 November 2026. Long-ray cost, which drives both sight and routing searches, is to be revisited after Phase 17 (coarse height bounds, ADR 0012 §4; or a coarser routing-risk lattice).
+
+#### Phase 17: the real terrain (29 November 2026)
+
+*Bois-le-Comte* (§8) has hedgerows, woodland, an orchard, walls, and houses. The flat fixture had none of these, and the first run cost 0.6–4 s per step. Two causes dominated. German firing-position searches scored every cell within 10 m against all 49 known French soldiers along long sight lines through vegetation, about 700 ms per decision. Retreat searches toward a 78 m-distant edge covered about 6,400 cells, about 140 ms each. The project owner approved the following options. All apply to 1914 tactics or morale units only, so legacy units are unchanged:
+
+- **P.** Firing-position searches weigh only the nearest 4 known threats (`TacticsSpec.reposition_threat_limit`).
+- **Q.** Firing-position candidates are a ring sample, rings 2 m apart with points about 4 m apart along each ring (about 50 cells), instead of every cell (`reposition_sample_spacing`).
+- **R.** Switching between visible targets no longer forces a new decision; gaining a first target or losing all of them still does (`decide_on_retarget`).
+- **U.** Retreats are planned in stages of about 30 m toward the edge (`ROUTING_STAGE_METRES`). A soldier who reaches a stage asks for the next at once.
+- **T.** Retreats are replanned every 6 s instead of 2 s, plus an ID-spread stagger of up to 2 s.
+- **S.** Far sight lines are re-sampled every 10 ticks instead of 5 (`TUNING.sight_far_refresh_ticks`).
+
+A pinned soldier's investigation search is now skipped. The morale gate always discarded its result, so outcomes are bit-identical, but on this map the search cost about 300 ms.
+
+After these changes and the M1–M3 morale tuning (ADR 0014), three seeds average 30–44 ms per step, with worst steps of 202–430 ms. The remaining spikes are retreat searches (about 60–80 ms each, up to 200 ms), occasional investigation searches by soldiers who are not pinned (100–300 ms), and some defenders' engage proposals (about 65 ms). Further options are reported in the Sprint D handoff.
 
 ### 8. Built-in scenario and framing (D9)
 

@@ -181,7 +181,18 @@ pub(crate) fn decide_with(
         }
     }
     let mut mark_investigated = false;
-    match investigate::propose(&ctx, scratch) {
+    // The morale gate turns any investigation by a Pinned soldier into a Pinned hold and drops
+    // `mark_investigated`, so the (costly) search is skipped: outcomes are unchanged.
+    let pinned = me
+        .morale
+        .as_ref()
+        .is_some_and(|m| m.kind() == MoraleStateKind::Pinned);
+    let investigation = if pinned {
+        investigate::InvestigateOutcome::None
+    } else {
+        investigate::propose(&ctx, scratch)
+    };
+    match investigation {
         investigate::InvestigateOutcome::Decision(decision) => {
             if mission::allows(&ctx, &decision) {
                 return decision;

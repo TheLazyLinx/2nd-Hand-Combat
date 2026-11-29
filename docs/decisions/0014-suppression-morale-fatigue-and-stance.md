@@ -111,6 +111,16 @@ The project owner expects morale to be overhauled once more factors are modelled
 
 **Acting leader:** for command purposes (sharing and leadership), `acting_leader` treats Surrendered and Fled units as absent, like dead units. A Broken acting leader stays the acting leader but gives no leadership bonus. For legacy units nobody can be Surrendered or Fled, so resolution is unchanged.
 
+#### Amendment: 1914 morale tuning M1–M3 (29 November 2026)
+
+On *Bois-le-Comte* (Phase 17) one side broke within about 20 s, long before the French could close. With the project owner's approval, the 1914 spec changes as follows; the Phase 14 test spec is unchanged:
+
+- **M1. Own section only** (`casualty_notice_group_only`): beyond voice range, a soldier notices casualties by sight only within its own group. Local strength for the threshold counts the same soldiers.
+- **M2. Softer surge:** `casualty_threshold` rises from 0.10 to 0.15 and `casualty_surge_shock` falls from 50 to 25. A leaderless line is shaken, not broken, by a tenth and then another tenth within seconds; a tenth then a quarter breaks it.
+- **M3. To ground sooner:** `pinned_above` falls from 60 to 40 and `pinned_release` from 30 to 20. Going prone under fire, rather than running, is the typical 1914 reaction.
+
+After M1–M3, three seeds last 29–58 s with 7–26 casualties per side, and either side can win.
+
 #### Amendment: staggered breaking (29 November 2026)
 
 A soldier whose morale falls below `broken_below` hesitates before breaking: it stays Shaken for `0..=break_delay_seconds` (1914: 1 s), spread across that window by a deterministic hash of its unit ID (no RNG). If its morale climbs back to `broken_below` during the hesitation, it does not break. A charge shock failure (ADR 0015 §9) still breaks at once. The break casualty event, and so `break_shock` for nearby friends, fires when the soldier actually breaks, so panic spreads over about a second instead of a single tick. The test spec uses `0.0`, keeping the Phase 14 timing.
