@@ -719,6 +719,9 @@ mod tests {
                 medical: MedicalDoctrine::default(),
                 out_of_ammo_behavior: OutOfAmmoBehavior::default(),
                 fire_while_moving: false,
+                mission: Mission::Patrol,
+                charge_distance: 0.0,
+                bayonet: BayonetPolicy::OnCharge,
             }
             .into(),
             group: None,

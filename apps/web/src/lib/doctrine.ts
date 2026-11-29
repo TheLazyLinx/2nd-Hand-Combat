@@ -49,6 +49,9 @@ export function defaultProvenance(): DoctrineProvenance {
     medical: src,
     outOfAmmoBehavior: src,
     fireWhileMoving: src,
+    mission: src,
+    chargeDistance: src,
+    bayonet: src,
   };
 }
 
@@ -90,6 +93,18 @@ function applyOverrides(
   if (overrides.fireWhileMoving !== undefined) {
     effective.fireWhileMoving = overrides.fireWhileMoving;
     provenance.fireWhileMoving = source;
+  }
+  if (overrides.mission !== undefined) {
+    effective.mission = overrides.mission;
+    provenance.mission = source;
+  }
+  if (overrides.chargeDistance !== undefined) {
+    effective.chargeDistance = overrides.chargeDistance;
+    provenance.chargeDistance = source;
+  }
+  if (overrides.bayonet !== undefined) {
+    effective.bayonet = overrides.bayonet;
+    provenance.bayonet = source;
   }
 }
 

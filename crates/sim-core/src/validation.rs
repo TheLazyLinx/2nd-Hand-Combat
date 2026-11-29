@@ -68,7 +68,10 @@ fn validate_doctrine_overrides(
         .is_some_and(|v| !v.is_finite() || !(2.0..=12.0).contains(&v))
         || overrides
             .fallback_hp
-            .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v));
+            .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v))
+        || overrides
+            .charge_distance
+            .is_some_and(|v| !rule_valid(v, &crate::definitions::doctrine_rules().charge_distance));
     if bad_basic {
         add(
             IssueCode::InvalidDoctrine,

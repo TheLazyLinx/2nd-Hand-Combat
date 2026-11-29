@@ -7,6 +7,7 @@
 mod engage;
 mod fallback;
 mod investigate;
+mod mission;
 mod patrol;
 mod reposition;
 
@@ -158,19 +159,29 @@ pub(crate) fn decide_with(
     if let Some(decision) = fallback::propose(&ctx, scratch) {
         return decision;
     }
+    // Mission filter (schema v5): `patrol` accepts everything; `hold` rejects goals that leave
+    // the placement radius and falls through to the next proposer.
     if let Some(decision) = engage::propose(&ctx, scratch) {
-        return decision;
+        if mission::allows(&ctx, &decision) {
+            return decision;
+        }
     }
     if let Some(decision) = reposition::propose(&ctx, scratch) {
-        return decision;
+        if mission::allows(&ctx, &decision) {
+            return decision;
+        }
     }
     let mut mark_investigated = false;
     match investigate::propose(&ctx, scratch) {
-        investigate::InvestigateOutcome::Decision(decision) => return decision,
+        investigate::InvestigateOutcome::Decision(decision) => {
+            if mission::allows(&ctx, &decision) {
+                return decision;
+            }
+        }
         investigate::InvestigateOutcome::Unreachable => mark_investigated = true,
         investigate::InvestigateOutcome::None => {}
     }
-    let mut decision = patrol::propose(&ctx);
+    let mut decision = mission::hold_position(&ctx).unwrap_or_else(|| patrol::propose(&ctx));
     decision.mark_investigated = mark_investigated;
     decision
 }

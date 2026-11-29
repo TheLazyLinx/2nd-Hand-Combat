@@ -1,8 +1,10 @@
 /**
- * Portable scenario JSON parsing, v1/v2/v3 -> v4 in-memory migration, and IndexedDB persistence.
+ * Portable scenario JSON parsing, v1/v2/v3/v4 -> v5 in-memory migration, and IndexedDB persistence.
  *
- * Invariant: opening legacy v1, v2, or v3 records from IndexedDB upgrades only the in-memory copy;
+ * Invariant: opening legacy v1-v4 records from IndexedDB upgrades only the in-memory copy;
  * stored records are never rewritten automatically until an explicit Save or Rename.
+ * v4 -> v5 needs no field rewrite: overrides are partial, so the v5 doctrine fields
+ * (`mission`, `chargeDistance`, `bayonet`) inherit catalog defaults (pre-v5 behaviour).
  */
 
 import { defaultLegacyFaction } from './factions';
@@ -22,6 +24,7 @@ export interface SavedScenario {
 }
 
 export type MigrationDefaults = Pick<Catalog, 'defaultDoctrine' | 'defaultFactions'>;
+type SchemaVersion = 1 | 2 | 3 | 4 | 5;
 
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const DATABASE = '2nd-hand-combat';
@@ -48,7 +51,7 @@ function text(
     );
 }
 
-/** Checks partial v4 DoctrineOverrides container shapes; Rust validates values, enums, and numeric limits. */
+/** Checks partial v4/v5 DoctrineOverrides container shapes; Rust validates values, enums, and numeric limits. */
 function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
   if (raw === undefined) return {};
   const overrides = record(raw, label);
@@ -60,19 +63,25 @@ function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
     throw new Error('Unknown empty-rifle behavior.');
   if (overrides.fireWhileMoving !== undefined && typeof overrides.fireWhileMoving !== 'boolean')
     throw new Error('Fire while moving doctrine must be a boolean.');
+  if (overrides.mission !== undefined && typeof overrides.mission !== 'string')
+    throw new Error('Unknown mission doctrine.');
+  if (overrides.chargeDistance !== undefined && typeof overrides.chargeDistance !== 'number')
+    throw new Error('Charge distance doctrine must be a number.');
+  if (overrides.bayonet !== undefined && typeof overrides.bayonet !== 'string')
+    throw new Error('Unknown bayonet doctrine.');
   return out as DoctrineOverrides;
 }
 
 /**
- * Upgrade legacy v1/v2/v3 unit doctrines to v4 overrides (preserving every field set on v3 so
- * migration never changes simulation outcomes) or normalize partial v4 overrides.
+ * Upgrade legacy v1/v2/v3 unit doctrines to overrides (preserving every field set on v3 so
+ * migration never changes simulation outcomes) or normalize partial v4/v5 overrides.
  */
 function migrateUnitDoctrine(
   raw: unknown,
-  schemaVersion: 1 | 2 | 3 | 4,
+  schemaVersion: SchemaVersion,
   defaults?: Doctrine,
 ): DoctrineOverrides {
-  if (schemaVersion === 4) {
+  if (schemaVersion >= 4) {
     return normalizeOverrides(raw, 'Doctrine');
   }
   const doctrine = record(raw, 'Doctrine');
@@ -103,10 +112,10 @@ function migrateUnitDoctrine(
   } as DoctrineOverrides;
 }
 
-/** Upgrade numeric v1/v2 faction arrays and v3 faction definitions to v4 (adding doctrine overrides). */
+/** Upgrade numeric v1/v2 faction arrays and v3 faction definitions (adding doctrine overrides). */
 function migrateFactions(
   raw: unknown,
-  schemaVersion: 1 | 2 | 3 | 4,
+  schemaVersion: SchemaVersion,
   defaultFactions?: FactionDefinition[],
 ): FactionDefinition[] {
   const entries = list(raw, 'Factions');
@@ -131,7 +140,7 @@ function migrateFactions(
       throw new Error('Faction color must be a valid 24-bit RGB integer.');
     if (f.patrolDirection !== 'forward' && f.patrolDirection !== 'reverse')
       throw new Error('Faction patrol direction must be forward or reverse.');
-    const doctrine = schemaVersion === 4 ? normalizeOverrides(f.doctrine, 'Faction doctrine') : {};
+    const doctrine = schemaVersion >= 4 ? normalizeOverrides(f.doctrine, 'Faction doctrine') : {};
     return {
       id: f.id,
       name: f.name,
@@ -142,7 +151,7 @@ function migrateFactions(
   });
 }
 
-function migrateGroups(raw: unknown, schemaVersion: 1 | 2 | 3 | 4): GroupDefinition[] {
+function migrateGroups(raw: unknown, schemaVersion: SchemaVersion): GroupDefinition[] {
   if (schemaVersion < 4 || raw === undefined) return [];
   return list(raw, 'Groups').map((value) => {
     const g = record(value, 'Group');
@@ -153,7 +162,7 @@ function migrateGroups(raw: unknown, schemaVersion: 1 | 2 | 3 | 4): GroupDefinit
   });
 }
 
-/** Checks portable envelope and upgrades v1/v2/v3 in memory to v4; Rust owns gameplay validation. */
+/** Checks portable envelope and upgrades v1-v4 in memory to v5; Rust owns gameplay validation. */
 export function parseScenarioDocument(
   json: string,
   defaults?: MigrationDefaults,
@@ -173,7 +182,8 @@ export function parseScenarioDocument(
     doc.schemaVersion !== 1 &&
     doc.schemaVersion !== 2 &&
     doc.schemaVersion !== 3 &&
-    doc.schemaVersion !== 4
+    doc.schemaVersion !== 4 &&
+    doc.schemaVersion !== 5
   )
     throw new Error('This scenario version is not supported.');
   const version = doc.schemaVersion;
@@ -194,7 +204,7 @@ export function parseScenarioDocument(
   // Parsing makes a detached plain-data document. Unknown metadata has no executable behavior.
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 4,
+    schemaVersion: 5,
     name: doc.name,
     description,
     scenario: {

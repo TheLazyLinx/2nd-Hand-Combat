@@ -6,6 +6,7 @@
    */
   import { formatDoctrineSource } from '../lib/doctrine';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
+  import MissionDoctrineFields from './doctrine/MissionDoctrineFields.svelte';
 
   interface Props {
     eyebrow?: string;
@@ -386,6 +387,17 @@
       />
     {/if}
   </details>
+
+  <MissionDoctrineFields
+    {effective}
+    {overrides}
+    {provenance}
+    {busy}
+    {catalog}
+    {tid}
+    {onChange}
+    {onReset}
+  />
 
   <div class="doctrine-field-head">
     <label for={tid('ammo-behavior')}>When rifle ammunition runs out</label>

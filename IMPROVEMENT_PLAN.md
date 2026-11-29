@@ -289,7 +289,7 @@ Summary: documentation only, so no benchmark table. The ADRs keep legacy behavio
 - [x] `morale/` module: per-tick stage, events from combat (near misses up to the round's stopping point, nearby impacts with line of sight, blasts, wounds), friendly-casualty shock, leadership, cohesion, cover, flanking/outnumbering from known threats, exertion, hysteresis latches, surrender, flight, prone posture, decision gate, and routing.
 - [x] Live `ShooterModifiers` slots (suppression, morale, fatigue, stance) and the Pinned cooldown multiplier, exactly `1.0` without morale.
 - [x] `Behavior::{Pinned, Routing, Surrendered, Fled}`, `MoraleStateKind`, `Stance`, `MoraleSnapshot`, `ResultReason::Rout`, `FactionResult.{surrendered, fled}`; compact stride unchanged (byte 71 = morale state + prone bit).
-- [ ] `mission: Patrol | Hold` doctrine: waiting on the schema v5 approval (with `chargeDistance` and `bayonet`).
+- [x] Schema v5 (approved 29 November 2026): `mission`, `chargeDistance` (0–200 m, default 0), and `bayonet` doctrine fields with provenance, validation, Map Maker/Skirmish controls, and in-memory v1–v4 → v5 migration. `mission: Hold` keeps soldiers within the reposition radius of their placement (`decisions/mission.rs`); `chargeDistance`/`bayonet` behaviour lands in Phase 15.
 
 Summary: 12 new native tests in `crates/sim-core/src/morale/tests/`. Leadership test, 10 seeds: the first break comes later with the leader in voice range in 10/10 seeds (12–19 s, or no break within 120 s in 2 seeds) than with the leader out of range (6–10 s). All 15 × 10 legacy fingerprints and the reference oracles are unchanged.
 

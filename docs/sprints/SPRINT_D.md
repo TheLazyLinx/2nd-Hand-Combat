@@ -101,7 +101,7 @@ Per-unit constants live in a `MoraleSpec` on `UnitSpec`, with all values provisi
 - [x] `Rout` ends the battle with correct survivor and casualty accounting.
 - [x] **No-leak:** morale never reads an unseen enemy's position. (In-crate `morale/tests.rs`: the `#[cfg(test)]` morale spec is not visible to `tests/*.rs`; mirror into `tests/fog.rs` once public 1914 specs exist in Phase 16.)
 - [x] **Viewer invariance:** changing the fog-of-war viewer leaves outcomes bit-identical. (In-crate for the same reason; existing `tests/fog.rs` still passes unchanged.)
-- [ ] `mission: Hold` vs `Patrol` produces an observable difference with the same seed.
+- [x] `mission: Hold` vs `Patrol` produces an observable difference with the same seed.
 - [x] The legacy fingerprints are **unchanged** (D1).
 
 ---

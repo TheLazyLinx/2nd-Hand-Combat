@@ -485,6 +485,8 @@ pub(crate) fn doctrine_rules() -> DoctrineRules {
         medical_hp_threshold: rule(1.0, 99.0, 1.0),
         medical_safe_seconds: rule(0.0, 30.0, 1.0),
         medical_cooldown_seconds: rule(1.0, 60.0, 1.0),
+        // Provisional: metres; 0 = never charge (ADR 0015).
+        charge_distance: rule(0.0, 200.0, 1.0),
     }
 }
 
@@ -517,6 +519,9 @@ pub fn catalog() -> Catalog {
             medical: MedicalDoctrine::default(),
             out_of_ammo_behavior: OutOfAmmoBehavior::default(),
             fire_while_moving: false,
+            mission: Mission::Patrol,
+            charge_distance: 0.0,
+            bayonet: BayonetPolicy::OnCharge,
         },
         items: crate::inventory::items(),
         item_use_properties: crate::consumables::catalog(),

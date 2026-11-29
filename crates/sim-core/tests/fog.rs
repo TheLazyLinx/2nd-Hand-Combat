@@ -24,6 +24,7 @@ fn passive_overrides() -> DoctrineOverrides {
         }),
         out_of_ammo_behavior: Some(OutOfAmmoBehavior::ContinueDoctrine),
         fire_while_moving: Some(false),
+        ..DoctrineOverrides::default()
     }
 }
 

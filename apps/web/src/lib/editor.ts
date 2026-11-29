@@ -60,7 +60,7 @@ export function createSession(
 export function blankDocument(catalog: Catalog, width = 32, height = 20): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 4,
+    schemaVersion: 5,
     name: 'Untitled scenario',
     description: '',
     scenario: {

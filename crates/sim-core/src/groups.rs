@@ -114,6 +114,18 @@ fn apply_with_provenance(
         effective.fire_while_moving = v;
         provenance.fire_while_moving = source.clone();
     }
+    if let Some(v) = overrides.mission {
+        effective.mission = v;
+        provenance.mission = source.clone();
+    }
+    if let Some(v) = overrides.charge_distance {
+        effective.charge_distance = v;
+        provenance.charge_distance = source.clone();
+    }
+    if let Some(v) = overrides.bayonet {
+        effective.bayonet = v;
+        provenance.bayonet = source.clone();
+    }
 }
 
 /// Collects group ancestors from root down to `leaf_id` (inclusive), stopping safely if a draft

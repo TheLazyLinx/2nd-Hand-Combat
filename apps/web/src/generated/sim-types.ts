@@ -21,6 +21,7 @@ export type BattleResult = {
   elapsed: number;
   factions: Array<FactionResult>;
 };
+export type BayonetPolicy = 'never' | 'onCharge' | 'fixed';
 export type Behavior =
   | 'searching'
   | 'investigating'
@@ -70,6 +71,9 @@ export type Doctrine = {
   medical: MedicalDoctrine;
   outOfAmmoBehavior: OutOfAmmoBehavior;
   fireWhileMoving: boolean;
+  mission: Mission;
+  chargeDistance: number;
+  bayonet: BayonetPolicy;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -80,6 +84,9 @@ export type DoctrineOverrides = {
   medical?: MedicalDoctrine;
   outOfAmmoBehavior?: OutOfAmmoBehavior;
   fireWhileMoving?: boolean;
+  mission?: Mission;
+  chargeDistance?: number;
+  bayonet?: BayonetPolicy;
 };
 export type DoctrineProvenance = {
   engagementDistance: DoctrineSource;
@@ -90,6 +97,9 @@ export type DoctrineProvenance = {
   medical: DoctrineSource;
   outOfAmmoBehavior: DoctrineSource;
   fireWhileMoving: DoctrineSource;
+  mission: DoctrineSource;
+  chargeDistance: DoctrineSource;
+  bayonet: DoctrineSource;
 };
 export type DoctrineRules = {
   grenadeMaxDistance: Rule;
@@ -98,6 +108,7 @@ export type DoctrineRules = {
   medicalHpThreshold: Rule;
   medicalSafeSeconds: Rule;
   medicalCooldownSeconds: Rule;
+  chargeDistance: Rule;
 };
 export type DoctrineSource =
   | { kind: 'gameDefault' }
@@ -240,6 +251,7 @@ export type MedicalDoctrine = {
   cooldownSeconds: number;
 };
 export type MedicalPolicy = 'never' | 'outOfContact' | 'lowHealth';
+export type Mission = 'patrol' | 'hold';
 export type MoraleSnapshot = {
   state: MoraleStateKind;
   morale: number;

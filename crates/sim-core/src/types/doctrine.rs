@@ -16,6 +16,15 @@ pub struct Doctrine {
     pub out_of_ammo_behavior: OutOfAmmoBehavior,
     #[serde(default)]
     pub fire_while_moving: bool,
+    // Patrol (default, pre-v5 behaviour) or Hold near the placement (ADR 0014 §9, schema v5).
+    #[serde(default)]
+    pub mission: Mission,
+    // Charge when the nearest known enemy is within this many metres; 0 = never (ADR 0015).
+    #[serde(default)]
+    pub charge_distance: f64,
+    // When to fix a bayonet (ADR 0015).
+    #[serde(default)]
+    pub bayonet: BayonetPolicy,
 }
 
 impl Doctrine {
@@ -44,6 +53,15 @@ impl Doctrine {
         }
         if let Some(v) = overrides.fire_while_moving {
             self.fire_while_moving = v;
+        }
+        if let Some(v) = overrides.mission {
+            self.mission = v;
+        }
+        if let Some(v) = overrides.charge_distance {
+            self.charge_distance = v;
+        }
+        if let Some(v) = overrides.bayonet {
+            self.bayonet = v;
         }
     }
 }
@@ -78,6 +96,15 @@ pub struct DoctrineOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub fire_while_moving: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub mission: Option<Mission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub charge_distance: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub bayonet: Option<BayonetPolicy>,
 }
 
 impl DoctrineOverrides {
@@ -91,6 +118,9 @@ impl DoctrineOverrides {
             medical: Some(doctrine.medical.clone()),
             out_of_ammo_behavior: Some(doctrine.out_of_ammo_behavior),
             fire_while_moving: Some(doctrine.fire_while_moving),
+            mission: Some(doctrine.mission),
+            charge_distance: Some(doctrine.charge_distance),
+            bayonet: Some(doctrine.bayonet),
         }
     }
 
@@ -103,6 +133,9 @@ impl DoctrineOverrides {
             && self.medical.is_none()
             && self.out_of_ammo_behavior.is_none()
             && self.fire_while_moving.is_none()
+            && self.mission.is_none()
+            && self.charge_distance.is_none()
+            && self.bayonet.is_none()
     }
 }
 
@@ -158,6 +191,9 @@ pub struct DoctrineProvenance {
     pub medical: DoctrineSource,
     pub out_of_ammo_behavior: DoctrineSource,
     pub fire_while_moving: DoctrineSource,
+    pub mission: DoctrineSource,
+    pub charge_distance: DoctrineSource,
+    pub bayonet: DoctrineSource,
 }
 
 impl DoctrineProvenance {
@@ -171,6 +207,9 @@ impl DoctrineProvenance {
             medical: DoctrineSource::GameDefault,
             out_of_ammo_behavior: DoctrineSource::GameDefault,
             fire_while_moving: DoctrineSource::GameDefault,
+            mission: DoctrineSource::GameDefault,
+            charge_distance: DoctrineSource::GameDefault,
+            bayonet: DoctrineSource::GameDefault,
         }
     }
 }
@@ -261,6 +300,28 @@ pub enum OutOfAmmoBehavior {
     ContinueDoctrine,
 }
 
+/// Unit mission (ADR 0014 §9): `patrol` keeps pre-v5 behaviour; `hold` stays within the unit's
+/// reposition radius of its placement.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum Mission {
+    #[default]
+    Patrol,
+    Hold,
+}
+
+/// When a soldier fixes its bayonet (ADR 0015).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum BayonetPolicy {
+    Never,
+    #[default]
+    OnCharge,
+    Fixed,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -296,6 +357,7 @@ pub struct DoctrineRules {
     pub medical_hp_threshold: Rule,
     pub medical_safe_seconds: Rule,
     pub medical_cooldown_seconds: Rule,
+    pub charge_distance: Rule,
 }
 
 #[cfg(test)]
@@ -309,6 +371,9 @@ mod doctrine_serde_tests {
         assert_eq!(d.medical.policy, MedicalPolicy::OutOfContact);
         assert_eq!(d.out_of_ammo_behavior, OutOfAmmoBehavior::Withdraw);
         assert!(!d.fire_while_moving);
+        assert_eq!(d.mission, Mission::Patrol);
+        assert_eq!(d.charge_distance, 0.0);
+        assert_eq!(d.bayonet, BayonetPolicy::OnCharge);
         let partial = r#"{"engagementDistance":8,"fallbackHp":30,"positionPreference":"balanced","routePreference":"fastest","medical":{"policy":"never"}}"#;
         assert!(serde_json::from_str::<Doctrine>(partial).is_err());
     }

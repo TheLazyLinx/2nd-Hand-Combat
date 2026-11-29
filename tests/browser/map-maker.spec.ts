@@ -250,13 +250,13 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   await page.getByTestId('fallback-hp').fill('55');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
 
-  // Export v4 JSON and verify partial overrides and group hierarchy.
+  // Export JSON (schema v5) and verify partial overrides and group hierarchy.
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const path = info.outputPath('grouped-v4.json');
   await (await downloaded).saveAs(path);
   const exportedDoc = JSON.parse(await readFile(path, 'utf8'));
-  expect(exportedDoc.schemaVersion).toBe(4);
+  expect(exportedDoc.schemaVersion).toBe(5);
   expect(exportedDoc.scenario.factions[0].doctrine).toEqual({ routePreference: 'protected' });
   expect(exportedDoc.scenario.groups).toEqual([
     { id: 1, name: '1st Platoon', faction: 0, doctrine: { engagementDistance: 4 } },

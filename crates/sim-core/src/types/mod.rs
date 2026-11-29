@@ -586,6 +586,16 @@ mod ts_export_tests {
             ],
         );
         assert_enum_variants_match_ts(&decls, "Stance", &[Stance::Standing, Stance::Prone]);
+        assert_enum_variants_match_ts(&decls, "Mission", &[Mission::Patrol, Mission::Hold]);
+        assert_enum_variants_match_ts(
+            &decls,
+            "BayonetPolicy",
+            &[
+                BayonetPolicy::Never,
+                BayonetPolicy::OnCharge,
+                BayonetPolicy::Fixed,
+            ],
+        );
         assert_eq!(
             serde_json::to_string(&Behavior::FallingBack).expect("serialize Behavior"),
             "\"fallingBack\""

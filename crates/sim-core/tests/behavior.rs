@@ -34,6 +34,9 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     medical: Default::default(),
                     out_of_ammo_behavior: Default::default(),
                     fire_while_moving: false,
+                    mission: Mission::Patrol,
+                    charge_distance: 0.0,
+                    bayonet: BayonetPolicy::OnCharge,
                 }
                 .into(),
                 group: None,
@@ -53,6 +56,9 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     medical: Default::default(),
                     out_of_ammo_behavior: Default::default(),
                     fire_while_moving: false,
+                    mission: Mission::Patrol,
+                    charge_distance: 0.0,
+                    bayonet: BayonetPolicy::OnCharge,
                 }
                 .into(),
                 group: None,
