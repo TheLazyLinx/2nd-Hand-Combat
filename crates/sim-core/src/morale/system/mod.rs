@@ -1,5 +1,5 @@
 //! Per-tick morale stage (ADR 0014 §3–§6): consumes combat-accumulated inputs, applies friendly
-//! casualty shock, continuous pressure (suppression, flanking, outnumbering), leadership,
+//! casualty shock (`casualty.rs`, thresholded), continuous pressure (suppression, flanking, outnumbering), leadership,
 //! cohesion, cover, exertion, and recovery, then updates latches with hysteresis.
 //!
 //! Invariants:
@@ -8,27 +8,16 @@
 //!   surrender check), friendly units, and terrain. Never reads an unseen enemy's position.
 //! - When no unit has a `MoraleSpec`, `enabled == false` and every entry point returns at once.
 
-use crate::{map, spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit};
+use crate::{spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit};
 
+mod casualty;
 mod edge;
 mod inputs;
 mod latch;
 mod shock;
 
+use casualty::{Casualty, CasualtyKind};
 pub(crate) use edge::Edge;
-
-#[derive(Clone, Copy)]
-enum CasualtyKind {
-    Killed,
-    Broke,
-}
-
-#[derive(Clone, Copy)]
-struct Casualty {
-    idx: usize,
-    position: Point,
-    kind: CasualtyKind,
-}
 
 struct GroupLeader {
     group_id: u32,
@@ -60,7 +49,7 @@ impl MoraleSystem {
             .map(|m| crate::consumables::BLAST_RADIUS * m.spec.blast_suppression_radius_factor)
             .fold(0.0_f64, f64::max);
         let notice_radius = morale_units()
-            .map(|u| u.def.voice_range.max(u.def.spotting_range))
+            .filter_map(casualty::notice_reach)
             .fold(0.0_f64, f64::max);
         let retreat_edges = scenario
             .factions
@@ -133,10 +122,11 @@ impl MoraleSystem {
             }
         }
         for c in &casualties {
-            self.apply_casualty(units, spatial, terrain, *c);
+            self.notice_casualty(units, spatial, terrain, *c);
         }
         casualties.clear();
         self.pending_casualties = casualties;
+        self.resolve_noticed_losses(units, spatial);
 
         for i in 0..units.len() {
             if units[i].morale.is_none() {
@@ -179,68 +169,5 @@ impl MoraleSystem {
             .iter()
             .find(|g| g.group_id == group)
             .and_then(|g| g.parent)
-    }
-
-    fn apply_casualty(
-        &mut self,
-        units: &mut [Unit],
-        spatial: &SpatialGrid,
-        terrain: Terrain<'_>,
-        c: Casualty,
-    ) {
-        let victim = &units[c.idx];
-        let faction = victim.placement.faction;
-        let group = victim.placement.group;
-        let was_leader = group.and_then(|g| self.leader_of(g)) == Some(victim.placement.id);
-        let target_height = victim.def.target_heights[1];
-        self.hits.clear();
-        let hits = &mut self.hits;
-        spatial.query_ally_radius(c.position, self.notice_radius, faction, |entry| {
-            let j = entry.index();
-            if j == c.idx || entry.faction != faction {
-                return;
-            }
-            let observer = &units[j];
-            let Some(m) = observer.morale.as_ref() else {
-                return;
-            };
-            if !observer.can_act() {
-                return;
-            }
-            let d = entry.position.distance(c.position);
-            let heard = d <= observer.def.voice_range;
-            let saw = !heard
-                && d <= observer.def.spotting_range
-                && map::visible_t(
-                    terrain,
-                    entry.position,
-                    c.position,
-                    observer.def.eye_height,
-                    target_height,
-                );
-            if heard || saw {
-                let shock = match c.kind {
-                    CasualtyKind::Killed => m.spec.casualty_shock,
-                    CasualtyKind::Broke => m.spec.break_shock,
-                };
-                hits.push((j, if was_leader { 2.0 * shock } else { shock }));
-            }
-        });
-        for &(j, shock) in &self.hits {
-            if let Some(m) = units[j].morale.as_mut() {
-                m.pending_loss += shock;
-                m.pending_casualty = true;
-            }
-        }
-        if was_leader {
-            for (j, u) in units.iter_mut().enumerate() {
-                if j == c.idx || u.placement.group != group || !u.can_act() {
-                    continue;
-                }
-                if let Some(m) = u.morale.as_mut() {
-                    m.pending_loss += m.spec.leader_loss_shock;
-                }
-            }
-        }
     }
 }

@@ -166,8 +166,8 @@ Per-unit constants live in a `MoraleSpec` on `UnitSpec`, with all values provisi
 - [x] **Magazines and reloading** on `WeaponSpec` (`magazine_capacity`, plus `reload: PerRound { seconds } | Clip { rounds, seconds }`) and `WeaponState` (`loaded`). The legacy `rifle` keeps no-magazine behaviour, so fingerprints don't change.
 - [x] **Conspicuity** on `UnitSpec`, applied in detection (`detectable_t` and the spotting path) as a multiplier on effective spotting range or concealment.
 - [x] **`TacticsSpec`** move (D3), with oracles and fingerprints verified unchanged.
-- [ ] (code done; `MVP.md` / `README.md` awaiting approval) **Map cap 384 × 256** (D4): update `editor_rules().max_dimension` (or split it into a max width and max height), the validation message, `MAP_MAKER.md`, and, after approval, `MVP.md` and `README.md`.
-- [ ] (added; the 1914 fixture **fails the 20 ms gate**, options reported 29 November 2026) **Benchmarks:** add a `384x256` open map and a 1914 scenario fixture to `sim-bench`. Report the mean, p99, and worst step, plus Map Maker analysis time. **Measure, don't assume:** if the analysis exceeds 100 ms, or browser-proxy steps exceed 50 ms worst-case, stop and report the options (for example, staggering perception for distant pairs) before optimizing.
+- [x] **Map cap 384 × 256** (D4; `MVP.md` / `README.md` approved and updated 29 November 2026): update `editor_rules().max_dimension` (or split it into a max width and max height), the validation message, `MAP_MAKER.md`, and, after approval, `MVP.md` and `README.md`.
+- [ ] (added; the 1914 fixture **failed the 20 ms gate**; approved options A–C and thresholded casualty shock built 29 November 2026; still failing at a 359 ms worst step, further options reported) **Benchmarks:** add a `384x256` open map and a 1914 scenario fixture to `sim-bench`. Report the mean, p99, and worst step, plus Map Maker analysis time. **Measure, don't assume:** if the analysis exceeds 100 ms, or browser-proxy steps exceed 50 ms worst-case, stop and report the options (for example, staggering perception for distant pairs) before optimizing.
 
 ### Tests
 

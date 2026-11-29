@@ -16,9 +16,13 @@ use crate::terrain::TerrainCache;
 pub(crate) const UNIT_RADIUS: f64 = 0.25;
 pub(crate) const EPS: f64 = 1e-9;
 
+/// Inline break-point capacity: covers sight lines of a few hundred metres (a 300 m ray crosses
+/// about 600 grid, row, and diagonal lines) without touching the heap (ADR 0016 §7).
+const CUTS_INLINE: usize = 1024;
+
 /// Stack-backed sorted break points along a segment; avoids heap allocation for normal ray lengths.
 pub(crate) struct Cuts {
-    inline: [f64; 96],
+    inline: [f64; CUTS_INLINE],
     len: usize,
     overflow: Vec<f64>,
 }
@@ -26,7 +30,7 @@ pub(crate) struct Cuts {
 impl Cuts {
     #[inline]
     fn new() -> Self {
-        let mut inline = [0.0; 96];
+        let mut inline = [0.0; CUTS_INLINE];
         inline[0] = 0.0;
         inline[1] = 1.0;
         Self {

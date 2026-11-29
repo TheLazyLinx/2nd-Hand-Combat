@@ -134,6 +134,7 @@ pub struct Battle {
     allies_buf: Vec<Point>,
     pre_observations: Vec<Vec<usize>>,
     post_observations: Vec<Vec<usize>>,
+    sight_marks: perception::SightMarks,
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
@@ -193,6 +194,7 @@ impl Battle {
             allies_buf: Vec::new(),
             pre_observations: vec![Vec::new(); unit_count],
             post_observations: vec![Vec::new(); unit_count],
+            sight_marks: perception::SightMarks::default(),
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
             sharing,
@@ -447,7 +449,8 @@ impl Battle {
         timer.mark_sustainment();
         let terrain = self.terrain.view(&self.scenario.map);
         self.spatial.rebuild(&self.units);
-        // Sight is refreshed every tick independently for each living unit via the spatial grid.
+        // Sight is refreshed every tick for each living unit via the spatial grid; far pairs are
+        // sampled on a staggered cadence and otherwise hold last tick's result (perception.rs).
         for i in 0..self.units.len() {
             perception::observe_all_with_grid(
                 &self.units,
@@ -455,6 +458,9 @@ impl Battle {
                 terrain,
                 i,
                 self.tick,
+                &self.post_observations[i],
+                perception::far_sample_due(self.units[i].placement.id, self.tick),
+                &mut self.sight_marks,
                 &mut self.pre_observations[i],
             );
         }
@@ -490,8 +496,17 @@ impl Battle {
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
         for i in 0..self.units.len() {
-            let cadence_due = (self.tick + self.units[i].placement.id)
-                .is_multiple_of(TUNING.decision_interval_ticks);
+            let tactics = self.units[i].def.tactics;
+            let pos = self.units[i].nav.position;
+            let in_contact = self.pre_observations[i].first().is_some_and(|&j| {
+                self.units[j].nav.position.distance(pos) <= tactics.contact_radius
+            });
+            let interval = if in_contact {
+                TUNING.decision_interval_ticks
+            } else {
+                tactics.quiet_decision_interval_ticks
+            };
+            let cadence_due = (self.tick + self.units[i].placement.id).is_multiple_of(interval);
             if !self.units[i].can_act() || (!cadence_due && !self.units[i].needs_decision) {
                 decisions.push(None);
                 continue;
@@ -601,6 +616,7 @@ impl Battle {
             &self.pre_observations,
             &self.moved,
             &mut self.post_observations,
+            &mut self.sight_marks,
             &mut self.recent_impacts,
             self.morale.pads(),
             self.melee_radius,

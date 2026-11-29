@@ -54,7 +54,10 @@ fn observer_sees(target_def: &str) -> bool {
         ],
     ))
     .unwrap();
-    battle.step();
+    // Far pairs (beyond 50 m) are sight-sampled every 5 ticks, staggered by observer ID.
+    for _ in 0..5 {
+        battle.step();
+    }
     let snap = battle.snapshot();
     let observer = snap.units.iter().find(|u| u.id == 1).unwrap();
     observer

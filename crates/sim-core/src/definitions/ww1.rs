@@ -391,9 +391,15 @@ const MORALE_1914: MoraleSpec = MoraleSpec {
     suppression_decay_cover_multiplier: 1.5,
     suppression_loss_per_second: 3.0,
     wound_morale_per_hp: 0.5,
-    casualty_shock: 12.0,
-    break_shock: 6.0,
-    leader_loss_shock: 15.0,
+    // Provisional thresholded casualty shock (ADR 0014 §4 amendment): a few losses in a full
+    // line cost little; past a tenth of local strength within seconds each loss surges.
+    casualty_shock: 3.0,
+    casualty_surge_shock: 50.0,
+    casualty_threshold: 0.10,
+    casualty_half_life_seconds: 5.0,
+    casualty_notice_radius: 50.0,
+    break_shock: 3.0,
+    leader_loss_shock: 10.0,
     flank_radius: 150.0,
     flank_arc_degrees: 90.0,
     flanked_loss_per_second: 1.5,
@@ -441,8 +447,12 @@ const TACTICS_1914: TacticsSpec = TacticsSpec {
     reposition_radius: 10.0,
     fallback_radius: 40.0,
     investigate_max_radius: 250.0,
-    investigate_max_cost: 400.0,
+    // Capped search budget (ADR 0016 §7 amendment): about 150 s of travel.
+    investigate_max_cost: 150.0,
     threat_moved_distance: 5.0,
+    // Half the decision rate while no seen enemy is within 100 m.
+    quiet_decision_interval_ticks: 20,
+    contact_radius: 100.0,
 };
 
 const FR_INFANTRY_LOADOUT: &[(ItemId, u32)] = &[

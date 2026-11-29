@@ -21,7 +21,17 @@ pub(crate) struct MoraleSpec {
     pub suppression_decay_cover_multiplier: f64,
     pub suppression_loss_per_second: f64,
     pub wound_morale_per_hp: f64,
+    /// Shock per noticed friendly death while recent losses stay within `casualty_threshold`.
     pub casualty_shock: f64,
+    /// Shock per noticed friendly death past `casualty_threshold` (ADR 0014 §4 amendment).
+    pub casualty_surge_shock: f64,
+    /// Fraction of local strength (friends within notice reach plus recent losses) that can be
+    /// lost recently before casualty shock surges.
+    pub casualty_threshold: f64,
+    /// Half-life of the recent-loss memory.
+    pub casualty_half_life_seconds: f64,
+    /// Distance within which a casualty can be noticed by sight (voice range always notices).
+    pub casualty_notice_radius: f64,
     pub break_shock: f64,
     pub leader_loss_shock: f64,
     pub flank_radius: f64,
@@ -89,6 +99,11 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     suppression_loss_per_second: 3.0,
     wound_morale_per_hp: 0.5,
     casualty_shock: 12.0,
+    // Equal to `casualty_shock`: the test spec keeps the original per-casualty rule.
+    casualty_surge_shock: 12.0,
+    casualty_threshold: 0.10,
+    casualty_half_life_seconds: 5.0,
+    casualty_notice_radius: f64::INFINITY,
     break_shock: 6.0,
     leader_loss_shock: 15.0,
     flank_radius: 15.0,

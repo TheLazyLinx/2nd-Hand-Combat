@@ -48,6 +48,7 @@ pub(crate) fn execute_recording(
         &pre,
         &moved,
         &mut post,
+        &mut perception::SightMarks::default(),
         impacts,
         pads,
         melee_radius,
@@ -81,6 +82,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     pre_observations: &[Vec<usize>],
     moved: &[bool],
     observations: &mut [Vec<usize>],
+    sight_marks: &mut perception::SightMarks,
     impacts: &mut Vec<ImpactEvent>,
     pads: SuppressionPads,
     melee_radius: f64,
@@ -98,6 +100,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         tick,
         pre_observations,
         moved,
+        sight_marks,
         observations,
     );
     for (u, seen) in units.iter_mut().zip(observations.iter()) {

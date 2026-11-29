@@ -178,6 +178,10 @@ pub(crate) struct TacticsSpec {
     pub investigate_max_radius: f64,
     pub investigate_max_cost: f64,
     pub threat_moved_distance: f64,
+    /// Decision cadence (ticks) while no seen enemy is within `contact_radius` (ADR 0016 §7
+    /// amendment); `TUNING.decision_interval_ticks` applies otherwise.
+    pub quiet_decision_interval_ticks: u32,
+    pub contact_radius: f64,
 }
 
 /// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
@@ -187,6 +191,9 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     investigate_max_radius: 24.0,
     investigate_max_cost: 40.0,
     threat_moved_distance: 2.0,
+    // Equal to `TUNING.decision_interval_ticks`: legacy cadence never changes.
+    quiet_decision_interval_ticks: 10,
+    contact_radius: 0.0,
 };
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
@@ -324,6 +331,10 @@ pub(crate) const DAMAGE: f64 = WEAPONS[0].damage;
 /// and consumables. Keeps gameplay parameters in one place rather than scattered literals.
 pub(crate) struct Tuning {
     pub decision_interval_ticks: u32,
+    /// Hostiles within this distance are sight-checked every pass (ADR 0016 §7 amendment).
+    pub sight_near_radius: f64,
+    /// Farther hostiles are sight-checked fresh every this many ticks, staggered by observer ID.
+    pub sight_far_refresh_ticks: u32,
     pub sharing_interval_ticks: u32,
     pub memory_expiry_ticks: u32,
     pub contact_report_error_per_hop: f64,
@@ -350,6 +361,9 @@ pub(crate) struct Tuning {
 
 pub(crate) const TUNING: Tuning = Tuning {
     decision_interval_ticks: 10,
+    // Provisional: beyond 50 m a 0.25 s sight sample is imperceptible; legacy spotting is 14 m.
+    sight_near_radius: 50.0,
+    sight_far_refresh_ticks: 5,
     sharing_interval_ticks: 10,
     memory_expiry_ticks: 200,
     contact_report_error_per_hop: 1.5,

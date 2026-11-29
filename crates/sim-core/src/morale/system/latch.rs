@@ -76,6 +76,9 @@ impl MoraleSystem {
             m.morale = (m.morale + rate * dt).min(spec.base_morale.max(m.morale));
         }
         m.morale = m.morale.clamp(0.0, 100.0);
+        if m.recent_losses > 0.0 {
+            m.recent_losses *= 0.5_f64.powf(dt / spec.casualty_half_life_seconds);
+        }
 
         // Charge shock outcome (ADR 0015 §9), applied before the latches below.
         match shock {

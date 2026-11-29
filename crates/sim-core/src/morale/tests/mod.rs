@@ -5,7 +5,9 @@
 //! - `suppression`: near misses, wall stops, dispersion modifiers, legacy neutrality.
 //! - `states`: pinned/prone recovery, routing and flight, surrender, rout, leadership.
 //! - `invariants`: no unseen-enemy leak, viewer invariance, compact morale byte.
+//! - `casualties`: thresholded casualty shock with the 1914 spec.
 
+mod casualties;
 mod invariants;
 mod states;
 mod suppression;

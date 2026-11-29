@@ -53,6 +53,10 @@ pub(crate) struct MoraleState {
     pub pending_loss: f64,
     /// A friendly casualty shocked this unit since the last stage (charge attacker test).
     pub pending_casualty: bool,
+    /// Weight of friendly deaths noticed this stage, resolved against the loss threshold.
+    pub pending_noticed: f64,
+    /// Decaying weight of recently noticed friendly losses (ADR 0014 §4 threshold).
+    pub recent_losses: f64,
     /// Tick of the last charge shock check (ADR 0015 §9).
     pub last_shock_tick: Option<u32>,
 }
@@ -73,6 +77,8 @@ impl MoraleState {
             pending_suppression: 0.0,
             pending_loss: 0.0,
             pending_casualty: false,
+            pending_noticed: 0.0,
+            recent_losses: 0.0,
             last_shock_tick: None,
         }
     }

@@ -1,6 +1,7 @@
 # ADR 0014: Suppression, Morale, Fatigue, and Stance
 
 - **Status:** Accepted (approved 2026-11-29)
+- **Amended:** 2026-11-29, friendly casualty shock gains a notice radius and a loss threshold (see "Amendment: thresholded casualty shock" below; approved by the project owner)
 - **Target phase:** Sprint D Phase 14 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0013](0013-time-compression-for-multi-day-sequences.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md)
 
@@ -64,6 +65,18 @@ sustainment → perception & sharing → morale (new, morale.rs) → decisions �
 | **Cover** | The unit's existing protection readout against its primary known threat (the value already shown in the inspector). | Uses the remembered threat position, never live enemy state. |
 | **Exertion** | Builds while moving at `exertion_walk_per_second / load_factor`, but walking never pushes it above `exertion_walk_ceiling`, so a normal-pace advance is sustainable. Charging and melee build it faster and without that ceiling (ADR 0015). It recovers at rest. | Own state. |
 | **Sustenance** | `sustainment::shortage` on nutrition or hydration halves morale and exertion recovery. | Own state. |
+
+#### Amendment: thresholded casualty shock (29 November 2026)
+
+At 1914 scale the original rule made every soldier on open ground see every casualty within 300 m, and one volley broke 45 of 48 French soldiers in a single tick. The project owner asked for less shock overall and a threshold: a few men falling in a full unit should not break it, but a tenth and then another tenth within seconds should.
+
+- **Notice radius:** sight notice also requires the casualty to be within `casualty_notice_radius` (1914: 50 m). Voice range still always notices.
+- **Recent losses:** each soldier keeps `recent_losses`, the weight of friendly losses it has noticed, halving every `casualty_half_life_seconds` (1914: 5 s). A death weighs 1, a fallen acting leader 2, and a comrade breaking 0.5.
+- **Threshold:** local strength is the soldier's combat-effective friends within notice reach plus its recent losses. While recent losses stay within `casualty_threshold` (1914: 0.10) of local strength, each noticed death costs the light `casualty_shock` (1914: 3). Every death past the threshold costs `casualty_surge_shock` (1914: 50). `break_shock` (1914: 3) and `leader_loss_shock` (1914: 10) apply as before.
+- **Effect at 1914 values:** a leaderless, cohesive line loses about 4 morale for the first tenth and breaks on a second tenth within seconds. A line with its leader in voice range is Shaken by the second tenth and breaks on a third.
+- **Test spec:** `casualty_surge_shock` equals `casualty_shock` (12) and the notice radius is unbounded, so the Phase 14 rule and tests are unchanged.
+
+The project owner expects morale to be overhauled once more factors are modelled; these values are a stopgap, not a final model.
 
 ### 5. Morale update (per tick, `dt = STEP`)
 

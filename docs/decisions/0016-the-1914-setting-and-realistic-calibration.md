@@ -3,6 +3,7 @@
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
+- **Amended:** 2026-11-29, §7 records the first measurements and the three approved optimizations (distance-tiered sight, a larger `Cuts` buffer, a quiet decision cadence)
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context
@@ -81,6 +82,22 @@ Phase 16 adds a `384x256` open-map benchmark and a 1914 fixture to `sim-bench`, 
 - the native worst step in the 1914 fixture exceeds **20 ms** (half the ADR 0001 browser 40 ms worst-case target).
 
 Candidate options to report, not pre-build: staggering perception for distant pairs, a larger inline `Cuts` buffer, per-chunk height bounds to skip open terrain (ADR 0012 §4), and a lower decision cadence for out-of-contact units.
+
+#### Measurements and approved options (29 November 2026)
+
+The first measurement failed the step gate: the 1914 fixture averaged 116 ms per step, with a worst step of 863 ms. Two sight passes per tick cost about 90 ms, because every one of about 3,000 hostile pairs was checked twice. Map Maker analysis took 42 ms and passed. The project owner approved three options:
+
+- **A. Distance-tiered sight** (`perception.rs`). Pairs within `TUNING.sight_near_radius` (50 m) are checked on every pass. Farther pairs are checked fresh every `TUNING.sight_far_refresh_ticks` (5) ticks, staggered by observer ID, in the pre-movement pass. In between they hold the observer's own last result. A revealed far hostile that is not currently seen is checked at once. The cost is up to 0.25 s of detection delay beyond 50 m. Legacy spotting is 14 m, so legacy sight is unchanged.
+- **B. A larger `Cuts` buffer.** The inline buffer grows from 96 to 1,024 break points, so rays of a few hundred metres no longer allocate. Results are identical.
+- **C. Quiet decision cadence** (`TacticsSpec.quiet_decision_interval_ticks` and `contact_radius`). A 1914 soldier with no seen enemy within 100 m decides every 20 ticks instead of 10. The 1914 investigation search budget falls from 400 to 150. Legacy tactics keep a 10-tick cadence.
+
+After A–C, the fixture averages 36 ms per step, with a worst step of 359 ms, and still fails the gate. Sight costs about 10 ms per step. The rest comes from three sources:
+
+- broken soldiers replanning protected routes to the retreat edge (up to 413 ms in one tick, about 55 ms per tick while they route);
+- route planning on the first ticks (up to 162 ms);
+- sorting about 600 break points on each long ray.
+
+Further options are reported in the Sprint D handoff, not built.
 
 ### 8. Built-in scenario and framing (D9)
 

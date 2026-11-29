@@ -21,6 +21,7 @@ In **2nd Hand Combat**, you never click to move or shoot during a battle. Before
 - **Recursive unit groups and inherited doctrine** — Author fireteams, sections, platoons, or larger trees in Map Maker with designated acting leaders. Doctrine resolves hierarchically (`game default → faction → ancestor groups → soldier`) so you can set platoon-wide rules and override a single specialist.
 - **Chain-of-command contact sharing** — Grouped soldiers relay delayed, error-bounded enemy sightings to squadmates and across acting-leader links while within voice range. Reported contacts drive flanking, investigation, and protected routing — never direct fire, and never leaking an unseen enemy's live position.
 - **Live fog of war** — Switch the **Viewer** mid-battle between **All-seeing**, any **Faction**, or any **Group** (including its subordinates). Unspotted enemies disappear from both the battlefield and the simulation snapshot, leaving hollow reported markers with uncertainty rings, fading last-known ghosts, and origin-free impacts when fired from concealment.
+- **Morale and close combat (in progress)** — Soldiers with morale are suppressed by near misses, shaken by losses around them, pinned, broken, or driven to surrender, and leaders and cohesion hold them together. Bayonet charges and hand-to-hand fighting use the same 3D ballistics and real weapon lengths. The first realistic setting is August 1914, with French and German infantry and officers; its values are provisional. The original infantry has no morale, so the built-in battlefields behave as before.
 - **Carried load, ammunition, and sustainment** — Every soldier carries finite rifle ammo, grenades, medical kits, rations, water, and gear inside strict weight and volume limits. Carried load and unmet needs slow movement; pausing lets you inspect live health, directional protection, inventory, and known contacts.
 
 ---
@@ -56,12 +57,12 @@ As you add more soldiers (up to 8 per faction in Skirmish, or larger custom batt
 
 ## Map Maker and portable scenarios
 
-**Map Maker** lets you build complete scenarios up to **128 × 128** cells directly in the browser:
+**Map Maker** lets you build complete scenarios up to **384 × 256** cells (one cell is one metre) directly in the browser:
 
 - Paint surfaces, sculpt vertex elevations, place low and full-height obstacles, and order patrol routes with undo/redo and live Rust connectivity and slope validation.
 - Configure arbitrary factions, organize soldiers into recursive groups with acting leaders, inspect inherited doctrine provenance, and set custom battle time limits (or unlimited battles with **End battle**).
 - Click **Test battle** to launch a detached Skirmish copy; returning to Map Maker restores your draft, history, selection, and camera.
-- Save drafts in your browser's local IndexedDB scenario library, or export/import versioned JSON files to back up or share scenarios (schema v1–v3 files upgrade in memory to v4 automatically).
+- Save drafts in your browser's local IndexedDB scenario library, or export/import versioned JSON files to back up or share scenarios (schema v1–v4 files upgrade in memory to v5 automatically).
 
 ![In Map Maker, a woodland brush paints a strip of trees on Ridge and Hollow, then a narrow road branches from the main crossing through the new woodland.](docs/screenshots/map-maker.gif)
 
