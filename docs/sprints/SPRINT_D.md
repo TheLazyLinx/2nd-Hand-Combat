@@ -188,7 +188,7 @@ The interesting question is whether the French can close the distance before mor
 
 ### Forces (adjust for performance)
 
-- **France:** one *section* of about 48 soldiers (a lieutenant plus 4 *escouades* of about 12) in a two-level group tree. Doctrine: `Patrol` toward the village, with `chargeDistance` around 60–80 m.
+- **France:** one *section* of about 48 soldiers (a lieutenant plus 4 *escouades* of about 12) in a two-level group tree. Doctrine: `Patrol` toward the village, with `chargeDistance` around 60–80 m. (29 November 2026: split into a fire base, the 1re and 2e escouades holding the start line, and an assault by the 3e and 4e escouades and the lieutenant.)
 - **Germany:** one *Zug* of about 32 soldiers (a leader plus 4 *Gruppen* of about 8) in a two-level tree. Doctrine: `Hold`, with `chargeDistance` 0 by default. A counter-charge is a doctrine experiment.
 - Factions named "Republic of France" and "German Empire". Colours from data, no assets.
 - Time limit about 1,800 s. The victory conditions are `Rout` or `Elimination`.
@@ -196,14 +196,14 @@ The interesting question is whether the French can close the distance before mor
 ### Plumbing
 
 - [x] A Rust-side built-in **scenario preset** list in the catalog, next to the map presets, validated by Rust tests (`definitions/scenarios.rs`, `catalog().scenarios`). The map faces east, 384 × 256, because the 256 m height cap leaves too little ground for a northward attack. Engagement distance widened to 2–400 m, capped per soldier by weapon range (approved 29 November 2026).
-- [ ] (built; the Skirmish cap raised from 8 to 100 per faction by the project owner on 29 November 2026 so it can start; browser test added) A Skirmish entry to launch the scenario directly, plus "Open in Map Maker" to edit a copy. State the UI plan briefly before building it. Plan stated and built: a "Built-in scenarios" group in the Skirmish map list, and an "Open in Map Maker" button that opens an unsaved copy (hidden during Map Maker test battles so a draft is never replaced).
-- [ ] (report added as `sim-bench report1914`; options P–U and morale tuning M1–M3 built 29 November 2026; worst steps still 202–430 ms) Add the scenario to `sim-bench` and to the doctrine report.
+- [x] (the Skirmish cap raised from 8 to 100 per faction by the project owner on 29 November 2026 so it can start; browser smoke test) A Skirmish entry to launch the scenario directly, plus "Open in Map Maker" to edit a copy. Built as a "Built-in scenarios" group in the Skirmish map list, and an "Open in Map Maker" button that opens an unsaved copy (hidden during Map Maker test battles so a draft is never replaced).
+- [x] Add the scenario to `sim-bench` and to the doctrine report (`sim-bench report1914`, separate from the legacy fingerprint suite).
 
 ### Acceptance
 
-- [ ] It runs to a result within the time limit on 10 seeds with no panics. Report the outcome distribution, casualties, the time each side spent in each morale state, and the number of charges and melee contacts.
-- [ ] **Doctrine contrast (the core gameplay test):** at least two changes that produce visible, explainable differences, for example a French `chargeDistance` of 80 vs 30, a woodland-flank vs direct route (`Protected` vs `Fastest`), or a German counter-charge on vs off.
-- [ ] Performance numbers are recorded in `IMPROVEMENT_PLAN.md` like the earlier phases.
+- [x] It runs to a result within the time limit on 10 seeds with no panics. Report the outcome distribution, casualties, the time each side spent in each morale state, and the number of charges and melee contacts. (29 November 2026: 50 runs over five variants end by `Rout` in 20–120 s; results in `IMPROVEMENT_PLAN.md`.)
+- [x] **Doctrine contrast (the core gameplay test):** at least two changes that produce visible, explainable differences. (29 November 2026: a French fire base vs everyone advancing, 2 vs 0 French wins in 10, and fire spreading on vs off, 2 vs 4. `chargeDistance` has no effect, because the assault never closes; the project owner accepted this as the expected 1914 result. A `Protected` route variant is deferred for performance.)
+- [x] Performance numbers are recorded in `IMPROVEMENT_PLAN.md` like the earlier phases. (29 November 2026: native means 37–48 ms, worst steps 204–264 ms, about real time natively; browser speed not yet measured.)
 
 ---
 

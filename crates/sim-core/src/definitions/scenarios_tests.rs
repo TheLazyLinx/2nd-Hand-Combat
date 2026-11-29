@@ -65,10 +65,25 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         let k = s.units.iter().position(|u| u.id == id).unwrap();
         analysis.unit_doctrines[k].effective.clone()
     };
-    let fr = doctrine(5);
-    assert_eq!(fr.mission, Mission::Patrol);
-    assert_eq!((fr.engagement_distance, fr.charge_distance), (60.0, 70.0));
-    assert!(fr.fire_while_moving);
+    // Unit 5 is in the 1re escouade (fire base); unit 30 is in the 3e escouade (assault).
+    let base = doctrine(5);
+    assert_eq!(base.mission, Mission::Hold);
+    assert_eq!(
+        (base.engagement_distance, base.charge_distance),
+        (400.0, 0.0)
+    );
+    let assault = doctrine(30);
+    assert_eq!(assault.mission, Mission::Patrol);
+    assert_eq!(
+        (assault.engagement_distance, assault.charge_distance),
+        (60.0, 70.0)
+    );
+    assert!(!assault.fire_while_moving);
+    assert_eq!(
+        doctrine(1).mission,
+        Mission::Patrol,
+        "the lieutenant goes with the assault"
+    );
     let de = doctrine(205);
     assert_eq!(de.mission, Mission::Hold);
     assert_eq!((de.engagement_distance, de.charge_distance), (400.0, 0.0));

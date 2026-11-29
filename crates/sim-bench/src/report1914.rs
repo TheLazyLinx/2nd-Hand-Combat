@@ -1,10 +1,13 @@
 //! Sprint D Phase 17 scenario report: runs *Bois-le-Comte, 22 August 1914* over several seeds
 //! and doctrine variants, and reports outcomes, casualties, time per morale state, charges, and
 //! melee. Separate from the standard doctrine suite so legacy fingerprints never include it.
+//! Runs are spread across the available cores (each battle stays single-threaded and seeded, so
+//! outcomes are unchanged); step timings are therefore measured under load and read high.
 
 use sim_core::*;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// Snapshot sampling period (ticks) for morale-state time and behaviour counts.
@@ -43,9 +46,17 @@ pub fn variants() -> Vec<Variant> {
             },
         },
         Variant {
-            name: "French protected routes",
-            apply: |s| french(s).route_preference = Some(RoutePreference::Protected),
+            name: "no fire base (all French advance firing)",
+            apply: |s| {
+                french(s).fire_while_moving = Some(true);
+                for g in s.groups.iter_mut().filter(|g| g.faction == 0) {
+                    g.doctrine = DoctrineOverrides::default();
+                }
+            },
         },
+        // A French `Protected` route variant is left out: on this map each soldier's first
+        // protected search toward the 310 m-distant patrol point costs about 10–20 s natively
+        // (29 November 2026), so one battle takes hours. Re-add it after long-ray cost is fixed.
     ]
 }
 
@@ -134,18 +145,68 @@ fn faction_name(id: u32) -> &'static str {
     }
 }
 
-pub fn format_report(seeds: &[u32]) -> String {
+/// Runs every (variant, seed) pair across `threads` workers, printing one progress line per
+/// finished run to stderr. Returns the runs grouped by variant, in seed order.
+fn run_all(variants: &[Variant], seeds: &[u32], threads: usize) -> Vec<Vec<RunStats>> {
+    let jobs: Vec<(usize, usize)> = (0..variants.len())
+        .flat_map(|v| (0..seeds.len()).map(move |s| (v, s)))
+        .collect();
+    let (next, jobs_ref, started) = (&AtomicUsize::new(0), &jobs, Instant::now());
+    let mut done: Vec<(usize, RunStats)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(move || {
+                    let mut finished = Vec::new();
+                    loop {
+                        let k = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(&(v, s)) = jobs_ref.get(k) else {
+                            break;
+                        };
+                        let t0 = Instant::now();
+                        let stats = run(bois_le_comte(), seeds[s], &variants[v]);
+                        eprintln!(
+                            "[{:>6.0} s] {} / seed {}: {} by {} after {:.0} s ({:.0} s wall)",
+                            started.elapsed().as_secs_f64(),
+                            variants[v].name,
+                            seeds[s],
+                            stats.winner.map_or("draw", faction_name),
+                            stats.reason,
+                            stats.elapsed,
+                            t0.elapsed().as_secs_f64()
+                        );
+                        finished.push((k, stats));
+                    }
+                    finished
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().expect("report worker"))
+            .collect()
+    });
+    // Jobs are numbered variant-major, so sorting by job restores variant and seed order.
+    done.sort_by_key(|(k, _)| *k);
+    let mut grouped: Vec<Vec<RunStats>> = (0..variants.len()).map(|_| Vec::new()).collect();
+    for (k, stats) in done {
+        grouped[jobs[k].0].push(stats);
+    }
+    grouped
+}
+
+/// `threads`: worker count; `None` uses every available core.
+pub fn format_report(seeds: &[u32], threads: Option<usize>) -> String {
     let mut out = String::new();
+    let variants = variants();
+    let threads = threads
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .min((variants.len() * seeds.len()).max(1));
     let _ = writeln!(
         out,
-        "## Bois-le-Comte, 22 August 1914 ({} seeds per variant)\n",
+        "## Bois-le-Comte, 22 August 1914 ({} seeds per variant)\n\nRuns on {threads} thread(s); with more than one, step timings are measured under load and read high.\n",
         seeds.len()
     );
-    for variant in variants() {
-        let runs: Vec<RunStats> = seeds
-            .iter()
-            .map(|&seed| run(bois_le_comte(), seed, &variant))
-            .collect();
+    for (variant, runs) in variants.iter().zip(run_all(&variants, seeds, threads)) {
         let n = runs.len() as f64;
         let _ = writeln!(out, "### {}\n", variant.name);
         let mut outcomes: BTreeMap<String, u32> = BTreeMap::new();

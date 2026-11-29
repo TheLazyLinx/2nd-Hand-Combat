@@ -350,16 +350,28 @@ Benchmark (`npm run bench:rust:quick`, native release):
 
 Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After M and the wider F window, start ticks cost about 20 ms. A second run measured a 42.0 ms worst step (noise is about ±5 ms). Every remaining peak is a routing tick: one protected search, 22–37 ms, plus sight.
 
-### Sprint D Phase 17 — *Bois-le-Comte, 22 August 1914* (in progress)
+### Sprint D Phase 17 — *Bois-le-Comte, 22 August 1914*
 
 - [x] Engagement distance widened to 2–400 m (per-soldier slider capped by weapon range; legacy stays 2–12 m).
 - [x] Built-in scenario preset (`definitions/scenarios.rs`, `catalog().scenarios`) with Rust tests; the map faces east (384 × 256).
 - [x] Skirmish "Built-in scenarios" entry and "Open in Map Maker" (unsaved copy), with a browser smoke test. The Skirmish cap was raised from 8 to 100 per faction (approved 29 November 2026) so the preset can start.
 - [x] `maxShootersPerTarget` doctrine (schema v5, default 0 = no limit) with native tests.
 - [x] 1914 performance options P–U and the pinned-investigation skip; 1914 morale tuning M1–M3.
-- [ ] Performance: three seeds average 30–44 ms per step, worst 202–430 ms (retreat and investigation searches).
-- [ ] 10-seed report and doctrine contrasts (`sim-bench report1914`).
+- [x] Performance recorded (final setup, one battle at a time, `report1914 --seeds 3 --threads 1`, 29 November 2026): native step means of 37–48 ms per variant, worst steps 204–264 ms, all in decisions. That is about real time natively, above the 40 ms worst-step gate set for the Phase 16 fixture. The browser (WASM) will run slower than real time; not yet measured.
+- [x] 10-seed report and doctrine contrasts (`sim-bench report1914 [--seeds N] [--threads N]`, parallel by default). Final setup (29 November 2026): the French split into a fire base (1re and 2e escouades, `Hold`, 400 m) and an assault (3e and 4e escouades and the lieutenant, no fire on the move, charge 70 m), and morale tuning M4 (cover steadies, ADR 0014). 10 seeds per variant, all ending by `Rout`, no panics:
 
+  | Variant | France wins / Germany wins | Mean length | Casualties FR / DE | Fled FR / DE | Charges / melee |
+  | --- | --- | ---: | --- | --- | --- |
+  | As authored (charge 70 m) | 2 / 8 | 60 s | 23.3 / 9.7 | 11.0 / 1.1 | 0 / 0 |
+  | French charge 80 m | 2 / 8 | 60 s | 23.3 / 9.7 | 11.0 / 1.1 | 0 / 0 |
+  | French charge 30 m | 2 / 8 | 60 s | 23.3 / 9.7 | 11.0 / 1.1 | 0 / 0 |
+  | No fire spreading (both sides) | 4 / 6 | 49 s | 19.5 / 8.9 | 8.2 / 1.3 | 0 / 0 |
+  | No fire base (all French advance firing) | 0 / 10 | 45 s | 20.0 / 8.0 | 2.4 / 1.5 | 0 / 0 |
+
+  - **Contrasts:** a fire base doubles the French chance from 0 to 2 in 10 and lengthens the fight. Fire spreading (`maxShootersPerTarget` 3) makes the German defence more lethal, cutting French wins from 4 to 2.
+  - **Charge distance has no effect on this map:** the assault breaks or wins by fire 150–200 m out, before any charge. The project owner accepted this as the expected 1914 result for an attack over open ground against smokeless-powder rifles.
+  - **History:** with everyone advancing and firing and the old cover multiplier, battles lasted 35 s and France won 4 of 10. The fire-base split alone gave 70 s and 5 of 10.
+  - **Deferred:** a French `Protected` route variant. Each soldier's first protected search toward the patrol point costs about 10–20 s, so it is left out of the report until long-ray cost is addressed.
 ---
 
 ## Phase order and dependencies

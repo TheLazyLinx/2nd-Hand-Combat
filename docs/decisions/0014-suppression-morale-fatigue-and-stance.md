@@ -121,6 +121,8 @@ On *Bois-le-Comte* (Phase 17) one side broke within about 20 s, long before the 
 
 After M1–M3, three seeds last 29–58 s with 7–26 casualties per side, and either side can win.
 
+**M4. Cover steadies (29 November 2026):** `cover_loss_multiplier` falls from 0.75 to 0.5 in the 1914 spec. A soldier at least half hidden from his main threat loses morale at half the rate. The project owner judged that a French attack across open ground against rifles in a walled village should usually fail. On *Bois-le-Comte* the French then win 2 of 10 seeds instead of 5.
+
 #### Amendment: staggered breaking (29 November 2026)
 
 A soldier whose morale falls below `broken_below` hesitates before breaking: it stays Shaken for `0..=break_delay_seconds` (1914: 1 s), spread across that window by a deterministic hash of its unit ID (no RNG). If its morale climbs back to `broken_below` during the hesitation, it does not break. A charge shock failure (ADR 0015 §9) still breaks at once. The break casualty event, and so `break_shock` for nearby friends, fires when the soldier actually breaks, so panic spreads over about a second instead of a single tick. The test spec uses `0.0`, keeping the Phase 14 timing.

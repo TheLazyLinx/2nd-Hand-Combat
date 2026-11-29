@@ -147,6 +147,7 @@ After V and W, three seeds average 35–44 ms per step, with worst steps of 169�
 - A Rust-side scenario preset list in the catalog, next to the map presets and validated by Rust tests, holds *Bois-le-Comte, 22 August 1914*. It is a fictional village inspired by the Ardennes fighting, with no real regiments or named people. The factions are "Republic of France" and "German Empire", with colours from data (no assets).
 - France: a section of ~48 (a lieutenant plus 4 escouades of ~12) in a two-level group tree, `Patrol`, `chargeDistance` 60–80 m. Germany: a Zug of ~32 (a leader plus 4 Gruppen of ~8), `Hold`, `chargeDistance` 0. Time limit ~1,800 s; victory by `Rout` or `Elimination`.
 - The Skirmish launch entry and "Open in Map Maker" UI plan is stated briefly before it is built (Phase 17).
+- **Amendment (29 November 2026), fire and movement:** at the project owner's request the French section is split. The 1re and 2e escouades hold the start line as a fire base (`Hold`, `engagementDistance` 400 m, `chargeDistance` 0), and the 3e and 4e escouades and the lieutenant assault (`Patrol`, 60 m, charge 70 m) without firing on the move.
 - **Amendment (29 November 2026):** the browser validates with Skirmish mode rules, whose cap of 8 soldiers per faction stopped this preset from starting. The project owner raised `SKIRMISH_MAX_PER_FACTION` to 100. Presets are now tested against Skirmish rules, not engine rules. A battle this size may run slower than real time in the browser; outcomes are unaffected.
 
 ## Consequences

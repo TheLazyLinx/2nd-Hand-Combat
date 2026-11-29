@@ -412,7 +412,9 @@ const MORALE_1914: MoraleSpec = MoraleSpec {
     cohesion_per_ally: 0.05,
     cohesion_cap: 0.30,
     cover_protection_threshold: 0.5,
-    cover_loss_multiplier: 0.75,
+    // M4 (29 November 2026): men behind walls and in houses hold far better than men in the
+    // open (was 0.75).
+    cover_loss_multiplier: 0.5,
     morale_recovery_per_second: 1.0,
     recovery_suppression_max: 20.0,
     recovery_quiet_seconds: 5.0,

@@ -191,8 +191,9 @@ fn bois_le_comte() -> ScenarioPreset {
             name: "Republic of France".into(),
             color: 0x3b5ba5,
             patrol_direction: PatrolDirection::Forward,
-            // Offensive doctrine: advance firing, charge from 70 m.
-            doctrine: doctrine_overrides(Mission::Patrol, 60.0, 70.0, true),
+            // Assault doctrine: advance without stopping to fire, charge from 70 m. The fire base
+            // escouades override this below.
+            doctrine: doctrine_overrides(Mission::Patrol, 60.0, 70.0, false),
         },
         FactionDefinition {
             id: 1,
@@ -217,6 +218,16 @@ fn bois_le_comte() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_files,
     );
+    // Fire and movement: the 1re and 2e escouades (north) hold their start line as a fire base,
+    // engaging out to the Lebel's 400 m; the 3e and 4e escouades and the lieutenant assault.
+    for g in groups.iter_mut().filter(|g| g.id == 2 || g.id == 3) {
+        g.doctrine = DoctrineOverrides {
+            mission: Some(Mission::Hold),
+            engagement_distance: Some(400.0),
+            charge_distance: Some(0.0),
+            ..DoctrineOverrides::default()
+        };
+    }
     // Germany: a leader and four Gruppen of 8 lining the wall.
     let de_files: Vec<Vec<Point>> = [72.5, 104.5, 134.5, 164.5]
         .iter()
@@ -248,8 +259,9 @@ fn bois_le_comte() -> ScenarioPreset {
         id: "bois-le-comte-1914".into(),
         name: "Bois-le-Comte, 22 August 1914".into(),
         description: "A French section attacks east across open fields, hedgerows, and a sunken \
-                      lane against a German Zug holding the village wall. Fictional; inspired by \
-                      the Ardennes fighting."
+                      lane against a German Zug holding the village wall: two escouades give \
+                      covering fire from the start line while two assault. Fictional; inspired \
+                      by the Ardennes fighting."
             .into(),
         scenario: Scenario {
             map,

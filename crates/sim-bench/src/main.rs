@@ -62,12 +62,18 @@ Map Maker analysis, 384x256 1914 fixture: mean {mean:.1} ms, worst {worst:.1} ms
                 .filter(|&n| n > 0)
                 .unwrap_or(10);
             let seeds: Vec<u32> = (1..=seed_count).collect();
-            print!("{}", sim_bench::report1914::format_report(&seeds));
+            // `--threads 1` runs one battle at a time for unloaded step timings.
+            let threads = args
+                .windows(2)
+                .find(|w| w[0] == "--threads")
+                .and_then(|w| w[1].parse::<usize>().ok())
+                .filter(|&n| n > 0);
+            print!("{}", sim_bench::report1914::format_report(&seeds, threads));
         }
         other => {
             eprintln!(
                 "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep]\n  sim-bench report [--seeds N] [--update-fingerprints]
-  sim-bench report1914 [--seeds N]"
+  sim-bench report1914 [--seeds N] [--threads N]"
             );
             std::process::exit(2);
         }
