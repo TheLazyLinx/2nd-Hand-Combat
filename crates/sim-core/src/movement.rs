@@ -49,19 +49,27 @@ pub(crate) fn execute_with(
             _ => u.doctrine.route_preference,
         };
         if let Some(goal) = u.nav.goal {
-            u.perception.fill_threats(threats);
-            u.nav.route.prepare_with(
-                terrain,
-                scratch,
-                RouteRequest {
-                    from: u.nav.position,
-                    goal,
-                    unit_def: u.def,
-                    threats: threats.as_slice(),
-                    preference,
-                    revealed: tick < u.combat.revealed_until,
-                },
-            );
+            let routing = u.combat.behavior == Behavior::Routing;
+            if routing {
+                crate::morale::routing_threats(u, threats);
+            } else {
+                u.perception.fill_threats(threats);
+            }
+            // A routing soldier follows its planned route; the routing decision replans it.
+            if !(routing && u.nav.route.is_following(goal)) {
+                u.nav.route.prepare_with(
+                    terrain,
+                    scratch,
+                    RouteRequest {
+                        from: u.nav.position,
+                        goal,
+                        unit_def: u.def,
+                        threats: threats.as_slice(),
+                        preference,
+                        revealed: tick < u.combat.revealed_until,
+                    },
+                );
+            }
             u.nav.position = u.nav.route.advance_t(
                 terrain,
                 u.nav.position,

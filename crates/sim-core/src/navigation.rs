@@ -881,6 +881,12 @@ impl Route {
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
     }
+
+    /// Planned toward `goal` with path points still ahead.
+    #[inline]
+    pub(crate) fn is_following(&self, goal: Point) -> bool {
+        self.goal == Some(goal) && self.next < self.path.len()
+    }
 }
 
 #[cfg(test)]

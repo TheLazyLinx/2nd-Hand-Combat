@@ -8,6 +8,7 @@
 use super::system::Edge;
 use crate::{
     decisions::Decision,
+    definitions::{ROUTING_REPLAN_SECONDS, ROUTING_THREAT_LIMIT, STEP},
     navigation::{SearchParams, SearchScratch},
     terrain::Terrain,
     types::*,
@@ -46,6 +47,37 @@ pub(crate) fn gate(decision: Decision, unit: &Unit) -> Decision {
     }
 }
 
+/// Fills `buf` with the threats a routing soldier weighs: its remembered threats, nearest
+/// `ROUTING_THREAT_LIMIT` first (ties keep memory order, which is by enemy ID).
+pub(crate) fn routing_threats(unit: &Unit, buf: &mut Vec<ThreatInfo>) {
+    unit.perception.fill_threats(buf);
+    if buf.len() > ROUTING_THREAT_LIMIT {
+        let pos = unit.nav.position;
+        buf.sort_by(|a, b| {
+            a.position
+                .distance(pos)
+                .total_cmp(&b.position.distance(pos))
+        });
+        buf.truncate(ROUTING_THREAT_LIMIT);
+    }
+}
+
+/// A routing soldier still following a route planned within `ROUTING_REPLAN_SECONDS` keeps it
+/// instead of searching again.
+pub(crate) fn keeps_routing_route(unit: &Unit, tick: u32) -> bool {
+    let Some(goal) = unit.nav.goal else {
+        return false;
+    };
+    let replan = (ROUTING_REPLAN_SECONDS / STEP).round() as u32;
+    unit.combat.behavior == Behavior::Routing
+        && unit.nav.route.is_following(goal)
+        && unit
+            .morale
+            .as_ref()
+            .and_then(|m| m.routing_planned_tick)
+            .is_some_and(|planned| tick.saturating_sub(planned) < replan)
+}
+
 /// Routing intention for a Broken unit: the nearest reachable point within `flee_edge_distance`
 /// of its faction's retreat edge, on a `Protected` route against remembered threats. Holds in
 /// place (still `Routing`) when no route exists, which the surrender check treats as cornered.
@@ -61,7 +93,7 @@ pub(crate) fn routing_decision(
         .morale
         .as_ref()
         .map_or(1.0, |m| m.spec.flee_edge_distance);
-    unit.perception.fill_threats(threats_buf);
+    routing_threats(unit, threats_buf);
     let params = SearchParams {
         start: unit.nav.position,
         unit_def: unit.def,

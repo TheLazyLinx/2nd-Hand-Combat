@@ -24,7 +24,7 @@ pub(crate) use firearms::{MagazineSpec, Reload};
 pub(crate) use melee::{bayonet_spec, blade_spec, BayonetSpec, BladeSpec, Grip, MeleeSpec, MELEE};
 #[cfg(test)]
 pub(crate) use morale::TEST_RIFLEMAN_SPEC;
-pub(crate) use morale::{MoraleSpec, ProneSpec};
+pub(crate) use morale::{MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_THREAT_LIMIT};
 
 pub(crate) const STEP: f64 = 0.05;
 pub(crate) const REVEAL_TICKS: u32 = 40;
@@ -182,6 +182,9 @@ pub(crate) struct TacticsSpec {
     /// amendment); `TUNING.decision_interval_ticks` applies otherwise.
     pub quiet_decision_interval_ticks: u32,
     pub contact_radius: f64,
+    /// Spread first decisions (and so first route plans) over the first
+    /// `TUNING.decision_interval_ticks` ticks by unit ID (option F).
+    pub stagger_first_decision: bool,
 }
 
 /// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
@@ -194,6 +197,7 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     // Equal to `TUNING.decision_interval_ticks`: legacy cadence never changes.
     quiet_decision_interval_ticks: 10,
     contact_radius: 0.0,
+    stagger_first_decision: false,
 };
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[

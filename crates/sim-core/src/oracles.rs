@@ -723,3 +723,80 @@ fn single_pass_advance_toward_matches_whole_segment_validity_and_travel_time() {
     assert_eq!(end, mid);
     assert!((spent - expected).abs() < 1e-9);
 }
+
+/// The pre-merge production `map::breaks` (multiply by the inverse, sort, dedup), frozen so the
+/// merged builder can be checked bit for bit (ADR 0016 §7 amendment).
+fn sorted_breaks_reference(m: &ArenaMap, a: Point, b: Point) -> Vec<f64> {
+    let mut ts = vec![0.0, 1.0];
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let interior = |t: &f64| *t > EPS && *t < 1.0 - EPS;
+    if dx.abs() > EPS {
+        let inv = 1.0 / dx;
+        let x0 = a.x.min(b.x).floor().max(0.0) as u32;
+        let x1 = a.x.max(b.x).ceil().min(m.width as f64) as u32;
+        ts.extend((x0..=x1).map(|x| (x as f64 - a.x) * inv).filter(interior));
+    }
+    if dy.abs() > EPS {
+        let inv = 1.0 / dy;
+        let y0 = a.y.min(b.y).floor().max(0.0) as u32;
+        let y1 = a.y.max(b.y).ceil().min(m.height as f64) as u32;
+        ts.extend((y0..=y1).map(|y| (y as f64 - a.y) * inv).filter(interior));
+    }
+    if (dx - dy).abs() > EPS {
+        let inv = 1.0 / (dx - dy);
+        let d0 = (a.x - a.y).min(b.x - b.y).floor() as i32;
+        let d1 = (a.x - a.y).max(b.x - b.y).ceil() as i32;
+        ts.extend(
+            (d0..=d1)
+                .map(|k| (k as f64 - (a.x - a.y)) * inv)
+                .filter(interior),
+        );
+    }
+    ts.sort_by(|a, b| a.total_cmp(b));
+    ts.dedup_by(|a, b| (*a - *b).abs() < EPS);
+    ts
+}
+
+#[test]
+fn merged_breaks_are_bit_identical_to_sorted_breaks() {
+    let m = ArenaMap::flat(384, 256);
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = |scale: f64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64 * scale
+    };
+    let mut cases = vec![
+        // Axis-aligned, diagonal, zero-length, and grid-exact segments.
+        (Point { x: 10.5, y: 10.5 }, Point { x: 310.5, y: 10.5 }),
+        (Point { x: 10.5, y: 10.5 }, Point { x: 10.5, y: 250.5 }),
+        (Point { x: 5.0, y: 5.0 }, Point { x: 250.0, y: 250.0 }),
+        (Point { x: 7.25, y: 3.5 }, Point { x: 7.25, y: 3.5 }),
+        (Point { x: 1.0, y: 2.0 }, Point { x: 3.0, y: 0.0 }),
+    ];
+    for _ in 0..2_000 {
+        let a = Point {
+            x: next(384.0),
+            y: next(256.0),
+        };
+        let b = Point {
+            x: next(384.0),
+            y: next(256.0),
+        };
+        cases.push((a, b));
+    }
+    for (a, b) in cases {
+        let merged: Vec<u64> = map::breaks(&m, a, b)
+            .as_slice()
+            .iter()
+            .map(|t| t.to_bits())
+            .collect();
+        let sorted: Vec<u64> = sorted_breaks_reference(&m, a, b)
+            .iter()
+            .map(|t| t.to_bits())
+            .collect();
+        assert_eq!(merged, sorted, "breaks differ for {a:?} -> {b:?}");
+    }
+}

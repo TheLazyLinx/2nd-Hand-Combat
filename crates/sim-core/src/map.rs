@@ -29,13 +29,10 @@ pub(crate) struct Cuts {
 
 impl Cuts {
     #[inline]
-    fn new() -> Self {
-        let mut inline = [0.0; CUTS_INLINE];
-        inline[0] = 0.0;
-        inline[1] = 1.0;
+    fn empty() -> Self {
         Self {
-            inline,
-            len: 2,
+            inline: [0.0; CUTS_INLINE],
+            len: 0,
             overflow: Vec::new(),
         }
     }
@@ -56,10 +53,10 @@ impl Cuts {
         }
     }
 
-    fn sort_and_dedup(&mut self) {
+    /// Removes near-duplicates (within `EPS`) from an ascending sequence, keeping the first.
+    fn dedup_sorted(&mut self) {
         if self.overflow.is_empty() {
             let slice = &mut self.inline[..self.len];
-            slice.sort_by(|a, b| a.total_cmp(b));
             if self.len > 1 {
                 let mut write = 1usize;
                 for read in 1..self.len {
@@ -71,7 +68,6 @@ impl Cuts {
                 self.len = write;
             }
         } else {
-            self.overflow.sort_by(|a, b| a.total_cmp(b));
             self.overflow.dedup_by(|a, b| (*a - *b).abs() < EPS);
         }
     }
@@ -160,45 +156,119 @@ pub(crate) fn ground_height(m: &ArenaMap, p: Point) -> f64 {
     }
 }
 
+/// One family of grid lines (`x = k`, `y = k`, or `x - y = k`) crossed by a segment, yielding
+/// their parameters `t = (k - origin) * inv` in ascending order.
+struct Lines {
+    next: i64,
+    last: i64,
+    step: i64,
+    origin: f64,
+    inv: f64,
+}
+
+impl Lines {
+    /// Lines `lo..=hi` when the segment's delta along this family exceeds `EPS`, else none.
+    fn new(lo: i64, hi: i64, origin: f64, delta: f64) -> Self {
+        if delta.abs() <= EPS {
+            return Self {
+                next: 1,
+                last: 0,
+                step: 1,
+                origin,
+                inv: 0.0,
+            };
+        }
+        let inv = 1.0 / delta;
+        // `(k - origin) * inv` is monotone in `k`: ascending for `inv > 0`, so walk upward.
+        let (next, last, step) = if inv > 0.0 { (lo, hi, 1) } else { (hi, lo, -1) };
+        Self {
+            next,
+            last,
+            step,
+            origin,
+            inv,
+        }
+    }
+
+    #[inline]
+    fn peek(&self) -> Option<f64> {
+        let done = if self.step > 0 {
+            self.next > self.last
+        } else {
+            self.next < self.last
+        };
+        if done {
+            None
+        } else {
+            Some((self.next as f64 - self.origin) * self.inv)
+        }
+    }
+
+    #[inline]
+    fn bump(&mut self) {
+        self.next += self.step;
+    }
+}
+
 // Split at every grid line and diagonal: ground and surface are linear/constant in each interval.
+// The three families are already ordered along the segment, so a three-way merge yields the
+// sorted cut list directly (identical to sorting all cuts; ADR 0016 §7 amendment).
 pub(crate) fn breaks(m: &ArenaMap, a: Point, b: Point) -> Cuts {
-    let mut ts = Cuts::new();
+    let mut ts = Cuts::empty();
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    if dx.abs() > EPS {
-        let inv_dx = 1.0 / dx;
-        let x0 = a.x.min(b.x).floor().max(0.0) as u32;
-        let x1 = a.x.max(b.x).ceil().min(m.width as f64) as u32;
-        for x in x0..=x1 {
-            let t = (x as f64 - a.x) * inv_dx;
-            if t > EPS && t < 1.0 - EPS {
-                ts.push(t);
+    let mut x_lines = Lines::new(
+        a.x.min(b.x).floor().max(0.0) as u32 as i64,
+        a.x.max(b.x).ceil().min(m.width as f64) as u32 as i64,
+        a.x,
+        dx,
+    );
+    let mut y_lines = Lines::new(
+        a.y.min(b.y).floor().max(0.0) as u32 as i64,
+        a.y.max(b.y).ceil().min(m.height as f64) as u32 as i64,
+        a.y,
+        dy,
+    );
+    let mut diagonals = Lines::new(
+        (a.x - a.y).min(b.x - b.y).floor() as i32 as i64,
+        (a.x - a.y).max(b.x - b.y).ceil() as i32 as i64,
+        a.x - a.y,
+        dx - dy,
+    );
+    ts.push(0.0);
+    loop {
+        let (tx, ty, td) = (x_lines.peek(), y_lines.peek(), diagonals.peek());
+        let mut best = f64::INFINITY;
+        let mut family = 3;
+        for (i, t) in [tx, ty, td].into_iter().enumerate() {
+            if let Some(t) = t {
+                if t < best {
+                    best = t;
+                    family = i;
+                }
             }
         }
-    }
-    if dy.abs() > EPS {
-        let inv_dy = 1.0 / dy;
-        let y0 = a.y.min(b.y).floor().max(0.0) as u32;
-        let y1 = a.y.max(b.y).ceil().min(m.height as f64) as u32;
-        for y in y0..=y1 {
-            let t = (y as f64 - a.y) * inv_dy;
-            if t > EPS && t < 1.0 - EPS {
-                ts.push(t);
+        match family {
+            0 => x_lines.bump(),
+            1 => y_lines.bump(),
+            2 => diagonals.bump(),
+            _ => break,
+        }
+        if best >= 1.0 - EPS {
+            // Every remaining cut in this family lies past the segment end.
+            match family {
+                0 => x_lines.next = x_lines.last + x_lines.step,
+                1 => y_lines.next = y_lines.last + y_lines.step,
+                _ => diagonals.next = diagonals.last + diagonals.step,
             }
+            continue;
+        }
+        if best > EPS {
+            ts.push(best);
         }
     }
-    if (dx - dy).abs() > EPS {
-        let inv_d = 1.0 / (dx - dy);
-        let d0 = (a.x - a.y).min(b.x - b.y).floor() as i32;
-        let d1 = (a.x - a.y).max(b.x - b.y).ceil() as i32;
-        for k in d0..=d1 {
-            let t = (k as f64 - (a.x - a.y)) * inv_d;
-            if t > EPS && t < 1.0 - EPS {
-                ts.push(t);
-            }
-        }
-    }
-    ts.sort_and_dedup();
+    ts.push(1.0);
+    ts.dedup_sorted();
     ts
 }
 

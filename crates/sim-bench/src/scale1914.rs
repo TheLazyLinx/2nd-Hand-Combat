@@ -3,7 +3,7 @@
 //! time at the new cap.
 //!
 //! Gates (stop and report options before optimizing): analysis > 100 ms, or a native worst step
-//! > 20 ms in the 1914 fixture.
+//! > 40 ms in the 1914 fixture (raised from 20 ms by the project owner, ADR 0016 §7).
 
 use sim_core::*;
 use std::time::Instant;

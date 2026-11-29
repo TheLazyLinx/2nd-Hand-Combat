@@ -236,7 +236,10 @@ fn officer_draws_the_sabre_for_a_charge_and_cuts_with_it() {
             dummy(2, pt(25.5, 10.5)),
         ],
     );
-    b.step();
+    // 1914 first decisions are staggered over the first 10 ticks by unit ID (option F).
+    while unit(&b, 1).combat.behavior != Behavior::Charging && b.tick() < 10 {
+        b.step();
+    }
     let start = b.tick();
     assert_eq!(unit(&b, 1).combat.behavior, Behavior::Charging);
     let (_, ready) = unit(&b, 1).combat.blade.expect("drawing the sabre");

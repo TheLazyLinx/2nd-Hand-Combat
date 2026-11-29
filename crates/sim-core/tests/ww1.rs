@@ -124,3 +124,41 @@ fn catalog_lists_1914_units_weapons_and_physical_dimensions() {
     assert_eq!(item("c96-red9").weapon_id.as_deref(), Some("c96-red9"));
     assert_eq!(item("sabre-1882").category, ItemCategory::Blade);
 }
+
+/// IDs of soldiers in a line of ten that moved during the first `ticks` steps.
+fn movers_after(def: &str, ticks: u32) -> Vec<u32> {
+    let mut map = ArenaMap::flat(120, 40);
+    map.patrol = vec![pt(60.5, 35.5), pt(60.5, 5.5)];
+    let units: Vec<_> = (1..=10)
+        .map(|id| UnitPlacement {
+            doctrine: DoctrineOverrides::default(),
+            ..soldier(id, 0, def, pt(10.5 + 2.0 * id as f64, 20.5))
+        })
+        .chain([soldier(50, 1, def, pt(110.5, 2.5))])
+        .collect();
+    let starts: Vec<_> = units.iter().map(|u| (u.id, u.position)).collect();
+    let mut battle = Battle::new(scenario(map, units)).unwrap();
+    for _ in 0..ticks {
+        battle.step();
+    }
+    let snap = battle.snapshot();
+    starts
+        .iter()
+        .filter(|(id, start)| {
+            *id <= 10
+                && snap.units.iter().any(|u| {
+                    u.id == *id
+                        && (u.position.x - start.x).abs() + (u.position.y - start.y).abs() > 1e-9
+                })
+        })
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+#[test]
+fn first_1914_decisions_are_staggered_while_legacy_soldiers_all_start_at_once() {
+    // Tick 1 is the first decision only for IDs with (1 + id) divisible by 10.
+    assert_eq!(movers_after("fr-infantry-1914", 1), vec![9]);
+    assert_eq!(movers_after("fr-infantry-1914", 10).len(), 10);
+    assert_eq!(movers_after("infantry", 1).len(), 10);
+}

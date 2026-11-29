@@ -16,7 +16,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use gate::{gate, routing_decision};
+pub(crate) use gate::{gate, keeps_routing_route, routing_decision, routing_threats};
 pub(crate) use system::MoraleSystem;
 
 use crate::{
@@ -59,6 +59,8 @@ pub(crate) struct MoraleState {
     pub recent_losses: f64,
     /// Tick of the last charge shock check (ADR 0015 §9).
     pub last_shock_tick: Option<u32>,
+    /// Tick the current routing route was planned (option E replan bound).
+    pub routing_planned_tick: Option<u32>,
 }
 
 impl MoraleState {
@@ -80,6 +82,7 @@ impl MoraleState {
             pending_noticed: 0.0,
             recent_losses: 0.0,
             last_shock_tick: None,
+            routing_planned_tick: None,
         }
     }
 

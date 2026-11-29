@@ -497,6 +497,15 @@ impl Battle {
         let mut decisions = Vec::with_capacity(self.units.len());
         for i in 0..self.units.len() {
             let tactics = self.units[i].def.tactics;
+            let id = self.units[i].placement.id;
+            // First decisions (and route plans) spread over the first cadence window (option F).
+            if tactics.stagger_first_decision
+                && self.tick <= TUNING.decision_interval_ticks
+                && !(self.tick + id).is_multiple_of(TUNING.decision_interval_ticks)
+            {
+                decisions.push(None);
+                continue;
+            }
             let pos = self.units[i].nav.position;
             let in_contact = self.pre_observations[i].first().is_some_and(|&j| {
                 self.units[j].nav.position.distance(pos) <= tactics.contact_radius
@@ -513,6 +522,10 @@ impl Battle {
             }
             let unit = &self.units[i];
             if unit.is_broken() {
+                if morale::keeps_routing_route(unit, self.tick) {
+                    decisions.push(None);
+                    continue;
+                }
                 decisions.push(Some(morale::routing_decision(
                     unit,
                     self.morale.retreat_edge(unit.placement.faction),
@@ -575,6 +588,11 @@ impl Battle {
                 let fallback = decision.fallback_goal;
                 let old_fallback = u.nav.fallback_goal;
                 u.combat.behavior = decision.behavior;
+                if u.combat.behavior == Behavior::Routing {
+                    if let Some(m) = u.morale.as_mut() {
+                        m.routing_planned_tick = Some(self.tick);
+                    }
+                }
                 u.nav.goal = decision.goal;
                 u.nav.fallback_goal = fallback;
                 u.nav.patrol_index = decision.patrol_index;

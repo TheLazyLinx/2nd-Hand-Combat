@@ -453,6 +453,7 @@ const TACTICS_1914: TacticsSpec = TacticsSpec {
     // Half the decision rate while no seen enemy is within 100 m.
     quiet_decision_interval_ticks: 20,
     contact_radius: 100.0,
+    stagger_first_decision: true,
 };
 
 const FR_INFANTRY_LOADOUT: &[(ItemId, u32)] = &[

@@ -3,7 +3,7 @@
 - **Status:** Accepted (approved 2026-11-29)
 - **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
 - **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
-- **Amended:** 2026-11-29, §7 records the first measurements and the three approved optimizations (distance-tiered sight, a larger `Cuts` buffer, a quiet decision cadence)
+- **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C and E–G, and the step gate raised from 20 ms to 40 ms by the project owner
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context
@@ -79,7 +79,7 @@ Known risks at this scale:
 Phase 16 adds a `384x256` open-map benchmark and a 1914 fixture to `sim-bench`, and reports mean, p99, and worst step, the stage breakdown, and Map Maker analysis time. **Stop and report options before adding any optimization machinery** if:
 
 - Map Maker analysis of a 384 × 256 map exceeds **100 ms**, or
-- the native worst step in the 1914 fixture exceeds **20 ms** (half the ADR 0001 browser 40 ms worst-case target).
+- the native worst step in the 1914 fixture exceeds **40 ms** (raised from 20 ms by the project owner on 29 November 2026; ADR 0001's browser worst-case target is also 40 ms, and browser steps run slower than native ones).
 
 Candidate options to report, not pre-build: staggering perception for distant pairs, a larger inline `Cuts` buffer, per-chunk height bounds to skip open terrain (ADR 0012 §4), and a lower decision cadence for out-of-contact units.
 
@@ -97,7 +97,13 @@ After A–C, the fixture averages 36 ms per step, with a worst step of 359 ms, a
 - route planning on the first ticks (up to 162 ms);
 - sorting about 600 break points on each long ray.
 
-Further options are reported in the Sprint D handoff, not built.
+The project owner then approved three more options and raised the step gate to 40 ms:
+
+- **E. Bounded routing searches** (`morale/gate.rs`, `movement.rs`). A broken soldier keeps following its route and replans at most every `ROUTING_REPLAN_SECONDS` (2 s). Both the routing decision and movement weigh only the nearest `ROUTING_THREAT_LIMIT` (4) remembered threats. This applies only to morale units, so legacy units are untouched.
+- **F. Staggered start** (`TacticsSpec.stagger_first_decision`, 1914 units only). First decisions, and so first route plans, spread over the first 10 ticks by unit ID.
+- **G. Merged break points** (`map::breaks`). The grid-line, row, and diagonal cuts are already ordered along the segment, so a three-way merge replaces the sort. A frozen copy of the sort-based builder in `oracles.rs` checks the result bit for bit.
+
+After E–G, the fixture averages 20.0 ms per step, with a worst step of 317 ms (6 steps over 50 ms). It still fails the 40 ms gate. The start ticks now cost about 26 ms. The spikes come from soldiers breaking together: one protected routing search costs about 21 ms, because each of about 5,000 half-cell points traces long exposure rays to the nearest threat, and 13 soldiers broke on one tick (273 ms). Further options are reported in the Sprint D handoff, not built.
 
 ### 8. Built-in scenario and framing (D9)
 

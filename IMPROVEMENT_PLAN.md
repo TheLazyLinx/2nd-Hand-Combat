@@ -329,7 +329,8 @@ Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured ma
 - [x] Map cap split into `maxWidth` 384 / `maxHeight` 256 (code, `MAP_MAKER.md`, and, with approval, `MVP.md` / `README.md`).
 - [x] Thresholded casualty shock (ADR 0014 amendment): notice radius, decaying recent losses, light shock up to a tenth of local strength and surge shock past it.
 - [x] Approved optimizations A–C (ADR 0016 §7 amendment): distance-tiered sight, 1,024-entry `Cuts` buffer, quiet decision cadence and a capped 1914 investigation budget.
-- [ ] Performance gate: **still failing** for the 1914 fixture after A–C (worst step 359 ms); further options reported.
+- [x] Approved optimizations E–G (ADR 0016 §7 amendment): bounded routing searches (2 s replan, nearest 4 threats), staggered first decisions for 1914 units, merged break points (bit-identical).
+- [ ] Performance gate (raised to a 40 ms native worst step by the project owner): **still failing** after E–G (worst step 317 ms, from simultaneous routing searches); further options reported.
 
 Benchmark (`npm run bench:rust:quick`, native release):
 
@@ -339,8 +340,9 @@ Benchmark (`npm run bench:rust:quick`, native release):
 | 384x256-open-protected (8 v 8 legacy) | 80 | 1.01 | 78.28 | 78.28 | 1 | 0.012 | 0.001 | 0.982 | 0.011 |
 | 1914-fr48-vs-de32 (first measurement) | 64 | 116.42 | 862.76 | 862.76 | 64 | 44.81 | 20.68 | 5.67 | 45.17 |
 | 1914-fr48-vs-de32 (after calibration and A–C) | 126 | 36.13 | 334.14 | 358.64 | 13 | 9.60 | 18.10 | 7.64 | 0.71 |
+| 1914-fr48-vs-de32 (after E–G) | 183 | 19.99 | 271.54 | 317.14 | 6 | 7.91 | 9.36 | 1.95 | 0.69 |
 
-Map Maker analysis of the 384 × 256 fixture: mean 40.7 ms, worst 42.0 ms (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After A–C the remaining cost is broken soldiers' routing searches, first-tick route planning, and break-point sorting on long rays.
+Map Maker analysis of the 384 × 256 fixture: mean 40.7–46.8 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After E–G the remaining spikes are protected routing searches when many soldiers break on the same tick (about 21 ms each).
 
 ---
 

@@ -6,6 +6,11 @@
 
 use super::UnitSpec;
 
+/// Routing search bounds (ADR 0016 §7 amendment, option E). Provisional: a broken soldier keeps
+/// following its route and replans at most this often, weighing only the nearest threats.
+pub(crate) const ROUTING_REPLAN_SECONDS: f64 = 2.0;
+pub(crate) const ROUTING_THREAT_LIMIT: usize = 4;
+
 /// Per-unit-type morale constants (ADR 0014 §12). All values are provisional.
 #[derive(Debug)]
 pub(crate) struct MoraleSpec {

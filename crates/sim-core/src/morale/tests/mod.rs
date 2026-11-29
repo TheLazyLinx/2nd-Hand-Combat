@@ -6,9 +6,11 @@
 //! - `states`: pinned/prone recovery, routing and flight, surrender, rout, leadership.
 //! - `invariants`: no unseen-enemy leak, viewer invariance, compact morale byte.
 //! - `casualties`: thresholded casualty shock with the 1914 spec.
+//! - `routing`: routing search bounds (nearest threats only).
 
 mod casualties;
 mod invariants;
+mod routing;
 mod states;
 mod suppression;
 
