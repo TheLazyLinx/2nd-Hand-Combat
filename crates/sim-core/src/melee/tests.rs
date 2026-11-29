@@ -472,3 +472,37 @@ fn melee_is_deterministic_for_the_same_scenario_and_seed() {
     }
     assert!(strikes > 0, "the scenario exercises melee strikes");
 }
+
+#[test]
+fn withdrawing_soldier_in_melee_keeps_falling_back_behavior() {
+    let mut withdrawing = melee_soldier(2, 1, pt(11.7, 10.5), BayonetPolicy::Never);
+    withdrawing.doctrine.fallback_hp = Some(100.0);
+    withdrawing.doctrine.mission = Some(Mission::Patrol);
+    let mut b = battle(
+        32,
+        5,
+        vec![],
+        vec![
+            melee_soldier(1, 0, pt(10.5, 10.5), BayonetPolicy::Fixed),
+            withdrawing,
+        ],
+    );
+    let start_dist = unit(&b, 1).nav.position.distance(unit(&b, 2).nav.position);
+    let mut saw_falling_back_in_contact = false;
+    for _ in 0..40 {
+        b.step();
+        let u2 = unit(&b, 2);
+        if u2.melee.opponent.is_some() && u2.combat.behavior == Behavior::FallingBack {
+            saw_falling_back_in_contact = true;
+        }
+    }
+    let end_dist = unit(&b, 1).nav.position.distance(unit(&b, 2).nav.position);
+    assert!(
+        saw_falling_back_in_contact,
+        "withdrawing unit must keep FallingBack while disengaging from melee"
+    );
+    assert!(
+        end_dist > start_dist + 0.5,
+        "withdrawing unit must actually move away ({start_dist:.2} -> {end_dist:.2})"
+    );
+}

@@ -10,8 +10,6 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-/// Snapshot sampling period (ticks) for morale-state time and behaviour counts.
-const SAMPLE_TICKS: u32 = 5;
 const STEP_SECONDS: f64 = 0.05;
 
 pub struct Variant {
@@ -92,6 +90,10 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
     let mut battle = Battle::new(scenario).expect("preset starts");
     let mut stats = RunStats::default();
     let mut charged: BTreeMap<u32, (u32, bool, bool)> = BTreeMap::new();
+    let mut compact_buf: Vec<u8> = Vec::new();
+    let behavior_fled = encode_behavior(&Behavior::Fled);
+    let behavior_charging = encode_behavior(&Behavior::Charging);
+    let behavior_melee = encode_behavior(&Behavior::Melee);
     let (mut total, mut steps) = (0.0, 0u32);
     while battle.result().is_none() {
         let before = battle.tick();
@@ -106,18 +108,35 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
             .iter()
             .filter(|e| e.source == ImpactSource::Melee)
             .count();
-        if battle.tick().is_multiple_of(SAMPLE_TICKS) {
-            for u in battle.snapshot().units.iter().filter(|u| u.hp > 0.0) {
-                if let Some(m) = &u.morale {
+        battle.write_compact_units(&mut compact_buf);
+        let count = compact_buf.len() / COMPACT_UNIT_BYTES;
+        for i in 0..count {
+            let rec = &compact_buf[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES];
+            let hp = f64::from_le_bytes(rec[16..24].try_into().unwrap());
+            if hp <= 0.0 {
+                continue;
+            }
+            let id = u32::from_le_bytes(rec[24..28].try_into().unwrap());
+            let faction = u32::from_le_bytes(rec[28..32].try_into().unwrap());
+            let behavior = rec[68];
+            if behavior != behavior_fled {
+                if let Some(state_name) = match rec[71] & 0x07 {
+                    1 => Some("Steady"),
+                    2 => Some("Shaken"),
+                    3 => Some("Pinned"),
+                    4 => Some("Broken"),
+                    5 => Some("Surrendered"),
+                    _ => None,
+                } {
                     *stats
                         .morale_seconds
-                        .entry((u.faction, format!("{:?}", m.state)))
-                        .or_default() += SAMPLE_TICKS as f64 * STEP_SECONDS;
+                        .entry((faction, state_name.to_string()))
+                        .or_default() += STEP_SECONDS;
                 }
-                let e = charged.entry(u.id).or_insert((u.faction, false, false));
-                e.1 |= u.behavior == Behavior::Charging;
-                e.2 |= u.behavior == Behavior::Melee;
             }
+            let e = charged.entry(id).or_insert((faction, false, false));
+            e.1 |= behavior == behavior_charging;
+            e.2 |= behavior == behavior_melee;
         }
     }
     let result = battle.result().unwrap().clone();
@@ -200,6 +219,7 @@ pub fn format_report(seeds: &[u32], threads: Option<usize>) -> String {
     let variants = variants();
     let threads = threads
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .max(1)
         .min((variants.len() * seeds.len()).max(1));
     let _ = writeln!(
         out,
@@ -207,7 +227,7 @@ pub fn format_report(seeds: &[u32], threads: Option<usize>) -> String {
         seeds.len()
     );
     for (variant, runs) in variants.iter().zip(run_all(&variants, seeds, threads)) {
-        let n = runs.len() as f64;
+        let n = runs.len().max(1) as f64;
         let _ = writeln!(out, "### {}\n", variant.name);
         let mut outcomes: BTreeMap<String, u32> = BTreeMap::new();
         for r in &runs {

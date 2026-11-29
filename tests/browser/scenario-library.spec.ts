@@ -936,3 +936,119 @@ test('legacy upgrades preserve supplied valid inventory doctrine and fill only a
   expect(document.scenario.units[0].doctrine.fireWhileMoving).toBe(false);
   expect(document.scenario.units[0].doctrine.engagementDistance).toBe(6);
 });
+
+test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work', async ({
+  page,
+}, info) => {
+  await openMaker(page);
+  await importFile(page, fixture('Fire distribution document'));
+  await page.getByRole('button', { name: '#1 North', exact: true }).click();
+  await expect(page.getByTestId('max-shooters')).toHaveValue('0');
+  await expect(page.getByTestId('source-maxShootersPerTarget')).toHaveText('Game default');
+  await page.getByTestId('max-shooters').fill('3');
+  await expect(page.getByTestId('source-maxShootersPerTarget')).toHaveText('Soldier override');
+  await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
+
+  const savedDoc = await exported(page, info.outputPath('max-shooters-v5.json'));
+  expect(savedDoc.schemaVersion).toBe(5);
+  expect(savedDoc.scenario.units[0].doctrine.maxShootersPerTarget).toBe(3);
+
+  await page.getByTestId('reset-maxShootersPerTarget').click();
+  await expect(page.getByTestId('max-shooters')).toHaveValue('0');
+  await expect(page.getByTestId('source-maxShootersPerTarget')).toHaveText('Game default');
+  const resetDoc = await exported(page, info.outputPath('max-shooters-reset-v5.json'));
+  expect(resetDoc.scenario.units[0].doctrine).not.toHaveProperty('maxShootersPerTarget');
+});
+
+test('opening a stored v4 library record upgrades in memory to v5 without mutating IndexedDB', async ({
+  page,
+}, info) => {
+  await openMaker(page);
+  const v5 = await upgraded(page, fixture('Legacy v4 scenario'));
+  const v4 = {
+    ...v5,
+    schemaVersion: 4,
+    scenario: {
+      ...v5.scenario,
+      factions: v5.scenario.factions.map((f: Record<string, unknown>, i: number) =>
+        i === 0 ? { ...f, doctrine: { engagementDistance: 7 } } : f,
+      ),
+      groups: [
+        {
+          id: 1,
+          name: 'Alpha Squad',
+          faction: 0,
+          leader: 1,
+          doctrine: { fallbackHp: 25 },
+        },
+      ],
+      units: v5.scenario.units.map((u: Record<string, unknown>, i: number) =>
+        i === 0 ? { ...u, group: 1, doctrine: { fireWhileMoving: true } } : u,
+      ),
+    },
+  };
+  await page.evaluate(
+    (document) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('2nd-hand-combat', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result,
+            tx = db.transaction('scenarios', 'readwrite');
+          tx.objectStore('scenarios').put({
+            id: 'legacy-v4-record',
+            updatedAt: '2026-04-01T00:00:00.000Z',
+            document,
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    v4,
+  );
+  await page.reload();
+  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await page
+    .locator('.library-item')
+    .filter({ hasText: v4.name })
+    .getByRole('button', { name: 'Open', exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Unsaved changes' })
+    .getByRole('button', { name: 'Discard', exact: true })
+    .click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v4.name);
+  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+
+  const exportedDoc = await exported(page, info.outputPath('legacy-v4-upgraded-v5.json'));
+  expect(exportedDoc).toEqual({ ...v4, schemaVersion: 5 });
+
+  const stored = await page.evaluate(
+    () =>
+      new Promise<{ document: unknown; updatedAt: string }>((resolve, reject) => {
+        const request = indexedDB.open('2nd-hand-combat', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result,
+            tx = db.transaction('scenarios', 'readonly');
+          const entry = tx.objectStore('scenarios').get('legacy-v4-record');
+          tx.oncomplete = () => {
+            db.close();
+            resolve(entry.result);
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+  );
+  expect(stored.document).toEqual(v4);
+  expect(stored.updatedAt).toBe('2026-04-01T00:00:00.000Z');
+});

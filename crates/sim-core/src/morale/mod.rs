@@ -243,9 +243,14 @@ pub(crate) fn request_stance(unit: &mut Unit, target: Stance, tick: u32) {
 /// tick both use the same body geometry.
 pub(crate) fn apply_stance_transitions(units: &mut [Unit], tick: u32) {
     for u in units.iter_mut() {
+        let can_act = u.can_act();
         let Some(m) = u.morale.as_mut() else {
             continue;
         };
+        if !can_act {
+            m.stance_change = None;
+            continue;
+        }
         let Some((target, ready)) = m.stance_change else {
             continue;
         };

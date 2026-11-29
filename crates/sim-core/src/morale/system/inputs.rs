@@ -129,8 +129,9 @@ impl MoraleSystem {
         }
     }
 
-    /// Broken, a currently seen hostile within `surrender_range`, and no escape: either the
-    /// hostile lies across the escape bearing, or routing found no route to the edge.
+    /// Broken, a currently seen hostile within `surrender_range`, and no escape: either any
+    /// seen hostile inside `surrender_range` lies across the escape bearing, or routing found
+    /// no route to the edge.
     fn cornered(&self, u: &Unit, units: &[Unit], seen: Option<&Vec<usize>>) -> bool {
         let Some(m) = u.morale.as_ref() else {
             return false;
@@ -139,25 +140,30 @@ impl MoraleSystem {
         if u.melee.contact {
             return true;
         }
-        let pos = u.nav.position;
-        let Some(&j) = seen.and_then(|s| s.first()) else {
+        let Some(list) = seen else {
             return false;
         };
-        let hostile = units[j].nav.position;
-        let d = hostile.distance(pos);
-        if d > m.spec.surrender_range {
-            return false;
-        }
-        if u.combat.behavior == Behavior::Routing && u.nav.goal.is_none() {
-            return true;
-        }
+        let pos = u.nav.position;
+        let no_route = u.combat.behavior == Behavior::Routing && u.nav.goal.is_none();
         let (ex, ey) = self.retreat_edge(u.placement.faction).direction();
-        if d <= 1e-9 {
-            return true;
+        let escape_arc = m.spec.surrender_escape_arc_degrees.to_radians();
+        for &j in list {
+            let hostile = units[j].nav.position;
+            let d = hostile.distance(pos);
+            if d > m.spec.surrender_range {
+                // `seen` is sorted by ascending distance.
+                break;
+            }
+            if no_route || d <= 1e-9 {
+                return true;
+            }
+            let (hx, hy) = ((hostile.x - pos.x) / d, (hostile.y - pos.y) / d);
+            let angle = (ex * hx + ey * hy).clamp(-1.0, 1.0).acos();
+            if angle <= escape_arc {
+                return true;
+            }
         }
-        let (hx, hy) = ((hostile.x - pos.x) / d, (hostile.y - pos.y) / d);
-        let angle = (ex * hx + ey * hy).clamp(-1.0, 1.0).acos();
-        angle <= m.spec.surrender_escape_arc_degrees.to_radians()
+        false
     }
 }
 

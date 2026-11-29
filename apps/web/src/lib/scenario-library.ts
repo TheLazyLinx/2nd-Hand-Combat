@@ -57,6 +57,20 @@ function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
   if (raw === undefined) return {};
   const overrides = record(raw, label);
   const out: Record<string, unknown> = { ...overrides };
+  if (
+    overrides.engagementDistance !== undefined &&
+    typeof overrides.engagementDistance !== 'number'
+  )
+    throw new Error('Engagement distance doctrine must be a number.');
+  if (overrides.fallbackHp !== undefined && typeof overrides.fallbackHp !== 'number')
+    throw new Error('Fallback HP doctrine must be a number.');
+  if (
+    overrides.positionPreference !== undefined &&
+    typeof overrides.positionPreference !== 'string'
+  )
+    throw new Error('Unknown position preference doctrine.');
+  if (overrides.routePreference !== undefined && typeof overrides.routePreference !== 'string')
+    throw new Error('Unknown route preference doctrine.');
   if (overrides.grenades !== undefined)
     out.grenades = record(overrides.grenades, 'Grenade doctrine');
   if (overrides.medical !== undefined) out.medical = record(overrides.medical, 'Medical doctrine');

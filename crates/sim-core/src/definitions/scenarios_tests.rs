@@ -84,6 +84,24 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         Mission::Patrol,
         "the lieutenant goes with the assault"
     );
+    assert_eq!(doctrine(1).engagement_distance, 25.0);
+    assert_eq!(doctrine(200).engagement_distance, 50.0);
+    assert!(
+        analysis
+            .issues
+            .iter()
+            .all(|i| i.code != IssueCode::EngagementDistanceExceedsWeaponRange),
+        "officers should not trigger weapon-range warnings: {:?}",
+        analysis.issues
+    );
+    // No village house overlaps the painted village street (rows 127..131).
+    assert!(
+        s.map
+            .obstacles
+            .iter()
+            .all(|o| o.x + o.width <= 304 || o.y + o.height <= 127 || o.y >= 131),
+        "village houses must stay clear of the village street"
+    );
     let de = doctrine(205);
     assert_eq!(de.mission, Mission::Hold);
     assert_eq!((de.engagement_distance, de.charge_distance), (400.0, 0.0));

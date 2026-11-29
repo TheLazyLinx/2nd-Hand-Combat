@@ -345,6 +345,34 @@ impl Battle {
         viewer: &Viewer,
         unit_id: u32,
     ) -> Option<Vec<ContactSnapshot>> {
+        self.unit_contacts_and_morale_for_viewer(viewer, unit_id)
+            .map(|(contacts, _)| contacts)
+    }
+    /// Viewer-gated live morale readout for the inspected unit in compact-snapshot mode
+    /// (`None` for unseen or hostile units, and for units without a morale model).
+    pub fn unit_morale_for_viewer(&self, viewer: &Viewer, unit_id: u32) -> Option<MoraleSnapshot> {
+        self.unit_contacts_and_morale_for_viewer(viewer, unit_id)
+            .and_then(|(_, morale)| morale)
+    }
+    /// Viewer-gated contacts and live morale readout computed in a single visibility pass.
+    pub fn unit_contacts_and_morale_for_viewer(
+        &self,
+        viewer: &Viewer,
+        unit_id: u32,
+    ) -> Option<(Vec<ContactSnapshot>, Option<MoraleSnapshot>)> {
+        self.unit_inspection_for_viewer(viewer, unit_id)
+            .map(|(contacts, morale, _)| (contacts, morale))
+    }
+    /// Viewer-gated contacts, live morale, and live weapon status computed in one visibility pass.
+    pub fn unit_inspection_for_viewer(
+        &self,
+        viewer: &Viewer,
+        unit_id: u32,
+    ) -> Option<(
+        Vec<ContactSnapshot>,
+        Option<MoraleSnapshot>,
+        Option<WeaponStatusSnapshot>,
+    )> {
         let unit = self
             .units
             .binary_search_by_key(&unit_id, |u| u.placement.id)
@@ -364,35 +392,14 @@ impl Battle {
                 return None;
             }
             if vis.is_hostile_to_viewer(unit.placement.faction) {
-                return Some(Vec::new());
+                return Some((Vec::new(), None, None));
             }
         }
-        Some(unit.perception.contacts_snapshot(self.tick))
-    }
-    /// Viewer-gated live morale readout for the inspected unit in compact-snapshot mode
-    /// (`None` for unseen or hostile units, and for units without a morale model).
-    pub fn unit_morale_for_viewer(&self, viewer: &Viewer, unit_id: u32) -> Option<MoraleSnapshot> {
-        let unit = self
-            .units
-            .binary_search_by_key(&unit_id, |u| u.placement.id)
-            .ok()
-            .map(|idx| &self.units[idx])?;
-        if !matches!(viewer, Viewer::AllSeeing) {
-            let terrain = self.terrain.view(&self.scenario.map);
-            let vis = crate::fog::ViewerVisibility::compute(
-                &self.scenario,
-                &self.units,
-                &self.post_observations,
-                terrain,
-                viewer,
-            );
-            if !vis.is_id_visible(&self.units, unit_id)
-                || vis.is_hostile_to_viewer(unit.placement.faction)
-            {
-                return None;
-            }
-        }
-        unit.morale.as_ref().map(|m| m.snapshot())
+        Some((
+            unit.perception.contacts_snapshot(self.tick),
+            unit.morale.as_ref().map(|m| m.snapshot()),
+            unit.weapon_status_snapshot(self.tick),
+        ))
     }
     /// Test access to runtime units (morale tests inject state and inspect latches).
     #[cfg(test)]
@@ -489,7 +496,7 @@ impl Battle {
         }
         self.sharing
             .step(&mut self.units, terrain, self.tick, &mut self.rng);
-        self.morale.update(
+        if self.morale.update(
             &mut self.units,
             &self.spatial,
             terrain,
@@ -498,7 +505,11 @@ impl Battle {
             &self.moved,
             &self.pre_observations,
             &mut self.rng,
-        );
+        ) {
+            // A fled unit leaves the spatial grid immediately so same-tick ally/combat queries
+            // never see it even if no unit moves this tick.
+            self.spatial.rebuild(&self.units);
+        }
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
         // Protected routing searches left this tick (option I).
@@ -746,6 +757,11 @@ impl Battle {
                         None
                     } else {
                         u.morale.as_ref().map(|m| m.snapshot())
+                    },
+                    weapon: if hide_private {
+                        None
+                    } else {
+                        u.weapon_status_snapshot(self.tick)
                     },
                     terrain: TerrainStatus {
                         surface: crate::map::surface(&self.scenario.map, u.nav.position),

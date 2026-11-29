@@ -4,6 +4,7 @@
     phase: 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
     busy: boolean;
     canStart: boolean;
+    blockingIssue?: string;
     hasStarting: boolean;
     onStart: () => void;
     onPause: () => void;
@@ -16,6 +17,7 @@
     phase,
     busy,
     canStart,
+    blockingIssue = '',
     hasStarting,
     onStart,
     onPause,
@@ -37,7 +39,7 @@
             : 'Battle in progress'}
     </strong><small>
       {phase === 'setup'
-        ? 'Place at least one soldier on each side.'
+        ? blockingIssue || 'Place at least one soldier on each side.'
         : phase === 'paused'
           ? 'Resume when you are ready.'
           : 'Doctrine stays fixed during battle.'}

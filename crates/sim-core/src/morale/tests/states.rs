@@ -258,3 +258,207 @@ fn group_with_its_leader_in_voice_range_breaks_later() {
         "leader present broke later in only {later}/10 seeds"
     );
 }
+
+#[test]
+fn surrendering_and_fleeing_units_are_not_shot_on_transition_tick() {
+    // Part 1: surrender on tick 1 must remove the unit from post-movement targeting on tick 1.
+    let mut map = ArenaMap::flat(32, 20);
+    box_around(&mut map, 2, 17);
+    let mut battle = Battle::new(scenario(
+        map,
+        9,
+        vec![],
+        vec![
+            soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
+            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(3, 1, "infantry", pt(16.5, 12.5), None),
+        ],
+    ))
+    .unwrap();
+    let start_hp = unit_by_id(&battle, 1).vitals.hp;
+    with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    battle.step();
+    assert_eq!(
+        unit_by_id(&battle, 1).combat.behavior,
+        Behavior::Surrendered
+    );
+    assert_eq!(
+        unit_by_id(&battle, 3).combat.shots,
+        0,
+        "enemy must not fire at a soldier on the tick it surrenders"
+    );
+    assert_eq!(unit_by_id(&battle, 1).vitals.hp, start_hp);
+
+    // Part 2: fleeing at the retreat edge on tick 1 must also remove the unit from targeting
+    // and spatial hit checks on tick 1.
+    let mut map = ArenaMap::flat(32, 20);
+    box_around(&mut map, 2, 17);
+    let mut battle = Battle::new(scenario(
+        map,
+        9,
+        vec![],
+        vec![
+            soldier(1, 0, RIFLEMAN, pt(16.5, 19.5), None),
+            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            // Behind the router (away from max-y retreat edge), so it flees instead of surrendering.
+            soldier(3, 1, "infantry", pt(16.5, 17.0), None),
+        ],
+    ))
+    .unwrap();
+    let start_hp = unit_by_id(&battle, 1).vitals.hp;
+    with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    battle.step();
+    assert!(unit_by_id(&battle, 1).is_fled());
+    assert_eq!(
+        unit_by_id(&battle, 3).combat.shots,
+        0,
+        "enemy must not fire at a soldier on the tick it flees"
+    );
+    assert_eq!(unit_by_id(&battle, 1).vitals.hp, start_hp);
+}
+
+#[test]
+fn pending_stance_change_does_not_complete_after_death_or_surrender() {
+    let mut map = ArenaMap::flat(32, 20);
+    box_around(&mut map, 29, 2);
+    box_around(&mut map, 2, 17);
+    let mut battle = Battle::new(scenario(
+        map,
+        4,
+        vec![],
+        vec![
+            soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
+            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(3, 1, "infantry", pt(29.5, 2.5), None),
+        ],
+    ))
+    .unwrap();
+    // Pin unit 1 so a standing -> prone stance transition is queued.
+    with_morale(&mut battle, 1, |m| m.pending_suppression = 90.0);
+    battle.step();
+    assert!(morale_of(&battle, 1).stance_change.is_some());
+    assert_eq!(morale_of(&battle, 1).stance, Stance::Standing);
+
+    // Kill unit 1 before the stance timer finishes; stance must stay standing and timer clear.
+    battle.units_mut_for_test()[0].vitals.hp = 0.0;
+    for _ in 0..30 {
+        battle.step();
+    }
+    assert_eq!(morale_of(&battle, 1).stance, Stance::Standing);
+    assert!(morale_of(&battle, 1).stance_change.is_none());
+    assert!(unit_by_id(&battle, 1).def.eye_height > 1.0);
+}
+
+#[test]
+fn cornered_detects_blocking_enemy_behind_a_closer_frontal_enemy() {
+    let mut map = ArenaMap::flat(32, 20);
+    box_around(&mut map, 2, 17);
+    let mut battle = Battle::new(scenario(
+        map,
+        7,
+        vec![],
+        vec![
+            soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
+            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            // Closer enemy (2 m) is in front (away from max-y retreat edge).
+            soldier(3, 1, "infantry", pt(16.5, 8.5), None),
+            // Slightly farther enemy (3 m, still inside surrender_range) blocks the retreat edge.
+            soldier(4, 1, "infantry", pt(16.5, 13.5), None),
+        ],
+    ))
+    .unwrap();
+    with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    battle.step();
+    assert_eq!(
+        unit_by_id(&battle, 1).combat.behavior,
+        Behavior::Surrendered,
+        "a closer frontal enemy must not mask another enemy blocking the retreat edge"
+    );
+}
+
+#[test]
+fn acting_leader_surrendering_still_shocks_group_members() {
+    let run = |surrenderer_is_leader: bool| {
+        let mut map = ArenaMap::flat(32, 20);
+        box_around(&mut map, 2, 17);
+        let mut enemy = soldier(3, 1, "infantry", pt(16.5, 12.5), None);
+        enemy.loadout = Some(UnitLoadout::Inline {
+            entries: vec![LoadoutEntry {
+                item_id: "rifle".into(),
+                quantity: 1,
+            }],
+        });
+        let groups = vec![GroupDefinition {
+            id: 1,
+            name: "Squad".into(),
+            faction: 0,
+            parent: None,
+            leader: Some(if surrenderer_is_leader { 1 } else { 2 }),
+            doctrine: DoctrineOverrides::default(),
+        }];
+        let mut battle = Battle::new(scenario(
+            map,
+            5,
+            groups,
+            vec![
+                soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), Some(1)),
+                soldier(2, 0, RIFLEMAN, pt(16.5, 7.5), Some(1)),
+                soldier(4, 0, "infantry", pt(2.5, 17.5), None),
+                enemy,
+            ],
+        ))
+        .unwrap();
+        // Force unit 1 to break and surrender immediately on tick 1.
+        with_morale(&mut battle, 1, |m| m.morale = 5.0);
+        battle.step();
+        assert_eq!(
+            unit_by_id(&battle, 1).combat.behavior,
+            Behavior::Surrendered
+        );
+        // Tick 2 applies queued casualty shock from tick 1 to unit 2.
+        battle.step();
+        morale_of(&battle, 2).morale
+    };
+    let after_leader_surrender = run(true);
+    let after_member_surrender = run(false);
+    assert!(
+        after_leader_surrender < after_member_surrender - 1.0,
+        "leader surrender ({after_leader_surrender:.2}) should shock group more than non-leader ({after_member_surrender:.2})"
+    );
+}
+
+#[test]
+fn surrendered_only_faction_does_not_win_by_elimination() {
+    let mut map = ArenaMap::flat(32, 20);
+    box_around(&mut map, 2, 17);
+    let mut battle = Battle::new(scenario(
+        map,
+        9,
+        vec![],
+        vec![
+            soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
+            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(3, 1, "infantry", pt(16.5, 12.5), None),
+        ],
+    ))
+    .unwrap();
+    with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    battle.step();
+    assert_eq!(
+        unit_by_id(&battle, 1).combat.behavior,
+        Behavior::Surrendered
+    );
+    // Both remaining combat-effective units (2 and 3) die; only surrendered unit 1 has hp > 0.
+    for u in battle.units_mut_for_test() {
+        if u.placement.id == 2 || u.placement.id == 3 {
+            u.vitals.hp = 0.0;
+        }
+    }
+    battle.step();
+    let result = battle.result().expect("battle ends when no side can act");
+    assert_eq!(result.reason, ResultReason::Rout);
+    assert_eq!(
+        result.winner, None,
+        "a side with only surrendered soldiers must not win by elimination"
+    );
+}

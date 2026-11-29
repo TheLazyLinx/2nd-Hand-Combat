@@ -27,6 +27,7 @@ export interface EditorSettings {
   setValue: number;
   obstacleHeight: number;
   faction: number;
+  unitDefinitionId?: string;
   brushRadius: number;
   terrainOverlay: boolean;
 }
@@ -252,6 +253,7 @@ export function placeSoldier(
   faction: number,
   point: Point,
   catalog: Catalog,
+  definitionId: string = catalog.units[0].id,
 ): number | null {
   if (
     !scenario.factions.some((f) => f.id === faction) ||
@@ -259,13 +261,16 @@ export function placeSoldier(
   ) {
     return null;
   }
+  const resolvedDef = catalog.units.some((u) => u.id === definitionId)
+    ? definitionId
+    : catalog.units[0].id;
   const ids = new Set(scenario.units.map((u) => u.id));
   let id = 1;
   while (ids.has(id)) id++;
   scenario.units.push({
     id,
     faction,
-    definitionId: catalog.units[0].id,
+    definitionId: resolvedDef,
     position: { x: Math.floor(point.x) + 0.5, y: Math.floor(point.y) + 0.5 },
     doctrine: {},
   });

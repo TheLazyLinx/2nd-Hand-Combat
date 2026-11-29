@@ -59,7 +59,7 @@ pub(crate) fn rounds_available(unit: &Unit) -> u32 {
     carried.saturating_add(loaded(unit, entry_id).unwrap_or(0))
 }
 
-/// Fills every magazine from carried ammunition before the battle starts.
+/// Fills every magazine from carried ammunition before the battle starts (untracked in `uses`).
 pub(crate) fn fill_at_start(unit: &mut Unit) {
     for i in 0..unit.combat.weapons.len() {
         let weapon = weapon_spec(unit.combat.weapons[i].weapon);
@@ -67,7 +67,12 @@ pub(crate) fn fill_at_start(unit: &mut Unit) {
             continue;
         };
         let mut moved = 0;
-        while moved < mag.capacity && unit.inventory.consume_item(weapon.ammo_item).is_ok() {
+        while moved < mag.capacity
+            && unit
+                .inventory
+                .take_stowed_consumable(weapon.ammo_item)
+                .is_ok()
+        {
             moved += 1;
         }
         unit.combat.weapons[i].loaded = moved;
@@ -95,6 +100,7 @@ pub(crate) fn spend_round(
         return Err(InventoryError::Unavailable);
     }
     state.loaded -= 1;
+    unit.inventory.record_ammo_use(weapon.ammo_item);
     Ok(())
 }
 
@@ -141,7 +147,7 @@ pub(crate) fn plan(unit: &Unit, top_up: bool) -> Option<ReloadPlan> {
 }
 
 /// Starts a planned reload: moves rounds into the magazine and occupies the action cooldown.
-pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan) {
+pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan, tick: u32) {
     let Some(idx) = unit
         .combat
         .weapons
@@ -152,13 +158,19 @@ pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan) {
     };
     let weapon = weapon_spec(unit.combat.weapons[idx].weapon);
     let mut moved = 0;
-    while moved < plan.rounds && unit.inventory.consume_item(weapon.ammo_item).is_ok() {
+    while moved < plan.rounds
+        && unit
+            .inventory
+            .take_stowed_consumable(weapon.ammo_item)
+            .is_ok()
+    {
         moved += 1;
     }
     let carried = unit.inventory.count_item(weapon.ammo_item);
     let capacity = magazine(weapon).map_or(0, |m| m.capacity);
     let state = &mut unit.combat.weapons[idx];
     state.loaded += moved;
+    state.reload_until = tick + plan.ticks;
     if plan.with_setup {
         state.reload_in_progress = true;
     }

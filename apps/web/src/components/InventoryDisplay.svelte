@@ -64,7 +64,9 @@
         2,
       )}
     </p>
-    {#if equippedAmmoId !== null && quantity(equippedAmmoId) === 0}<p>Out of ammunition</p>{/if}
+    {#if equippedAmmoId !== null && quantity(equippedAmmoId) === 0 && (live.weapon?.magazineLoaded ?? 0) === 0}<p>
+        Out of ammunition
+      </p>{/if}
     {#if live.sustainment.nutritionShortage}<p>Nutrition shortage</p>{/if}
     {#if live.sustainment.hydrationShortage}<p>Hydration shortage</p>{/if}
     <p>Item uses</p>

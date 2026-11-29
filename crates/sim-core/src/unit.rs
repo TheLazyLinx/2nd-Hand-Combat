@@ -282,6 +282,8 @@ pub(crate) struct WeaponState {
     /// A per-round reload with setup (revolver cylinder open) is in progress: the weapon cannot
     /// fire until it is full or carried rounds run out (ADR 0017 §4).
     pub reload_in_progress: bool,
+    /// Tick when the active reload timed action finishes (for live UI readout).
+    pub reload_until: u32,
 }
 
 #[derive(Clone)]
@@ -311,6 +313,7 @@ impl CombatState {
                 bayonet_ready: 0,
                 loaded: 0,
                 reload_in_progress: false,
+                reload_until: 0,
             })
             .collect();
         Self {
@@ -466,6 +469,57 @@ impl Unit {
         self.is_low_hp()
             || (self.is_out_of_ammo()
                 && self.doctrine.out_of_ammo_behavior == OutOfAmmoBehavior::Withdraw)
+    }
+
+    /// Live weapon, magazine, reload, bayonet, and blade readout for snapshots (Phase 18).
+    pub(crate) fn weapon_status_snapshot(&self, tick: u32) -> Option<WeaponStatusSnapshot> {
+        let held = self.inventory.held_weapon_entry();
+        if held.is_none() && self.combat.blade.is_none() {
+            return None;
+        }
+        let (blade_drawn, ready_item_id, blade_switching) =
+            if let Some((blade_item, ready_tick)) = self.combat.blade {
+                (
+                    true,
+                    Some(crate::inventory::item_spec(blade_item).id.to_owned()),
+                    tick < ready_tick,
+                )
+            } else {
+                (
+                    false,
+                    held.and_then(|(_, wid)| {
+                        crate::inventory::weapon_item(wid).map(|s| s.id.to_owned())
+                    }),
+                    false,
+                )
+            };
+        let (magazine_loaded, magazine_capacity, reloading, fixed_bayonet, bayonet_switching) =
+            if let Some((entry_id, weapon_id)) = held {
+                let mag = crate::definitions::weapon_spec(weapon_id).magazine;
+                let state = self.combat.weapons.iter().find(|w| w.entry_id == entry_id);
+                let loaded = mag.and_then(|_| state.map(|s| s.loaded));
+                let capacity = mag.map(|m| m.capacity);
+                let reloading = mag.is_some()
+                    && !blade_drawn
+                    && state.is_some_and(|s| s.reload_in_progress || tick < s.reload_until);
+                let bayonet = state.and_then(|s| {
+                    s.bayonet
+                        .map(|b| crate::inventory::item_spec(b).id.to_owned())
+                });
+                let fixing = state.is_some_and(|s| s.bayonet.is_some() && tick < s.bayonet_ready);
+                (loaded, capacity, reloading, bayonet, fixing)
+            } else {
+                (None, None, false, None, false)
+            };
+        Some(WeaponStatusSnapshot {
+            ready_item_id,
+            blade_drawn,
+            magazine_loaded,
+            magazine_capacity,
+            reloading,
+            fixed_bayonet,
+            switching: blade_switching || bayonet_switching,
+        })
     }
 
     pub(crate) fn from_placement(

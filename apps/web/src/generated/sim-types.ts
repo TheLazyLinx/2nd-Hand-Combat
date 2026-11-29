@@ -361,6 +361,7 @@ export type UnitContactsUpdate = {
   unitId: number;
   contacts: Array<ContactSnapshot>;
   morale: MoraleSnapshot | null;
+  weapon: WeaponStatusSnapshot | null;
 };
 export type UnitDefinition = {
   id: string;
@@ -407,6 +408,7 @@ export type UnitSnapshot = {
   mobilityFactor: number;
   contacts: Array<ContactSnapshot>;
   morale: MoraleSnapshot | null;
+  weapon: WeaponStatusSnapshot | null;
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };
@@ -434,4 +436,13 @@ export type WeaponDefinition = {
   ammoItemId: string;
   cooldown: number;
   movingFireMultiplier: number;
+};
+export type WeaponStatusSnapshot = {
+  readyItemId: string | null;
+  bladeDrawn: boolean;
+  magazineLoaded: number | null;
+  magazineCapacity: number | null;
+  reloading: boolean;
+  fixedBayonet: string | null;
+  switching: boolean;
 };

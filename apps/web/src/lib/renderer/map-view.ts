@@ -154,8 +154,17 @@ export class MapView {
     const { map } = scenario;
     this.terrain.clear();
     const colors = new Map(catalog.surfaces.map((surface) => [surface.id, surface.color]));
-    const min = Math.min(...map.elevations);
-    const max = Math.max(...map.elevations);
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < map.elevations.length; i++) {
+      const e = map.elevations[i];
+      if (e < min) min = e;
+      if (e > max) max = e;
+    }
+    if (!Number.isFinite(min)) {
+      min = 0;
+      max = 0;
+    }
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const surface = map.surfaces[y * map.width + x];
@@ -213,6 +222,8 @@ export class MapView {
         if (points.length === 2)
           this.terrain.moveTo(points[0].x, points[0].y).lineTo(points[1].x, points[1].y);
       };
+      // Keep contour work bounded for steep, large authored maps.
+      const interval = Math.max(1, Math.ceil(((max - min) * map.width * map.height) / 100000));
       for (let y = 0; y < map.height; y++) {
         for (let x = 0; x < map.width; x++) {
           const at = (vx: number, vy: number): Vertex => ({
@@ -226,8 +237,6 @@ export class MapView {
           const d = at(x + 1, y + 1);
           const lo = Math.ceil(Math.min(a.z, b.z, c.z, d.z));
           const hi = Math.floor(Math.max(a.z, b.z, c.z, d.z));
-          // Keep contour work bounded for steep, large authored maps.
-          const interval = Math.max(1, Math.ceil(((max - min) * map.width * map.height) / 100000));
           for (let level = Math.ceil(lo / interval) * interval; level <= hi; level += interval) {
             contour([a, b, d], level);
             contour([a, d, c], level);

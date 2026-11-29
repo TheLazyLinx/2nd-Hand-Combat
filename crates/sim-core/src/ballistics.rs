@@ -420,7 +420,7 @@ pub(crate) fn trace_shot(
         0.5
     };
     // Candidate near misses as (unit index, closest-approach parameter, gap); filtered below.
-    let mut candidates: [(usize, f64, f64); 32] = [(0, 0.0, 0.0); 32];
+    let mut candidates: [(usize, f64, f64); 64] = [(0, 0.0, 0.0); 64];
     let mut candidate_count = 0usize;
     spatial.query_segment(a, b_clipped, strip, |entry| {
         let idx = entry.index();
@@ -429,9 +429,9 @@ pub(crate) fn trace_shot(
         }
         let target = &units[idx];
         let g = terrain.cache.ground_height(terrain.map, entry.position);
-        if collect && candidate_count < candidates.len() {
+        if collect && target.morale.is_some() && candidate_count < candidates.len() {
             if let Some((t_near, gap)) = closest_approach(ray, entry.position, g, target.def) {
-                if gap < params.suppression_pad {
+                if t_near < best_t - 1e-9 && gap < params.suppression_pad {
                     candidates[candidate_count] = (idx, t_near, gap);
                     candidate_count += 1;
                 }

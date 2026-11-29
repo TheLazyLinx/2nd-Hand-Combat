@@ -23,7 +23,7 @@ export interface ResolvedDoctrineView {
   provenance: DoctrineProvenance;
 }
 
-const MAX_GROUP_WALK = 16;
+const MAX_GROUP_WALK = 8;
 
 export function formatDoctrineSource(source: DoctrineSource): string {
   switch (source.kind) {
@@ -251,22 +251,28 @@ export function orderedGroupsForFaction(
   return result;
 }
 
+/** Returns the set containing `groupId` and all of its descendant group IDs. */
+export function groupSubtreeIds(groups: readonly GroupDefinition[], groupId: number): Set<number> {
+  const ids = new Set<number>([groupId]);
+  let growing = true;
+  while (growing) {
+    growing = false;
+    for (const g of groups) {
+      if (g.parent !== undefined && ids.has(g.parent) && !ids.has(g.id)) {
+        ids.add(g.id);
+        growing = true;
+      }
+    }
+  }
+  return ids;
+}
+
 /** Returns valid same-faction parent candidates for `groupId` (excluding self and descendants). */
 export function validParentOptions(
   groups: readonly GroupDefinition[],
   groupId: number,
   factionId: number,
 ): GroupDefinition[] {
-  const blocked = new Set<number>([groupId]);
-  let growing = true;
-  while (growing) {
-    growing = false;
-    for (const g of groups) {
-      if (g.parent !== undefined && blocked.has(g.parent) && !blocked.has(g.id)) {
-        blocked.add(g.id);
-        growing = true;
-      }
-    }
-  }
+  const blocked = groupSubtreeIds(groups, groupId);
   return groups.filter((g) => g.faction === factionId && !blocked.has(g.id));
 }

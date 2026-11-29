@@ -102,6 +102,12 @@
   }
 
   const selectedUnit = $derived(scenario?.units.find((unit) => unit.id === selected) ?? null);
+  const setupBlockingIssue = $derived.by(() => {
+    if (!analysis || analysis.canStart) return '';
+    const errors = analysis.issues.filter((issue) => issue.severity === 'error');
+    if (errors.some((i) => i.code === 'emptyFaction' || i.code === 'tooFewFactions')) return '';
+    return errors[0]?.message ?? '';
+  });
   const inspected = $derived(
     scenario &&
       analysis &&
@@ -127,7 +133,13 @@
           : null;
     const inspected = inspectedContacts?.unitId === selected ? inspectedContacts : null;
     return inv
-      ? snapshot.unitSnapshot(selected, inv, inspected?.contacts ?? [], inspected?.morale ?? null)
+      ? snapshot.unitSnapshot(
+          selected,
+          inv,
+          inspected?.contacts ?? [],
+          inspected?.morale ?? null,
+          inspected?.weapon ?? null,
+        )
       : null;
   });
 
@@ -163,7 +175,10 @@
     analysis = null;
     try {
       const next = await client!.analyze(value, revision);
-      if (revision === analysisRevision) analysis = next;
+      if (revision === analysisRevision) {
+        analysis = next;
+        error = '';
+      }
     } catch (e) {
       if (revision === analysisRevision) error = e instanceof Error ? e.message : String(e);
     }
@@ -330,11 +345,20 @@
     if (phase !== 'setup') {
       if (isCompactFrame(snapshot)) {
         selected = snapshot.findNearest(x, y, 0.65);
+      } else if (snapshot) {
+        let bestId: number | null = null;
+        let bestDist = 0.65;
+        for (const unit of snapshot.units) {
+          if (unit.behavior === 'fled') continue;
+          const d = Math.hypot(unit.position.x - x, unit.position.y - y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestId = unit.id;
+          }
+        }
+        selected = bestId;
       } else {
-        const nearest = snapshot?.units.find(
-          (unit) => Math.hypot(unit.position.x - x, unit.position.y - y) < 0.65,
-        );
-        selected = nearest?.id ?? null;
+        selected = null;
       }
       return;
     }
@@ -709,6 +733,7 @@
         {phase}
         {busy}
         canStart={!!analysis?.canStart}
+        blockingIssue={setupBlockingIssue}
         hasStarting={!!starting}
         onStart={start}
         onPause={pause}

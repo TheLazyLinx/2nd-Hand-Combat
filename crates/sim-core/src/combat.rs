@@ -321,7 +321,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 crate::melee::start_sheathing(&mut units[i], blade);
             }
             Some(Action::Reload(plan)) => {
-                crate::magazine::apply(&mut units[i], plan);
+                crate::magazine::apply(&mut units[i], plan, tick);
             }
             Some(Action::FixBayonet { entry_id, bayonet }) => {
                 crate::melee::start_fixing(&mut units[i], entry_id, bayonet, tick);

@@ -1,6 +1,6 @@
 <script lang="ts">
-  /** Live soldier terrain status and inventory/sustainment readout during an active battle. */
-  import { unitDefinition } from '../../lib/factions';
+  /** Live soldier behavior, weapon/magazine, morale, terrain, contact, and inventory readout. */
+  import { behaviorLabel, unitDefinition } from '../../lib/factions';
   import type { Catalog, UnitPlacement, UnitSnapshot } from '../../lib/types';
   import InventoryDisplay from '../InventoryDisplay.svelte';
 
@@ -11,10 +11,32 @@
   }
 
   let { catalog, unit, state }: Props = $props();
+
+  function itemName(itemId: string | null): string {
+    if (!itemId) return 'Unarmed';
+    return catalog.items.find((item) => item.id === itemId)?.name ?? itemId;
+  }
 </script>
 
 <section class="editor" data-testid="unit-terrain-status">
   <h3>{unitDefinition(catalog, unit.definitionId).name} #{unit.id}</h3>
+  <p data-testid="unit-behavior">
+    Status: {behaviorLabel(state.behavior)}
+  </p>
+  {#if state.weapon}
+    <p data-testid="unit-weapon-status">
+      Ready: {itemName(state.weapon.readyItemId)}{#if state.weapon.bladeDrawn}
+        {state.weapon.switching
+          ? ' (drawing…)'
+          : ' (drawn)'}{/if}{#if state.weapon.magazineCapacity !== null}
+        &nbsp;| Magazine: {state.weapon.magazineLoaded ?? 0} / {state.weapon
+          .magazineCapacity}{#if state.weapon.reloading}
+          (reloading…){/if}{/if}{#if state.weapon.fixedBayonet}
+        &nbsp;| {state.weapon.switching && !state.weapon.bladeDrawn
+          ? 'Fixing bayonet…'
+          : `${itemName(state.weapon.fixedBayonet)} fixed`}{/if}
+    </p>
+  {/if}
   <p>
     {state.terrain.surface} | elevation {state.terrain.elevation.toFixed(1)} m | Actual movement x{state.terrain.movementMultiplier.toFixed(
       2,

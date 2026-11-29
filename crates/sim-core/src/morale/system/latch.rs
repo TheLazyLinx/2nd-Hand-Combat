@@ -19,6 +19,7 @@ fn break_delay_ticks(id: u32, seconds: f64) -> u32 {
 }
 
 impl MoraleSystem {
+    /// Applies morale updates and latches for unit `i`. Returns `true` if the unit fled this tick.
     pub(super) fn apply(
         &mut self,
         i: usize,
@@ -27,16 +28,17 @@ impl MoraleSystem {
         tick: u32,
         inp: &Inputs,
         shock: Shock,
-    ) {
+    ) -> bool {
         let edge = self.retreat_edge(units[i].placement.faction);
         let id = units[i].placement.id;
+        let was_leader = units[i].placement.group.and_then(|g| self.leader_of(g)) == Some(id);
         let u = &mut units[i];
         let load_factor = u.inventory.load_factor().max(0.1);
         let pos = u.nav.position;
         let charging = u.combat.behavior == Behavior::Charging;
         let in_melee = u.melee.contact;
         let Some(m) = u.morale.as_mut() else {
-            return;
+            return false;
         };
         let spec = m.spec;
         let dt = STEP;
@@ -168,6 +170,9 @@ impl MoraleSystem {
         }
         let surrendered = m.surrendered;
         let fled = m.fled;
+        if surrendered || fled {
+            m.stance_change = None;
+        }
         let desired = if m.pinned && m.band != Band::Broken && !surrendered && !fled {
             Stance::Prone
         } else {
@@ -180,6 +185,7 @@ impl MoraleSystem {
                 idx: i,
                 position: pos,
                 kind: CasualtyKind::Broke,
+                was_leader,
             });
         }
         if surrendered || fled {
@@ -192,12 +198,14 @@ impl MoraleSystem {
             u.nav.fallback_goal = None;
             u.nav.route.clear();
             u.perception.target = None;
+            u.melee = crate::melee::MeleeState::default();
             u.needs_decision = false;
-            return;
+            return fled;
         }
         request_stance(u, desired, tick);
         if changed {
             u.needs_decision = true;
         }
+        false
     }
 }

@@ -166,9 +166,13 @@ pub(crate) fn refresh_post_movement(
     post: &mut [Vec<usize>],
 ) {
     if !moved.iter().any(|&m| m) {
-        for (dst, src) in post.iter_mut().zip(pre) {
+        for (i, (dst, src)) in post.iter_mut().zip(pre).enumerate() {
             dst.clear();
-            dst.extend_from_slice(src);
+            if !units[i].can_act() {
+                continue;
+            }
+            // Drop any hostile that surrendered or fled during this tick's morale stage.
+            dst.extend(src.iter().copied().filter(|&j| units[j].can_act()));
         }
         return;
     }
@@ -194,7 +198,7 @@ pub(crate) fn refresh_post_movement(
         let dst = &mut post[i];
         dst.clear();
         for &j in &pre[i] {
-            if !moved[j] {
+            if !moved[j] && units[j].can_act() {
                 dst.push(j);
             }
         }

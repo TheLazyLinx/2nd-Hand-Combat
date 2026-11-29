@@ -15,6 +15,7 @@ pub const ENGINE_MAX_GROUP_DEPTH: usize = 8;
 pub(crate) fn overrides_finite(o: &DoctrineOverrides) -> bool {
     o.engagement_distance.is_none_or(f64::is_finite)
         && o.fallback_hp.is_none_or(f64::is_finite)
+        && o.charge_distance.is_none_or(f64::is_finite)
         && o.grenades
             .as_ref()
             .is_none_or(|g| g.max_distance.is_finite() && g.safety_margin.is_finite())

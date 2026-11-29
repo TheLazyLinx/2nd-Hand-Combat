@@ -1,9 +1,9 @@
 # Sprint D — Morale, Melee, and August 1914
 
-Status: proposed plan, written against `main` at `41e2890` (29 November 2026).
-Suggested home in the repository: `docs/sprints/SPRINT_D.md`. Rename the sprint letter if your numbering differs.
+Status: in progress (updated 30 November 2026; Phases 13–18 complete, Phase 19 next).
+Home in the repository: `docs/sprints/SPRINT_D.md`.
 
-> **Numbering note:** Phases 13–17 below are *Sprint D* phases. Repository history already contains an earlier "Phase 13" (commit `69611d8`: GitHub Pages deployment and forward ADRs 0012–0013). Where ambiguity matters, refer to these as "Sprint D Phase 13" and so on.
+> **Numbering note:** Phases 13–19 below are *Sprint D* phases. Repository history already contains an earlier "Phase 13" (commit `69611d8`: GitHub Pages deployment and forward ADRs 0012–0013). Where ambiguity matters, refer to these as "Sprint D Phase 13" and so on.
 
 ## Goal
 
@@ -21,7 +21,9 @@ Order of priority: **morale first, melee second, then the 1914 materials and sce
 
 Officer mode, Soldier mode, live orders, machine guns, artillery, cavalry, trenches, wire, building interiors, kilometre-scale terrain (ADR 0012), time compression (ADR 0013), new terrain surfaces, and audio assets.
 
-> **Scope change (29 November 2026, project owner):** officer sidearms (Modèle 1892 revolver, Mauser C96, C96 "Red 9") and officer blades (sabre M1882, Degen 1889) are now **in scope** (ADR 0017, Phase 16). The owner's 1914 rifleman and officer sprite sheets are approved and registered in [ASSETS.md](../../ASSETS.md); rendering them is the new **Phase 18**.
+> **Scope change (29 November 2026, project owner):** officer sidearms (Modèle 1892 revolver, Mauser C96, C96 "Red 9") and officer blades (sabre M1882, Degen 1889) are now **in scope** (ADR 0017, Phase 16).
+>
+> **Scope change (30 November 2026, project owner):** 1914 sprite-sheet rendering (`assets/sprites/1914/`, registered in [ASSETS.md](../../ASSETS.md)) is **skipped for Sprint D** and deferred to a separate art sprint. **Phase 18** covers live weapon/magazine/morale UI and procedural canvas cues; **Phase 19** is added to normalize Sprint D's systems (morale, stance, melee, magazines, and scale) across the whole game.
 
 ---
 
@@ -42,7 +44,7 @@ Each line is the recommended default. Approving the plan approves these. Each on
 | D9 | Scenario framing | A fictional village, *Bois-le-Comte*, inspired by the Ardennes fighting of 22 August 1914. No real regiments or named people. | — |
 | D10 | ADR numbering | ADRs 0009 and 0010 are referenced in the code but missing from `docs/decisions/`. **Do not reuse 0009/0010.** New ADRs are 0014–0016. Flag the gap in the handoff. | — |
 | D11 | Officer equipment (added 29 November 2026) | Officers carry a pistol and a blade and switch between them as a timed action; the `bayonet` doctrine widens to "cold steel" (ADR 0017). The Red 9 is used in the 1914 scenario as a **deliberate anachronism** (service from 1916). | ADR 0017 approval |
-| D12 | Art assets (added 29 November 2026) | Owner-made sprite sheets and generator scripts, all rights reserved, permitted for project use, registered in `ASSETS.md`. Battlefield sprite rendering is Phase 18, after the scenario passes. | Approved |
+| D12 | Art assets (updated 30 November 2026) | Owner-made sprite sheets and generator scripts remain registered in `ASSETS.md`, all rights reserved, permitted for project use; battlefield sprite rendering is deferred to a separate art sprint. | Approved |
 
 ---
 
@@ -207,21 +209,31 @@ The interesting question is whether the French can close the distance before mor
 
 ---
 
-## Phase 18 — Battlefield sprites for the 1914 scenario (added 29 November 2026)
+## Phase 18 — Live combat & morale presentation (procedural UI; complete 30 November 2026)
 
-State the UI and renderer plan briefly before building it.
+Sprite-sheet rendering (`assets/sprites/1914/`) is deferred to a dedicated art sprint. Phase 18 delivers the non-asset wire additions, live inspector readouts, and procedural battlefield visual cues:
 
-- [ ] Serve the two sprite sheets from the web bundle (Vite asset import from `assets/sprites/1914/`, no new dependency). Previews and generator scripts are not shipped.
-- [ ] Presentation-only frame selection from snapshot state: ready, aim, fire (from impact events), bolt cycle or reload (from reload state), bayonet rows when fixed, officer pistol rows or command/sabre rows (blade drawn, charging, melee).
-- [ ] Facing: rotate the north-facing sprites toward the movement direction or the current target. This is renderer state only and is never read back by the simulation.
-- [ ] Wire additions the frames need (ready weapon, reload in progress), with any compact-stride change called out; legacy units and maps keep the procedural markers.
-- [ ] Real-browser tests: textures load, frames change with fire and reload, and the fog of war still hides unseen units.
+- [x] `WeaponStatusSnapshot` wire readout (`readyItemId`, `bladeDrawn`, `magazineLoaded`, `magazineCapacity`, `reloading`, `fixedBayonet`, `switching`) on `UnitSnapshot` and `UnitContactsUpdate`, viewer-gated under fog of war while preserving the 72-byte compact snapshot stride.
+- [x] Accurate magazine `uses` accounting (`fill_at_start` and magazine reloads deduct reserve rounds without inflating fired `uses`; actual shots fired increment `uses`) and accurate `"Out of ammunition"` display in `InventoryDisplay.svelte` (counting chambered/loaded rounds as well as carried reserves).
+- [x] Live behavior, weapon/magazine/reload/bayonet/blade readout in `LiveUnitStatus.svelte` (both JSON and compact-snapshot battles).
+- [x] Procedural battlefield cues in `battle-layer.ts` without extra unit textures: prone posture flattening, distinct melee/parry impact marks, and batched state rings for shaken, pinned, broken/routing, surrendered, and charging/melee soldiers.
+- [x] Real-browser and native Rust tests covering `WeaponStatusSnapshot`, fog privacy, magazine `uses`, and compact-snapshot live status.
 
-## Stretch goals (only after Phase 17 passes)
+## Phase 19 — Normalize Sprint D systems across the whole game (added 30 November 2026)
 
-1. **Objective zones:** a scenario field (part of the same v5 bump if it's done this sprint), held when only one faction's combat-effective units are inside for N seconds.
-2. **Morale on for legacy infantry (D1 flip):** before/after doctrine reports and approved fingerprint updates.
-3. **Voice attenuation under fire** (left open in ADR 0011): combat noise shortens voice range.
+Bring Sprint D's morale, stance, close combat, magazines, and realistic scale from the opt-in 1914 slice back across the entire base game (lifting the temporary legacy freeze in D1/D2):
+
+- [ ] Decide base-game unit/weapon lineup and scale (whether legacy `infantry`/`rifle` are upgraded to morale + realistic scale + magazines/bayonets or replaced/unified with the 1914 baseline), plus default map dimensions and starting loadouts.
+- [ ] Enable morale, stance, melee, and magazine rules across the standard Skirmish units and built-in maps (removing legacy-only special cases where no longer needed).
+- [ ] Address remaining long-ray decision/routing cost (coarse height bounds, ADR 0012 §4) and measure real-browser WASM step times on large maps.
+- [ ] Run full before/after `report:doctrine` comparisons and obtain explicit human approval before updating `crates/sim-bench/fingerprints.json` and doctrine-suite thresholds (human checkpoint 3).
+- [ ] Re-verify with full `npm run verify` and update `INVENTORY.md`, `TERRAIN.md`, `MAP_MAKER.md`, `ARCHITECTURE.md`, and `README.md`.
+
+## Stretch goals (deferred)
+
+1. **Objective zones:** a scenario field held when only one faction's combat-effective units are inside for N seconds.
+2. **Voice attenuation under fire** (left open in ADR 0011): combat noise shortens voice range.
+3. **1914 battlefield sprite rendering:** deferred to a dedicated art sprint (assets registered in `ASSETS.md`).
 
 ## Leave room for the modes (don't build them)
 
@@ -236,13 +248,13 @@ State the UI and renderer plan briefly before building it.
 | Phase 14 | Schema v5 bump (D5); any change to the compact snapshot layout gets an explicit note |
 | Before Phase 16 | Approve ADR 0017 (sidearms, blades, weapon switching, `bayonet` → cold-steel meaning change) — approved 29 November 2026, with reach derived from real weapon dimensions (§8) |
 | Phase 16 | `MVP.md` / `README.md` edits for the map cap (D4) |
-| Phase 18 | Any regenerated or new sprite asset (register in `ASSETS.md`) |
+| Phase 18 | Sprite assets deferred to a separate art sprint (approved 30 November 2026); `MVP.md` updated as superseded |
+| Phase 19 | Approve base-game normalization, before/after doctrine reports, and updated `fingerprints.json` baselines |
 | Any phase | Any fingerprint change, loosened tolerance, or deleted test |
-| Stretch 2 | Turning morale on for legacy infantry |
 
 ## Definition of done
 
-- Phases 13–17 are checked off here, with a short summary and benchmark table for each phase added to `IMPROVEMENT_PLAN.md`.
-- `npm run verify` passes. Legacy fingerprints are unchanged unless a change was approved.
-- `ARCHITECTURE.md`, `INVENTORY.md`, `MAP_MAKER.md`, `crates/sim-core/AGENTS.md`, and `README.md` reflect the new rules and modules. The new modules (for example `morale.rs` and `melee.rs`) are under about 400 lines, with header comments.
+- Phases 13–19 are checked off here, with a short summary and benchmark table for each phase added to `IMPROVEMENT_PLAN.md`.
+- `npm run verify` passes. Legacy fingerprints are unchanged until Phase 19's approved baseline update.
+- `ARCHITECTURE.md`, `INVENTORY.md`, `MAP_MAKER.md`, `crates/sim-core/AGENTS.md`, and `README.md` reflect the new rules and modules. The new modules (for example `morale/` and `melee/`) are under about 400 lines, with header comments.
 - Handoff in the `AGENTS.md` format, including the doctrine report summaries.

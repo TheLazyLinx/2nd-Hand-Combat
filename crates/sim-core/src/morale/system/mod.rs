@@ -95,6 +95,8 @@ impl MoraleSystem {
             .map_or(Edge::MinY, |&(_, e)| e)
     }
 
+    /// Runs the per-tick morale stage. Returns `true` if any unit fled off the map this tick
+    /// (signalling the caller to rebuild `SpatialGrid` immediately).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn update(
         &mut self,
@@ -106,18 +108,21 @@ impl MoraleSystem {
         moved: &[bool],
         seen: &[Vec<usize>],
         rng: &mut u64,
-    ) {
+    ) -> bool {
         if !self.enabled {
-            return;
+            return false;
         }
         let mut casualties = std::mem::take(&mut self.pending_casualties);
         for (i, u) in units.iter().enumerate() {
             if !self.dead_announced[i] && u.vitals.hp <= 0.0 {
                 self.dead_announced[i] = true;
+                let was_leader =
+                    u.placement.group.and_then(|g| self.leader_of(g)) == Some(u.placement.id);
                 casualties.push(Casualty {
                     idx: i,
                     position: u.nav.position,
                     kind: CasualtyKind::Killed,
+                    was_leader,
                 });
             }
         }
@@ -128,6 +133,7 @@ impl MoraleSystem {
         self.pending_casualties = casualties;
         self.resolve_noticed_losses(units, spatial);
 
+        let mut any_fled = false;
         for i in 0..units.len() {
             if units[i].morale.is_none() {
                 continue;
@@ -136,14 +142,17 @@ impl MoraleSystem {
                 if let Some(m) = units[i].morale.as_mut() {
                     m.pending_suppression = 0.0;
                     m.pending_loss = 0.0;
+                    m.pending_casualty = false;
+                    m.pending_noticed = 0.0;
                 }
                 continue;
             }
             let inputs = self.gather(i, units, spatial, terrain, tick, moved, seen);
             let shock = self.shock_test(i, units, &inputs, tick, seen.get(i), rng);
-            self.apply(i, units, terrain, tick, &inputs, shock);
+            any_fled |= self.apply(i, units, terrain, tick, &inputs, shock);
         }
         self.refresh_leaders(scenario, units);
+        any_fled
     }
 
     fn refresh_leaders(&mut self, scenario: &Scenario, units: &[Unit]) {

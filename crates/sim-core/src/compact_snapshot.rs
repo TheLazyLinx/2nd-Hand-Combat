@@ -15,7 +15,7 @@
 //! - `56..60`: `nutrition: f32`
 //! - `60..64`: `hydration: f32`
 //! - `64..68`: `needs_factor: f32`
-//! - `68`:     `behavior: u8` (`0..=6`)
+//! - `68`:     `behavior: u8` (`0..=12`)
 //! - `69`:     `surface: u8` (`0..=4`)
 //! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage)
 //! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone)
@@ -294,5 +294,79 @@ mod tests {
         assert!(updated.0 > initial_inv.0);
         assert_eq!(updated.1, full.units[0].inventory);
         assert!(battle.unit_inventory_if_changed(1, updated.0).is_none());
+    }
+
+    #[test]
+    fn compact_encoding_covers_extended_behaviors_morale_stance_and_fog_privacy() {
+        assert_eq!(encode_behavior(&Behavior::Pinned), 7);
+        assert_eq!(encode_behavior(&Behavior::Routing), 8);
+        assert_eq!(encode_behavior(&Behavior::Surrendered), 9);
+        assert_eq!(encode_behavior(&Behavior::Fled), 10);
+        assert_eq!(encode_behavior(&Behavior::Charging), 11);
+        assert_eq!(encode_behavior(&Behavior::Melee), 12);
+
+        assert_eq!(encode_morale(None, false), 0);
+        assert_eq!(encode_morale(Some(MoraleStateKind::Steady), false), 1);
+        assert_eq!(encode_morale(Some(MoraleStateKind::Shaken), false), 2);
+        assert_eq!(
+            encode_morale(Some(MoraleStateKind::Pinned), true),
+            3 | COMPACT_MORALE_PRONE
+        );
+        assert_eq!(encode_morale(Some(MoraleStateKind::Broken), false), 4);
+        assert_eq!(encode_morale(Some(MoraleStateKind::Surrendered), false), 5);
+
+        let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        let scenario = Scenario {
+            map: ArenaMap::flat(16, 8),
+            seed: 3,
+            factions: default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            time_limit: Some(60.0),
+            units: vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "fr-infantry-1914".into(),
+                    position: Point { x: 3.5, y: 2.5 },
+                    doctrine: doctrine.clone(),
+                    group: None,
+                    loadout: None,
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "de-infantry-1914".into(),
+                    position: Point { x: 7.5, y: 2.5 },
+                    doctrine,
+                    group: None,
+                    loadout: None,
+                },
+            ],
+        };
+        let mut battle = Battle::new(scenario).unwrap();
+        // Step once so post_observations is populated and faction 0 sees unit 2.
+        battle.step();
+        // Force unit 1 into Pinned + Prone to exercise both state bits and prone bit.
+        {
+            let m = battle.units_mut_for_test()[0]
+                .morale
+                .as_mut()
+                .expect("1914 unit has morale");
+            m.pinned = true;
+            m.stance = Stance::Prone;
+        }
+        let mut all_bytes = Vec::new();
+        battle.write_compact_units(&mut all_bytes);
+        assert_eq!(all_bytes[71], 3 | COMPACT_MORALE_PRONE);
+        assert_eq!(all_bytes[COMPACT_UNIT_BYTES + 71], 1);
+
+        // Faction 0 viewer sees its own morale/stance byte, but enemy byte 71 is zeroed.
+        let mut viewer_bytes = Vec::new();
+        let written = battle
+            .write_compact_units_for_viewer(&Viewer::Faction { faction_id: 0 }, &mut viewer_bytes);
+        assert_eq!(written, 2);
+        assert_eq!(viewer_bytes[71], 3 | COMPACT_MORALE_PRONE);
+        assert_eq!(viewer_bytes[COMPACT_UNIT_BYTES + 71], 0);
     }
 }

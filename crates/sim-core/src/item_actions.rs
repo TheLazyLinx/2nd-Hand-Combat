@@ -366,9 +366,11 @@ fn propose_fix_bayonet(ctx: &ActionContext<'_>) -> Option<Action> {
     Some(Action::FixBayonet { entry_id, bayonet })
 }
 
-/// Refill an empty magazine (ADR 0016 §3).
+/// Refill an empty magazine (ADR 0016 §3). Blocked while broken or while a blade is drawn
+/// (firearm is holstered, ADR 0017 §2).
 fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    if !ctx.unit.combat.attack_ready() {
+    if !ctx.unit.combat.attack_ready() || ctx.unit.is_broken() || crate::melee::blade_out(ctx.unit)
+    {
         return None;
     }
     let plan = crate::magazine::plan(ctx.unit, false)?;
@@ -380,7 +382,11 @@ fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
 
 /// Top up a partly filled per-round magazine while no enemy is in sight (ADR 0016 §3).
 fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    if !ctx.unit.combat.attack_ready() || !ctx.observed.is_empty() {
+    if !ctx.unit.combat.attack_ready()
+        || !ctx.observed.is_empty()
+        || ctx.unit.is_broken()
+        || crate::melee::blade_out(ctx.unit)
+    {
         return None;
     }
     let plan = crate::magazine::plan(ctx.unit, true)?;
@@ -414,10 +420,12 @@ fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
         return None;
     }
     if let Some(target_idx) = ctx.unit.melee.free_strike {
-        return Some(Action::Strike {
-            target_idx,
-            free: true,
-        });
+        if crate::melee::melee_spec(ctx.unit, ctx.tick).is_some() {
+            return Some(Action::Strike {
+                target_idx,
+                free: true,
+            });
+        }
     }
     if ctx.unit.melee.contact {
         return propose_melee(ctx);

@@ -1430,6 +1430,48 @@ test(
     await expect(page.getByLabel('Width', { exact: true })).toHaveValue('384');
     await expect(page.getByLabel('Faction 0 name')).toHaveValue('Republic of France');
     // An unsaved copy: nothing was written to the browser library.
-    await expect(page.locator('strong', { hasText: 'Bois-le-Comte' })).toHaveCount(0);
+    await expect(page.locator('.library-item strong', { hasText: 'Bois-le-Comte' })).toHaveCount(0);
   },
 );
+
+test('compact-snapshot 1914 battle displays live morale, weapon status, and hides private state under fog', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-clock')).toContainText(/\d+\.\ds/, { timeout: 15_000 });
+  await page.getByTestId('pause-battle').click();
+  await expect(page.getByTestId('battle-status')).toContainText('PAUSED');
+
+  // Inspect a French soldier in compact-snapshot mode (82 units > 32): behavior, morale, and
+  // magazine weapon status render without falsely reporting out-of-ammunition.
+  await page.getByTestId('faction-0').locator('.roster-unit').first().click();
+  await expect(page.getByTestId('unit-behavior')).toContainText('Status:');
+  await expect(page.getByTestId('unit-weapon-status')).toContainText('Ready:');
+  await expect(page.getByTestId('unit-weapon-status')).toContainText(/Magazine: \d+ \/ \d+/);
+  await expect(page.getByTestId('unit-morale')).toBeVisible();
+  await expect(page.getByTestId('unit-morale')).toContainText(
+    /Morale: (steady|shaken|pinned|broken|surrendered)/i,
+  );
+  await expect(page.getByTestId('inventory')).not.toContainText('Out of ammunition');
+
+  // Under Republic of France fog of war, a spotted German soldier shows terrain status but hides
+  // private morale and weapon/magazine readouts.
+  await page.getByTestId('viewer-select').selectOption('faction:0');
+  const spottedGerman = page
+    .getByTestId('faction-1')
+    .locator('.roster-unit:not([disabled])')
+    .first();
+  await expect(spottedGerman).toBeVisible({ timeout: 10_000 });
+  await spottedGerman.click();
+  await expect(page.getByTestId('unit-terrain-status')).toBeVisible();
+  await expect(page.getByTestId('unit-morale')).toHaveCount(0);
+  await expect(page.getByTestId('unit-weapon-status')).toHaveCount(0);
+
+  // Switching back to All-seeing restores the inspected German soldier's morale and weapon readouts.
+  await page.getByTestId('viewer-select').selectOption('all');
+  await expect(page.getByTestId('unit-morale')).toBeVisible();
+  await expect(page.getByTestId('unit-weapon-status')).toBeVisible();
+});

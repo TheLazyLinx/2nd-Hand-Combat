@@ -25,6 +25,7 @@
     setValue: number;
     obstacleHeight: number;
     faction: number;
+    unitDefinitionId: string;
     x: number;
     y: number;
     terrainOverlay: boolean;
@@ -45,6 +46,7 @@
     setValue = $bindable(),
     obstacleHeight = $bindable(),
     faction = $bindable(),
+    unitDefinitionId = $bindable(),
     x = $bindable(),
     y = $bindable(),
     terrainOverlay = $bindable(),
@@ -100,6 +102,12 @@
       Faction <select aria-label="Faction" bind:value={faction}>
         {#each scenario.factions as side (side.id)}<option value={side.id}>
             {side.name}
+          </option>{/each}
+      </select>
+    </label><label>
+      Soldier type <select aria-label="Soldier type" bind:value={unitDefinitionId}>
+        {#each catalog.units as def (def.id)}<option value={def.id}>
+            {def.name}
           </option>{/each}
       </select>
     </label>{/if}

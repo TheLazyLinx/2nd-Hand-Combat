@@ -621,7 +621,25 @@ impl Inventory {
         Ok(())
     }
 
+    pub(crate) fn record_ammo_use(&mut self, item: ItemId) {
+        let _ = self.record_use(item);
+    }
+
+    /// Removes one stowed consumable (updating weight, volume, load factor, and version)
+    /// without incrementing `uses` (used when loading carried rounds into a weapon magazine).
+    pub(crate) fn take_stowed_consumable(&mut self, item_id: ItemId) -> Result<(), InventoryError> {
+        self.consume_item_inner(item_id, false)
+    }
+
     pub(crate) fn consume_item(&mut self, item_id: ItemId) -> Result<(), InventoryError> {
+        self.consume_item_inner(item_id, true)
+    }
+
+    fn consume_item_inner(
+        &mut self,
+        item_id: ItemId,
+        track_use: bool,
+    ) -> Result<(), InventoryError> {
         let item = item_spec(item_id);
         if !item.category.consumable() {
             return Err(InventoryError::NotConsumable);
@@ -636,8 +654,10 @@ impl Inventory {
                     && self.right != Some(entry.id)
             })
             .ok_or(InventoryError::Unavailable)?;
-        if let Some(used) = self.uses.iter().find(|used| used.item == item_id) {
-            used.count.checked_add(1).ok_or(InventoryError::Overflow)?;
+        if track_use {
+            if let Some(used) = self.uses.iter().find(|used| used.item == item_id) {
+                used.count.checked_add(1).ok_or(InventoryError::Overflow)?;
+            }
         }
         let next_weight = self
             .weight_grams
@@ -656,7 +676,14 @@ impl Inventory {
             self.max_weight,
             self.max_volume,
         );
-        self.record_use(item_id)?;
+        if track_use {
+            self.record_use(item_id)?;
+        } else {
+            self.version = self.version.wrapping_add(1);
+            if self.version == 0 {
+                self.version = 1;
+            }
+        }
         Ok(())
     }
 

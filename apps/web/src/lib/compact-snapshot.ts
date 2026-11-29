@@ -18,6 +18,7 @@ import type {
   Surface,
   UnitSnapshot,
   ViewerContact,
+  WeaponStatusSnapshot,
 } from './types';
 
 export const COMPACT_UNIT_BYTES = 72;
@@ -118,6 +119,7 @@ export class CompactSnapshotView {
     let bestId: number | null = null;
     let bestDist = maxDistance;
     for (let i = 0; i < this.unitCount; i++) {
+      if (this.behavior(i) === 'fled') continue;
       const d = Math.hypot(this.x(i) - x, this.y(i) - y);
       if (d < bestDist) {
         bestDist = d;
@@ -138,6 +140,7 @@ export class CompactSnapshotView {
     inventory: InventorySnapshot,
     contacts: ContactSnapshot[] = [],
     morale: MoraleSnapshot | null = null,
+    weapon: WeaponStatusSnapshot | null = null,
   ): UnitSnapshot | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
@@ -173,6 +176,7 @@ export class CompactSnapshotView {
       mobilityFactor: this.view.getFloat32(base + 52, true),
       contacts,
       morale,
+      weapon,
     };
   }
 }

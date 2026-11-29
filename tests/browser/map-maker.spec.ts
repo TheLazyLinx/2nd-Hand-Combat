@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { observeWorkers } from './helpers';
 
 test.beforeEach(async ({ page }) => {
-  observeWorkers(page);
+  await observeWorkers(page);
   await page.goto('/');
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();

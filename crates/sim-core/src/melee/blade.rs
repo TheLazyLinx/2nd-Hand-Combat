@@ -39,10 +39,15 @@ pub(crate) fn wants_cold_steel(unit: &Unit) -> bool {
     unit.doctrine.bayonet != BayonetPolicy::Never
 }
 
-/// Starts drawing a blade (timed, on the action cooldown).
+/// Starts drawing a blade (timed, on the action cooldown). Holstering the sidearm closes any
+/// in-progress revolver reload cleanly.
 pub(crate) fn start_drawing(unit: &mut Unit, blade: &BladeSpec, tick: u32) {
     let ticks = (blade.draw_seconds / STEP).round().max(1.0) as u32;
     unit.combat.set_attack_cooldown(ticks);
+    for w in &mut unit.combat.weapons {
+        w.reload_in_progress = false;
+        w.reload_until = 0;
+    }
     unit.combat.blade = Some((blade.item, tick + ticks));
 }
 

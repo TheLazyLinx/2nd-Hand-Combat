@@ -420,6 +420,7 @@ mod ts_export_tests {
                 unit_id: 1,
                 contacts: vec![],
                 morale: None,
+                weapon: None,
             },
             false,
         );
@@ -431,6 +432,16 @@ mod ts_export_tests {
             stance: Stance::Prone,
         };
         assert_json_keys_match_ts(&decls, "MoraleSnapshot", &morale_snapshot, false);
+        let weapon_snapshot = WeaponStatusSnapshot {
+            ready_item_id: Some("lebel-1886".into()),
+            blade_drawn: false,
+            magazine_loaded: Some(6),
+            magazine_capacity: Some(8),
+            reloading: false,
+            fixed_bayonet: Some("lebel-bayonet".into()),
+            switching: false,
+        };
+        assert_json_keys_match_ts(&decls, "WeaponStatusSnapshot", &weapon_snapshot, false);
         assert_json_keys_match_ts(
             &decls,
             "UnitContactsUpdate",
@@ -438,6 +449,7 @@ mod ts_export_tests {
                 unit_id: 1,
                 contacts: vec![],
                 morale: Some(morale_snapshot.clone()),
+                weapon: Some(weapon_snapshot.clone()),
             },
             false,
         );
@@ -701,7 +713,7 @@ mod ts_export_tests {
         assert_enum_variants_match_ts(
             &decls,
             "ImpactSource",
-            &[ImpactSource::Shot, ImpactSource::Blast],
+            &[ImpactSource::Shot, ImpactSource::Blast, ImpactSource::Melee],
         );
         assert_enum_variants_match_ts(
             &decls,
@@ -713,6 +725,7 @@ mod ts_export_tests {
                 ImpactKind::Vegetation,
                 ImpactKind::MaxRange,
                 ImpactKind::Blast,
+                ImpactKind::Parried,
             ],
         );
     }

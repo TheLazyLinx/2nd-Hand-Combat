@@ -25,6 +25,19 @@
 
   const hasOverride = (field: Field) => overrides[field] !== undefined;
   const sourceLabel = (field: Field) => (provenance ? formatDoctrineSource(provenance[field]) : '');
+
+  function handleChargeInput(raw: string) {
+    if (raw.trim() === '') return;
+    const value = Number(raw);
+    if (Number.isFinite(value)) onChange('chargeDistance', value);
+  }
+
+  function handleMaxShootersInput(raw: string) {
+    if (raw.trim() === '') return;
+    const value = Number(raw);
+    // Rust stores maxShootersPerTarget as u32; reject negative/fractional edits before JSON decode.
+    if (Number.isInteger(value) && value >= 0) onChange('maxShootersPerTarget', value);
+  }
 </script>
 
 {#snippet head(field: Field, inputId: string, label: string)}
@@ -61,7 +74,11 @@
 {@render head(
   'chargeDistance',
   'charge-distance',
-  effective.chargeDistance > 0 ? `Charge within ${effective.chargeDistance} m` : 'Never charge',
+  effective.chargeDistance > 0
+    ? `Charge within ${effective.chargeDistance} m`
+    : effective.chargeDistance === 0
+      ? 'Never charge'
+      : `Charge distance (${effective.chargeDistance} m)`,
 )}
 <input
   id={tid('charge-distance')}
@@ -70,7 +87,7 @@
   {...catalog.doctrineRules.chargeDistance}
   disabled={busy}
   value={effective.chargeDistance}
-  oninput={(e) => onChange('chargeDistance', Number(e.currentTarget.value))}
+  oninput={(e) => handleChargeInput(e.currentTarget.value)}
 />
 
 {@render head('bayonet', 'bayonet', 'Bayonet / sabre')}
@@ -100,5 +117,5 @@
   {...catalog.doctrineRules.maxShootersPerTarget}
   disabled={busy}
   value={effective.maxShootersPerTarget}
-  oninput={(e) => onChange('maxShootersPerTarget', Number(e.currentTarget.value))}
+  oninput={(e) => handleMaxShootersInput(e.currentTarget.value)}
 />

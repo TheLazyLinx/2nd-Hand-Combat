@@ -5,6 +5,7 @@
    */
   import {
     groupEffectiveDoctrine,
+    groupSubtreeIds,
     orderedGroupsForFaction,
     resolveFactionDoctrineLocal,
     unitEffectiveDoctrine,
@@ -118,6 +119,14 @@
   );
   const groupDirectMembers = $derived(
     selectedGroup ? scenario.units.filter((u) => u.group === selectedGroup.id) : [],
+  );
+  const groupSubtreeUnits = $derived.by(() => {
+    if (!selectedGroup) return [];
+    const ids = groupSubtreeIds(scenario.groups, selectedGroup.id);
+    return scenario.units.filter((u) => u.group !== undefined && ids.has(u.group));
+  });
+  const factionUnits = $derived(
+    selectedFaction ? scenario.units.filter((u) => u.faction === selectedFaction.id) : [],
   );
 </script>
 
@@ -247,7 +256,7 @@
     overrides={selectedGroup.doctrine}
     provenance={resolvedGroup.provenance}
     {catalog}
-    engagementMax={engagementMax(catalog, scenario, scenario.units)}
+    engagementMax={engagementMax(catalog, scenario, groupSubtreeUnits)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
@@ -266,7 +275,7 @@
     overrides={selectedFaction.doctrine}
     provenance={resolvedFaction.provenance}
     {catalog}
-    engagementMax={engagementMax(catalog, scenario, scenario.units)}
+    engagementMax={engagementMax(catalog, scenario, factionUnits)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}

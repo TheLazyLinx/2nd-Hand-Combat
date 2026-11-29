@@ -520,3 +520,132 @@ fn morale_never_reads_an_unseen_1914_enemy_position() {
     }
     assert!(peak > 0.0, "the observer was under live fire");
 }
+
+#[test]
+fn dead_high_conspicuity_enemy_remains_visible_past_base_spotting_range() {
+    // German rifleman (spotting_range 300 m) watches a French rifleman (conspicuity 1.25 -> 375 m)
+    // at 340 m; another German outside the observer's group kills the French soldier.
+    let map = ArenaMap::flat(380, 20);
+    let mut u1 = holding_ww1_unit(1, 0, "de-infantry-1914", 10.5, 10.5);
+    u1.group = Some(1);
+    u1.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let mut fr = holding_ww1_unit(2, 1, "fr-infantry-1914", 350.5, 10.5);
+    fr.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let killer = holding_ww1_unit(3, 0, "de-infantry-1914", 345.5, 10.5);
+    let mut fr_boxed = holding_ww1_unit(4, 1, "fr-infantry-1914", 376.5, 16.5);
+    let mut map = map;
+    box_around(&mut map, 376, 16);
+    fr_boxed.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+
+    let scenario = Scenario {
+        map,
+        seed: 17,
+        factions: default_factions(),
+        groups: vec![group(1, "Observer", 0, None, Some(1))],
+        loadouts: vec![],
+        units: vec![u1, fr, killer, fr_boxed],
+        time_limit: Some(120.0),
+    };
+    let mut battle = Battle::new(scenario).unwrap();
+    let mut died = false;
+    for _ in 0..400 {
+        battle.step();
+        if battle
+            .snapshot()
+            .units
+            .iter()
+            .any(|u| u.id == 2 && u.hp <= 0.0)
+        {
+            died = true;
+            break;
+        }
+    }
+    assert!(died, "unit 2 should be killed by the adjacent German");
+    let group_snap = battle.snapshot_for_viewer(&Viewer::Group { group_id: 1 });
+    assert!(
+        group_snap.units.iter().any(|u| u.id == 2 && u.hp <= 0.0),
+        "dead French soldier (conspicuity 1.25) at 340 m must stay visible to 300 m German observer"
+    );
+}
+
+#[test]
+fn hidden_melee_impacts_between_other_factions_are_omitted_from_viewer() {
+    let mut map = ArenaMap::flat(32, 16);
+    map.obstacles.push(wall(12, 0, 1, 16));
+    let mut factions = default_factions();
+    factions.push(FactionDefinition {
+        id: 2,
+        name: "Third".into(),
+        color: 0x557733,
+        patrol_direction: PatrolDirection::Forward,
+        doctrine: DoctrineOverrides::default(),
+    });
+    let mut observer = unit(1, 0, 4.5, 8.5, None);
+    observer.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let mut fighter_a = holding_ww1_unit(2, 1, "fr-infantry-1914", 20.5, 8.5);
+    fighter_a.doctrine.bayonet = Some(BayonetPolicy::Fixed);
+    fighter_a.loadout = Some(UnitLoadout::Inline {
+        entries: vec![
+            LoadoutEntry {
+                item_id: "lebel-1886".into(),
+                quantity: 1,
+            },
+            LoadoutEntry {
+                item_id: "lebel-bayonet".into(),
+                quantity: 1,
+            },
+        ],
+    });
+    let mut fighter_b = holding_ww1_unit(3, 2, "de-infantry-1914", 21.7, 8.5);
+    fighter_b.doctrine.bayonet = Some(BayonetPolicy::Fixed);
+    fighter_b.loadout = Some(UnitLoadout::Inline {
+        entries: vec![
+            LoadoutEntry {
+                item_id: "gewehr-98".into(),
+                quantity: 1,
+            },
+            LoadoutEntry {
+                item_id: "sg-98-bayonet".into(),
+                quantity: 1,
+            },
+        ],
+    });
+    let mut battle = Battle::new(Scenario {
+        map,
+        seed: 7,
+        factions,
+        groups: vec![],
+        loadouts: vec![],
+        units: vec![observer, fighter_a, fighter_b],
+        time_limit: Some(60.0),
+    })
+    .unwrap();
+    let mut total_melee = 0;
+    let mut leaked_melee = 0;
+    let v0 = Viewer::Faction { faction_id: 0 };
+    for _ in 0..200 {
+        let before = battle.tick();
+        battle.step();
+        total_melee += battle
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+        leaked_melee += battle
+            .impacts_since_for_viewer(&v0, before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+        if battle.is_finished() {
+            break;
+        }
+    }
+    assert!(
+        total_melee > 0,
+        "hidden factions must exchange melee strikes"
+    );
+    assert_eq!(
+        leaked_melee, 0,
+        "hidden melee events must not leak through fog of war"
+    );
+}

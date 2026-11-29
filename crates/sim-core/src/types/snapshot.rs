@@ -62,6 +62,20 @@ pub struct MoraleSnapshot {
     pub stance: Stance,
 }
 
+/// Live weapon, magazine, reload, bayonet, and blade readout (ADR 0017 §7, Phase 18).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct WeaponStatusSnapshot {
+    pub ready_item_id: Option<String>,
+    pub blade_drawn: bool,
+    pub magazine_loaded: Option<u32>,
+    pub magazine_capacity: Option<u32>,
+    pub reloading: bool,
+    pub fixed_bayonet: Option<String>,
+    pub switching: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -148,6 +162,9 @@ pub struct UnitSnapshot {
     // `None` for units without a morale model (legacy infantry) or private hostile state.
     #[serde(default)]
     pub morale: Option<MoraleSnapshot>,
+    // `None` for unarmed units or private hostile state in non-omniscient views (Phase 18).
+    #[serde(default)]
+    pub weapon: Option<WeaponStatusSnapshot>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -269,4 +286,7 @@ pub struct UnitContactsUpdate {
     // Inspected unit's live morale readout for compact-snapshot mode (ADR 0014 §11).
     #[serde(default)]
     pub morale: Option<MoraleSnapshot>,
+    // Inspected unit's live weapon/magazine/blade readout for compact-snapshot mode (Phase 18).
+    #[serde(default)]
+    pub weapon: Option<WeaponStatusSnapshot>,
 }

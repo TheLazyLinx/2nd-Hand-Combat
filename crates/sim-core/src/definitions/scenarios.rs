@@ -80,7 +80,7 @@ fn bois_le_comte_map() -> ArenaMap {
         (318, 72),
         (330, 90),
         (318, 112),
-        (342, 120),
+        (342, 118),
         (330, 146),
         (318, 168),
         (342, 176),
@@ -228,12 +228,17 @@ fn bois_le_comte() -> ScenarioPreset {
             ..DoctrineOverrides::default()
         };
     }
+    // Match each officer's engagement distance to their carried sidearm range (avoiding Map Maker
+    // range warnings while preserving identical combat clamping).
+    if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
+        lt.doctrine.engagement_distance = Some(25.0);
+    }
     // Germany: a leader and four Gruppen of 8 lining the wall.
     let de_files: Vec<Vec<Point>> = [72.5, 104.5, 134.5, 164.5]
         .iter()
         .map(|&y0| file(305.5, y0, 8, 2.75))
         .collect();
-    let (de_groups, de_units) = command(
+    let (de_groups, mut de_units) = command(
         1,
         100,
         200,
@@ -249,6 +254,9 @@ fn bois_le_comte() -> ScenarioPreset {
         "de-infantry-1914",
         &de_files,
     );
+    if let Some(leader) = de_units.iter_mut().find(|u| u.id == 200) {
+        leader.doctrine.engagement_distance = Some(50.0);
+    }
     groups.extend(de_groups);
     units.extend(de_units);
     let entry = |item_id: &str, quantity: u32| LoadoutEntry {

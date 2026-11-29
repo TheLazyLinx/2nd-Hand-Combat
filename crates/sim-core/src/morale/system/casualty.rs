@@ -30,6 +30,9 @@ pub(super) struct Casualty {
     pub idx: usize,
     pub position: Point,
     pub kind: CasualtyKind,
+    /// Captured before `refresh_leaders` so a surrendering/fleeing acting leader still triggers
+    /// `leader_loss_shock` and double notice weight on the next stage.
+    pub was_leader: bool,
 }
 
 /// Weight of a comrade breaking toward the recent-loss threshold.
@@ -60,7 +63,7 @@ impl MoraleSystem {
         let victim = &units[c.idx];
         let faction = victim.placement.faction;
         let group = victim.placement.group;
-        let was_leader = group.and_then(|g| self.leader_of(g)) == Some(victim.placement.id);
+        let was_leader = c.was_leader;
         let target_height = victim.def.target_heights[1];
         self.hits.clear();
         let hits = &mut self.hits;

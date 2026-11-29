@@ -514,7 +514,7 @@ pub fn format_bench_table(results: &[BenchResult], show_sweep_note: bool) -> Str
     }
     if show_sweep_note {
         out.push_str(
-            "\nNote: 100 / 1,000 / 5,000 entity sweeps run against core engine validation (decoupled from Skirmish's 8-per-faction limit).\n",
+            "\nNote: 100 / 1,000 / 5,000 entity sweeps run against core engine validation (decoupled from Skirmish's 100-per-faction limit).\n",
         );
     }
     out

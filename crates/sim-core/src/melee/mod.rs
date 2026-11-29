@@ -334,7 +334,7 @@ pub(crate) fn update_contacts(
         if scan.contact || u.combat.behavior == Behavior::Charging {
             u.melee.engaged_tick = tick;
         }
-        if scan.contact && u.combat.behavior != Behavior::Melee {
+        if scan.contact && !matches!(u.combat.behavior, Behavior::Melee | Behavior::FallingBack) {
             u.combat.behavior = Behavior::Melee;
             u.nav.goal = None;
             u.nav.route.clear();
@@ -377,6 +377,7 @@ fn scan(
         return None;
     }
     let my_reach = potential_reach(u, tick)?;
+    let ready_reach = reach(u, tick);
     let pos = u.nav.position;
     let faction = u.placement.faction;
     let mut out = ContactScan {
@@ -390,7 +391,7 @@ fn scan(
             return;
         }
         let other = &units[entry.index()];
-        if other.is_surrendered() {
+        if !other.can_act() {
             return;
         }
         let edge = entry.position.distance(pos) - u.def.body_radius - other.def.body_radius;
@@ -398,28 +399,32 @@ fn scan(
         if edge <= my_reach.max(their_reach) {
             out.contact = true;
         }
-        if edge <= my_reach {
+        if ready_reach.is_some_and(|r| edge <= r) {
             out.reach_ids.push(entry.id);
-            if out.opponent.is_none_or(|(best, id)| {
+        }
+        if edge <= my_reach
+            && out.opponent.is_none_or(|(best, id)| {
                 edge < best - 1e-12 || ((edge - best).abs() <= 1e-12 && entry.id < id)
-            }) {
-                out.opponent = Some((edge, entry.id));
-            }
+            })
+        {
+            out.opponent = Some((edge, entry.id));
         }
     });
     out.reach_ids.sort_unstable();
-    for &id in &u.melee.reach_contacts {
-        if out.reach_ids.binary_search(&id).is_ok() {
-            continue;
-        }
-        let Ok(j) = units.binary_search_by_key(&id, |x| x.placement.id) else {
-            continue;
-        };
-        if moved.get(j).copied().unwrap_or(false)
-            && units[j].can_act()
-            && out.free_strike.is_none_or(|(best, _)| id < best)
-        {
-            out.free_strike = Some((id, j));
+    if ready_reach.is_some() {
+        for &id in &u.melee.reach_contacts {
+            if out.reach_ids.binary_search(&id).is_ok() {
+                continue;
+            }
+            let Ok(j) = units.binary_search_by_key(&id, |x| x.placement.id) else {
+                continue;
+            };
+            if moved.get(j).copied().unwrap_or(false)
+                && units[j].can_act()
+                && out.free_strike.is_none_or(|(best, _)| id < best)
+            {
+                out.free_strike = Some((id, j));
+            }
         }
     }
     Some(out)

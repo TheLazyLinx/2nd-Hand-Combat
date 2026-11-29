@@ -1,6 +1,6 @@
 # Soldier inventory v1
 
-These rules describe the approved infantry inventory slice. Values are gameplay tuning, not standards for real equipment. Rust owns inventory, needs, decisions, action execution, and outcomes. All soldiers start with the same fixed loadout; there is no loadout editor.
+These rules describe the approved infantry inventory slice. Values are gameplay tuning, not standards for real equipment. Rust owns inventory, needs, decisions, action execution, and outcomes. Scenarios may define custom named or per-unit loadouts composed from game-wide catalog items, while omitting a loadout uses the unit type's default loadout; there is no visual loadout editor UI.
 
 | Item | Starting amount | Weight each | Volume each | Hands to use |
 | --- | ---: | ---: | ---: | ---: |
@@ -14,7 +14,7 @@ These rules describe the approved infantry inventory slice. Values are gameplay 
 
 Capacity is 20 kg and 15 L. The starting load weighs 9.52 kg and occupies 6.5 L: the rifle occupies both hands as one item and contributes weight but no carried volume. All held items contribute weight. The entrenching tool has no action in v1.
 
-Using an item atomically stows held equipment, uses the item, and restores equipment when capacity permits. The transition must respect capacity throughout and cannot leave a partial action. At most one action executes per soldier per fixed tick. Actions have no duration and do not interrupt movement. The priority is medical kit, water, ration, grenade, then rifle. Normal tactical positioning continues; grenade throws are opportunistic.
+Using an item atomically stows held equipment, uses the item, and restores equipment when capacity permits. The transition must respect capacity throughout and cannot leave a partial action. At most one action executes per soldier per fixed tick. Consumable actions have no duration and do not interrupt movement; timed actions (magazine reloads, bayonet fixing, and drawing/sheathing officer blades) occupy the unit's action cooldown. The priority is disengagement free strike, medical kit, water, ration, mandatory empty reload, grenade, firearm/melee attack (point-blank shot when ready in melee, else strike), opportunistic reload top-up, and blade sheathing. Normal tactical positioning continues; grenade throws are opportunistic.
 
 ## Load and needs
 
@@ -52,7 +52,7 @@ Medical policies are Never, Out of contact (default), and Low HP. The health thr
 
 ## Persistence and boundaries
 
-Scenario schema version 3 stores faction definitions, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, and full soldier doctrine (including `fireWhileMoving`). Version 1 and version 2 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 3. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
+Scenario schema version 5 stores faction definitions, recursive `groups`, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, and partial faction/group/unit doctrine overrides (including `fireWhileMoving`, `mission`, `chargeDistance`, `bayonet`, and `maxShootersPerTarget`). Version 1–4 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 5. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
 
 ### August 1914 catalog
 
@@ -67,12 +67,12 @@ New catalog entries model 1914 French and German infantry and officers at real s
 | Modèle 1892 revolver | 0.84 kg | 240 mm | 6 rounds; opening the cylinder (2 s) then each round (1.5 s); range 25 m |
 | Mauser C96 / C96 "Red 9" | 1.13 kg | 312 mm | 10-round charger (6 s); range 50 m; the Red 9 is a deliberate 1914 anachronism |
 | Sabre M1882 / Degen 1889 | 1.11 / 1.10 kg | 1,000 / 960 mm | one-handed; reach 1.80 / 1.77 m; drawn in 1 s, sheathed in 1.5 s |
-| Field dressing | 0.10 kg | — | heals 10 |
+| Field dressing | 0.10 kg | 120 mm | heals 10 |
 
-Riflemen carry the rifle, 120 rounds, bayonet, entrenching tool, a field dressing, two rations, and two water. Officers carry a pistol, 24–40 rounds, a blade, a field dressing, a ration, and water. A magazine is filled from carried rounds before battle. Officers draw the blade for a charge, or in contact with an empty pistol, under the `bayonet` ("cold steel") doctrine; while drawn the pistol cannot fire.
+Riflemen carry the rifle, 120 rounds, bayonet, entrenching tool, a field dressing, two rations, and two water. Officers carry a pistol, 24–40 rounds, a blade, a field dressing, a ration, and water. A magazine is filled from carried rounds before battle (loading from carried rounds does not count as a fired use; actual shots fired record ammunition use, and live snapshots expose loaded magazine rounds, reload state, fixed bayonets, and drawn blades via `WeaponStatusSnapshot`). Officers draw the blade for a charge, or in contact with an empty pistol, under the `bayonet` ("cold steel") doctrine; while drawn the pistol cannot fire.
 
 ### Close combat
 
 Weapons may carry a melee mode (butt stroke) and a list of compatible bayonets ([ADR 0015](docs/decisions/0015-melee-and-the-bayonet-charge.md)). Fixing a bayonet is a timed action that occupies the action cooldown; `bayonet` doctrine `fixed` fixes it before the battle. In close-combat contact a soldier fires point-blank through normal ballistics when a round is ready, otherwise strikes; strikes succeed with `A / (A + D / n)` where `n` is the number of enemies on the defender, and leaving an enemy's reach grants it one free strike. The legacy `rifle` has no melee mode and no bayonet, so legacy battles are unchanged.
 
-Inventory state and needs belong to units, separate from perception. Decisions select intentions; execution applies inventory, movement, and combat effects. Withdrawal and inventory UI inspect each soldier's equipped weapon ammunition rather than hardcoded rifle IDs. Catalog and snapshots cross the single Worker/WASM boundary in bulk. Calibers, magazines, timed actions, a visual loadout editor UI, resupply, loot, and tool actions remain deferred.
+Inventory state and needs belong to units, separate from perception. Decisions select intentions; execution applies inventory, movement, and combat effects. Withdrawal and inventory UI inspect each soldier's equipped weapon ammunition rather than hardcoded rifle IDs. Catalog and snapshots cross the single Worker/WASM boundary in bulk. Calibers beyond per-weapon ammo IDs, a visual loadout editor UI, resupply, loot, and tool actions remain deferred.

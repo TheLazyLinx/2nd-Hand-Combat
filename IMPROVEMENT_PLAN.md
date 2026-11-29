@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 19 November 2026 against `main` `0acc5c8`). Phase 0 (0A–0D), Phase 1, and Phase 2 are complete; Phase 3 is next. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 30 November 2026). Phases 0–12 and Sprint D Phases 13–18 are complete; Sprint D Phase 19 (normalizing Sprint D systems across the whole game) is next, while 1914 sprite-sheet rendering is deferred to a separate art sprint. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -49,7 +49,7 @@ The simulation step budget is 50 ms (20 Hz), and WASM is typically slower than n
 - Every sight, shot, and traversal query loops over **all** obstacles ([map.rs](crates/sim-core/src/map.rs) `blocked`, `visible`, `exposure`, `sweep_clear`).
 - `breaks()` allocates a `Vec` on every query.
 - Each route search recomputes static cell-to-cell travel times ([navigation.rs](crates/sim-core/src/navigation.rs)).
-- `decide()` scans the full grid 2–4 times per decision; the investigation branch runs a sight check for every reachable cell ([decisions.rs](crates/sim-core/src/decisions.rs)).
+- `decide()` scans the full grid 2–4 times per decision; the investigation branch runs a sight check for every reachable cell ([decisions/](crates/sim-core/src/decisions/mod.rs)).
 - All units decide on the same tick (`tick % 10 == 1`), stacking decision cost into one spike.
 - **Double O(n²) perception every tick:** [battle.rs](crates/sim-core/src/battle.rs) runs `observe_all` before movement and [combat.rs](crates/sim-core/src/combat.rs) runs `observe_all` again after movement, with no spatial index.
 - **Per-tick inventory overhead:** `Inventory::totals()` runs linear string lookups and an O(m²) duplicate-ID scan on every `load_factor()`, `can_use()`, and `snapshot()` call (twice per snapshot); `held_weapon()` allocates a `WeaponDefinition` every tick; `UnitSnapshot` serializes full inventory entries and use counters as JSON at 10 Hz.
@@ -126,11 +126,11 @@ Behaviour preserved; Phase 0 reference oracles (including A* and single-pass `ad
 - [x] Made `breaks()` allocation-free for normal ray lengths via stack-backed `Cuts` (`[f64; 96]` inline buffer with heap fallback). Reused pathfinding buffers across the entire battle via generation-stamped `SearchScratch` (`O(1)` reset between searches).
 - [x] Single-goal searches (`Route::prepare_with`) use A* with an admissible, consistent heuristic (`distance / MAX_SPEED`); multi-target and full-grid searches remain Dijkstra with early exit.
 - [x] Single-pass `advance_toward_t` (one `sweep_clear_t`, one `breaks()`, one multiplier loop while preserving whole-segment validity).
-- [x] Unified `visible_t`, `shot_fraction_t`, `detectable_t`, and `exposure_t` behind one shared `eval_rays_t` kernel, and replaced duplicate `detectable` + `shot_fraction` pairs in [decisions.rs](crates/sim-core/src/decisions.rs) with `exposure_t`.
+- [x] Unified `visible_t`, `shot_fraction_t`, `detectable_t`, and `exposure_t` behind one shared `eval_rays_t` kernel, and replaced duplicate `detectable` + `shot_fraction` pairs in [decisions/](crates/sim-core/src/decisions/mod.rs) with `exposure_t`.
 - [x] **Eliminated per-tick inventory and perception waste:**
   - Cached `weight_grams`, `stowed_volume_ml`, and `load_factor` inside [inventory.rs](crates/sim-core/src/inventory.rs) (updated only on mutation); made `consume()` validate and update in place without cloning `Inventory`.
   - Added incremental post-movement perception (`perception::refresh_post_movement`) reusing pre-movement observations for stationary unit pairs and reusing observation buffers inside `Battle`.
-  - Replaced per-tick heap-allocated `WeaponDefinition` with static `&'static WeaponSpec` in [definitions.rs](crates/sim-core/src/definitions.rs), [item_actions.rs](crates/sim-core/src/item_actions.rs), and [combat.rs](crates/sim-core/src/combat.rs).
+  - Replaced per-tick heap-allocated `WeaponDefinition` with static `&'static WeaponSpec` in [definitions/](crates/sim-core/src/definitions/mod.rs), [item_actions.rs](crates/sim-core/src/item_actions.rs), and [combat.rs](crates/sim-core/src/combat.rs).
 
 #### Phase 1 benchmark results (`npm run bench:rust`, native release, 8 v 8, Cover doctrine)
 
@@ -159,7 +159,7 @@ Restructured decisions and item actions into modular candidate-proposal pipeline
 
 - [x] **Candidate-action doctrine structure:** refactored `decisions` and [item_actions.rs](crates/sim-core/src/item_actions.rs) into typed proposals (`Decision` / `ActionProposal` + `ActionPriority`) filtered and scored by doctrine while staying cleanly separated from execution.
 - [x] Split `decisions.rs` into per-behaviour modules: [decisions/mod.rs](crates/sim-core/src/decisions/mod.rs), [fallback.rs](crates/sim-core/src/decisions/fallback.rs), [engage.rs](crates/sim-core/src/decisions/engage.rs), [reposition.rs](crates/sim-core/src/decisions/reposition.rs), [investigate.rs](crates/sim-core/src/decisions/investigate.rs), and [patrol.rs](crates/sim-core/src/decisions/patrol.rs). Replaced positional tuples with named candidate structs (`FallbackCandidate`, `ApproachCandidate`, `PositionCandidate`) and explicit `is_better_than` comparators.
-- [x] Introduced **`TUNING: Tuning`** in [definitions.rs](crates/sim-core/src/definitions.rs) centralizing decision cadence (`10`), memory expiry (`200` ticks), tolerances (`0.01`, `0.2`, `0.3`, `0.25`, `0.4`), threat-moved distance (`2.0`), reposition/fallback/investigation radii (`3.0`, `5.0`, `24.0`), investigation cost cap (`40.0`), sustainment rates/penalties, and consumable constants.
+- [x] Introduced **`TUNING: Tuning`** in [definitions/](crates/sim-core/src/definitions/mod.rs) centralizing decision cadence (`10`), memory expiry (`200` ticks), tolerances (`0.01`, `0.2`, `0.3`, `0.25`, `0.4`), threat-moved distance (`2.0`), reposition/fallback/investigation radii (`3.0`, `5.0`, `24.0`), investigation cost cap (`40.0`), sustainment rates/penalties, and consumable constants.
 - [x] **Bounded candidate scans and searches:** added `grid_window` for local cell scans in fallback, engage, and reposition; added `SearchScratch::run_dijkstra_until_best_target` (optimal early cutoff for blocked approach) and `SearchScratch::run_dijkstra_first_matching` (bounded cost/radius investigation with distance filters before sight rays).
 - [x] **Staggered decisions** deterministically by unit ID (`(tick + id) % 10 == 0`) in [battle.rs](crates/sim-core/src/battle.rs) while preserving tick-1 initialization and immediate `needs_decision` interrupts. Updated [crates/sim-bench/fingerprints.json](crates/sim-bench/fingerprints.json) with human approval after verifying all 6 statistical cross-seed doctrine tests pass.
 - [x] Fixed `Investigating` units standing still when both the remembered position and observation spots are unreachable (`Decision::mark_investigated` marks memory investigated and falls back to patrol, covered by unit tests).
@@ -372,6 +372,20 @@ Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–
   - **Charge distance has no effect on this map:** the assault breaks or wins by fire 150–200 m out, before any charge. The project owner accepted this as the expected 1914 result for an attack over open ground against smokeless-powder rifles.
   - **History:** with everyone advancing and firing and the old cover multiplier, battles lasted 35 s and France won 4 of 10. The fire-base split alone gave 70 s and 5 of 10.
   - **Deferred:** a French `Protected` route variant. Each soldier's first protected search toward the patrol point costs about 10–20 s, so it is left out of the report until long-ray cost is addressed.
+
+### Sprint D Phase 18 — Live combat & morale presentation (procedural UI; complete)
+
+Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and deferred to a dedicated art sprint (owner decision, 30 November 2026).
+
+- [x] Added viewer-gated `WeaponStatusSnapshot` (`readyItemId`, `bladeDrawn`, `magazineLoaded`, `magazineCapacity`, `reloading`, `fixedBayonet`, `switching`) on `UnitSnapshot` and `UnitContactsUpdate`, keeping the 72-byte compact snapshot stride unchanged.
+- [x] Fixed magazine `uses` accounting (`fill_at_start` and reloads no longer inflate `uses`; actual shots fired do) and fixed `"Out of ammunition"` in `InventoryDisplay.svelte` to include loaded magazine rounds.
+- [x] Wired live behavior, ready weapon, magazine, reload, bayonet, and blade readouts into `LiveUnitStatus.svelte` and procedural battlefield cues (prone posture, melee/parry marks, morale/charge/surrender rings) into `battle-layer.ts`.
+- [x] Fixed *Bois-le-Comte* street-overlap and officer engagement-distance warning nits and updated `MVP.md` as completed/superseded.
+
+### Sprint D Phase 19 — Normalize Sprint D systems across the whole game (next)
+
+- [ ] Apply morale, stance, close combat, magazines, and realistic scale uniformly across the base game (lifting the legacy freeze D1/D2), with before/after doctrine reports and human-approved updates to `crates/sim-bench/fingerprints.json`.
+- [ ] Address long-ray decision/routing cost (coarse height bounds, ADR 0012 §4) and measure browser WASM step times on large maps.
 ---
 
 ## Phase order and dependencies
