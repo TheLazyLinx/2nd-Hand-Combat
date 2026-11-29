@@ -15,6 +15,8 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0007](0007-agent-workflow-and-human-checkpoints.md) | Agent-maintained workflow and human-approval checkpoints | Accepted | 0D |
 | [0008](0008-scaling-spatial-grid-and-storage-layout.md) | Spatial grid, compact binary snapshots, and storage layout evaluation | Accepted | 6 |
 | [0011](0011-contact-sharing-and-fog-of-war.md) | Contact sharing along the group tree and fog of war | Accepted | 11, 12 |
+| [0012](0012-world-scale-and-terrain-resolution.md) | World scale and terrain resolution | Proposed | Post-Sprint C |
+| [0013](0013-time-compression-for-multi-day-sequences.md) | Time compression for multi-day sequences | Proposed | Post-Sprint C |
 
 ## Adding or updating records
 
