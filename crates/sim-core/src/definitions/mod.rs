@@ -191,6 +191,15 @@ pub(crate) struct TacticsSpec {
     /// Fastest routes ignore threat-list changes when deciding whether to replan (option M):
     /// threats do not enter fastest-route costs. Revisit if other factors start to.
     pub fastest_route_ignores_threats: bool,
+    /// Firing-position searches weigh only this many nearest known threats; `0` weighs all
+    /// (option P).
+    pub reposition_threat_limit: usize,
+    /// Firing-position candidates are sampled on rings this far apart (points about twice this
+    /// apart along each ring); `0.0` scores every cell in the radius (option Q).
+    pub reposition_sample_spacing: f64,
+    /// A change of nearest visible target forces a new decision; when `false`, only gaining or
+    /// losing all targets does, and position is otherwise reconsidered on cadence (option R).
+    pub decide_on_retarget: bool,
 }
 
 /// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
@@ -205,6 +214,9 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     contact_radius: 0.0,
     stagger_first_decision: false,
     fastest_route_ignores_threats: false,
+    reposition_threat_limit: 0,
+    reposition_sample_spacing: 0.0,
+    decide_on_retarget: true,
 };
 
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[

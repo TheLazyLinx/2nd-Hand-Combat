@@ -474,10 +474,13 @@ impl Battle {
                 let u = &self.units[j];
                 (u.placement.id, u.placement.faction, u.nav.position, u.def)
             }));
-            if self.units[i]
+            let had_target = self.units[i].perception.target.is_some();
+            let changed = self.units[i]
                 .perception
-                .update_observations(self.tick, &contacts)
-            {
+                .update_observations(self.tick, &contacts);
+            // Option R: tactics may ignore a switch between visible targets (cadence decides).
+            let retarget = had_target && !contacts.is_empty();
+            if changed && (self.units[i].def.tactics.decide_on_retarget || !retarget) {
                 self.units[i].needs_decision = true;
             }
         }

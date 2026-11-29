@@ -457,6 +457,10 @@ const TACTICS_1914: TacticsSpec = TacticsSpec {
     contact_radius: 100.0,
     stagger_first_decision: true,
     fastest_route_ignores_threats: true,
+    // Provisional (ADR 0016 §7 amendment, options P–R).
+    reposition_threat_limit: 4,
+    reposition_sample_spacing: 2.0,
+    decide_on_retarget: false,
 };
 
 const FR_INFANTRY_LOADOUT: &[(ItemId, u32)] = &[

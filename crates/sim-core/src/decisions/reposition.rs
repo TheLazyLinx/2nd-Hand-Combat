@@ -1,7 +1,11 @@
 //! Tactical repositioning proposal: selects nearby cover/concealment within engagement range.
+//!
+//! Legacy tactics score every cell in the reposition radius against every known threat. Tactics
+//! with `reposition_threat_limit` / `reposition_sample_spacing` (1914 units, ADR 0016 §7
+//! amendment, options P and Q) weigh only the nearest threats and score a ring sample of cells.
 
 use super::{grid_window, Decision, DecisionContext};
-use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*};
+use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*, unit::ThreatInfo};
 
 #[derive(Clone, Copy)]
 struct PositionCandidate {
@@ -18,10 +22,87 @@ impl PositionCandidate {
     }
 }
 
-fn position_score(ctx: &DecisionContext<'_>, p: Point) -> f64 {
+/// The threats a position is scored against: all known, or the nearest `limit` (option P).
+fn scored_threats<'a>(ctx: &DecisionContext<'a>) -> std::borrow::Cow<'a, [ThreatInfo]> {
+    let me = ctx.input.unit;
+    let limit = me.def.tactics.reposition_threat_limit;
+    if limit == 0 || ctx.threats.len() <= limit {
+        return std::borrow::Cow::Borrowed(ctx.threats);
+    }
+    let pos = me.nav.position;
+    let mut nearest = ctx.threats.to_vec();
+    // Stable: ties keep memory order (by enemy ID).
+    nearest.sort_by(|a, b| {
+        a.position
+            .distance(pos)
+            .total_cmp(&b.position.distance(pos))
+    });
+    nearest.truncate(limit);
+    std::borrow::Cow::Owned(nearest)
+}
+
+/// Candidate cell centres within `radius`: every free cell (legacy), or a ring sample spaced
+/// `spacing` apart radially and about `2 * spacing` along each ring (option Q).
+fn candidate_cells(ctx: &DecisionContext<'_>, radius: f64, spacing: f64) -> Vec<Point> {
+    let me = ctx.input.unit;
+    let map = ctx.terrain.map;
+    let width = ctx.terrain.cache.width;
+    let free = |p: Point| {
+        let (x, y) = (p.x.floor(), p.y.floor());
+        x >= 0.0
+            && y >= 0.0
+            && (x as u32) < map.width
+            && (y as u32) < map.height
+            && !ctx.terrain.cache.occupied[y as usize * width + x as usize]
+    };
+    let mut cells = Vec::new();
+    if spacing <= 0.0 {
+        let (x0, x1, y0, y1) = grid_window(map, me.nav.position, radius);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let p = Point {
+                    x: x as f64 + 0.5,
+                    y: y as f64 + 0.5,
+                };
+                if free(p) && me.nav.position.distance(p) <= radius {
+                    cells.push(p);
+                }
+            }
+        }
+        return cells;
+    }
+    let mut seen: Vec<(i64, i64)> = Vec::new();
+    let rings = (radius / spacing).floor() as u32;
+    for ring in 1..=rings {
+        let r = ring as f64 * spacing;
+        let points = ((std::f64::consts::TAU * r) / (2.0 * spacing))
+            .ceil()
+            .max(4.0) as u32;
+        for k in 0..points {
+            let angle = std::f64::consts::TAU * k as f64 / points as f64;
+            let raw = Point {
+                x: me.nav.position.x + r * angle.cos(),
+                y: me.nav.position.y + r * angle.sin(),
+            };
+            let key = (raw.x.floor() as i64, raw.y.floor() as i64);
+            let p = Point {
+                x: key.0 as f64 + 0.5,
+                y: key.1 as f64 + 0.5,
+            };
+            if seen.contains(&key) || !free(p) || me.nav.position.distance(p) > radius {
+                continue;
+            }
+            seen.push(key);
+            cells.push(p);
+        }
+    }
+    cells
+}
+
+fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point) -> f64 {
     let me = ctx.input.unit;
     let pref = me.doctrine.position_preference;
-    ctx.threats
+    threats
         .iter()
         .copied()
         .map(|enemy| match pref {
@@ -53,7 +134,8 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     }
 
     let tol = TUNING.score_tolerance;
-    let current = position_score(ctx, me.nav.position);
+    let threats = scored_threats(ctx);
+    let current = position_score(ctx, &threats, me.nav.position);
     if let Some(goal) = me.nav.goal {
         if me.combat.behavior == Behavior::Advancing
             && me.nav.position.distance(goal) > TUNING.advance_arrive_distance
@@ -66,7 +148,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
                 enemy.def,
                 ctx.input.visible_enemy_revealed,
             ) > 0.0
-            && position_score(ctx, goal) <= current + tol
+            && position_score(ctx, &threats, goal) <= current + tol
         {
             return Some(Decision::move_to(
                 Behavior::Advancing,
@@ -79,40 +161,25 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     }
 
     let radius = me.def.tactics.reposition_radius;
-    let map = ctx.terrain.map;
-    let width = ctx.terrain.cache.width;
-    let (x0, x1, y0, y1) = grid_window(map, me.nav.position, radius);
-
     let mut candidates = Vec::new();
-    for y in y0..=y1 {
-        let row = y as usize * width;
-        for x in x0..=x1 {
-            if ctx.terrain.cache.occupied[row + x as usize] {
-                continue;
-            }
-            let p = Point {
-                x: x as f64 + 0.5,
-                y: y as f64 + 0.5,
-            };
-            if me.nav.position.distance(p) > radius
-                || p.distance(enemy.position) > engagement_distance
-                || map::exposure_t(
-                    ctx.terrain,
-                    p,
-                    enemy.position,
-                    me.def,
-                    enemy.def,
-                    ctx.input.visible_enemy_revealed,
-                ) <= 0.0
-            {
-                continue;
-            }
-            let score = position_score(ctx, p);
-            if score >= current - tol {
-                continue;
-            }
-            candidates.push((p, score));
+    for p in candidate_cells(ctx, radius, me.def.tactics.reposition_sample_spacing) {
+        if p.distance(enemy.position) > engagement_distance
+            || map::exposure_t(
+                ctx.terrain,
+                p,
+                enemy.position,
+                me.def,
+                enemy.def,
+                ctx.input.visible_enemy_revealed,
+            ) <= 0.0
+        {
+            continue;
         }
+        let score = position_score(ctx, &threats, p);
+        if score >= current - tol {
+            continue;
+        }
+        candidates.push((p, score));
     }
 
     if candidates.is_empty() {
