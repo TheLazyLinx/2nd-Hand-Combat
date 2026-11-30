@@ -120,7 +120,8 @@ mod tests {
         u.nav.goal = Some(Point { x: 2.53, y: 2.5 });
         execute(std::slice::from_mut(&mut u), &map, 1);
         assert!((u.nav.position.x - 2.53).abs() < 1e-8);
-        assert!((u.nav.movement_multiplier - 0.3).abs() < 1e-8);
+        let expected_mult = 0.03 / (u.def.speed * crate::definitions::STEP);
+        assert!((u.nav.movement_multiplier - expected_mult).abs() < 1e-8);
     }
     #[test]
     fn terrain_load_and_shortage_factors_compose_in_actual_movement() {
@@ -138,7 +139,8 @@ mod tests {
         unit.nav.goal = Some(Point { x: 6.5, y: 2.5 });
         let start = unit.nav.position;
         execute(std::slice::from_mut(&mut unit), &map, 1);
-        let expected = unit.def.speed * crate::definitions::STEP * 0.6 * 0.816;
+        // After filling the 5-round clip at start: 10,080 g / 20,000 g and 6,925 mL / 15,000 mL -> load_factor = 0.80475.
+        let expected = unit.def.speed * crate::definitions::STEP * 0.6 * 0.80475;
         assert!((unit.nav.position.distance(start) - expected).abs() < 1e-8);
 
         let mut deprived = unit.clone();

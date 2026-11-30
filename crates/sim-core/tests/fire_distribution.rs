@@ -10,7 +10,7 @@ fn pt(x: f64, y: f64) -> Point {
 
 fn doctrine(max_shooters: u32) -> DoctrineOverrides {
     DoctrineOverrides {
-        engagement_distance: Some(12.0),
+        engagement_distance: Some(120.0),
         fallback_hp: Some(0.0),
         grenades: Some(GrenadeDoctrine {
             policy: GrenadePolicy::Never,
@@ -39,11 +39,11 @@ fn place(id: u32, faction: u32, at: Point, d: DoctrineOverrides, armed: bool) ->
     }
 }
 
-/// Hits on the near (10) and far (11) unarmed targets from three riflemen over 3 s.
+/// Hits on the near (10) and far (11) unarmed targets from four riflemen over the opening volley.
 fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
-    let mut map = ArenaMap::flat(20, 14);
+    let mut map = ArenaMap::flat(90, 20);
     map.patrol.clear();
-    let mut units: Vec<UnitPlacement> = (1..=3)
+    let mut units: Vec<UnitPlacement> = (1..=4)
         .map(|id| {
             place(
                 id,
@@ -54,8 +54,9 @@ fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
             )
         })
         .collect();
-    units.push(place(10, 1, pt(12.5, 6.5), doctrine(0), false));
-    units.push(place(11, 1, pt(13.5, 10.5), doctrine(0), false));
+    // Place targets at 65 m / 68 m so realistic rifle accuracy does not wipe out target 10 before the volley finishes.
+    units.push(place(10, 1, pt(69.5, 7.5), doctrine(0), false));
+    units.push(place(11, 1, pt(72.5, 13.5), doctrine(0), false));
     let mut battle = Battle::new(Scenario {
         map,
         seed,
@@ -67,7 +68,8 @@ fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
     })
     .unwrap();
     let mut counts = (0, 0);
-    for _ in 0..60 {
+    // 25 ticks covers the staggered opening shot from every shooter without killing target 10 first.
+    for _ in 0..25 {
         let before = battle.tick();
         battle.step();
         for e in battle.impacts_since(before) {
@@ -87,7 +89,7 @@ fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
 #[test]
 fn a_shooter_limit_spreads_fire_across_targets() {
     let (mut near_open, mut far_open, mut far_limited) = (0, 0, 0);
-    for seed in 1..=5 {
+    for seed in 1..=10 {
         let (n, f) = hits(0, seed);
         near_open += n;
         far_open += f;

@@ -21,8 +21,8 @@ In **2nd Hand Combat**, you never click to move or shoot during a battle. Before
 - **Recursive unit groups and inherited doctrine** — Author fireteams, sections, platoons, or larger trees in Map Maker with designated acting leaders. Doctrine resolves hierarchically (`game default → faction → ancestor groups → soldier`) so you can set platoon-wide rules and override a single specialist.
 - **Chain-of-command contact sharing** — Grouped soldiers relay delayed, error-bounded enemy sightings to squadmates and across acting-leader links while within voice range. Reported contacts drive flanking, investigation, and protected routing — never direct fire, and never leaking an unseen enemy's live position.
 - **Live fog of war** — Switch the **Viewer** mid-battle between **All-seeing**, any **Faction**, or any **Group** (including its subordinates). Unspotted enemies disappear from both the battlefield and the simulation snapshot, leaving hollow reported markers with uncertainty rings, fading last-known ghosts, and origin-free impacts when fired from concealment.
-- **Morale and close combat** — Soldiers with morale are suppressed by near misses, shaken by losses around them, pinned, broken, or driven to surrender, and leaders and cohesion hold them together. Bayonet charges and hand-to-hand fighting use the same 3D ballistics and real weapon lengths. The first realistic setting is August 1914, with French and German infantry and officers plus the built-in **Bois-le-Comte, 22 August 1914** scenario (384 × 256 m, 48 French vs. 32 German); its combat/morale values remain provisional. The original infantry has no morale, so the legacy battlefields behave as before.
-- **Carried load, ammunition, and sustainment** — Every soldier carries finite rifle ammo, grenades, medical kits, rations, water, and gear inside strict weight and volume limits. Carried load and unmet needs slow movement; pausing lets you inspect live health, directional protection, inventory, and known contacts.
+- **Morale and close combat** — Every soldier carries a morale model: near misses suppress, nearby losses shake, sustained fire pins soldiers prone, and broken units rout or surrender while leaders and cohesion hold lines together. Bayonet charges, butt strokes, officer sabres, and magazine reloads apply across both the base Skirmish infantry and the August 1914 catalog (including the built-in **Bois-le-Comte, 22 August 1914** scenario: 384 × 256 m, 48 French vs. 32 German); combat and morale calibration remains provisional.
+- **Carried load, ammunition, and sustainment** — Every soldier carries finite rifle ammo (with live clip/magazine loading and reloads), bayonets or blades, grenades, medical kits, rations, water, and gear inside strict weight and volume limits. Carried load and unmet needs slow movement; pausing lets you inspect live health, morale, ready weapon/magazine state, directional protection, inventory, and known contacts.
 
 ---
 
@@ -30,16 +30,16 @@ In **2nd Hand Combat**, you never click to move or shoot during a battle. Before
 
 ### 1. Watch one doctrine rule change the battle
 
-1. Open **[2nd Hand Combat](https://thelazylinx.github.io/2nd-Hand-Combat/)**, choose **Skirmish**, and pick **Training Ground**.
-2. Place one **North** infantry at column `2`, row `2` and one **South** infantry at column `12`, row `2`.
-3. Select the North soldier, set **Engagement distance** to **12**, and press **Start**. Note where North opens fire and how shots disperse at long range.
-4. Press **Reset**, change only North's **Engagement distance** to **5**, and press **Start** again. Placements, equipment, and seed stay identical — watch North close the distance before firing.
+1. Open **[2nd Hand Combat](https://thelazylinx.github.io/2nd-Hand-Combat/)**, choose **Skirmish**, and pick **Training Ground** (128 × 80 m).
+2. Place one **North** infantry at column `10`, row `20` and one **South** infantry at column `100`, row `20`.
+3. Select the North soldier, set **Engagement distance** to **100**, and press **Start**. Note where North opens fire and how rifle shots disperse at range.
+4. Press **Reset**, change only North's **Engagement distance** to **40**, and press **Start** again. Placements, equipment, and seed stay identical — watch North close the distance before opening fire.
 
-As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), compare **Fastest** vs. **Protected** routes, **Cover** vs. **Concealment**, and **Fire while moving** on vs. off. See [INVENTORY.md](INVENTORY.md) for equipment and combat rules.
+As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), compare **Fastest** vs. **Protected** routes, **Cover** vs. **Concealment**, **Fire while moving** on vs. off, and **Charge distance** / **Bayonet** policies. See [INVENTORY.md](INVENTORY.md) for equipment and combat rules.
 
 ### 2. Step inside the fog of war
 
-1. Start any battle with walls or woodland between the two sides (such as **Training Ground** or a grouped **Map Maker** test battle).
+1. Start any battle with walls or woodland between the two sides (such as **Training Ground**, **Bois-le-Comte, 22 August 1914**, or a grouped **Map Maker** test battle).
 2. While the battle is running, change the **Viewer** selector in the top bar from **All-seeing** to **North** (or a specific group).
 3. Unspotted enemies vanish from the field and roster; sightings relayed along a group appear as hollow contact markers with error rings, and lost sightings fade as last-known ghosts. Switch back to **All-seeing** at any time — changing the viewer is purely visual and never alters the battle outcome.
 
@@ -49,10 +49,10 @@ As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), comp
 
 | Battlefield | Tactical features |
 | --- | --- |
-| **Training Ground** | A road crossing a central wall with openings and low cover — ideal for testing sightlines, partial cover, and engagement distances. |
-| **Ridge and Hollow** | A central ridge and a 2.2 m depression where elevation opens sightlines over low obstacles and grades alter movement speed. |
-| **Woodland Crossing** | Roads speed travel, mud slows it, and brush/woodland conceal soldiers and intercept rounds until gunfire briefly reveals the shooter. |
-| **Bois-le-Comte, 22 August 1914** *(built-in scenario)* | A 384 × 256 m 1914 engagement pitting a French section (fire base + assault) against a German Zug behind village walls, with morale, magazines, bayonets, and officer blades. |
+| **Training Ground** *(128 × 80 m)* | A road crossing a central wall with openings and low cover — ideal for testing sightlines, partial cover, and engagement distances. |
+| **Ridge and Hollow** *(128 × 80 m)* | A central 6.0 m ridge and a 4.5 m depression where elevation opens sightlines over low obstacles and grades alter movement speed. |
+| **Woodland Crossing** *(128 × 80 m)* | Roads speed travel, mud slows it, and brush/woodland conceal soldiers and intercept rounds until gunfire briefly reveals the shooter. |
+| **Bois-le-Comte, 22 August 1914** *(384 × 256 m scenario)* | A built-in 1914 engagement pitting a French section (fire base + assault) against a German Zug behind village walls, with morale, magazines, bayonets, and officer blades. |
 
 ---
 

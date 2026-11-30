@@ -4,9 +4,9 @@
 //! the legacy `rifle`) can never strike, fix a bayonet, or charge, so legacy battles never create
 //! a melee pairing and their outcomes stay bit-identical.
 
-use crate::inventory::ItemId;
 #[cfg(test)]
 use crate::inventory::ITEM_TEST_BAYONET;
+use crate::inventory::{ItemId, ITEM_BAYONET};
 
 /// How a melee weapon is wielded; reach is derived from it and real lengths (ADR 0017 §8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,15 +119,35 @@ pub(crate) const MELEE: MeleeTuning = MeleeTuning {
     sheathe_after_seconds: 5.0,
 };
 
-/// Provisional test rifle butt stroke (test-map scale).
-#[cfg(test)]
-pub(crate) const TEST_BUTT_STROKE: MeleeSpec = MeleeSpec {
+/// Provisional standard rifle butt stroke (shared by base rifle and 1914 rifles; ADR 0017 §8).
+pub(crate) const STANDARD_BUTT_STROKE: MeleeSpec = MeleeSpec {
     grip: Grip::ButtStroke,
     strike_seconds: 1.0,
     damage: 30.0,
     attack: 0.8,
     defence: 0.9,
 };
+
+/// Standard bayonet compatible with the base service rifle (`ITEM_BAYONET`).
+const STANDARD_BAYONET_SPEC: BayonetSpec = BayonetSpec {
+    item: ITEM_BAYONET,
+    melee: MeleeSpec {
+        grip: Grip::TwoHandThrust,
+        strike_seconds: 1.3,
+        damage: 60.0,
+        attack: 1.0,
+        defence: 1.0,
+    },
+    blade_length_mm: 520,
+    overall_length_mm: 640,
+    projection_mm: 520,
+    fix_seconds: 4.0,
+    shooter_multiplier: 1.05,
+};
+
+/// Provisional test rifle butt stroke (test-map scale).
+#[cfg(test)]
+pub(crate) const TEST_BUTT_STROKE: MeleeSpec = STANDARD_BUTT_STROKE;
 
 #[cfg(test)]
 const TEST_BAYONET_SPEC: BayonetSpec = BayonetSpec {
@@ -147,9 +167,9 @@ const TEST_BAYONET_SPEC: BayonetSpec = BayonetSpec {
 };
 
 #[cfg(not(test))]
-const BAYONETS: [&BayonetSpec; 0] = [];
+const BAYONETS: [&BayonetSpec; 1] = [&STANDARD_BAYONET_SPEC];
 #[cfg(test)]
-const BAYONETS: [&BayonetSpec; 1] = [&TEST_BAYONET_SPEC];
+const BAYONETS: [&BayonetSpec; 2] = [&STANDARD_BAYONET_SPEC, &TEST_BAYONET_SPEC];
 
 /// Bayonet specification for an inventory item, if it is a bayonet.
 pub(crate) fn bayonet_spec(item: ItemId) -> Option<&'static BayonetSpec> {

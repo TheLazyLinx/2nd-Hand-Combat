@@ -54,7 +54,7 @@ fn cold_steel(bayonet: bool) -> UnitLoadout {
 fn unarmed_infantry() -> UnitLoadout {
     UnitLoadout::Inline {
         entries: vec![LoadoutEntry {
-            item_id: "rifle".into(),
+            item_id: "test-rifle".into(),
             quantity: 1,
         }],
     }
@@ -246,7 +246,7 @@ fn firing_into_a_melee_can_hit_a_friend() {
                 Soldier {
                     id: 1,
                     faction: 0,
-                    def: "infantry",
+                    def: "test-dummy",
                     at: pt(4.5, 10.5),
                     doctrine: doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
                     loadout: None,
@@ -289,7 +289,7 @@ fn fixing_a_bayonet_takes_its_time_and_blocks_other_actions() {
     let target = Soldier {
         id: 2,
         faction: 1,
-        def: "infantry",
+        def: "test-dummy",
         at: pt(18.0, 10.5),
         doctrine: doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
         loadout: Some(unarmed_infantry()),
@@ -340,7 +340,7 @@ fn closest_approach(charge_distance: f64) -> (f64, bool) {
     let target = Soldier {
         id: 2,
         faction: 1,
-        def: "infantry",
+        def: "test-dummy",
         at: pt(13.5, 10.5),
         doctrine: doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
         loadout: Some(unarmed_infantry()),

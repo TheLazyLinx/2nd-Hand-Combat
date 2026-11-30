@@ -110,6 +110,88 @@ pub(crate) struct ProneSpec {
     pub up_seconds: f64,
 }
 
+/// Standard realistic-scale morale spec (shared by base infantry and 1914 riflemen; ADR 0014 §12
+/// + Phase 17 M1–M4 tuning). All values are provisional.
+pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
+    base_morale: 80.0,
+    discipline: 1.0,
+    suppression_radius: 3.0,
+    near_miss_suppression: 25.0,
+    impact_suppression: 15.0,
+    blast_suppression: 40.0,
+    blast_suppression_radius_factor: 3.0,
+    suppression_decay_per_second: 8.0,
+    suppression_decay_cover_multiplier: 1.5,
+    suppression_loss_per_second: 3.0,
+    wound_morale_per_hp: 0.5,
+    casualty_shock: 3.0,
+    casualty_surge_shock: 25.0,
+    casualty_threshold: 0.15,
+    casualty_half_life_seconds: 5.0,
+    casualty_notice_radius: 50.0,
+    casualty_notice_group_only: true,
+    break_shock: 3.0,
+    leader_loss_shock: 10.0,
+    flank_radius: 150.0,
+    flank_arc_degrees: 90.0,
+    flanked_loss_per_second: 1.5,
+    outnumbered_loss_per_second: 0.5,
+    leader_loss_multiplier: 0.6,
+    cohesion_radius: 10.0,
+    cohesion_per_ally: 0.05,
+    cohesion_cap: 0.30,
+    cover_protection_threshold: 0.5,
+    cover_loss_multiplier: 0.5,
+    morale_recovery_per_second: 1.0,
+    recovery_suppression_max: 20.0,
+    recovery_quiet_seconds: 5.0,
+    shaken_below: 60.0,
+    shaken_recover: 70.0,
+    pinned_above: 40.0,
+    pinned_release: 20.0,
+    broken_below: 20.0,
+    break_delay_seconds: 1.0,
+    rally_morale: 40.0,
+    rally_suppression_max: 20.0,
+    surrender_range: 15.0,
+    surrender_escape_arc_degrees: 60.0,
+    flee_edge_distance: 1.0,
+    rout_speed_multiplier: 1.4,
+    shaken_advance_multiplier: 0.8,
+    pinned_cooldown_multiplier: 2.0,
+    pinned_move_radius: 5.0,
+    suppression_aim_factor: 1.0,
+    exertion_aim_factor: 0.6,
+    shaken_aim_multiplier: 1.25,
+    pinned_aim_multiplier: 1.5,
+    exertion_walk_per_second: 0.4,
+    exertion_walk_ceiling: 30.0,
+    exertion_recovery_per_second: 2.0,
+    exertion_move_penalty: 0.3,
+    shock_range: 50.0,
+};
+
+/// Prone posture companion of a standing base spec (ADR 0014 §8, provisional geometry).
+pub(crate) const fn prone_posture(base: UnitSpec) -> UnitSpec {
+    UnitSpec {
+        eye_height: 0.35,
+        muzzle_height: 0.30,
+        body_height: 0.45,
+        target_heights: [0.10, 0.22, 0.35],
+        speed: base.speed * 0.25,
+        ..base
+    }
+}
+
+pub(crate) const fn prone_spec(posture: &'static UnitSpec) -> ProneSpec {
+    ProneSpec {
+        posture,
+        shooter_multiplier: 0.7,
+        down_seconds: 1.0,
+        up_seconds: 1.5,
+    }
+}
+
 /// Provisional test-scale morale spec (radii scaled to <= 32 m test maps; ADR 0014 §12).
 #[cfg(test)]
 pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
@@ -173,7 +255,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     shock_range: 6.0,
 };
 
-/// Test rifleman: legacy infantry geometry, weapon, and loadout plus morale and prone posture.
+/// Test rifleman: small-arena test geometry, weapon, and loadout plus morale and prone posture.
 #[cfg(test)]
 const TEST_RIFLEMAN_BASE: UnitSpec = UnitSpec {
     id: "test-rifleman",
@@ -182,7 +264,7 @@ const TEST_RIFLEMAN_BASE: UnitSpec = UnitSpec {
     prone: None,
     default_loadout: super::TEST_RIFLEMAN_LOADOUT,
     charge_speed_multiplier: 2.0,
-    ..super::INFANTRY_SPEC
+    ..super::TEST_LEGACY_INFANTRY_SPEC
 };
 
 #[cfg(test)]

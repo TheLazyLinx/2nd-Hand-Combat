@@ -519,11 +519,14 @@ impl Battle {
         for i in 0..self.units.len() {
             let tactics = self.units[i].def.tactics;
             let id = self.units[i].placement.id;
+            // Coprime phase multiplier interleaves consecutive faction IDs across 10/20-tick
+            // windows so placing faction 0 then faction 1 never grants one side an early volley.
+            let phase = id.wrapping_mul(7);
             // First decisions (and route plans) spread over the quiet cadence window (option F).
             let window = tactics.quiet_decision_interval_ticks;
             if tactics.stagger_first_decision
                 && self.tick <= window
-                && !(self.tick + id).is_multiple_of(window)
+                && !self.tick.wrapping_add(phase).is_multiple_of(window)
             {
                 decisions.push(None);
                 continue;
@@ -537,7 +540,7 @@ impl Battle {
             } else {
                 tactics.quiet_decision_interval_ticks
             };
-            let cadence_due = (self.tick + self.units[i].placement.id).is_multiple_of(interval);
+            let cadence_due = self.tick.wrapping_add(phase).is_multiple_of(interval);
             // A broken soldier without a current route (a stage reached, or stale) asks at once.
             let routing_due = self.units[i].is_broken()
                 && !morale::keeps_routing_route(&self.units[i], self.tick);
@@ -846,6 +849,14 @@ mod tests {
             height: 1,
             height_metres: 2.4,
         });
+        // Isolate unit 3 behind a full wall so unit 1 only sees unit 2 initially.
+        map.obstacles.push(Obstacle {
+            x: 15,
+            y: 0,
+            width: 1,
+            height: 20,
+            height_metres: 2.5,
+        });
         let scenario = Scenario {
             map,
             seed: 1,
@@ -879,6 +890,14 @@ mod tests {
     fn test_battle() -> Battle {
         let mut map = ArenaMap::flat(32, 20);
         map.patrol = vec![Point { x: 12.5, y: 10.5 }];
+        // Wall isolates the two sides at start so tests explicitly control contact.
+        map.obstacles.push(Obstacle {
+            x: 16,
+            y: 0,
+            width: 1,
+            height: 20,
+            height_metres: 2.5,
+        });
         Battle::new(Scenario {
             map,
             seed: 1,
@@ -897,6 +916,8 @@ mod tests {
     #[test]
     fn new_sighting_interrupts_patrol_on_the_next_tick() {
         let mut battle = test_battle();
+        // Advance past first-decision stagger so patrol and immediate sighting interrupts run on single ticks.
+        battle.tick = 20;
         battle.step();
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::Searching);
         battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
@@ -908,11 +929,15 @@ mod tests {
     #[test]
     fn threshold_crossing_interrupts_engagement() {
         let mut battle = test_battle();
+        battle.tick = 20;
         battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
-        battle.units[0].vitals.hp = 40.0;
+        battle.units[0].vitals.hp = 80.0;
         battle.units[0].doctrine.fallback_hp = 30.0;
         battle.step();
-        assert_eq!(battle.snapshot().units[0].hp, 20.0);
+        assert_eq!(
+            battle.snapshot().units[0].hp,
+            80.0 - crate::definitions::DAMAGE
+        );
         battle.step();
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::FallingBack);
     }
@@ -920,6 +945,7 @@ mod tests {
     #[test]
     fn fallback_reconsiders_when_threat_moves_across_unit() {
         let mut battle = test_battle();
+        battle.tick = 20;
         battle.units[0].nav.position = Point { x: 10.5, y: 10.5 };
         battle.units[1].nav.position = Point { x: 14.5, y: 10.5 };
         battle.units[0].doctrine.fallback_hp = 100.0;
@@ -935,12 +961,12 @@ mod tests {
     #[test]
     fn simultaneous_damage_takes_priority_over_final_tick_timeout() {
         let mut battle = test_battle();
-        battle.scenario.time_limit = Some(1.0);
-        battle.tick = 19;
+        battle.scenario.time_limit = Some(2.0);
+        battle.tick = 39;
         battle.units[0].nav.position = Point { x: 3.5, y: 10.5 };
         battle.units[1].nav.position = Point { x: 7.5, y: 10.5 };
-        battle.units[0].vitals.hp = 20.0;
-        battle.units[1].vitals.hp = 20.0;
+        battle.units[0].vitals.hp = crate::definitions::DAMAGE;
+        battle.units[1].vitals.hp = crate::definitions::DAMAGE;
         battle.step();
         let result = battle.snapshot().result.unwrap();
         assert_eq!(result.reason, ResultReason::SimultaneousElimination);
@@ -950,13 +976,21 @@ mod tests {
 
     #[test]
     fn all_seen_threats_retain_individual_last_positions_until_expiry() {
-        let mut battle = test_battle();
-        battle.units[0].nav.position = Point { x: 2.5, y: 5.5 };
-        battle.units[1].nav.position = Point { x: 6.5, y: 5.5 };
-        let mut third = battle.units[1].placement.clone();
-        third.id = 3;
-        third.position = Point { x: 7.5, y: 7.5 };
-        battle.units.push(Unit::new(third));
+        let map = ArenaMap::flat(32, 20);
+        let mut battle = Battle::new(Scenario {
+            map,
+            seed: 1,
+            factions: default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            units: vec![
+                placement(1, 0, Point { x: 2.5, y: 5.5 }),
+                placement(2, 1, Point { x: 6.5, y: 5.5 }),
+                placement(3, 1, Point { x: 7.5, y: 7.5 }),
+            ],
+            time_limit: Some(180.0),
+        })
+        .unwrap();
         // Keep units stationary so only observation changes drive this regression.
         for u in &mut battle.units {
             u.doctrine.fallback_hp = 100.0;
@@ -1028,12 +1062,13 @@ mod tests {
         for unit in &terminal.units {
             assert_eq!(unit.hp, 100.0);
             assert_eq!(unit.shots_fired, 0);
-            assert_eq!(unit.inventory.weight_grams, 7520);
-            assert_eq!(unit.inventory.stowed_volume_ml, 3900);
+            // Starts at 10,080 g / 6,925 mL (after filling 5-round clip), then consumes 2 rations + 2 waters.
+            assert_eq!(unit.inventory.weight_grams, 8080);
+            assert_eq!(unit.inventory.stowed_volume_ml, 4325);
             assert_eq!(unit.sustainment.hydration, 0.0);
             assert!((unit.sustainment.nutrition - 80.0).abs() < 1e-7);
             assert!(unit.sustainment.hydration_shortage);
-            assert!((unit.mobility_factor - 0.65025).abs() < 1e-7);
+            assert!((unit.mobility_factor - 0.6418125).abs() < 1e-7);
             for id in ["ration", "water"] {
                 assert_eq!(
                     unit.inventory
@@ -1055,13 +1090,7 @@ mod tests {
     #[test]
     fn unreachable_memory_returns_unit_to_patrol_in_battle() {
         let mut battle = test_battle();
-        battle.scenario.map.obstacles.push(Obstacle {
-            x: 15,
-            y: 0,
-            width: 1,
-            height: 20,
-            height_metres: 2.5,
-        });
+        battle.tick = 20;
         battle.units[0]
             .perception
             .remember_for_test(Point { x: 20.5, y: 10.5 }, 0);
@@ -1108,7 +1137,13 @@ mod tests {
         })
         .unwrap();
 
-        battle.step();
+        // Step past first-decision stagger (up to 20 ticks).
+        for _ in 0..20 {
+            battle.step();
+            if battle.snapshot().units[0].behavior == Behavior::Advancing {
+                break;
+            }
+        }
         // Distance is 9.0 m (< doctrine 10.0 m, > test-carbine 5.0 m): must advance, not hold!
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::Advancing);
         assert_eq!(battle.snapshot().units[0].shots_fired, 0);
@@ -1159,7 +1194,7 @@ mod tests {
             let mut mover = placement(1, 0, Point { x: 2.5, y: 4.5 });
             mover.definition_id = definition_id.into();
             mover.loadout = equal_loadout.clone();
-            // Place the opposing unit beyond test-scout spotting range (18 m) from the entire route.
+            // Place the opposing unit behind the wall at x=32 so movement is isolated.
             let mut distant_foe = placement(2, 1, Point { x: 34.5, y: 4.5 });
             distant_foe.loadout = equal_loadout.clone();
             let mut battle = Battle::new(Scenario {
@@ -1191,7 +1226,7 @@ mod tests {
         let scout_ticks = run_arrival_ticks("test-scout");
         assert!(
             scout_ticks * 2 <= infantry_ticks + 4,
-            "4 m/s test-scout ({scout_ticks} ticks) should arrive roughly twice as fast as 2 m/s infantry ({infantry_ticks} ticks)"
+            "4 m/s test-scout ({scout_ticks} ticks) should arrive at least twice as fast as 1.4 m/s infantry ({infantry_ticks} ticks)"
         );
     }
 
@@ -1234,11 +1269,11 @@ mod tests {
         assert_eq!(scout_battle.snapshot().units[0].target_id, Some(2));
         assert_eq!(scout_battle.snapshot().units[0].shots_fired, 1);
 
-        // Open ground at 16.0 m: beyond infantry spotting_range (14.0 m), inside test-scout spotting_range (18.0 m).
-        let open_map = ArenaMap::flat(22, 6);
+        // Open ground at 25.0 m: beyond test-scout spotting_range (18.0 m), inside infantry spotting_range (300.0 m).
+        let open_map = ArenaMap::flat(32, 6);
         let mut scout = placement(1, 0, Point { x: 2.5, y: 3.0 });
         scout.definition_id = "test-scout".into();
-        let inf = placement(2, 1, Point { x: 18.5, y: 3.0 });
+        let inf = placement(2, 1, Point { x: 27.5, y: 3.0 });
         let mut range_battle = Battle::new(Scenario {
             map: open_map,
             seed: 1,
@@ -1251,7 +1286,7 @@ mod tests {
         .unwrap();
         range_battle.step();
         let snap = range_battle.snapshot();
-        assert_eq!(snap.units[0].target_id, Some(2));
-        assert_eq!(snap.units[1].target_id, None);
+        assert_eq!(snap.units[0].target_id, None);
+        assert_eq!(snap.units[1].target_id, Some(1));
     }
 }

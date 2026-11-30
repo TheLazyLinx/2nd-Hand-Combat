@@ -295,12 +295,12 @@ test('surface and elevation tools update the real terrain analysis and undo as g
   await page.getByLabel('Elevation amount').fill('0.2');
   await page.getByRole('button', { name: 'Apply at coordinates' }).click();
   let document = await exported(page, info.outputPath('painted.json'));
-  expect(document.scenario.map.surfaces[2 * 32 + 2]).toBe('road');
-  expect(document.scenario.map.elevations[3 * 33 + 3]).toBeCloseTo(0.2);
+  expect(document.scenario.map.surfaces[2 * 128 + 2]).toBe('road');
+  expect(document.scenario.map.elevations[3 * 129 + 3]).toBeCloseTo(0.2);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   document = await exported(page, info.outputPath('undone.json'));
   expect(document.scenario.map.elevations.every((value: number) => value === 0)).toBe(true);
-  expect(document.scenario.map.surfaces[2 * 32 + 2]).toBe('road');
+  expect(document.scenario.map.surfaces[2 * 128 + 2]).toBe('road');
 });
 
 test('a saved full scenario loads through Skirmish and reset restores its detached starting copy', async ({
@@ -466,17 +466,17 @@ test('a sparse pointer stroke paints continuously and undo removes the entire ge
   const canvas = page.locator('.maker canvas'),
     box = await canvas.boundingBox();
   if (!box) throw new Error('Missing editor canvas');
-  const scale = Math.min(box.width / 32, box.height / 20);
+  const scale = Math.min(box.width / 128, box.height / 80);
   const origin = {
-    x: box.x + (box.width - scale * 32) / 2,
-    y: box.y + (box.height - scale * 20) / 2,
+    x: box.x + (box.width - scale * 128) / 2,
+    y: box.y + (box.height - scale * 80) / 2,
   };
   await page.mouse.move(origin.x + 1.5 * scale, origin.y + 1.5 * scale);
   await page.mouse.down();
   await page.mouse.move(origin.x + 8.5 * scale, origin.y + 1.5 * scale);
   await page.mouse.up();
   const document = await exported(page, info.outputPath('pointer-stroke.json'));
-  expect(document.scenario.map.surfaces.slice(33, 41)).toEqual(Array(8).fill('road'));
+  expect(document.scenario.map.surfaces.slice(129, 137)).toEqual(Array(8).fill('road'));
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect(
     (await exported(page, info.outputPath('pointer-undone.json'))).scenario.map.surfaces.every(
@@ -491,7 +491,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await openMaker(page);
   await importFile(page, fixture('Inventory doctrine document'));
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
-  await expect(page.getByTestId('inventory-load')).toContainText('9.52 / 20.00 kg');
+  await expect(page.getByTestId('inventory-load')).toContainText('10.14 / 20.00 kg');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-distance').fill('5.5');
   await page.getByTestId('grenade-enemies').fill('3');

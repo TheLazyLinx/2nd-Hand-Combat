@@ -209,7 +209,9 @@ mod tests {
         let mut map = ArenaMap::flat(16, 8);
         map.surfaces[2 * 16 + 3] = Surface::Mud;
         map.surfaces[2 * 16 + 7] = Surface::Woodland;
-        let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        let mut doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        // Keep unit 1 engaging even if hit first so this test observes post-combat inventory changes.
+        doctrine.fallback_hp = Some(0.0);
         let scenario = Scenario {
             map,
             seed: 7,
@@ -240,10 +242,11 @@ mod tests {
         };
         let mut battle = Battle::new(scenario).unwrap();
         let initial_inv = battle.unit_inventory_if_changed(1, 0).expect("initial inv");
-        assert_eq!(initial_inv.0, 1);
+        // Inventory starts at version 1 and loads 5 rifle rounds into the clip at battle start.
+        assert_eq!(initial_inv.0, 6);
         assert!(battle.unit_inventory_if_changed(1, initial_inv.0).is_none());
 
-        for _ in 0..10 {
+        for _ in 0..25 {
             battle.step();
         }
         let full = battle.snapshot();

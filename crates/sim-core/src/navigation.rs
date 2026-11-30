@@ -226,6 +226,38 @@ impl SearchScratch {
         );
     }
 
+    /// Targeted Dijkstra with a hard path-cost ceiling so unreachable or distant detour targets
+    /// never force a full-map expansion.
+    pub(crate) fn run_dijkstra_bounded(
+        &mut self,
+        terrain: Terrain<'_>,
+        params: &SearchParams<'_>,
+        targets: &[Point],
+        max_cost: f64,
+    ) {
+        self.reset(
+            terrain.cache.width,
+            terrain.cache.height,
+            params.start,
+            params.unit_def.speed,
+            params.revealed,
+        );
+        if params.unit_def.speed <= 0.0 {
+            return;
+        }
+        let remaining = self.mark_targets(terrain, targets);
+        if remaining == 0 {
+            return;
+        }
+        self.seed_start(terrain, params, None, max_cost);
+        self.expand(
+            terrain,
+            params,
+            max_cost,
+            StopMode::AllTargets { remaining } as StopMode<'_, fn(Point) -> bool>,
+        );
+    }
+
     /// Targeted Dijkstra that halts as soon as all targets within `tie_margin` of the cheapest
     /// reachable target have been settled (exact optimum for cost-ordered candidate selection).
     pub(crate) fn run_dijkstra_until_best_target(
@@ -970,7 +1002,9 @@ mod tests {
 
     #[test]
     fn a_new_threat_replans_legacy_fastest_routes_but_not_1914_ones() {
-        assert!(replans_on_new_threat(default_unit_spec()));
+        let legacy = crate::definitions::unit_spec("test-dummy").unwrap();
+        assert!(replans_on_new_threat(legacy));
+        assert!(!replans_on_new_threat(default_unit_spec()));
         let french = crate::definitions::unit_spec("fr-infantry-1914").unwrap();
         assert!(!replans_on_new_threat(french));
     }
@@ -1141,11 +1175,12 @@ mod preference_tests {
     use super::*;
     #[test]
     fn firing_reveal_increases_route_risk_through_vegetation() {
-        let mut map = ArenaMap::flat(16, 4);
+        let mut map = ArenaMap::flat(120, 4);
         map.surfaces.fill(Surface::Woodland);
         let enemy = Point { x: 1.5, y: 1.5 };
-        let start = Point { x: 8.5, y: 1.5 };
-        let end = Point { x: 9.5, y: 1.5 };
+        // 104 m through Woodland (x3 = 312 > 300 m spotting) conceals until revealed.
+        let start = Point { x: 105.5, y: 1.5 };
+        let end = Point { x: 106.5, y: 1.5 };
         let time = map::travel_time(&map, start, end).unwrap();
         let concealed = weighted(
             &map,

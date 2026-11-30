@@ -61,11 +61,11 @@ fn loadout(entries: &[(&str, u32)]) -> Option<UnitLoadout> {
 /// A legacy, morale-free, unarmed target that holds its ground.
 fn dummy(id: u32, at: Point) -> UnitPlacement {
     UnitPlacement {
-        loadout: loadout(&[("rifle", 1)]),
+        loadout: loadout(&[("test-rifle", 1)]),
         ..place(
             id,
             1,
-            "infantry",
+            "test-dummy",
             at,
             doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
         )

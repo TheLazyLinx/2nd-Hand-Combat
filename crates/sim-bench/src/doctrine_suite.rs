@@ -68,48 +68,48 @@ fn place(id: u32, faction: u32, x: f64, y: f64, doctrine: Doctrine) -> UnitPlace
 fn engagement_scenario(seed: u32, engagement_distance: f64) -> Scenario {
     let mut d0 = base_doctrine();
     d0.engagement_distance = engagement_distance;
-    let d1 = base_doctrine();
+    let mut d1 = base_doctrine();
+    d1.engagement_distance = 180.0;
     Scenario {
-        map: ArenaMap::flat(20, 8),
+        map: ArenaMap::flat(240, 12),
         seed,
         factions: default_factions(),
         groups: vec![],
         loadouts: vec![],
-        units: vec![place(1, 0, 2.5, 4.5, d0), place(2, 1, 14.5, 4.5, d1)],
+        units: vec![place(1, 0, 10.5, 6.5, d0), place(2, 1, 230.5, 6.5, d1)],
         time_limit: Some(60.0),
     }
 }
 
 fn engagement_short(seed: u32) -> Scenario {
-    engagement_scenario(seed, 3.0)
+    engagement_scenario(seed, 180.0)
 }
 
 fn engagement_long(seed: u32) -> Scenario {
-    engagement_scenario(seed, 12.0)
+    engagement_scenario(seed, 230.0)
 }
 
 fn position_scenario(seed: u32, pref: PositionPreference) -> Scenario {
-    // Open starting ground between low cover to the north and woodland concealment to the south.
-    let mut map = ArenaMap::flat(16, 10);
-    for y in 6..9 {
-        for x in 3..8 {
-            map.surfaces[y * 16 + x] = Surface::Woodland;
+    // Open starting ground between a low wall 1 m to the north and a woodland belt 0.5 m to the
+    // south (extending to x=0 so Concealment steps directly into the woods rather than behind it).
+    let mut map = ArenaMap::flat(180, 30);
+    for y in 16..29 {
+        for x in 0..48 {
+            map.surfaces[y * 180 + x] = Surface::Woodland;
         }
     }
-    for (x, y) in [(7, 3), (7, 4)] {
-        map.obstacles.push(Obstacle {
-            x,
-            y,
-            width: 1,
-            height: 1,
-            height_metres: 0.9,
-        });
-    }
+    map.obstacles.push(Obstacle {
+        x: 18,
+        y: 13,
+        width: 1,
+        height: 2,
+        height_metres: 0.9,
+    });
     let mut d0 = base_doctrine();
-    d0.engagement_distance = 10.0;
+    d0.engagement_distance = 170.0;
     d0.position_preference = pref;
     let mut d1 = base_doctrine();
-    d1.engagement_distance = 10.0;
+    d1.engagement_distance = 145.0;
     Scenario {
         map,
         seed,
@@ -117,10 +117,10 @@ fn position_scenario(seed: u32, pref: PositionPreference) -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units: vec![
-            place(1, 0, 5.5, 5.5, d0.clone()),
-            place(2, 0, 6.5, 5.5, d0),
-            place(3, 1, 12.5, 4.5, d1.clone()),
-            place(4, 1, 12.5, 6.5, d1),
+            place(1, 0, 15.5, 15.5, d0.clone()),
+            place(2, 0, 16.5, 15.5, d0),
+            place(3, 1, 165.5, 14.5, d1.clone()),
+            place(4, 1, 165.5, 16.5, d1),
         ],
         time_limit: Some(60.0),
     }
@@ -137,21 +137,21 @@ fn position_concealment(seed: u32) -> Scenario {
 }
 
 fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
-    // Direct open lane along y=5 vs shielded northern flank behind a chest-high parapet wall
-    // (1.45m blocks muzzle/body fire at <=1.4m while eye height 1.6m preserves visual contact).
-    let mut map = ArenaMap::flat(18, 10);
+    // Direct open lane along y=14 vs shielded northern flank behind a chest-high parapet wall
+    // (1.45 m blocks muzzle/body fire at <=1.4 m while eye height 1.6 m preserves visual contact).
+    let mut map = ArenaMap::flat(56, 20);
     map.obstacles.push(Obstacle {
-        x: 10,
-        y: 2,
-        width: 1,
-        height: 3,
+        x: 24,
+        y: 4,
+        width: 2,
+        height: 10,
         height_metres: 1.45,
     });
     let mut d0 = base_doctrine();
-    d0.engagement_distance = 3.0;
+    d0.engagement_distance = 12.0;
     d0.route_preference = pref;
     let mut d1 = base_doctrine();
-    d1.engagement_distance = 12.0;
+    d1.engagement_distance = 50.0;
     Scenario {
         map,
         seed,
@@ -159,10 +159,10 @@ fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units: vec![
-            place(1, 0, 2.5, 5.5, d0.clone()),
-            place(2, 0, 3.5, 5.5, d0),
-            place(3, 1, 13.5, 5.5, d1.clone()),
-            place(4, 1, 13.5, 6.5, d1),
+            place(1, 0, 6.5, 13.5, d0.clone()),
+            place(2, 0, 7.5, 13.5, d0),
+            place(3, 1, 46.5, 14.5, d1.clone()),
+            place(4, 1, 46.5, 15.5, d1),
         ],
         time_limit: Some(60.0),
     }
@@ -208,30 +208,30 @@ fn grenades_never(seed: u32) -> Scenario {
 }
 
 fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
-    let mut map = ArenaMap::flat(16, 10);
-    for y in [3, 6] {
+    let mut map = ArenaMap::flat(80, 20);
+    for y in [7, 12] {
         map.obstacles.push(Obstacle {
-            x: 6,
+            x: 18,
             y,
             width: 1,
-            height: 1,
+            height: 2,
             height_metres: 0.9,
         });
         map.obstacles.push(Obstacle {
-            x: 9,
+            x: 62,
             y,
             width: 1,
-            height: 1,
+            height: 2,
             height_metres: 0.9,
         });
     }
     let mut d0 = base_doctrine();
-    d0.engagement_distance = 9.0;
+    d0.engagement_distance = 60.0;
     d0.medical.policy = policy;
     d0.medical.hp_threshold = 80.0;
     d0.medical.cooldown_seconds = 3.0;
     let mut d1 = base_doctrine();
-    d1.engagement_distance = 9.0;
+    d1.engagement_distance = 60.0;
     Scenario {
         map,
         seed,
@@ -239,10 +239,10 @@ fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units: vec![
-            place(1, 0, 4.5, 3.5, d0.clone()),
-            place(2, 0, 4.5, 6.5, d0),
-            place(3, 1, 11.5, 3.5, d1.clone()),
-            place(4, 1, 11.5, 6.5, d1),
+            place(1, 0, 16.5, 7.5, d0.clone()),
+            place(2, 0, 16.5, 12.5, d0),
+            place(3, 1, 64.5, 7.5, d1.clone()),
+            place(4, 1, 64.5, 12.5, d1),
         ],
         time_limit: Some(60.0),
     }
@@ -256,21 +256,21 @@ fn medical_never(seed: u32) -> Scenario {
 }
 
 fn fallback_scenario(seed: u32, fallback_hp: f64) -> Scenario {
-    let mut map = ArenaMap::flat(18, 10);
-    for (x, y) in [(4, 3), (4, 6)] {
+    let mut map = ArenaMap::flat(90, 20);
+    for (x, y) in [(14, 6), (14, 12)] {
         map.obstacles.push(Obstacle {
             x,
             y,
-            width: 1,
-            height: 1,
+            width: 2,
+            height: 3,
             height_metres: 2.4,
         });
     }
     let mut d0 = base_doctrine();
-    d0.engagement_distance = 8.0;
+    d0.engagement_distance = 60.0;
     d0.fallback_hp = fallback_hp;
     let mut d1 = base_doctrine();
-    d1.engagement_distance = 8.0;
+    d1.engagement_distance = 60.0;
     Scenario {
         map,
         seed,
@@ -278,10 +278,10 @@ fn fallback_scenario(seed: u32, fallback_hp: f64) -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units: vec![
-            place(1, 0, 7.5, 3.5, d0.clone()),
-            place(2, 0, 7.5, 6.5, d0),
-            place(3, 1, 13.5, 3.5, d1.clone()),
-            place(4, 1, 13.5, 6.5, d1),
+            place(1, 0, 26.5, 7.5, d0.clone()),
+            place(2, 0, 26.5, 12.5, d0),
+            place(3, 1, 76.5, 7.5, d1.clone()),
+            place(4, 1, 76.5, 12.5, d1),
         ],
         time_limit: Some(60.0),
     }
@@ -296,21 +296,21 @@ fn fallback_none(seed: u32) -> Scenario {
 
 fn fire_on_move_scenario(seed: u32, fire_while_moving: bool) -> Scenario {
     let mut d0 = base_doctrine();
-    d0.engagement_distance = 3.0;
+    d0.engagement_distance = 20.0;
     d0.fire_while_moving = fire_while_moving;
     let mut d1 = base_doctrine();
-    d1.engagement_distance = 12.0;
+    d1.engagement_distance = 90.0;
     Scenario {
-        map: ArenaMap::flat(18, 10),
+        map: ArenaMap::flat(100, 20),
         seed,
         factions: default_factions(),
         groups: vec![],
         loadouts: vec![],
         units: vec![
-            place(1, 0, 2.5, 4.5, d0.clone()),
-            place(2, 0, 2.5, 5.5, d0),
-            place(3, 1, 13.5, 4.5, d1.clone()),
-            place(4, 1, 13.5, 5.5, d1),
+            place(1, 0, 10.5, 9.5, d0.clone()),
+            place(2, 0, 10.5, 10.5, d0),
+            place(3, 1, 80.5, 9.5, d1.clone()),
+            place(4, 1, 80.5, 10.5, d1),
         ],
         time_limit: Some(60.0),
     }
@@ -328,91 +328,91 @@ pub fn standard_scenarios() -> Vec<StandardScenario> {
         StandardScenario {
             name: "engagement_short",
             group: "engagement",
-            description: "1v1 open arena, F0 engagement_distance=3",
+            description: "1v1 open arena (220 m), F0 engagement_distance=180 m",
             build: engagement_short,
         },
         StandardScenario {
             name: "engagement_long",
             group: "engagement",
-            description: "1v1 open arena, F0 engagement_distance=12",
+            description: "1v1 open arena (220 m), F0 engagement_distance=230 m",
             build: engagement_long,
         },
         StandardScenario {
             name: "position_cover",
             group: "position",
-            description: "2v2 cover + woodland, F0 Cover preference",
+            description: "2v2 cover + woodland (150 m), F0 Cover preference",
             build: position_cover,
         },
         StandardScenario {
             name: "position_balanced",
             group: "position",
-            description: "2v2 cover + woodland, F0 Balanced preference",
+            description: "2v2 cover + woodland (150 m), F0 Balanced preference",
             build: position_balanced,
         },
         StandardScenario {
             name: "position_concealment",
             group: "position",
-            description: "2v2 cover + woodland, F0 Concealment preference",
+            description: "2v2 cover + woodland (150 m), F0 Concealment preference",
             build: position_concealment,
         },
         StandardScenario {
             name: "route_protected",
             group: "route",
-            description: "2v2 open lane vs parapet flank, F0 Protected route",
+            description: "2v2 open lane vs parapet flank (40 m), F0 Protected route",
             build: route_protected,
         },
         StandardScenario {
             name: "route_fastest",
             group: "route",
-            description: "2v2 open lane vs parapet flank, F0 Fastest route",
+            description: "2v2 open lane vs parapet flank (40 m), F0 Fastest route",
             build: route_fastest,
         },
         StandardScenario {
             name: "grenades_any_safe",
             group: "grenades",
-            description: "2v3 cluster within 6m, F0 AnySafeTarget grenades",
+            description: "2v3 cluster within 6 m, F0 AnySafeTarget grenades",
             build: grenades_any_safe,
         },
         StandardScenario {
             name: "grenades_never",
             group: "grenades",
-            description: "2v3 cluster within 6m, F0 Never grenades",
+            description: "2v3 cluster within 6 m, F0 Never grenades",
             build: grenades_never,
         },
         StandardScenario {
             name: "medical_low_health",
             group: "medical",
-            description: "2v2 cover duel, F0 LowHealth medical (80% HP)",
+            description: "2v2 cover duel (48 m), F0 LowHealth medical (80% HP)",
             build: medical_low_health,
         },
         StandardScenario {
             name: "medical_never",
             group: "medical",
-            description: "2v2 cover duel, F0 Never medical",
+            description: "2v2 cover duel (48 m), F0 Never medical",
             build: medical_never,
         },
         StandardScenario {
             name: "fallback_high",
             group: "fallback",
-            description: "2v2 near walls, F0 fallback_hp=80%",
+            description: "2v2 near walls (50 m), F0 fallback_hp=80%",
             build: fallback_high,
         },
         StandardScenario {
             name: "fallback_none",
             group: "fallback",
-            description: "2v2 near walls, F0 fallback_hp=0%",
+            description: "2v2 near walls (50 m), F0 fallback_hp=0%",
             build: fallback_none,
         },
         StandardScenario {
             name: "fire_on_move_on",
             group: "fire_on_move",
-            description: "2v2 assault closing to 3m, F0 fire_while_moving=true",
+            description: "2v2 assault closing 70 m -> 20 m, F0 fire_while_moving=true",
             build: fire_on_move_on,
         },
         StandardScenario {
             name: "fire_on_move_off",
             group: "fire_on_move",
-            description: "2v2 assault closing to 3m, F0 fire_while_moving=false",
+            description: "2v2 assault closing 70 m -> 20 m, F0 fire_while_moving=false",
             build: fire_on_move_off,
         },
     ]

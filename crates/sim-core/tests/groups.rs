@@ -594,6 +594,7 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                     doctrine: DoctrineOverrides {
                         engagement_distance: Some(8.0),
                         fallback_hp: Some(0.0),
+                        mission: Some(Mission::Hold),
                         grenades: Some(GrenadeDoctrine {
                             policy: GrenadePolicy::Never,
                             ..Default::default()
@@ -605,7 +606,8 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                         ..DoctrineOverrides::default()
                     },
                     group: None,
-                    loadout: None,
+                    // Unarmed holding target isolates unit 1's inherited vs overridden engagement distance.
+                    loadout: Some(UnitLoadout::Inline { entries: vec![] }),
                 },
             ],
             time_limit: Some(60.0),

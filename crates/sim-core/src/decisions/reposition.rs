@@ -4,7 +4,7 @@
 //! with `reposition_threat_limit` / `reposition_sample_spacing` (1914 units, ADR 0016 §7
 //! amendment, options P and Q) weigh only the nearest threats and score a ring sample of cells.
 
-use super::{grid_window, Decision, DecisionContext};
+use super::{grid_window, scored_threats, Decision, DecisionContext};
 use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*, unit::ThreatInfo};
 
 #[derive(Clone, Copy)]
@@ -20,25 +20,6 @@ impl PositionCandidate {
         self.score < other.score - tol
             || ((self.score - other.score).abs() <= tol && self.cost < other.cost)
     }
-}
-
-/// The threats a position is scored against: all known, or the nearest `limit` (option P).
-fn scored_threats<'a>(ctx: &DecisionContext<'a>) -> std::borrow::Cow<'a, [ThreatInfo]> {
-    let me = ctx.input.unit;
-    let limit = me.def.tactics.reposition_threat_limit;
-    if limit == 0 || ctx.threats.len() <= limit {
-        return std::borrow::Cow::Borrowed(ctx.threats);
-    }
-    let pos = me.nav.position;
-    let mut nearest = ctx.threats.to_vec();
-    // Stable: ties keep memory order (by enemy ID).
-    nearest.sort_by(|a, b| {
-        a.position
-            .distance(pos)
-            .total_cmp(&b.position.distance(pos))
-    });
-    nearest.truncate(limit);
-    std::borrow::Cow::Owned(nearest)
 }
 
 /// Candidate cell centres within `radius`: every free cell (legacy), or a ring sample spaced
@@ -118,8 +99,11 @@ fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point) -
                 map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.def, me.def)
             }
             PositionPreference::Concealment => {
-                1.0 / (1.0
-                    + map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.def, me.def))
+                // Scale spotting cost by the observer's spotting range so concealment scoring
+                // stays well-conditioned against `score_tolerance` at realistic (300 m) distances.
+                let ratio = map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.def, me.def)
+                    / enemy.def.spotting_range.max(1.0);
+                1.0 / (1.0 + 4.0 * ratio)
             }
         })
         .fold(0.0_f64, f64::max)

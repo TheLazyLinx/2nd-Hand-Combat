@@ -12,8 +12,8 @@ fn no_leak_battle(hidden_x: u32) -> Battle {
         vec![],
         vec![
             soldier(1, 0, RIFLEMAN, pt(10.5, 10.5), None),
-            soldier(2, 1, "infantry", pt(17.5, 10.5), None),
-            soldier(3, 1, "infantry", pt(hidden_x as f64 + 0.5, 16.5), None),
+            soldier(2, 1, "test-dummy", pt(17.5, 10.5), None),
+            soldier(3, 1, "test-dummy", pt(hidden_x as f64 + 0.5, 16.5), None),
         ],
     ))
     .unwrap()
@@ -85,7 +85,7 @@ fn first_break_scenario_for_viewers() -> Scenario {
     let mut units = vec![];
     for (k, y) in [8.5, 9.5, 10.5].into_iter().enumerate() {
         units.push(soldier(1 + k as u32, 0, RIFLEMAN, pt(8.5, y), Some(1)));
-        units.push(soldier(10 + k as u32, 1, "infantry", pt(17.5, y), None));
+        units.push(soldier(10 + k as u32, 1, "test-dummy", pt(17.5, y), None));
     }
     let groups = vec![GroupDefinition {
         id: 1,

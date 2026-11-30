@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 30 November 2026). Phases 0–12 and Sprint D Phases 13–18 are complete; Sprint D Phase 19 (normalizing Sprint D systems across the whole game) is next, while 1914 sprite-sheet rendering is deferred to a separate art sprint. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 30 November 2026). Phases 0–12 and Sprint D Phases 13–19 are complete; 1914 sprite-sheet rendering is deferred to a separate art sprint, and long-ray coarse height bounds (ADR 0012 §4) are deferred to a separate performance pass. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -382,10 +382,30 @@ Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and defe
 - [x] Wired live behavior, ready weapon, magazine, reload, bayonet, and blade readouts into `LiveUnitStatus.svelte` and procedural battlefield cues (prone posture, melee/parry marks, morale/charge/surrender rings) into `battle-layer.ts`.
 - [x] Fixed *Bois-le-Comte* street-overlap and officer engagement-distance warning nits and updated `MVP.md` as completed/superseded.
 
-### Sprint D Phase 19 — Normalize Sprint D systems across the whole game (next)
+### Sprint D Phase 19 — Normalize Sprint D systems across the whole game (complete)
 
-- [ ] Apply morale, stance, close combat, magazines, and realistic scale uniformly across the base game (lifting the legacy freeze D1/D2), with before/after doctrine reports and human-approved updates to `crates/sim-bench/fingerprints.json`.
-- [ ] Address long-ray decision/routing cost (coarse height bounds, ADR 0012 §4) and measure browser WASM step times on large maps.
+- [x] Upgraded baseline `infantry` (`1.4 m/s`, `300 m` spotting, `30 m` voice, `20 MOA`, `STANDARD_MORALE`, prone posture, `STANDARD_TACTICS`, `charge_speed_multiplier: 2.2`) and `rifle` (`400 m` range, `800 m` max range, `55` damage, `4 MOA`, `3.0 s` cycle, 5-round clip `4.5 s`, butt stroke + standard `bayonet` item), scaled all three built-in maps and Map Maker defaults to `128 × 80`, and updated default doctrine (`engagementDistance: 100 m`, `fallbackHp: 50`). Retained `#[cfg(test)]` `test-dummy` / `test-rifle` / `LEGACY_TACTICS` strictly for small-arena unit tests.
+- [x] Fixed three normalization issues surfaced by realistic-scale base combat: scale-normalized `PositionPreference::Concealment` scoring (`decisions/reposition.rs`), bounded fallback candidate scanning with nearest-4 `scored_threats` + two-tier ring sampling + `run_dijkstra_bounded` (`decisions/fallback.rs`, `navigation.rs`), and coprime phase interleaving (`id.wrapping_mul(7)`) for decision/sight staggering (`battle.rs`, `perception.rs`) to eliminate consecutive-ID faction opening-volley bias.
+- [x] Regenerated `crates/sim-bench/fingerprints.json` with full before/after 15-scenario × 10-seed `report:doctrine` comparison (preserving all `>= 80%` cross-seed doctrine assertions; human sign-off required before commit/PR per checkpoint 3).
+- [x] Native release benchmark sweep (`npm run bench:rust`, 30 November 2026) and real-browser 16-unit `@stress` measurements (`128 × 80` presets ran at `19.3–20.0` ticks/s, frame p95 `50.0 ms`, max `66.7 ms`; Map Maker analysis of the `384 × 256` 1914 fixture: mean `51.7 ms`, worst `56.7 ms`, `< 100 ms` gate):
+
+  | Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50ms | Result |
+  | --- | ---: | ---: | ---: | ---: | ---: | --- |
+  | `training-fastest` | 448 | 0.815 | 6.25 | 8.39 | 0 | rout |
+  | `training-protected` | 343 | 6.971 | 68.24 | 222.37 | 9 | rout |
+  | `ridge-fastest` | 3600 | 0.644 | 1.28 | 1.95 | 0 | timeout |
+  | `ridge-protected` | 3600 | 0.625 | 1.43 | 2.73 | 0 | timeout |
+  | `woodland-fastest` | 3583 | 1.344 | 7.10 | 14.92 | 0 | rout |
+  | `woodland-protected` | 3583 | 2.386 | 24.48 | 72.43 | 5 | rout |
+  | `128x128-open-fastest` | 709 | 0.421 | 5.96 | 9.40 | 0 | rout |
+  | `128x128-open-protected` | 317 | 2.287 | 27.49 | 32.57 | 0 | rout |
+  | `384x256-open-fastest` | 600 | 0.664 | 8.31 | 12.04 | 0 | unfinished |
+  | `384x256-open-protected` | 600 | 0.410 | 8.22 | 10.03 | 0 | unfinished |
+  | `1914-fr48-vs-de32` | 277 | 12.147 | 53.87 | 60.50 | 4 | rout |
+  | `128x128-obs1500-fastest` | 1140 | 2.839 | 44.37 | 55.86 | 3 | rout |
+  | `128x128-obs1500-protected` | 1739 | 9.137 | 113.21 | 297.60 | 137 | rout |
+
+- **Deferred:** Long-ray coarse height bounds (ADR 0012 §4) to bring worst-step protected-route spikes on `training-protected`, `128x128-obs1500-protected`, and `Bois-le-Comte` down further; 1914 sprite-sheet art remains deferred to a dedicated art sprint.
 ---
 
 ## Phase order and dependencies

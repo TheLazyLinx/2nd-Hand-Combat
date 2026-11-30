@@ -80,7 +80,7 @@ export function presetDocument(
   };
 }
 
-export function blankDocument(catalog: Catalog, width = 32, height = 20): ScenarioDocument {
+export function blankDocument(catalog: Catalog, width = 128, height = 80): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
     schemaVersion: 5,

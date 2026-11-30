@@ -17,7 +17,7 @@ test('resize preserves the northwest corner and undo restores the map', async ({
   await page.getByRole('button', { name: 'Apply resize' }).click();
   await expect(page.getByText('4 × 3', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('32 × 20', { exact: true })).toBeVisible();
+  await expect(page.getByText('128 × 80', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(page.getByText('4 × 3', { exact: true })).toBeVisible();
 });
@@ -243,7 +243,7 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   await page.getByTestId('fallback-hp').fill('60');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
   await page.getByTestId('reset-fallbackHp').click();
-  await expect(page.getByTestId('fallback-hp')).toHaveValue('30');
+  await expect(page.getByTestId('fallback-hp')).toHaveValue('50');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Game default');
 
   // Apply a soldier-level fallback override while leaving other fields inherited.

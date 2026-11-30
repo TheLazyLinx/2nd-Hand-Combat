@@ -50,9 +50,11 @@ impl SightMarks {
 }
 
 /// Whether the pre-movement pass on `tick` checks far pairs fresh for observer `id`.
+/// Uses a multiplier coprime to `sight_far_refresh_ticks` (10) so consecutive unit IDs
+/// assigned per faction interleave fairly across the refresh window instead of clustering.
 #[inline]
 pub(crate) fn far_sample_due(id: u32, tick: u32) -> bool {
-    tick.wrapping_add(id)
+    tick.wrapping_add(id.wrapping_mul(7))
         .is_multiple_of(TUNING.sight_far_refresh_ticks)
 }
 

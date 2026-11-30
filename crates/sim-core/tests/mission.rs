@@ -44,8 +44,10 @@ fn soldier(id: u32, faction: u32, at: Point, doctrine: DoctrineOverrides) -> Uni
 
 /// One soldier of faction 0 with the given mission, facing an enemy that always holds.
 fn duel(mission: Mission, enemy_at: Point, engagement_distance: f64) -> Scenario {
-    let mut map = ArenaMap::flat(32, 20);
-    map.patrol = vec![pt(28.5, 10.5)];
+    let mut map = ArenaMap::flat(120, 20);
+    map.patrol = vec![pt(110.5, 10.5)];
+    let mut enemy = soldier(2, 1, enemy_at, doctrine(Mission::Hold, 12.0));
+    enemy.loadout = Some(UnitLoadout::Inline { entries: vec![] });
     Scenario {
         map,
         seed: 4,
@@ -54,7 +56,7 @@ fn duel(mission: Mission, enemy_at: Point, engagement_distance: f64) -> Scenario
         loadouts: vec![],
         units: vec![
             soldier(1, 0, pt(4.5, 10.5), doctrine(mission, engagement_distance)),
-            soldier(2, 1, enemy_at, doctrine(Mission::Hold, 12.0)),
+            enemy,
         ],
         time_limit: None,
     }
@@ -80,15 +82,15 @@ fn position_after(scenario: Scenario, seconds: f64) -> (Point, u32) {
 #[test]
 fn hold_stays_at_its_placement_while_patrol_advances_with_the_same_seed() {
     let start = pt(4.5, 10.5);
-    let enemy = pt(26.5, 10.5);
-    let (patrol_pos, _) = position_after(duel(Mission::Patrol, enemy, 8.0), 10.0);
-    let (hold_pos, _) = position_after(duel(Mission::Hold, enemy, 8.0), 10.0);
+    let enemy = pt(100.5, 10.5);
+    let (patrol_pos, _) = position_after(duel(Mission::Patrol, enemy, 20.0), 15.0);
+    let (hold_pos, _) = position_after(duel(Mission::Hold, enemy, 20.0), 15.0);
     assert!(
-        dist(patrol_pos, start) > 8.0,
+        dist(patrol_pos, start) > 12.0,
         "patrol advances along its route ({patrol_pos:?})"
     );
     assert!(
-        dist(hold_pos, start) <= 3.0 + 1e-6,
+        dist(hold_pos, start) <= 10.0 + 1e-6,
         "hold stays within the reposition radius of its placement ({hold_pos:?})"
     );
 }
@@ -96,15 +98,15 @@ fn hold_stays_at_its_placement_while_patrol_advances_with_the_same_seed() {
 #[test]
 fn hold_fires_from_its_post_instead_of_closing_to_engagement_distance() {
     let start = pt(4.5, 10.5);
-    // Visible and within rifle range (12 m), but beyond the 4 m engagement distance.
-    let enemy = pt(15.5, 10.5);
-    let (patrol_pos, _) = position_after(duel(Mission::Patrol, enemy, 4.0), 6.0);
-    let (hold_pos, hold_shots) = position_after(duel(Mission::Hold, enemy, 4.0), 6.0);
+    // Visible and within rifle range (400 m), beyond both engagement distance (20 m) and reposition radius (10 m).
+    let enemy = pt(84.5, 10.5);
+    let (patrol_pos, _) = position_after(duel(Mission::Patrol, enemy, 20.0), 20.0);
+    let (hold_pos, hold_shots) = position_after(duel(Mission::Hold, enemy, 20.0), 20.0);
     assert!(
-        dist(patrol_pos, enemy) < dist(hold_pos, enemy) - 3.0,
+        dist(patrol_pos, enemy) < dist(hold_pos, enemy) - 10.0,
         "patrol closes in ({patrol_pos:?}) while hold keeps its distance ({hold_pos:?})"
     );
-    assert!(dist(hold_pos, start) <= 3.0 + 1e-6);
+    assert!(dist(hold_pos, start) <= 10.0 + 1e-6);
     assert!(
         hold_shots > 0,
         "a holding soldier still engages targets in weapon range"

@@ -671,10 +671,10 @@
         </div>
         <div
           class="battlefield"
-          style={`aspect-ratio: ${scenario?.map.width ?? 32} / ${scenario?.map.height ?? 20}; max-height: 70vh`}
+          style={`aspect-ratio: ${scenario?.map.width ?? 128} / ${scenario?.map.height ?? 80}; max-height: 70vh`}
           data-testid="battlefield"
-          data-map-width={scenario?.map.width ?? 32}
-          data-map-height={scenario?.map.height ?? 20}
+          data-map-width={scenario?.map.width ?? 128}
+          data-map-height={scenario?.map.height ?? 80}
           bind:this={host}
         ></div>
         <div class="map-bottom">

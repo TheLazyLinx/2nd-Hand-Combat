@@ -123,7 +123,7 @@ fn suppression_and_shaken_widen_dispersion_while_prone_tightens_it() {
 
 #[test]
 fn legacy_unit_has_no_morale_and_unchanged_modifiers() {
-    let u = Unit::new(soldier(1, 0, "infantry", pt(2.5, 2.5), None));
+    let u = Unit::new(soldier(1, 0, "test-dummy", pt(2.5, 2.5), None));
     assert!(u.morale.is_none());
     let m = shooter_modifiers(&u, 1.0, 0);
     assert_eq!(m.product(), 1.0);

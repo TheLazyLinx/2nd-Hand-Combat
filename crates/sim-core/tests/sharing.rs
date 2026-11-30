@@ -143,10 +143,10 @@ fn group_mate_without_los_learns_of_enemy_within_voice_range_and_investigates_wi
 
 #[test]
 fn out_of_voice_range_group_mate_receives_no_report() {
-    // Identical peer setup, except unit 2 sits 28 m from unit 1 (> 25 m voice_range).
-    let mut map = ArenaMap::flat(48, 16);
-    map.obstacles.push(wall(32, 0, 1, 16)); // full partition so enemy stays hidden from unit 2
-                                            // Wait: enemy 10 is east of the wall with unit 1; unit 2 is west of the wall, 28 m away.
+    // Identical peer setup, except unit 2 sits 36 m from unit 1 (> 30 m voice_range).
+    let mut map = ArenaMap::flat(56, 16);
+    map.obstacles.push(wall(40, 0, 1, 16)); // full partition so enemy stays hidden from unit 2
+                                            // Enemy 10 is east of the wall with unit 1; unit 2 is west of the wall, 36 m away.
     let scenario = Scenario {
         map,
         seed: 3,
@@ -154,9 +154,9 @@ fn out_of_voice_range_group_mate_receives_no_report() {
         groups: vec![group(1, "Wide Section", 0, None, Some(1))],
         loadouts: vec![],
         units: vec![
-            unit(1, 0, 34.5, 8.5, Some(1)), // sees enemy 10
-            unit(2, 0, 6.5, 8.5, Some(1)),  // 28 m from unit 1 (> 25 m voice range)
-            unit(10, 1, 42.5, 8.5, None),   // 8 m east of unit 1
+            unit(1, 0, 42.5, 8.5, Some(1)), // sees enemy 10
+            unit(2, 0, 6.5, 8.5, Some(1)),  // 36 m from unit 1 (> 30 m voice range)
+            unit(10, 1, 50.5, 8.5, None),   // 8 m east of unit 1
         ],
         time_limit: Some(180.0),
     };
@@ -283,14 +283,14 @@ fn report_relays_from_section_to_platoon_leader_only_when_leaders_are_in_range()
     let build = |platoon_leader_x: f64| {
         // Vertical walls isolate Platoon Leader (1) and Section Leader (2) from Enemy (10).
         // Scout (3) sees Enemy (10) directly.
-        // Scout (3) at x=36.5 <-> Section Leader (2) at x=28.5 (distance 8 m <= 25 m).
-        // Section Leader (2) at x=28.5 <-> Platoon Leader (1) at platoon_leader_x.
-        let mut map = ArenaMap::flat(52, 14);
-        map.obstacles.push(wall(33, 0, 1, 14));
+        // Scout (3) at x=44.5 <-> Section Leader (2) at x=36.5 (distance 8 m <= 30 m).
+        // Section Leader (2) at x=36.5 <-> Platoon Leader (1) at platoon_leader_x.
+        let mut map = ArenaMap::flat(60, 14);
+        map.obstacles.push(wall(41, 0, 1, 14));
         let mut u1 = unit(1, 0, platoon_leader_x, 7.5, Some(1));
-        let mut u2 = unit(2, 0, 28.5, 7.5, Some(2));
-        let mut u3 = unit(3, 0, 36.5, 7.5, Some(2));
-        let mut enemy = unit(10, 1, 44.5, 7.5, None);
+        let mut u2 = unit(2, 0, 36.5, 7.5, Some(2));
+        let mut u3 = unit(3, 0, 44.5, 7.5, Some(2));
+        let mut enemy = unit(10, 1, 52.5, 7.5, None);
         // Empty loadouts so everyone stays alive for the full 2-hop relay duration.
         for u in [&mut u1, &mut u2, &mut u3, &mut enemy] {
             u.loadout = Some(UnitLoadout::Inline { entries: vec![] });
@@ -309,9 +309,9 @@ fn report_relays_from_section_to_platoon_leader_only_when_leaders_are_in_range()
         }
     };
 
-    // Case A: Platoon Leader at x=12.5 (16 m from Section Leader <= 25 m; 24 m from Scout,
+    // Case A: Platoon Leader at x=20.5 (16 m from Section Leader <= 30 m; 24 m from Scout,
     // and NOT in Scout's group so ONLY Section Leader -> Platoon Leader link can relay it!).
-    let mut in_range = Battle::new(build(12.5)).unwrap();
+    let mut in_range = Battle::new(build(20.5)).unwrap();
     let mut sec_recv_tick = None;
     let mut plt_recv = None;
     for _ in 0..160 {
@@ -348,7 +348,7 @@ fn report_relays_from_section_to_platoon_leader_only_when_leaders_are_in_range()
         "2nd hop must incur a second report delay (sec={sec_tick}, plt={plt_tick})"
     );
 
-    // Case B: Platoon Leader at x=1.5 (27 m from Section Leader > 25 m voice range).
+    // Case B: Platoon Leader at x=1.5 (35 m from Section Leader > 30 m voice range).
     let mut out_of_range = Battle::new(build(1.5)).unwrap();
     let mut sec_got_it = false;
     for _ in 0..180 {

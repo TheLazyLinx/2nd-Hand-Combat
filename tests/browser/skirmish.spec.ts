@@ -25,9 +25,9 @@ test('setup validates walls and overlap through Rust and keeps per-soldier doctr
   await expect(page.getByTestId('start-battle')).toBeDisabled();
   await page.getByTestId('add-soldier-0').click();
   await page.getByTestId('choose-infantry').click();
-  await clickMap(page, 15.5, 5.5);
+  await clickMap(page, 62.5, 20.5);
   await expect(page.getByRole('alert')).toContainText(/open ground/);
-  await clickMap(page, 3.5, 2.5);
+  await clickMap(page, 10.5, 20.5);
   await expect(page.getByTestId('selected-unit')).toBeVisible();
   await page.getByTestId('engagement-distance').fill('5');
   await page.getByTestId('fallback-hp').fill('65');
@@ -35,10 +35,10 @@ test('setup validates walls and overlap through Rust and keeps per-soldier doctr
   await page.getByTestId('route-preference').selectOption('protected');
   await page.getByTestId('add-soldier-1').click();
   await page.getByTestId('choose-infantry').click();
-  await clickMap(page, 3.5, 2.5);
+  await clickMap(page, 10.5, 20.5);
   await expect(page.getByRole('alert')).toContainText(/overlap/);
-  await clickMap(page, 10.5, 2.5);
-  await expect(page.getByTestId('engagement-distance')).toHaveValue('8');
+  await clickMap(page, 30.5, 20.5);
+  await expect(page.getByTestId('engagement-distance')).toHaveValue('100');
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await page
     .getByTestId('faction-0')
@@ -57,7 +57,9 @@ test(
     await openSkirmish(page);
     await place(page, 0, 2.5, 2.5);
     await page.getByTestId('engagement-distance').fill('4');
+    await page.getByTestId('fallback-hp').fill('0');
     await place(page, 1, 12.5, 2.5);
+    await page.getByTestId('fallback-hp').fill('0');
     await page.getByTestId('start-battle').click();
     await expect
       .poll(async () => (await latestSnapshot(page))?.units[0].position.x)
@@ -117,12 +119,15 @@ test(
   { tag: '@smoke' },
   async ({ page }) => {
     await openSkirmish(page);
-    await place(page, 0, 2.5, 2.5);
-    await page.getByTestId('engagement-distance').fill('12');
-    await place(page, 1, 12.5, 2.5);
+    await place(page, 0, 10.5, 20.5);
+    await page.getByTestId('engagement-distance').fill('15');
+    await page.getByTestId('fallback-hp').fill('0');
+    await place(page, 1, 22.5, 20.5);
+    await page.getByTestId('engagement-distance').fill('6');
+    await page.getByTestId('fallback-hp').fill('0');
     await page.getByTestId('start-battle').click();
     await expect
-      .poll(async () => (await latestSnapshot(page))?.units[0].shotsFired)
+      .poll(async () => (await latestSnapshot(page))?.units[0].shotsFired, { timeout: 10_000 })
       .toBeGreaterThan(0);
     const firstLongRangeX = await page.evaluate(() => {
       const message = window.observedWorkers
@@ -135,7 +140,7 @@ test(
       .getByTestId('faction-0')
       .getByRole('button', { name: /Infantry #1/ })
       .click();
-    await page.getByTestId('engagement-distance').fill('5');
+    await page.getByTestId('engagement-distance').fill('6');
     await page.getByTestId('start-battle').click();
     await expect
       .poll(
@@ -271,15 +276,19 @@ test('map selection clears deployment and exposes authoritative terrain inspecti
   await place(page, 0, 2.5, 2.5);
   await page.getByTestId('map-preset').selectOption('woodland');
   await expect(page.getByTestId('faction-0')).toContainText('0 / 100');
-  await page.getByLabel('Inspect column').fill('6');
-  await page.getByLabel('Inspect row').fill('3');
+  await page.getByLabel('Inspect column').fill('24');
+  await page.getByLabel('Inspect row').fill('12');
   await expect(page.getByTestId('terrain-readout')).toContainText('Woodland');
   await expect(page.getByTestId('terrain-readout')).toContainText('movement x0.70');
-  await place(page, 0, 2.5, 2.5);
+  await place(page, 0, 10.5, 20.5);
   await page.getByTestId('route-preference').selectOption('protected');
-  await place(page, 1, 12.5, 2.5);
+  await page.getByTestId('fallback-hp').fill('0');
+  await place(page, 1, 20.5, 20.5);
+  await page.getByTestId('fallback-hp').fill('0');
   await page.getByTestId('start-battle').click();
-  await expect.poll(async () => (await latestSnapshot(page))?.tick).toBeGreaterThan(2);
+  await expect
+    .poll(async () => (await latestSnapshot(page))?.tick ?? 0, { timeout: 10_000 })
+    .toBeGreaterThan(20);
   await page
     .getByTestId('faction-0')
     .getByRole('button', { name: /Infantry #1/ })
@@ -303,8 +312,20 @@ test(
     await openSkirmish(page);
     for (const id of ['training', 'ridge', 'woodland']) {
       await page.getByTestId('map-preset').selectOption(id);
-      for (let i = 0; i < 16; i++)
-        await place(page, i < 8 ? 0 : 1, i < 8 ? 9.5 : 22.5, 2.5 + (i % 8) * 2);
+      // Place forces with wide spacing so 16-unit combat starts promptly and sustains the full
+      // 8-second real-time stress window. On Ridge, half engage north-south across the ridge
+      // slopes while the other half advance across the central crest.
+      for (let i = 0; i < 16; i++) {
+        const faction = i < 8 ? 0 : 1;
+        const slot = i % 8;
+        const [x, y] =
+          id === 'ridge'
+            ? slot < 4
+              ? [48.5 + slot * 10, faction === 0 ? 4.5 : 75.5]
+              : [faction === 0 ? 18.5 : 110.5, 16.5 + (slot - 4) * 14]
+            : [faction === 0 ? 12.5 : 115.5, 12.5 + slot * 8];
+        await place(page, faction, x, y);
+      }
       await page.screenshot({ path: testInfo.outputPath(`${id}-wide.png`), fullPage: true });
       if (id === 'ridge') {
         await page.setViewportSize({ width: 900, height: 900 });
@@ -413,6 +434,16 @@ test('real Workers apply terrain movement and sight and reject malformed terrain
       clear = makeMap('open'),
       wall = makeMap('open'),
       ridge = makeMap('open');
+    // Wall isolates the distant foe on road/mud so unit 0 patrols across the surface instead of engaging.
+    for (const m of [road, mud]) {
+      m.obstacles.push({
+        x: 15,
+        y: 0,
+        width: 1,
+        height: 20,
+        heightMetres: catalog.fullObstacleHeight,
+      });
+    }
     wall.obstacles.push({
       x: 5,
       y: 5,
@@ -445,7 +476,7 @@ test('real Workers apply terrain movement and sight and reject malformed terrain
               reject(new Error(message.message));
             } else if (
               message.type === 'snapshot' &&
-              message.snapshot.tick >= (index < 2 ? 30 : 2)
+              message.snapshot.tick >= (index < 2 ? 45 : 2)
             ) {
               clearTimeout(timeout);
               resolve({
@@ -531,7 +562,7 @@ test(
             id: i + 1,
             faction: i < 8 ? 0 : 1,
             definitionId: catalog.units[0].id,
-            position: { x: i < 8 ? 9.5 : 22.5, y: 2.5 + (i % 8) * 2 },
+            position: { x: i < 8 ? 56.5 : 71.5, y: 20.5 + (i % 8) * 5 },
             doctrine: { ...catalog.defaultDoctrine, routePreference: 'protected' as const },
           })),
         };
@@ -738,14 +769,17 @@ test('toggling fire while moving changes shots fired while advancing in real WAS
   page,
 }) => {
   await openSkirmish(page);
-  await place(page, 0, 2.5, 2.5);
-  await page.getByTestId('engagement-distance').fill('2');
+  await place(page, 0, 10.5, 10.5);
+  await page.getByTestId('engagement-distance').fill('4');
+  await page.getByTestId('fallback-hp').fill('0');
   await expect(page.getByTestId('fire-while-moving')).not.toBeChecked();
-  await place(page, 1, 12.5, 2.5);
+  await place(page, 1, 30.5, 10.5);
+  await page.getByTestId('engagement-distance').fill('4');
+  await page.getByTestId('fallback-hp').fill('0');
   await page.getByTestId('start-battle').click();
   await expect
     .poll(async () => (await latestSnapshot(page))?.tick ?? 0, { timeout: 10_000 })
-    .toBeGreaterThanOrEqual(25);
+    .toBeGreaterThanOrEqual(45);
   const offShotsWhileAdvancing = await page.evaluate(() => {
     const snaps = window.observedWorkers
       .at(-1)!
@@ -929,7 +963,7 @@ test('compact binary snapshot transport streams transferable buffers and on-dema
   expect(summary.compactMessages[0].firstHp).toBe(100);
   expect(summary.compactMessages[0].hasInspected).toBe(false);
   expect(summary.directInventoryCount).toBe(1);
-  expect(summary.inspectedInitialWeight).toBe(9520);
+  expect(summary.inspectedInitialWeight).toBe(10080);
   expect(summary.compactMessages.at(-1)!.tick).toBeGreaterThanOrEqual(12);
 });
 
@@ -978,9 +1012,9 @@ test('renderer shares faction sprite textures and culls off-screen units when zo
 }) => {
   await openSkirmish(page);
   await place(page, 0, 2.5, 2.5);
-  await place(page, 0, 2.5, 17.5);
-  await place(page, 1, 29.5, 2.5);
-  await place(page, 1, 29.5, 17.5);
+  await place(page, 0, 2.5, 77.5);
+  await place(page, 1, 125.5, 2.5);
+  await place(page, 1, 125.5, 77.5);
 
   const battlefield = page.getByTestId('battlefield');
   await expect(battlefield).toHaveAttribute('data-unit-textures', '2');

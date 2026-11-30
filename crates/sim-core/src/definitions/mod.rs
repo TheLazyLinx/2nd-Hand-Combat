@@ -5,11 +5,13 @@
 //! and referenced by compact static IDs in simulation loops; scenarios only compose loadouts.
 
 #[cfg(test)]
-use crate::inventory::{ITEM_TEST_BAYONET, ITEM_TEST_BAYONET_RIFLE, ITEM_TEST_CARBINE};
+use crate::inventory::{
+    ITEM_TEST_BAYONET, ITEM_TEST_BAYONET_RIFLE, ITEM_TEST_CARBINE, ITEM_TEST_RIFLE,
+};
 use crate::{
     inventory::{
-        item_spec, ItemId, ITEM_ENTRENCHING_TOOL, ITEM_FRAG_GRENADE, ITEM_MEDICAL_SUPPLY,
-        ITEM_RATION, ITEM_RIFLE, ITEM_RIFLE_AMMO, ITEM_WATER,
+        item_spec, ItemId, ITEM_BAYONET, ITEM_ENTRENCHING_TOOL, ITEM_FRAG_GRENADE,
+        ITEM_MEDICAL_SUPPLY, ITEM_RATION, ITEM_RIFLE, ITEM_RIFLE_AMMO, ITEM_WATER,
     },
     types::*,
 };
@@ -45,6 +47,8 @@ pub(crate) const WEAPON_RIFLE: WeaponId = WeaponId(0);
 pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(6);
 #[cfg(test)]
 pub(crate) const WEAPON_TEST_BAYONET_RIFLE: WeaponId = WeaponId(7);
+#[cfg(test)]
+pub(crate) const WEAPON_TEST_RIFLE: WeaponId = WeaponId(8);
 
 #[derive(Debug)]
 pub(crate) struct WeaponSpec {
@@ -66,17 +70,39 @@ pub(crate) struct WeaponSpec {
     pub magazine: Option<MagazineSpec>,
 }
 
+/// Base service rifle normalized to realistic scale (Phase 19): 5-round clip magazine,
+/// butt stroke, and compatible standard bayonet.
 const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     id: "rifle",
+    range: 400.0,
+    max_range: 800.0,
+    damage: 55.0,
+    dispersion_moa: 4.0,
+    ammo_item: ITEM_RIFLE_AMMO,
+    cooldown: 3.0,
+    moving_fire_multiplier: 1.0,
+    melee: Some(melee::STANDARD_BUTT_STROKE),
+    compatible_bayonets: &[ITEM_BAYONET],
+    magazine: Some(MagazineSpec {
+        capacity: 5,
+        reload: Reload::Clip {
+            rounds: 5,
+            seconds: 4.5,
+        },
+    }),
+};
+
+/// Test-only compressed-scale rifle for small-arena morale/melee unit tests (no magazine, no melee).
+#[cfg(test)]
+const TEST_RIFLE_SPEC: WeaponSpec = WeaponSpec {
+    id: "test-rifle",
     range: 12.0,
     max_range: 40.0,
     damage: 20.0,
-    // Provisional calibration for current <=12 m engagement scale (see ADR 0009 & INVENTORY.md).
     dispersion_moa: 60.0,
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 1.0,
     moving_fire_multiplier: 1.0,
-    // Legacy rifle has no melee model (Sprint D: legacy behaviour frozen).
     melee: None,
     compatible_bayonets: &[],
     magazine: None,
@@ -97,13 +123,13 @@ const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
     magazine: None,
 };
 
-/// Test rifle: legacy rifle ballistics plus a butt stroke and a compatible test bayonet.
+/// Test rifle: compressed-scale rifle ballistics plus a butt stroke and a compatible test bayonet.
 #[cfg(test)]
 const TEST_BAYONET_RIFLE_SPEC: WeaponSpec = WeaponSpec {
     id: "test-bayonet-rifle",
     melee: Some(melee::TEST_BUTT_STROKE),
     compatible_bayonets: &[ITEM_TEST_BAYONET],
-    ..RIFLE_SPEC
+    ..TEST_RIFLE_SPEC
 };
 
 #[cfg(not(test))]
@@ -117,7 +143,7 @@ const WEAPONS: [WeaponSpec; 6] = [
 ];
 
 #[cfg(test)]
-const WEAPONS: [WeaponSpec; 8] = [
+const WEAPONS: [WeaponSpec; 9] = [
     RIFLE_SPEC,
     ww1::LEBEL,
     ww1::GEWEHR_98,
@@ -126,6 +152,7 @@ const WEAPONS: [WeaponSpec; 8] = [
     ww1::C96_RED9,
     TEST_CARBINE_SPEC,
     TEST_BAYONET_RIFLE_SPEC,
+    TEST_RIFLE_SPEC,
 ];
 
 #[inline]
@@ -207,14 +234,31 @@ pub(crate) struct TacticsSpec {
     pub investigate_within_hold_radius: bool,
 }
 
-/// Exactly the pre-Sprint-D `TUNING` values: legacy oracles and fingerprints depend on them.
+/// Realistic-scale tactical radii (shared by base infantry and 1914 units; ADR 0016 §2 & §7).
+pub(crate) const STANDARD_TACTICS: TacticsSpec = TacticsSpec {
+    reposition_radius: 10.0,
+    fallback_radius: 40.0,
+    investigate_max_radius: 250.0,
+    investigate_max_cost: 60.0,
+    threat_moved_distance: 5.0,
+    quiet_decision_interval_ticks: 20,
+    contact_radius: 100.0,
+    stagger_first_decision: true,
+    fastest_route_ignores_threats: true,
+    reposition_threat_limit: 4,
+    reposition_sample_spacing: 2.0,
+    decide_on_retarget: false,
+    investigate_within_hold_radius: true,
+};
+
+/// Pre-Sprint-D compressed-scale tactical radii (used by test-only small-arena specs).
+#[cfg(test)]
 pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     reposition_radius: 3.0,
     fallback_radius: 5.0,
     investigate_max_radius: 24.0,
     investigate_max_cost: 40.0,
     threat_moved_distance: 2.0,
-    // Equal to `TUNING.decision_interval_ticks`: legacy cadence never changes.
     quiet_decision_interval_ticks: 10,
     contact_radius: 0.0,
     stagger_first_decision: false,
@@ -228,6 +272,7 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_RIFLE, 1),
     (ITEM_RIFLE_AMMO, 60),
+    (ITEM_BAYONET, 1),
     (ITEM_FRAG_GRENADE, 2),
     (ITEM_ENTRENCHING_TOOL, 1),
     (ITEM_MEDICAL_SUPPLY, 2),
@@ -235,9 +280,58 @@ const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_WATER, 2),
 ];
 
-pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
+const INFANTRY_BASE: UnitSpec = UnitSpec {
     id: "infantry",
     name: "Infantry",
+    max_hp: 100.0,
+    speed: 1.4,
+    eye_height: 1.6,
+    muzzle_height: 1.4,
+    body_radius: 0.25,
+    body_height: 1.75,
+    target_heights: [0.4, 0.9, 1.4],
+    spotting_range: 300.0,
+    voice_range: 30.0,
+    report_delay_seconds: 2.0,
+    marksmanship_moa: 20.0,
+    moving_fire_multiplier: 1.0,
+    max_weight_grams: 20_000,
+    max_stowed_volume_ml: 15_000,
+    default_loadout: INFANTRY_DEFAULT_LOADOUT,
+    morale: Some(&morale::STANDARD_MORALE),
+    prone: None,
+    charge_speed_multiplier: 2.2,
+    melee_skill: 1.0,
+    tactics: &STANDARD_TACTICS,
+    shoulder_offset_m: 0.20,
+    arm_length_m: 0.65,
+    conspicuity: 1.0,
+};
+
+const INFANTRY_PRONE_POSTURE: UnitSpec = morale::prone_posture(INFANTRY_BASE);
+const INFANTRY_PRONE: ProneSpec = morale::prone_spec(&INFANTRY_PRONE_POSTURE);
+
+pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
+    prone: Some(&INFANTRY_PRONE),
+    ..INFANTRY_BASE
+};
+
+/// Test-only morale-free, compressed-scale infantry spec for small-arena morale/melee unit tests.
+#[cfg(test)]
+const TEST_LEGACY_LOADOUT: &[(ItemId, u32)] = &[
+    (ITEM_TEST_RIFLE, 1),
+    (ITEM_RIFLE_AMMO, 60),
+    (ITEM_FRAG_GRENADE, 2),
+    (ITEM_ENTRENCHING_TOOL, 1),
+    (ITEM_MEDICAL_SUPPLY, 2),
+    (ITEM_RATION, 2),
+    (ITEM_WATER, 2),
+];
+
+#[cfg(test)]
+pub(crate) const TEST_LEGACY_INFANTRY_SPEC: UnitSpec = UnitSpec {
+    id: "test-dummy",
+    name: "Test Dummy",
     max_hp: 100.0,
     speed: 2.0,
     eye_height: 1.6,
@@ -246,16 +340,13 @@ pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     body_height: 1.75,
     target_heights: [0.4, 0.9, 1.4],
     spotting_range: 14.0,
-    // Provisional voice communication defaults (see ADR 0011).
     voice_range: 25.0,
     report_delay_seconds: 2.0,
-    // Provisional calibration for current <=12 m engagement scale (see ADR 0009 & INVENTORY.md).
     marksmanship_moa: 360.0,
     moving_fire_multiplier: 1.0,
     max_weight_grams: 20_000,
     max_stowed_volume_ml: 15_000,
-    default_loadout: INFANTRY_DEFAULT_LOADOUT,
-    // Legacy infantry stays morale-free this sprint (Sprint D decision D1).
+    default_loadout: TEST_LEGACY_LOADOUT,
     morale: None,
     prone: None,
     charge_speed_multiplier: 1.0,
@@ -322,7 +413,7 @@ const UNIT_SPECS: [&UnitSpec; 5] = [
 ];
 
 #[cfg(test)]
-const UNIT_SPECS: [&UnitSpec; 7] = [
+const UNIT_SPECS: [&UnitSpec; 8] = [
     &INFANTRY_SPEC,
     &ww1::FR_INFANTRY,
     &ww1::DE_INFANTRY,
@@ -330,6 +421,7 @@ const UNIT_SPECS: [&UnitSpec; 7] = [
     &ww1::DE_OFFICER,
     &TEST_SCOUT_SPEC,
     &TEST_RIFLEMAN_SPEC,
+    &TEST_LEGACY_INFANTRY_SPEC,
 ];
 
 /// Largest `conspicuity` of any unit type: perception radius queries use
@@ -489,93 +581,95 @@ pub fn surface_definition(id: Surface) -> &'static SurfaceDefinition {
     }]
 }
 
+const PRESET_WIDTH: u32 = 128;
+const PRESET_HEIGHT: u32 = 80;
+
 fn base() -> ArenaMap {
-    ArenaMap {
-        width: 32,
-        height: 20,
-        surfaces: vec![Surface::Open; 640],
-        elevations: vec![0.0; 693],
-        obstacles: vec![],
-        patrol: vec![
-            Point { x: 5.5, y: 5.5 },
-            Point { x: 12.5, y: 5.5 },
-            Point { x: 19.5, y: 14.5 },
-            Point { x: 26.5, y: 14.5 },
-        ],
-    }
+    let mut map = ArenaMap::flat(PRESET_WIDTH, PRESET_HEIGHT);
+    map.patrol = vec![
+        Point { x: 22.5, y: 22.5 },
+        Point { x: 50.5, y: 22.5 },
+        Point { x: 78.5, y: 58.5 },
+        Point { x: 106.5, y: 58.5 },
+    ];
+    map
 }
 
 fn paint(m: &mut ArenaMap, x0: usize, y0: usize, x1: usize, y1: usize, s: Surface) {
+    let w = m.width as usize;
     for y in y0..y1 {
         for x in x0..x1 {
-            m.surfaces[y * 32 + x] = s;
+            m.surfaces[y * w + x] = s;
         }
     }
 }
 
-fn obstacle(m: &mut ArenaMap, x: u32, y: u32, height_metres: f64) {
+fn obstacle_rect(m: &mut ArenaMap, x: u32, y: u32, width: u32, height: u32, height_metres: f64) {
     m.obstacles.push(Obstacle {
         x,
         y,
-        width: 1,
-        height: 1,
+        width,
+        height,
         height_metres,
     });
 }
 
 fn presets() -> Vec<MapPreset> {
     let mut training = base();
-    paint(&mut training, 0, 9, 32, 11, Surface::Road);
-    for y in (4..16).filter(|y| *y != 9 && *y != 10) {
-        obstacle(&mut training, 15, y, FULL_OBSTACLE_HEIGHT);
+    paint(&mut training, 0, 36, 128, 44, Surface::Road);
+    // Central full-height wall split by the road opening at y = 36..44.
+    obstacle_rect(&mut training, 62, 16, 2, 20, FULL_OBSTACLE_HEIGHT);
+    obstacle_rect(&mut training, 62, 44, 2, 20, FULL_OBSTACLE_HEIGHT);
+    for (x, y) in [(38, 22), (38, 52), (88, 22), (88, 52)] {
+        obstacle_rect(&mut training, x, y, 2, 6, LOW_OBSTACLE_HEIGHT);
     }
-    for (x, y) in [(10, 6), (10, 13), (21, 6), (21, 13)] {
-        obstacle(&mut training, x, y, LOW_OBSTACLE_HEIGHT);
-    }
+
     let mut ridge = base();
-    for y in 0..=20 {
-        for x in 0..=32 {
-            let ridge_height = (1.0 - ((x as f64 - 16.0).abs() / 8.0)).max(0.0) * 2.4;
+    let stride = (PRESET_WIDTH + 1) as usize;
+    for y in 0..=PRESET_HEIGHT as usize {
+        for x in 0..=PRESET_WIDTH as usize {
+            let ridge_height = (1.0 - ((x as f64 - 64.0).abs() / 32.0)).max(0.0) * 6.0;
             let hollow = (1.0
-                - (((x as f64 - 7.0).powi(2) + (y as f64 - 13.0).powi(2)).sqrt() / 5.0))
+                - (((x as f64 - 28.0).powi(2) + (y as f64 - 52.0).powi(2)).sqrt() / 20.0))
                 .max(0.0)
-                * 2.2;
-            ridge.elevations[y * 33 + x] = ridge_height - hollow;
+                * 4.5;
+            ridge.elevations[y * stride + x] = ridge_height - hollow;
         }
     }
-    paint(&mut ridge, 0, 9, 32, 11, Surface::Road);
-    paint(&mut ridge, 18, 3, 25, 7, Surface::Brush);
-    for (x, y) in [(12, 6), (20, 14)] {
-        obstacle(&mut ridge, x, y, LOW_OBSTACLE_HEIGHT);
+    paint(&mut ridge, 0, 36, 128, 44, Surface::Road);
+    paint(&mut ridge, 72, 12, 100, 28, Surface::Brush);
+    for (x, y) in [(46, 22), (80, 54)] {
+        obstacle_rect(&mut ridge, x, y, 2, 6, LOW_OBSTACLE_HEIGHT);
     }
+
     let mut woodland = base();
-    paint(&mut woodland, 5, 2, 13, 9, Surface::Woodland);
-    paint(&mut woodland, 19, 11, 27, 18, Surface::Woodland);
-    paint(&mut woodland, 7, 12, 14, 17, Surface::Brush);
-    paint(&mut woodland, 18, 3, 25, 8, Surface::Brush);
-    paint(&mut woodland, 0, 9, 32, 11, Surface::Road);
-    paint(&mut woodland, 14, 0, 18, 9, Surface::Mud);
-    paint(&mut woodland, 14, 11, 18, 20, Surface::Mud);
-    for (x, y) in [(11, 6), (21, 13)] {
-        obstacle(&mut woodland, x, y, LOW_OBSTACLE_HEIGHT);
+    paint(&mut woodland, 20, 8, 52, 36, Surface::Woodland);
+    paint(&mut woodland, 76, 44, 108, 72, Surface::Woodland);
+    paint(&mut woodland, 28, 48, 56, 68, Surface::Brush);
+    paint(&mut woodland, 72, 12, 100, 32, Surface::Brush);
+    paint(&mut woodland, 0, 36, 128, 44, Surface::Road);
+    paint(&mut woodland, 56, 0, 72, 36, Surface::Mud);
+    paint(&mut woodland, 56, 44, 72, 80, Surface::Mud);
+    for (x, y) in [(44, 22), (82, 52)] {
+        obstacle_rect(&mut woodland, x, y, 2, 6, LOW_OBSTACLE_HEIGHT);
     }
     vec![
         MapPreset {
             id: "training".into(),
             name: "Training Ground".into(),
-            description: "A road crosses a central wall with low obstacles.".into(),
+            description: "A 128 × 80 m field with a central road, dividing stone wall, and low earthworks.".into(),
             map: training,
         },
         MapPreset {
             id: "ridge".into(),
             name: "Ridge and Hollow".into(),
-            description: "A gradual ridge and a depression change sight and travel.".into(),
+            description: "A 128 × 80 m rolling ridge and hollow where elevation opens sightlines and shapes travel.".into(),
             map: ridge,
         },
         MapPreset {
             id: "woodland".into(),
             name: "Woodland Crossing".into(),
-            description: "Woodland and brush flank a road and muddy crossing.".into(),
+            description: "A 128 × 80 m crossing flanked by woodland groves, brush, and muddy ground.".into(),
             map: woodland,
         },
     ]
@@ -685,8 +779,8 @@ pub fn catalog() -> Catalog {
         weapons: weapon_definitions(),
         default_factions: default_factions(),
         default_doctrine: Doctrine {
-            engagement_distance: 8.0,
-            fallback_hp: 30.0,
+            engagement_distance: 100.0,
+            fallback_hp: 50.0,
             position_preference: PositionPreference::Balanced,
             route_preference: RoutePreference::Fastest,
             grenades: GrenadeDoctrine::default(),
@@ -724,12 +818,12 @@ mod tests {
             }
             let search = crate::navigation::Search::new(
                 &preset.map,
-                Point { x: 2.5, y: 10.5 },
+                Point { x: 10.5, y: 40.5 },
                 None,
                 RoutePreference::Fastest,
             );
             assert!(
-                search.cost(Point { x: 29.5, y: 10.5 }).is_some(),
+                search.cost(Point { x: 117.5, y: 40.5 }).is_some(),
                 "{}",
                 preset.name
             );

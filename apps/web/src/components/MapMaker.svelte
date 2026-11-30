@@ -88,10 +88,10 @@
   let inspectY = $state(0);
   let x = $state(0);
   let y = $state(0);
-  let width = $state(32);
-  let height = $state(20);
-  let newWidth = $state(32);
-  let newHeight = $state(20);
+  let width = $state(128);
+  let height = $state(80);
+  let newWidth = $state(128);
+  let newHeight = $state(80);
   let resizePreview = $state(false);
   let deleteId = $state<string | null>(null);
   let renameId = $state<string | null>(null);

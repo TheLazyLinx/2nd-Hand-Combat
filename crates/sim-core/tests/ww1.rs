@@ -131,7 +131,10 @@ fn movers_after(def: &str, ticks: u32) -> Vec<u32> {
     map.patrol = vec![pt(60.5, 35.5), pt(60.5, 5.5)];
     let units: Vec<_> = (1..=20)
         .map(|id| UnitPlacement {
-            doctrine: DoctrineOverrides::default(),
+            doctrine: DoctrineOverrides {
+                engagement_distance: Some(20.0),
+                ..DoctrineOverrides::default()
+            },
             ..soldier(id, 0, def, pt(10.5 + 2.0 * id as f64, 20.5))
         })
         .chain([soldier(50, 1, def, pt(110.5, 2.5))])
@@ -157,14 +160,15 @@ fn movers_after(def: &str, ticks: u32) -> Vec<u32> {
 
 #[test]
 fn first_1914_decisions_are_staggered_while_legacy_soldiers_all_start_at_once() {
-    // 1914 first decisions spread over the 20-tick quiet cadence: tick 1 is the first decision
-    // only for IDs with (1 + id) divisible by 20.
-    assert_eq!(movers_after("fr-infantry-1914", 1), vec![19]);
+    // Normalized infantry and 1914 infantry both spread first decisions over the 20-tick quiet
+    // cadence using coprime phase interleaving: tick 1 wakes only IDs with (1 + 7*id) % 20 == 0.
+    assert_eq!(movers_after("fr-infantry-1914", 1), vec![17]);
     assert_eq!(movers_after("fr-infantry-1914", 20).len(), 20);
-    assert_eq!(movers_after("infantry", 1).len(), 20);
+    assert_eq!(movers_after("infantry", 1), vec![17]);
+    assert_eq!(movers_after("infantry", 20).len(), 20);
 }
 
-/// Validation and analysis issues for a French and a legacy soldier at `engagement` metres.
+/// Validation and analysis issues for a soldier at `engagement` metres.
 fn engagement_issues(def: &str, engagement: f64) -> (bool, Vec<IssueCode>) {
     let mut units = vec![
         soldier(1, 0, def, pt(10.5, 10.5)),
@@ -179,15 +183,20 @@ fn engagement_issues(def: &str, engagement: f64) -> (bool, Vec<IssueCode>) {
 
 #[test]
 fn engagement_distance_reaches_rifle_range_and_warns_past_the_weapon() {
-    let (valid, codes) = engagement_issues("fr-infantry-1914", 300.0);
-    assert!(valid, "300 m is a valid 1914 engagement distance");
-    assert!(!codes.contains(&IssueCode::EngagementDistanceExceedsWeaponRange));
-    let (valid, codes) = engagement_issues("fr-infantry-1914", 401.0);
-    assert!(
-        !valid && codes.contains(&IssueCode::InvalidDoctrine),
-        "401 m is rejected"
-    );
-    // The legacy rifle (range 12 m) accepts more but warns that it will close to 12 m.
-    let (valid, codes) = engagement_issues("infantry", 30.0);
+    for rifle_unit in ["infantry", "fr-infantry-1914"] {
+        let (valid, codes) = engagement_issues(rifle_unit, 300.0);
+        assert!(
+            valid,
+            "300 m is a valid rifle engagement distance for {rifle_unit}"
+        );
+        assert!(!codes.contains(&IssueCode::EngagementDistanceExceedsWeaponRange));
+        let (valid, codes) = engagement_issues(rifle_unit, 401.0);
+        assert!(
+            !valid && codes.contains(&IssueCode::InvalidDoctrine),
+            "401 m is rejected for {rifle_unit}"
+        );
+    }
+    // Short-range sidearms (25 m revolver) accept more but warn that the soldier will close to 25 m.
+    let (valid, codes) = engagement_issues("fr-officer-1914", 30.0);
     assert!(valid && codes.contains(&IssueCode::EngagementDistanceExceedsWeaponRange));
 }

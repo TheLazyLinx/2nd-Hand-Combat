@@ -386,9 +386,10 @@ mod tests {
     }
     #[test]
     fn firing_reveal_does_not_change_other_shooters_visibility_in_the_same_tick() {
-        let mut map = ArenaMap::flat(16, 6);
+        let mut map = ArenaMap::flat(120, 6);
         map.surfaces.fill(Surface::Woodland);
-        let mut units = vec![soldier(1, 2.5), soldier(2, 8.5)];
+        // 104 m through Woodland (x3 = 312 > 300 m spotting) hides unrevealed shooters.
+        let mut units = vec![soldier(1, 2.5), soldier(2, 106.5)];
         units[1].combat.revealed_until = 100;
         let mut rng = 2;
         execute(&mut units, &map, &mut rng, 1);
@@ -399,14 +400,14 @@ mod tests {
     }
     #[test]
     fn firing_reveal_expires_on_simulation_tick_and_never_bypasses_solid_cover() {
-        let mut map = ArenaMap::flat(16, 6);
+        let mut map = ArenaMap::flat(120, 6);
         map.surfaces.fill(Surface::Woodland);
-        let mut units = vec![soldier(1, 2.5), soldier(2, 8.5)];
+        let mut units = vec![soldier(1, 2.5), soldier(2, 106.5)];
         units[1].combat.revealed_until = 41;
         assert_eq!(perception::observe(&units, &map, 0, 40), Some(1));
         assert_eq!(perception::observe(&units, &map, 0, 41), None);
         map.obstacles.push(Obstacle {
-            x: 5,
+            x: 50,
             y: 2,
             width: 1,
             height: 1,
@@ -416,16 +417,17 @@ mod tests {
     }
     #[test]
     fn movement_into_concealment_prevents_a_stale_target_from_being_shot() {
-        let mut map = ArenaMap::flat(16, 6);
-        for x in 5..10 {
-            map.surfaces[2 * 16 + x] = Surface::Woodland;
+        let mut map = ArenaMap::flat(120, 6);
+        for x in 4..110 {
+            map.surfaces[2 * 120 + x] = Surface::Woodland;
         }
-        let mut units = vec![soldier(1, 2.5), soldier(2, 8.83)];
+        // Open 1.5 m (2.5..4.0) + Woodland 99.48 m * 3 = 299.94 <= 300 m; one tick right exceeds 300 m.
+        let mut units = vec![soldier(1, 2.5), soldier(2, 103.48)];
         assert_eq!(perception::observe(&units, &map, 0, 1), Some(1));
-        units[1].nav.goal = Some(Point { x: 9.5, y: 2.5 });
+        units[1].nav.goal = Some(Point { x: 105.5, y: 2.5 });
         units[1].combat.behavior = Behavior::Advancing;
         movement::execute(&mut units, &map, 1);
-        assert!(units[1].nav.position.x > 8.83);
+        assert!(units[1].nav.position.x > 103.48);
         assert_eq!(perception::observe(&units, &map, 0, 1), None);
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].combat.shots, 0);
@@ -454,7 +456,8 @@ mod tests {
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].inventory.count("frag-grenade"), 1);
         assert_eq!((units[1].vitals.hp, units[2].vitals.hp), (60.0, 60.0));
-        assert_eq!(units[0].inventory.count("rifle-ammo"), 60);
+        assert_eq!(units[0].inventory.count("rifle-ammo"), 55);
+        assert_eq!(units[0].combat.weapons[0].loaded, 5);
     }
     #[test]
     fn dead_soldier_neither_progresses_needs_nor_consumes_supplies() {
@@ -492,7 +495,9 @@ mod tests {
         }
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].inventory.count("frag-grenade"), 2);
-        assert_eq!(units[0].inventory.count("rifle-ammo"), 59);
+        assert_eq!(units[0].combat.shots, 1);
+        assert_eq!(units[0].combat.weapons[0].loaded, 4);
+        assert_eq!(units[0].inventory.count("rifle-ammo"), 55);
     }
     #[test]
     fn needs_action_precedes_a_valid_shot() {
@@ -507,7 +512,14 @@ mod tests {
     }
     #[test]
     fn safe_medical_use_restores_health_and_interrupts_fallback() {
-        let map = ArenaMap::flat(32, 6);
+        let mut map = ArenaMap::flat(32, 6);
+        map.obstacles.push(Obstacle {
+            x: 15,
+            y: 0,
+            width: 1,
+            height: 6,
+            height_metres: 2.5,
+        });
         let mut units = vec![soldier(1, 2.5), soldier(2, 29.5)];
         units[0].vitals.hp = 20.0;
         execute(&mut units, &map, &mut 2, 100);
@@ -519,8 +531,9 @@ mod tests {
     fn empty_ammo_never_advances_rng_or_fires() {
         let map = ArenaMap::flat(16, 6);
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
-        for _ in 0..60 {
-            units[0].inventory.consume("rifle-ammo").unwrap();
+        while units[0].inventory.consume("rifle-ammo").is_ok() {}
+        for w in &mut units[0].combat.weapons {
+            w.loaded = 0;
         }
         units[0].doctrine.grenades.policy = GrenadePolicy::Never;
         units[1].combat.set_attack_cooldown(10);
@@ -551,14 +564,30 @@ mod tests {
     }
     #[test]
     fn committed_medical_supply_is_spent_if_simultaneous_shot_kills() {
-        let mut map = ArenaMap::flat(16, 6);
-        map.surfaces.fill(Surface::Woodland);
+        let map = ArenaMap::flat(32, 6);
+        // Unit 0 (test-scout, 18 m sight) is out of contact with unit 1 (infantry, 300 m sight) at 25 m,
+        // so unit 0 commits its medical supply on the same tick unit 1 shoots and kills it.
         let mut killed_while_treating = 0usize;
         for seed in 1..=30_u64 {
-            let mut units = vec![soldier(1, 2.5), soldier(2, 8.5)];
-            units[0].vitals.hp = 20.0;
-            units[0].combat.revealed_until = 100;
-            units[0].doctrine.medical.safe_seconds = 0.0;
+            let mut patient = Unit::new(UnitPlacement {
+                id: 1,
+                faction: 0,
+                definition_id: "test-scout".into(),
+                position: Point { x: 2.5, y: 2.5 },
+                doctrine: catalog().default_doctrine.into(),
+                group: None,
+                loadout: Some(UnitLoadout::Inline {
+                    entries: vec![LoadoutEntry {
+                        item_id: "medical-supply".into(),
+                        quantity: 2,
+                    }],
+                }),
+            });
+            patient.combat.behavior = Behavior::Engaging;
+            patient.vitals.hp = 20.0;
+            patient.doctrine.medical.safe_seconds = 0.0;
+            let shooter = soldier(2, 27.5);
+            let mut units = vec![patient, shooter];
             let mut rng = seed;
             let mut impacts = Vec::new();
             execute_recording(&mut units, &map, &mut rng, 1, &mut impacts);
@@ -595,7 +624,14 @@ mod tests {
     }
     #[test]
     fn out_of_contact_does_not_treat_above_threshold_and_obeys_cooldown() {
-        let map = ArenaMap::flat(32, 6);
+        let mut map = ArenaMap::flat(32, 6);
+        map.obstacles.push(Obstacle {
+            x: 15,
+            y: 0,
+            width: 1,
+            height: 6,
+            height_metres: 2.5,
+        });
         let mut units = vec![soldier(1, 2.5), soldier(2, 29.5)];
         units[0].vitals.hp = 51.0;
         execute(&mut units, &map, &mut 2, 100);
@@ -612,8 +648,22 @@ mod tests {
     fn blast_reaches_unseen_victim_through_vegetation() {
         let mut map = ArenaMap::flat(16, 6);
         map.surfaces.fill(Surface::Woodland);
-        let mut units = vec![soldier(1, 2.5), soldier(2, 6.5), soldier(3, 7.5)];
-        units[2].placement.faction = 1;
+        // Use 14 m spotting test-dummy so victim 1 at 4 m (cost 12) is seen while victim 2 at 5 m (cost 15) is hidden inside blast radius.
+        let dummy = |id: u32, x: f64| {
+            let mut u = Unit::new(UnitPlacement {
+                id,
+                faction: if id == 1 { 0 } else { 1 },
+                definition_id: "test-dummy".into(),
+                position: Point { x, y: 2.5 },
+                doctrine: catalog().default_doctrine.into(),
+                group: None,
+                loadout: None,
+            });
+            u.combat.behavior = Behavior::Engaging;
+            u.perception.target = Some(if id == 1 { 2 } else { 1 });
+            u
+        };
+        let mut units = vec![dummy(1, 2.5), dummy(2, 6.5), dummy(3, 7.5)];
         units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
         units[1].combat.set_attack_cooldown(10);
         units[2].combat.set_attack_cooldown(10);
@@ -735,7 +785,7 @@ mod tests {
         execute(&mut units, &map, &mut rng, 1);
         assert_eq!(units[0].combat.shots, 1);
         assert_eq!(units[1].vitals.hp, 100.0);
-        assert_eq!(units[2].vitals.hp, 80.0);
+        assert_eq!(units[2].vitals.hp, 100.0 - crate::definitions::DAMAGE);
         assert_eq!(units[3].vitals.hp, 100.0);
     }
 }

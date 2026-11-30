@@ -989,19 +989,20 @@ mod tests {
     }
     #[test]
     fn foliage_cost_and_reveal_preserve_physical_sight() {
-        let mut m = ArenaMap::flat(16, 3);
+        let mut m = ArenaMap::flat(120, 3);
         m.surfaces.fill(Surface::Woodland);
-        assert!(!detectable(&m, p(1.0, 1.5), p(8.0, 1.5), false));
-        assert!(detectable(&m, p(1.0, 1.5), p(8.0, 1.5), true));
+        // 104 m through Woodland (x3 = 312 > 300 m spotting) is concealed unless revealed.
+        assert!(!detectable(&m, p(1.0, 1.5), p(105.0, 1.5), false));
+        assert!(detectable(&m, p(1.0, 1.5), p(105.0, 1.5), true));
         assert!(detectable(&m, p(1.0, 1.5), p(2.5, 1.5), false));
         m.obstacles.push(Obstacle {
-            x: 4,
+            x: 50,
             y: 1,
             width: 1,
             height: 1,
             height_metres: 3.0,
         });
-        assert!(!detectable(&m, p(1.0, 1.5), p(8.0, 1.5), true));
+        assert!(!detectable(&m, p(1.0, 1.5), p(105.0, 1.5), true));
     }
     #[test]
     fn swept_radius_and_segment_speed_are_applied() {
@@ -1017,9 +1018,12 @@ mod tests {
         assert!(travel_time(&m, p(1.0, 0.75), p(6.0, 0.75)).is_some());
         m.surfaces.fill(Surface::Road);
         let t = travel_time(&m, p(1.0, 3.0), p(6.0, 3.0)).unwrap();
-        assert!((t - 5.0 / (2.0 * 1.15)).abs() < 1e-8);
+        assert!((t - 5.0 / (crate::definitions::SPEED * 1.15)).abs() < 1e-8);
         let (end, spent) = advance_toward(&m, p(1.0, 3.0), p(6.0, 3.0), 1.0);
-        assert!((end.x - 3.3).abs() < 1e-8 && (spent - 1.0).abs() < 1e-8);
+        assert!(
+            (end.x - (1.0 + crate::definitions::SPEED * 1.15)).abs() < 1e-8
+                && (spent - 1.0).abs() < 1e-8
+        );
     }
     #[test]
     fn steep_slope_cannot_be_crossed() {
@@ -1031,9 +1035,10 @@ mod tests {
     }
     #[test]
     fn exact_detection_limit_across_grid_corners() {
-        let m = ArenaMap::flat(20, 20);
+        let range = crate::definitions::default_unit_spec().spotting_range;
+        let m = ArenaMap::flat(250, 250);
         let a = p(1.0, 1.0);
-        let b = p(1.0 + 14.0 / 2.0_f64.sqrt(), 1.0 + 14.0 / 2.0_f64.sqrt());
+        let b = p(1.0 + range / 2.0_f64.sqrt(), 1.0 + range / 2.0_f64.sqrt());
         assert!(detectable(&m, a, b, false));
         assert!(!detectable(&m, a, p(b.x + 0.01, b.y + 0.01), false));
     }
@@ -1148,10 +1153,11 @@ mod tests {
         }
         let a = p(1.5, 0.5);
         let b = p(2.5, 0.5);
-        let expected = 0.5 / (2.0 * 1.15) + 0.5 / (2.0 * 0.6);
+        let speed = crate::definitions::SPEED;
+        let expected = 0.5 / (speed * 1.15) + 0.5 / (speed * 0.6);
         assert!((travel_time(&m, a, b).unwrap() - expected).abs() < 1e-8);
-        let (q, used) = advance_toward(&m, a, b, 0.5 / (2.0 * 1.15));
-        assert!((q.x - 2.0).abs() < 1e-8 && (used - 0.5 / (2.0 * 1.15)).abs() < 1e-8);
+        let (q, used) = advance_toward(&m, a, b, 0.5 / (speed * 1.15));
+        assert!((q.x - 2.0).abs() < 1e-8 && (used - 0.5 / (speed * 1.15)).abs() < 1e-8);
         let (q, used) = advance_toward(&m, a, b, 10.0);
         assert_eq!(q, b);
         assert!((used - expected).abs() < 1e-8);

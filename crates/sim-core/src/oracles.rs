@@ -201,10 +201,11 @@ fn oracle_spotting_cost(m: &ArenaMap, a: Point, b: Point) -> f64 {
 }
 
 fn oracle_exposure(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> f64 {
+    let range = crate::definitions::default_unit_spec().spotting_range;
     let d = a.distance(b);
-    let detectable = d <= 14.0
+    let detectable = d <= range
         && oracle_visible(m, a, b, 1.6, 1.6)
-        && (revealed || d <= 2.0 || oracle_spotting_cost(m, a, b) <= 14.0 + EPS);
+        && (revealed || d <= 2.0 || oracle_spotting_cost(m, a, b) <= range + EPS);
     if !detectable {
         return 0.0;
     }
@@ -545,14 +546,71 @@ fn geometry_queries_match_reference_oracles_across_presets_and_generated_maps() 
     }
 }
 
-#[test]
-fn search_matches_reference_oracle_for_fastest_protected_and_targeted_queries() {
+/// Extracts a representative sub-window from a large preset map so full-grid unoptimized
+/// Dijkstra reference checks cover every preset's terrain features in debug test runs.
+fn crop_map(m: &ArenaMap, x0: u32, y0: u32, w: u32, h: u32) -> ArenaMap {
+    let mut surfaces = Vec::with_capacity((w * h) as usize);
+    for y in y0..y0 + h {
+        let row = (y * m.width) as usize;
+        surfaces.extend_from_slice(&m.surfaces[row + x0 as usize..row + (x0 + w) as usize]);
+    }
+    let mut elevations = Vec::with_capacity(((w + 1) * (h + 1)) as usize);
+    let stride = (m.width + 1) as usize;
+    for y in y0..=y0 + h {
+        let row = y as usize * stride;
+        elevations.extend_from_slice(&m.elevations[row + x0 as usize..=row + (x0 + w) as usize]);
+    }
+    let mut obstacles = Vec::new();
+    for o in &m.obstacles {
+        let ox0 = o.x.max(x0);
+        let oy0 = o.y.max(y0);
+        let ox1 = o.x.saturating_add(o.width).min(x0 + w);
+        let oy1 = o.y.saturating_add(o.height).min(y0 + h);
+        if ox0 < ox1 && oy0 < oy1 {
+            obstacles.push(Obstacle {
+                x: ox0 - x0,
+                y: oy0 - y0,
+                width: ox1 - ox0,
+                height: oy1 - oy0,
+                height_metres: o.height_metres,
+            });
+        }
+    }
+    ArenaMap {
+        width: w,
+        height: h,
+        surfaces,
+        elevations,
+        obstacles,
+        patrol: vec![],
+    }
+}
+
+fn oracle_search_maps(gen_seed: u64) -> Vec<(String, ArenaMap)> {
     let mut maps: Vec<(String, ArenaMap)> = catalog()
         .maps
         .into_iter()
-        .map(|preset| (preset.name, preset.map))
+        .map(|preset| {
+            let (x0, y0) = match preset.id.as_str() {
+                "training" => (50, 26),
+                "ridge" => (52, 22),
+                "woodland" => (42, 22),
+                _ => (0, 0),
+            };
+            let cropped = crop_map(&preset.map, x0, y0, 24, 16);
+            (format!("{} (24x16 crop)", preset.name), cropped)
+        })
         .collect();
-    maps.push(("generated-14x10".into(), generated_test_map(303, 14, 10)));
+    maps.push((
+        "generated-14x10".into(),
+        generated_test_map(gen_seed, 14, 10),
+    ));
+    maps
+}
+
+#[test]
+fn search_matches_reference_oracle_for_fastest_protected_and_targeted_queries() {
+    let maps = oracle_search_maps(303);
 
     for (name, m) in &maps {
         let start = Point { x: 2.5, y: 2.5 };
@@ -626,12 +684,7 @@ fn search_matches_reference_oracle_for_fastest_protected_and_targeted_queries() 
 
 #[test]
 fn astar_single_goal_matches_dijkstra_oracle_costs_across_presets_and_generated_maps() {
-    let mut maps: Vec<(String, ArenaMap)> = catalog()
-        .maps
-        .into_iter()
-        .map(|preset| (preset.name, preset.map))
-        .collect();
-    maps.push(("generated-14x10".into(), generated_test_map(404, 14, 10)));
+    let maps = oracle_search_maps(404);
 
     for (name, m) in &maps {
         let cache = crate::terrain::TerrainCache::new(m);
