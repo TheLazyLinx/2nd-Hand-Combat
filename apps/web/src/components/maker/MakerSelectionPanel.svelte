@@ -5,12 +5,13 @@
    */
   import {
     groupEffectiveDoctrine,
+    groupSubtreeIds,
     orderedGroupsForFaction,
     resolveFactionDoctrineLocal,
     unitEffectiveDoctrine,
     validParentOptions,
   } from '../../lib/doctrine';
-  import { previewUnitInventory, unitDefinition } from '../../lib/factions';
+  import { engagementMax, previewUnitInventory, unitDefinition } from '../../lib/factions';
   import type {
     Catalog,
     Doctrine,
@@ -119,6 +120,14 @@
   const groupDirectMembers = $derived(
     selectedGroup ? scenario.units.filter((u) => u.group === selectedGroup.id) : [],
   );
+  const groupSubtreeUnits = $derived.by(() => {
+    if (!selectedGroup) return [];
+    const ids = groupSubtreeIds(scenario.groups, selectedGroup.id);
+    return scenario.units.filter((u) => u.group !== undefined && ids.has(u.group));
+  });
+  const factionUnits = $derived(
+    selectedFaction ? scenario.units.filter((u) => u.faction === selectedFaction.id) : [],
+  );
 </script>
 
 {#if selectedUnit || selectedPatrol || selectedObstacle}
@@ -180,6 +189,7 @@
     overrides={selectedUnit.doctrine}
     provenance={resolvedUnit.provenance}
     {catalog}
+    engagementMax={engagementMax(catalog, scenario, [selectedUnit])}
     busy={false}
     onClose={onClearSelection}
     onChange={onChangeDoctrine}
@@ -246,6 +256,7 @@
     overrides={selectedGroup.doctrine}
     provenance={resolvedGroup.provenance}
     {catalog}
+    engagementMax={engagementMax(catalog, scenario, groupSubtreeUnits)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
@@ -264,6 +275,7 @@
     overrides={selectedFaction.doctrine}
     provenance={resolvedFaction.provenance}
     {catalog}
+    engagementMax={engagementMax(catalog, scenario, factionUnits)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}

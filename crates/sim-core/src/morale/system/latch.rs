@@ -1,0 +1,211 @@
+//! Morale update and latches with hysteresis (ADR 0014 §5–§6): suppression decay, scaled
+//! morale loss and recovery, exertion, Steady/Shaken/Broken bands, the pinned latch, surrender,
+//! flight, stance requests, charge shock outcomes, and break/surrender casualty events for the
+//! next stage.
+
+use super::{inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
+use crate::{
+    definitions::{MELEE, STEP},
+    morale::{request_stance, Band},
+    terrain::Terrain,
+    types::*,
+    unit::Unit,
+};
+
+/// Deterministic per-unit hesitation in `0..=break_delay` ticks (no RNG).
+#[inline]
+fn break_delay_ticks(id: u32, seconds: f64) -> u32 {
+    crate::morale::id_spread(id, (seconds / STEP).round() as u32)
+}
+
+impl MoraleSystem {
+    /// Applies morale updates and latches for unit `i`. Returns `true` if the unit fled this tick.
+    pub(super) fn apply(
+        &mut self,
+        i: usize,
+        units: &mut [Unit],
+        terrain: Terrain<'_>,
+        tick: u32,
+        inp: &Inputs,
+        shock: Shock,
+    ) -> bool {
+        let edge = self.retreat_edge(units[i].placement.faction);
+        let id = units[i].placement.id;
+        let was_leader = units[i].placement.group.and_then(|g| self.leader_of(g)) == Some(id);
+        let u = &mut units[i];
+        let load_factor = u.inventory.load_factor().max(0.1);
+        let pos = u.nav.position;
+        let charging = u.combat.behavior == Behavior::Charging;
+        let in_melee = u.melee.contact;
+        let Some(m) = u.morale.as_mut() else {
+            return false;
+        };
+        let spec = m.spec;
+        let dt = STEP;
+        let prev_kind = m.kind();
+        let prev_band = m.band;
+
+        let decay_mult = if inp.in_cover || m.stance == Stance::Prone {
+            spec.suppression_decay_cover_multiplier
+        } else {
+            1.0
+        };
+        m.suppression = (m.suppression + m.pending_suppression
+            - spec.suppression_decay_per_second * decay_mult * dt)
+            .clamp(0.0, 100.0);
+
+        let mut loss =
+            m.pending_loss + spec.suppression_loss_per_second * m.suppression / 100.0 * dt;
+        if inp.flanked {
+            loss += spec.flanked_loss_per_second * dt;
+        }
+        if inp.outnumber_ratio > 1.0 {
+            loss += spec.outnumbered_loss_per_second * (inp.outnumber_ratio - 1.0).min(2.0) * dt;
+        }
+        let leader_factor = if inp.leader_present {
+            spec.leader_loss_multiplier
+        } else {
+            1.0
+        };
+        let cohesion_factor =
+            1.0 - (spec.cohesion_per_ally * inp.allies as f64).min(spec.cohesion_cap);
+        let cover_factor = if inp.in_cover {
+            spec.cover_loss_multiplier
+        } else {
+            1.0
+        };
+        m.morale -= loss * spec.discipline * leader_factor * cohesion_factor * cover_factor;
+        if m.suppression < spec.recovery_suppression_max
+            && inp.quiet
+            && (m.band != Band::Broken || inp.leader_present)
+        {
+            let rate = spec.morale_recovery_per_second
+                * if inp.leader_present { 2.0 } else { 1.0 }
+                * if inp.shortage { 0.5 } else { 1.0 };
+            m.morale = (m.morale + rate * dt).min(spec.base_morale.max(m.morale));
+        }
+        m.morale = m.morale.clamp(0.0, 100.0);
+        if m.recent_losses > 0.0 {
+            m.recent_losses *= 0.5_f64.powf(dt / spec.casualty_half_life_seconds);
+        }
+
+        // Charge shock outcome (ADR 0015 §9), applied before the latches below.
+        match shock {
+            Shock::Held => m.last_shock_tick = Some(tick),
+            Shock::Broke => {
+                m.last_shock_tick = Some(tick);
+                m.morale = m.morale.min(spec.broken_below - 1.0).max(0.0);
+            }
+            Shock::GoToGround => m.suppression = m.suppression.max(spec.pinned_above),
+            Shock::None => {}
+        }
+        m.pending_casualty = false;
+
+        if in_melee {
+            m.exertion = (m.exertion + MELEE.exertion_melee_per_second * dt).min(100.0);
+        } else if inp.moved && charging {
+            m.exertion =
+                (m.exertion + MELEE.exertion_charge_per_second / load_factor * dt).min(100.0);
+        } else if inp.moved {
+            if m.exertion < spec.exertion_walk_ceiling {
+                m.exertion = (m.exertion + spec.exertion_walk_per_second / load_factor * dt)
+                    .min(spec.exertion_walk_ceiling);
+            }
+        } else {
+            let rate = spec.exertion_recovery_per_second * if inp.shortage { 0.5 } else { 1.0 };
+            m.exertion = (m.exertion - rate * dt).max(0.0);
+        }
+
+        // A soldier below `broken_below` hesitates up to `break_delay_seconds` (spread by ID)
+        // before breaking, and recovers if morale climbs back first. Charge shock is immediate.
+        let hesitating = m.band != Band::Broken
+            && m.morale < spec.broken_below
+            && shock != Shock::Broke
+            && spec.break_delay_seconds > 0.0;
+        if hesitating {
+            let at = *m
+                .breaking_at
+                .get_or_insert(tick + break_delay_ticks(id, spec.break_delay_seconds));
+            m.band = if tick >= at {
+                Band::Broken
+            } else {
+                Band::Shaken
+            };
+        } else {
+            m.breaking_at = None;
+        }
+        m.band = match m.band {
+            _ if hesitating => m.band,
+            Band::Steady | Band::Shaken if m.morale < spec.broken_below => Band::Broken,
+            Band::Steady if m.morale < spec.shaken_below => Band::Shaken,
+            Band::Shaken if m.morale >= spec.shaken_recover => Band::Steady,
+            Band::Broken
+                if m.morale >= spec.rally_morale
+                    && m.suppression <= spec.rally_suppression_max
+                    && inp.leader_present =>
+            {
+                Band::Shaken
+            }
+            band => band,
+        };
+        if m.band == Band::Broken {
+            m.breaking_at = None;
+        }
+        if !m.pinned && m.suppression >= spec.pinned_above {
+            m.pinned = true;
+        } else if m.pinned && m.suppression <= spec.pinned_release {
+            m.pinned = false;
+        }
+        m.pending_suppression = 0.0;
+        m.pending_loss = 0.0;
+
+        let mut broke = prev_band != Band::Broken && m.band == Band::Broken;
+        if m.band == Band::Broken && inp.cornered {
+            m.surrendered = true;
+            broke = true;
+        } else if m.band == Band::Broken
+            && edge.distance(terrain.map, pos) <= spec.flee_edge_distance
+        {
+            m.fled = true;
+        }
+        let surrendered = m.surrendered;
+        let fled = m.fled;
+        if surrendered || fled {
+            m.stance_change = None;
+        }
+        let desired = if m.pinned && m.band != Band::Broken && !surrendered && !fled {
+            Stance::Prone
+        } else {
+            Stance::Standing
+        };
+        let changed = m.kind() != prev_kind || surrendered || fled;
+
+        if broke {
+            self.pending_casualties.push(Casualty {
+                idx: i,
+                position: pos,
+                kind: CasualtyKind::Broke,
+                was_leader,
+            });
+        }
+        if surrendered || fled {
+            u.combat.behavior = if surrendered {
+                Behavior::Surrendered
+            } else {
+                Behavior::Fled
+            };
+            u.nav.goal = None;
+            u.nav.fallback_goal = None;
+            u.nav.route.clear();
+            u.perception.target = None;
+            u.melee = crate::melee::MeleeState::default();
+            u.needs_decision = false;
+            return fled;
+        }
+        request_stance(u, desired, tick);
+        if changed {
+            u.needs_decision = true;
+        }
+        false
+    }
+}

@@ -78,6 +78,14 @@
   }: Props = $props();
 
   let importInput: HTMLInputElement;
+  const resizeValid = $derived(
+    Number.isInteger(width) &&
+      Number.isInteger(height) &&
+      width >= catalog.editorRules.minDimension &&
+      height >= catalog.editorRules.minDimension &&
+      width <= catalog.editorRules.maxWidth &&
+      height <= catalog.editorRules.maxHeight,
+  );
 </script>
 
 <aside>
@@ -163,17 +171,17 @@
       Width <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxWidth}
         bind:value={width}
       />
     </label><label>
       Height <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxHeight}
         bind:value={height}
       />
-    </label><button onclick={() => (resizePreview = true)}>
+    </label><button disabled={!resizeValid} onclick={() => (resizePreview = true)}>
       Preview resize
     </button>{#if resizePreview}<p>
         Northwest anchor. {scenario.units.filter(
@@ -183,7 +191,7 @@
           (o) => o.x + o.width > width || o.y + o.height > height,
         ).length} obstacles clipped or removed.
       </p>
-      <button onclick={onApplyResize}>Apply resize</button><button
+      <button disabled={!resizeValid} onclick={onApplyResize}>Apply resize</button><button
         onclick={() => (resizePreview = false)}
       >
         Cancel resize
@@ -208,14 +216,14 @@
       New map width <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxWidth}
         bind:value={newWidth}
       />
     </label><label>
       New map height <input
         type="number"
         min={catalog.editorRules.minDimension}
-        max={catalog.editorRules.maxDimension}
+        max={catalog.editorRules.maxHeight}
         bind:value={newHeight}
       />
     </label><button
@@ -223,8 +231,8 @@
         !Number.isInteger(newHeight) ||
         newWidth < catalog.editorRules.minDimension ||
         newHeight < catalog.editorRules.minDimension ||
-        newWidth > catalog.editorRules.maxDimension ||
-        newHeight > catalog.editorRules.maxDimension}
+        newWidth > catalog.editorRules.maxWidth ||
+        newHeight > catalog.editorRules.maxHeight}
       onclick={onNewBlank}
     >
       New blank
@@ -235,11 +243,19 @@
           e.currentTarget.value = '';
         }}
       >
-        <option value="">Choose map</option>{#each catalog.maps as preset (preset.id)}<option
-            value={preset.id}
-          >
-            {preset.name}
-          </option>{/each}
+        <option value="">Choose map or scenario</option>
+        <optgroup label="Maps">
+          {#each catalog.maps as preset (preset.id)}<option value={preset.id}>
+              {preset.name}
+            </option>{/each}
+        </optgroup>
+        {#if catalog.scenarios.length}
+          <optgroup label="Scenarios">
+            {#each catalog.scenarios as preset (preset.id)}<option value={`scenario:${preset.id}`}>
+                {preset.name}
+              </option>{/each}
+          </optgroup>
+        {/if}
       </select>
     </label><button onclick={() => importInput.click()}>Import</button><input
       bind:this={importInput}

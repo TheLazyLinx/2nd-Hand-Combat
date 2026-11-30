@@ -34,6 +34,10 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     medical: Default::default(),
                     out_of_ammo_behavior: Default::default(),
                     fire_while_moving: false,
+                    mission: Mission::Patrol,
+                    charge_distance: 0.0,
+                    bayonet: BayonetPolicy::OnCharge,
+                    max_shooters_per_target: 0,
                 }
                 .into(),
                 group: None,
@@ -53,6 +57,10 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     medical: Default::default(),
                     out_of_ammo_behavior: Default::default(),
                     fire_while_moving: false,
+                    mission: Mission::Patrol,
+                    charge_distance: 0.0,
+                    bayonet: BayonetPolicy::OnCharge,
+                    max_shooters_per_target: 0,
                 }
                 .into(),
                 group: None,
@@ -120,16 +128,19 @@ fn sight_is_blocked_and_not_shared() {
 }
 #[test]
 fn doctrine_changes_firing_position() {
-    let s = scenario(p(3.5, 10.5), p(15.5, 10.5));
+    let mut s = scenario(p(3.5, 10.5), p(25.5, 10.5));
+    // Unarmed holding target isolates the shooter's engagement-distance advance.
+    s.units[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    s.units[1].doctrine.mission = Some(Mission::Hold);
     let mut long = s.clone();
-    long.units[0].doctrine.engagement_distance = Some(12.0);
+    long.units[0].doctrine.engagement_distance = Some(25.0);
     let mut short = s;
-    short.units[0].doctrine.engagement_distance = Some(3.0);
+    short.units[0].doctrine.engagement_distance = Some(10.0);
     let mut a = Battle::new(long).unwrap();
     let mut b = Battle::new(short).unwrap();
     let first_shot_x = |battle: &mut Battle| -> Option<f64> {
         let mut x = None;
-        run_until(battle, 200, |snap| {
+        run_until(battle, 400, |snap| {
             if snap.units[0].shots_fired > 0 {
                 x = Some(snap.units[0].position.x);
                 true
@@ -139,9 +150,9 @@ fn doctrine_changes_firing_position() {
         });
         x
     };
-    let long_x = first_shot_x(&mut a).expect("long-range unit fires within 200 ticks");
-    let short_x = first_shot_x(&mut b).expect("short-range unit fires within 200 ticks");
-    assert!(short_x > long_x + 1.0, "short_x={short_x} long_x={long_x}");
+    let long_x = first_shot_x(&mut a).expect("long-range unit fires within 400 ticks");
+    let short_x = first_shot_x(&mut b).expect("short-range unit fires within 400 ticks");
+    assert!(short_x > long_x + 5.0, "short_x={short_x} long_x={long_x}");
 }
 #[test]
 fn same_seed_repeats_and_timeout_is_reported() {
@@ -158,6 +169,7 @@ fn same_seed_repeats_and_timeout_is_reported() {
 fn cover_changes_hit_probability_without_reducing_hit_damage() {
     let mut s = scenario(p(3.5, 3.5), p(7.5, 3.5));
     s.map.obstacles.push(obstacle(6, 3, 0.9));
+    let rifle_damage = catalog().weapons[0].damage;
     let mut b = Battle::new(s).unwrap();
     let mut previous = b.snapshot();
     let mut hit = false;
@@ -167,7 +179,11 @@ fn cover_changes_hit_probability_without_reducing_hit_damage() {
         for (before, after) in previous.units.iter().zip(&next.units) {
             let damage = before.hp - after.hp;
             if damage > 0.0 {
-                assert_eq!(damage, catalog().weapons[0].damage);
+                if before.hp >= rifle_damage {
+                    assert_eq!(damage, rifle_damage);
+                } else {
+                    assert_eq!(after.hp, 0.0);
+                }
                 hit = true;
             }
         }
@@ -180,10 +196,11 @@ fn cover_changes_hit_probability_without_reducing_hit_damage() {
 }
 #[test]
 fn low_hp_doctrine_causes_fallback() {
-    let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
+    let mut s = scenario(p(8.5, 10.5), p(18.5, 10.5));
     s.units[0].doctrine.fallback_hp = Some(100.0);
+    s.units[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
     let mut b = Battle::new(s).unwrap();
-    assert!(run_until(&mut b, 30, |snap| {
+    assert!(run_until(&mut b, 40, |snap| {
         snap.units[0].behavior == Behavior::FallingBack && snap.units[0].position.x < 8.5
     }));
 }
@@ -236,10 +253,18 @@ fn fallback_uses_safer_cover_before_an_ally() {
 #[test]
 fn no_known_threat_means_low_hp_unit_defends() {
     let mut s = scenario(p(2.5, 2.5), p(29.5, 17.5));
+    // Full wall hides the distant enemy so unit 0 truly has no known threat.
+    s.map.obstacles.push(Obstacle {
+        x: 15,
+        y: 0,
+        width: 1,
+        height: 20,
+        height_metres: 2.5,
+    });
     s.units[0].doctrine.fallback_hp = Some(100.0);
     s.map.patrol = vec![p(10.5, 2.5)];
     let mut b = Battle::new(s).unwrap();
-    run(&mut b, 20);
+    run(&mut b, 25);
     let u = &b.snapshot().units[0];
     assert_eq!(u.behavior, Behavior::Defending);
     assert_eq!(u.position, p(2.5, 2.5));
@@ -264,18 +289,19 @@ fn combat_reports_elimination_and_casualties() {
 }
 #[test]
 fn fallback_can_fire_at_a_visible_enemy() {
-    let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
+    let mut s = scenario(p(8.5, 10.5), p(18.5, 10.5));
     s.units[0].doctrine.fallback_hp = Some(100.0);
+    s.units[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
     // Default fire_while_moving is off: falling back does not fire while moving.
     let mut off = Battle::new(s.clone()).unwrap();
-    off.step();
+    run(&mut off, 20);
     assert_eq!(off.snapshot().units[0].behavior, Behavior::FallingBack);
     assert_eq!(off.snapshot().units[0].shots_fired, 0);
 
     // Explicitly enabling fire_while_moving allows firing while falling back.
     s.units[0].doctrine.fire_while_moving = Some(true);
     let mut on = Battle::new(s).unwrap();
-    on.step();
+    run(&mut on, 20);
     assert_eq!(on.snapshot().units[0].behavior, Behavior::FallingBack);
     assert_eq!(on.snapshot().units[0].shots_fired, 1);
 }
@@ -300,12 +326,20 @@ fn fallback_moves_toward_safer_ally_when_no_cover() {
 }
 #[test]
 fn fallback_holds_when_no_safer_position_exists() {
-    let mut s = scenario(p(0.5, 0.5), p(4.5, 4.5));
+    let mut s = scenario(p(2.5, 2.5), p(10.5, 2.5));
     s.units[0].doctrine.fallback_hp = Some(100.0);
+    s.units[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    // Low 0.9 m ring traps unit 0 in its cell with no reachable fallback while keeping line of sight/fire.
+    s.map.obstacles = vec![
+        obstacle(1, 2, 0.9),
+        obstacle(3, 2, 0.9),
+        obstacle(2, 1, 0.9),
+        obstacle(2, 3, 0.9),
+    ];
     let mut b = Battle::new(s).unwrap();
-    b.step();
+    run(&mut b, 20);
     assert_eq!(b.snapshot().units[0].behavior, Behavior::Defending);
-    assert_eq!(b.snapshot().units[0].position, p(0.5, 0.5));
+    assert_eq!(b.snapshot().units[0].position, p(2.5, 2.5));
     assert_eq!(b.snapshot().units[0].shots_fired, 1);
 }
 #[test]
@@ -318,13 +352,14 @@ fn engagement_moves_to_nearby_cover() {
 }
 #[test]
 fn fallback_skips_unreachable_cover_for_safer_ally() {
-    let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
+    let mut s = scenario(p(8.5, 10.5), p(18.5, 10.5));
     s.units[0].doctrine.fallback_hp = Some(100.0);
+    s.units[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    // Closed corner pocket at (0, 0) has cover inside but zero reachable cells behind it.
     s.map.obstacles = vec![
-        obstacle(1, 2, 2.4),
-        obstacle(3, 2, 2.4),
-        obstacle(2, 1, 2.4),
-        obstacle(2, 3, 2.4),
+        obstacle(1, 0, 2.4),
+        obstacle(0, 1, 2.4),
+        obstacle(1, 1, 2.4),
     ];
     s.units.push(UnitPlacement {
         id: 3,
@@ -336,7 +371,7 @@ fn fallback_skips_unreachable_cover_for_safer_ally() {
         loadout: None,
     });
     let mut b = Battle::new(s).unwrap();
-    assert!(run_until(&mut b, 30, |snap| {
+    assert!(run_until(&mut b, 40, |snap| {
         let q = snap.units[0].position;
         q.x < 8.5 && q.y > 10.5
     }));
@@ -411,25 +446,31 @@ fn rejects_duplicate_unit_ids() {
     assert!(Battle::new(s).is_err());
 }
 #[test]
-fn rejects_more_than_eight_units_per_faction() {
+fn rejects_more_than_the_skirmish_cap_per_faction() {
     let mut s = scenario(p(2.5, 2.5), p(25.5, 2.5));
-    for id in 3..=10 {
+    for k in 0..SKIRMISH_MAX_PER_FACTION {
         let mut u = s.units[0].clone();
-        u.id = id;
-        u.position = p(id as f64, 5.5);
+        u.id = k + 3;
+        u.position = p(1.5 + (k % 20) as f64, 5.5 + (k / 20) as f64);
         s.units.push(u);
     }
-    // Skirmish mode enforces the 8-per-faction cap; core engine permits larger battles.
+    // Skirmish mode enforces the per-faction cap; core engine permits larger battles.
     assert!(!validate_skirmish_scenario(&s, true).valid);
     assert!(validate_scenario(&s, true).valid);
     assert!(Battle::new(s).is_ok());
 }
 #[test]
 fn sight_includes_fourteen_units_but_not_beyond() {
-    let mut inside = Battle::new(scenario(p(2.5, 5.5), p(16.5, 5.5))).unwrap();
-    let mut outside = Battle::new(scenario(p(2.5, 5.5), p(16.501, 5.5))).unwrap();
-    inside.step();
-    outside.step();
+    // Normalized infantry spots up to 300.0 m in open ground and not beyond; step 10 ticks to
+    // cover the staggered far-sight refresh cadence (sight_far_refresh_ticks = 10, ADR 0016 §7).
+    let mut inside_s = scenario(p(2.5, 5.5), p(302.5, 5.5));
+    inside_s.map = ArenaMap::flat(320, 12);
+    let mut outside_s = scenario(p(2.5, 5.5), p(302.501, 5.5));
+    outside_s.map = ArenaMap::flat(320, 12);
+    let mut inside = Battle::new(inside_s).unwrap();
+    let mut outside = Battle::new(outside_s).unwrap();
+    run(&mut inside, 10);
+    run(&mut outside, 10);
     assert_eq!(inside.snapshot().units[0].target_id, Some(2));
     assert_eq!(outside.snapshot().units[0].target_id, None);
 }
@@ -437,7 +478,7 @@ fn sight_includes_fourteen_units_but_not_beyond() {
 #[test]
 fn every_terrain_preset_repeats_snapshots_and_restores_the_same_start() {
     for preset in catalog().maps {
-        let mut s = scenario(p(9.5, 9.5), p(22.5, 9.5));
+        let mut s = scenario(p(30.5, 38.5), p(96.5, 38.5));
         s.map = preset.map;
         s.time_limit = Some(3.0);
         s.units[0].doctrine.route_preference = Some(RoutePreference::Protected);
@@ -525,12 +566,17 @@ fn custom_named_and_inline_loadouts_control_starting_gear_and_withdrawal() {
             quantity: 1,
         }],
     });
+    // Second unarmed enemy stays alive after the two 55-damage rounds kill unit 2, so unit 1 withdraws.
+    let mut extra_enemy = s.units[1].clone();
+    extra_enemy.id = 3;
+    extra_enemy.position = p(16.5, 5.5);
+    s.units.push(extra_enemy);
     let mut battle = Battle::new(s).unwrap();
     let start = battle.snapshot();
     assert_eq!(start.units[0].inventory.entries.len(), 2);
     assert_eq!(start.units[1].inventory.entries.len(), 1);
     assert!(start.units[1].inventory.left_hand.is_none());
-    let withdrew = run_until(&mut battle, 100, |snap| {
+    let withdrew = run_until(&mut battle, 160, |snap| {
         snap.units[0].shots_fired == 2 && snap.units[0].behavior == Behavior::FallingBack
     });
     assert!(
@@ -676,8 +722,8 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
     let snap = battle.snapshot();
     assert_eq!(snap.units[0].behavior, Behavior::Engaging);
     assert_eq!(
-        snap.units[0].shots_fired, 4,
-        "engaging soldier should fire 4 rifle shots in 80 ticks at the exposed enemy"
+        snap.units[0].shots_fired, 2,
+        "engaging soldier should fire 2 rifle shots in 80 ticks (stagger + 3.0 s cycle) at the exposed enemy"
     );
     assert_eq!(
         snap.units[1].hp, 100.0,

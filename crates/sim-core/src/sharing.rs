@@ -33,14 +33,14 @@ impl GroupRuntime {
     #[inline]
     fn acting_leader_idx(&self, units: &[Unit]) -> Option<usize> {
         if let Some(idx) = self.designated_leader_idx {
-            if units[idx].vitals.hp > 0.0 {
+            if units[idx].can_act() {
                 return Some(idx);
             }
         }
         self.members
             .iter()
             .copied()
-            .find(|&idx| units[idx].vitals.hp > 0.0)
+            .find(|&idx| units[idx].can_act())
     }
 }
 
@@ -165,7 +165,7 @@ impl SharingState {
             queue.truncate(keep);
             self.pending_total -= delivered;
 
-            if units[receiver_idx].vitals.hp <= 0.0 {
+            if !units[receiver_idx].can_act() {
                 continue;
             }
             self.due_scratch
@@ -206,7 +206,7 @@ impl SharingState {
             let member_count = self.groups[gidx].members.len();
             for s_pos in 0..member_count {
                 let sender_idx = self.groups[gidx].members[s_pos];
-                if units[sender_idx].vitals.hp <= 0.0
+                if !units[sender_idx].can_act()
                     || units[sender_idx].perception.threats_slice().is_empty()
                 {
                     continue;
@@ -216,7 +216,7 @@ impl SharingState {
                         continue;
                     }
                     let receiver_idx = self.groups[gidx].members[r_pos];
-                    if units[receiver_idx].vitals.hp <= 0.0
+                    if !units[receiver_idx].can_act()
                         || !in_voice_range(&units[sender_idx], &units[receiver_idx])
                     {
                         continue;

@@ -15,10 +15,10 @@
 //! - `56..60`: `nutrition: f32`
 //! - `60..64`: `hydration: f32`
 //! - `64..68`: `needs_factor: f32`
-//! - `68`:     `behavior: u8` (`0..=6`)
+//! - `68`:     `behavior: u8` (`0..=12`)
 //! - `69`:     `surface: u8` (`0..=4`)
 //! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage)
-//! - `71`:     `reserved: u8` (`0`)
+//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone)
 
 use crate::{
     map,
@@ -44,6 +44,33 @@ pub const fn encode_behavior(behavior: &Behavior) -> u8 {
         Behavior::FallingBack => 4,
         Behavior::Defending => 5,
         Behavior::Dead => 6,
+        Behavior::Pinned => 7,
+        Behavior::Routing => 8,
+        Behavior::Surrendered => 9,
+        Behavior::Fled => 10,
+        Behavior::Charging => 11,
+        Behavior::Melee => 12,
+    }
+}
+
+pub const COMPACT_MORALE_PRONE: u8 = 1 << 3;
+
+/// Encodes byte 71: `0` without a morale model, else `1..=5` for the morale state plus the
+/// prone bit.
+#[inline]
+pub const fn encode_morale(state: Option<MoraleStateKind>, prone: bool) -> u8 {
+    let code = match state {
+        None => 0,
+        Some(MoraleStateKind::Steady) => 1,
+        Some(MoraleStateKind::Shaken) => 2,
+        Some(MoraleStateKind::Pinned) => 3,
+        Some(MoraleStateKind::Broken) => 4,
+        Some(MoraleStateKind::Surrendered) => 5,
+    };
+    if prone {
+        code | COMPACT_MORALE_PRONE
+    } else {
+        code
     }
 }
 
@@ -147,7 +174,14 @@ pub(crate) fn write_units(
         out.push(encode_behavior(&u.combat.behavior));
         out.push(encode_surface(surface));
         out.push(flags);
-        out.push(0);
+        let morale_byte = if hide_private {
+            0
+        } else {
+            u.morale.as_ref().map_or(0, |m| {
+                encode_morale(Some(m.kind()), m.stance == Stance::Prone)
+            })
+        };
+        out.push(morale_byte);
     }
     written
 }
@@ -175,7 +209,9 @@ mod tests {
         let mut map = ArenaMap::flat(16, 8);
         map.surfaces[2 * 16 + 3] = Surface::Mud;
         map.surfaces[2 * 16 + 7] = Surface::Woodland;
-        let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        let mut doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        // Keep unit 1 engaging even if hit first so this test observes post-combat inventory changes.
+        doctrine.fallback_hp = Some(0.0);
         let scenario = Scenario {
             map,
             seed: 7,
@@ -206,10 +242,11 @@ mod tests {
         };
         let mut battle = Battle::new(scenario).unwrap();
         let initial_inv = battle.unit_inventory_if_changed(1, 0).expect("initial inv");
-        assert_eq!(initial_inv.0, 1);
+        // Inventory starts at version 1 and loads 5 rifle rounds into the clip at battle start.
+        assert_eq!(initial_inv.0, 6);
         assert!(battle.unit_inventory_if_changed(1, initial_inv.0).is_none());
 
-        for _ in 0..10 {
+        for _ in 0..25 {
             battle.step();
         }
         let full = battle.snapshot();
@@ -260,5 +297,79 @@ mod tests {
         assert!(updated.0 > initial_inv.0);
         assert_eq!(updated.1, full.units[0].inventory);
         assert!(battle.unit_inventory_if_changed(1, updated.0).is_none());
+    }
+
+    #[test]
+    fn compact_encoding_covers_extended_behaviors_morale_stance_and_fog_privacy() {
+        assert_eq!(encode_behavior(&Behavior::Pinned), 7);
+        assert_eq!(encode_behavior(&Behavior::Routing), 8);
+        assert_eq!(encode_behavior(&Behavior::Surrendered), 9);
+        assert_eq!(encode_behavior(&Behavior::Fled), 10);
+        assert_eq!(encode_behavior(&Behavior::Charging), 11);
+        assert_eq!(encode_behavior(&Behavior::Melee), 12);
+
+        assert_eq!(encode_morale(None, false), 0);
+        assert_eq!(encode_morale(Some(MoraleStateKind::Steady), false), 1);
+        assert_eq!(encode_morale(Some(MoraleStateKind::Shaken), false), 2);
+        assert_eq!(
+            encode_morale(Some(MoraleStateKind::Pinned), true),
+            3 | COMPACT_MORALE_PRONE
+        );
+        assert_eq!(encode_morale(Some(MoraleStateKind::Broken), false), 4);
+        assert_eq!(encode_morale(Some(MoraleStateKind::Surrendered), false), 5);
+
+        let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        let scenario = Scenario {
+            map: ArenaMap::flat(16, 8),
+            seed: 3,
+            factions: default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            time_limit: Some(60.0),
+            units: vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "fr-infantry-1914".into(),
+                    position: Point { x: 3.5, y: 2.5 },
+                    doctrine: doctrine.clone(),
+                    group: None,
+                    loadout: None,
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "de-infantry-1914".into(),
+                    position: Point { x: 7.5, y: 2.5 },
+                    doctrine,
+                    group: None,
+                    loadout: None,
+                },
+            ],
+        };
+        let mut battle = Battle::new(scenario).unwrap();
+        // Step once so post_observations is populated and faction 0 sees unit 2.
+        battle.step();
+        // Force unit 1 into Pinned + Prone to exercise both state bits and prone bit.
+        {
+            let m = battle.units_mut_for_test()[0]
+                .morale
+                .as_mut()
+                .expect("1914 unit has morale");
+            m.pinned = true;
+            m.stance = Stance::Prone;
+        }
+        let mut all_bytes = Vec::new();
+        battle.write_compact_units(&mut all_bytes);
+        assert_eq!(all_bytes[71], 3 | COMPACT_MORALE_PRONE);
+        assert_eq!(all_bytes[COMPACT_UNIT_BYTES + 71], 1);
+
+        // Faction 0 viewer sees its own morale/stance byte, but enemy byte 71 is zeroed.
+        let mut viewer_bytes = Vec::new();
+        let written = battle
+            .write_compact_units_for_viewer(&Viewer::Faction { faction_id: 0 }, &mut viewer_bytes);
+        assert_eq!(written, 2);
+        assert_eq!(viewer_bytes[71], 3 | COMPACT_MORALE_PRONE);
+        assert_eq!(viewer_bytes[COMPACT_UNIT_BYTES + 71], 0);
     }
 }

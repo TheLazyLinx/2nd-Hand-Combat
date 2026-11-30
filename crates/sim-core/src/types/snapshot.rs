@@ -13,6 +13,67 @@ pub enum Behavior {
     FallingBack,
     Defending,
     Dead,
+    // Suppressed to ground (ADR 0014): prone, not advancing.
+    Pinned,
+    // Broken and running for its faction's retreat edge (ADR 0014).
+    Routing,
+    // Permanently out of the fight as a prisoner (ADR 0014).
+    Surrendered,
+    // Left the battlefield at its retreat edge (ADR 0014).
+    Fled,
+    // Running at the enemy with intent to close (ADR 0015).
+    Charging,
+    // In close-combat contact (ADR 0015).
+    Melee,
+}
+
+/// Morale level of a morale-enabled unit, highest precedence first:
+/// `surrendered > broken > pinned > shaken > steady` (ADR 0014).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum MoraleStateKind {
+    Steady,
+    Shaken,
+    Pinned,
+    Broken,
+    Surrendered,
+}
+
+/// Physical posture (ADR 0014 §8).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum Stance {
+    #[default]
+    Standing,
+    Prone,
+}
+
+/// Live morale readout for one morale-enabled unit (ADR 0014 §11).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct MoraleSnapshot {
+    pub state: MoraleStateKind,
+    pub morale: f64,
+    pub suppression: f64,
+    pub exertion: f64,
+    pub stance: Stance,
+}
+
+/// Live weapon, magazine, reload, bayonet, and blade readout (ADR 0017 §7, Phase 18).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct WeaponStatusSnapshot {
+    pub ready_item_id: Option<String>,
+    pub blade_drawn: bool,
+    pub magazine_loaded: Option<u32>,
+    pub magazine_capacity: Option<u32>,
+    pub reloading: bool,
+    pub fixed_bayonet: Option<String>,
+    pub switching: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -98,14 +159,25 @@ pub struct UnitSnapshot {
     pub mobility_factor: f64,
     #[serde(default)]
     pub contacts: Vec<ContactSnapshot>,
+    // `None` for units without a morale model (legacy infantry) or private hostile state.
+    #[serde(default)]
+    pub morale: Option<MoraleSnapshot>,
+    // `None` for unarmed units or private hostile state in non-omniscient views (Phase 18).
+    #[serde(default)]
+    pub weapon: Option<WeaponStatusSnapshot>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct FactionResult {
     pub faction: u32,
+    // Alive, still on the map, and not surrendered (Broken units still count).
     pub survivors: u32,
+    // Killed plus surrendered (ADR 0014, Sprint D decision D8).
     pub casualties: u32,
+    pub surrendered: u32,
+    // Left the map at the retreat edge; neither survivor nor casualty.
+    pub fled: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -120,6 +192,8 @@ pub enum ResultReason {
     SimultaneousElimination,
     Timeout,
     Stopped,
+    // No hostile pair remains among factions with combat-effective units (ADR 0014).
+    Rout,
 }
 
 impl ResultReason {
@@ -129,6 +203,7 @@ impl ResultReason {
             Self::SimultaneousElimination => "simultaneous_elimination",
             Self::Timeout => "timeout",
             Self::Stopped => "stopped",
+            Self::Rout => "rout",
         }
     }
 }
@@ -148,6 +223,7 @@ pub struct BattleResult {
 pub enum ImpactSource {
     Shot,
     Blast,
+    Melee,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -160,6 +236,8 @@ pub enum ImpactKind {
     Vegetation,
     MaxRange,
     Blast,
+    // A melee strike that did not land (ADR 0015).
+    Parried,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -205,4 +283,10 @@ pub struct UnitInventoryUpdate {
 pub struct UnitContactsUpdate {
     pub unit_id: u32,
     pub contacts: Vec<ContactSnapshot>,
+    // Inspected unit's live morale readout for compact-snapshot mode (ADR 0014 §11).
+    #[serde(default)]
+    pub morale: Option<MoraleSnapshot>,
+    // Inspected unit's live weapon/magazine/blade readout for compact-snapshot mode (Phase 18).
+    #[serde(default)]
+    pub weapon: Option<WeaponStatusSnapshot>,
 }

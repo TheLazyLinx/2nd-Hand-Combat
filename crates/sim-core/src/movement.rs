@@ -37,28 +37,47 @@ pub(crate) fn execute_with(
     for (u, has_moved) in units.iter_mut().zip(moved.iter_mut()) {
         *has_moved = false;
         u.nav.movement_multiplier = 0.0;
-        if u.vitals.hp <= 0.0 {
+        if !u.can_act() {
             continue;
         }
         let start = u.nav.position;
+        // Routing soldiers always flee along protected routes (ADR 0014); otherwise doctrine.
+        let preference = match u.combat.behavior {
+            Behavior::Routing => RoutePreference::Protected,
+            // Charges run straight at the enemy (ADR 0015 §8).
+            Behavior::Charging => RoutePreference::Fastest,
+            _ => u.doctrine.route_preference,
+        };
         if let Some(goal) = u.nav.goal {
-            u.perception.fill_threats(threats);
-            u.nav.route.prepare_with(
-                terrain,
-                scratch,
-                RouteRequest {
-                    from: u.nav.position,
-                    goal,
-                    unit_def: u.def,
-                    threats: threats.as_slice(),
-                    preference: u.doctrine.route_preference,
-                    revealed: tick < u.combat.revealed_until,
-                },
-            );
+            let routing = u.combat.behavior == Behavior::Routing;
+            if routing {
+                crate::morale::routing_threats(u, threats);
+            } else {
+                u.perception.fill_threats(threats);
+            }
+            // A routing soldier follows its planned route; the routing decision replans it.
+            if !(routing && u.nav.route.is_following(goal)) {
+                u.nav.route.prepare_with(
+                    terrain,
+                    scratch,
+                    RouteRequest {
+                        from: u.nav.position,
+                        goal,
+                        unit_def: u.def,
+                        threats: threats.as_slice(),
+                        preference,
+                        revealed: tick < u.combat.revealed_until,
+                    },
+                );
+            }
             u.nav.position = u.nav.route.advance_t(
                 terrain,
                 u.nav.position,
-                crate::definitions::STEP * u.inventory.load_factor() * u.needs_factor(),
+                // `movement_factor` is exactly 1.0 without morale (legacy-identical budget).
+                crate::definitions::STEP
+                    * u.inventory.load_factor()
+                    * u.needs_factor()
+                    * crate::morale::movement_factor(u, tick),
                 u.def.speed,
             );
             if u.combat.behavior == Behavior::Investigating
@@ -101,7 +120,8 @@ mod tests {
         u.nav.goal = Some(Point { x: 2.53, y: 2.5 });
         execute(std::slice::from_mut(&mut u), &map, 1);
         assert!((u.nav.position.x - 2.53).abs() < 1e-8);
-        assert!((u.nav.movement_multiplier - 0.3).abs() < 1e-8);
+        let expected_mult = 0.03 / (u.def.speed * crate::definitions::STEP);
+        assert!((u.nav.movement_multiplier - expected_mult).abs() < 1e-8);
     }
     #[test]
     fn terrain_load_and_shortage_factors_compose_in_actual_movement() {
@@ -119,7 +139,8 @@ mod tests {
         unit.nav.goal = Some(Point { x: 6.5, y: 2.5 });
         let start = unit.nav.position;
         execute(std::slice::from_mut(&mut unit), &map, 1);
-        let expected = unit.def.speed * crate::definitions::STEP * 0.6 * 0.816;
+        // After filling the 5-round clip at start: 10,080 g / 20,000 g and 6,925 mL / 15,000 mL -> load_factor = 0.80475.
+        let expected = unit.def.speed * crate::definitions::STEP * 0.6 * 0.80475;
         assert!((unit.nav.position.distance(start) - expected).abs() < 1e-8);
 
         let mut deprived = unit.clone();

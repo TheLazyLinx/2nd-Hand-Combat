@@ -101,7 +101,7 @@ impl ViewerVisibility {
         // Enemies are visible only when at least one living viewer unit currently sees them.
         for &v_idx in &viewer_units {
             let observer = &units[v_idx];
-            if observer.vitals.hp <= 0.0 {
+            if !observer.can_act() {
                 continue;
             }
             if let Some(seen_list) = post_observations.get(v_idx) {
@@ -111,16 +111,18 @@ impl ViewerVisibility {
                     }
                 }
             }
-            // Also show dead hostile bodies that lie within clear direct spotting sight of a living
-            // viewer unit, while keeping unseen distant casualties hidden.
-            let range = observer.def.spotting_range;
+            // Also show dead and surrendered hostile bodies physically on the map that lie within
+            // clear direct spotting sight of a living viewer unit, respecting target conspicuity
+            // while keeping unseen distant casualties and prisoners hidden.
+            let base_range = observer.def.spotting_range;
             for (j, target) in units.iter().enumerate() {
-                if visible_unit[j]
-                    || target.vitals.hp > 0.0
-                    || !is_hostile(target.placement.faction, vf)
+                let inactive_on_map =
+                    target.vitals.hp <= 0.0 || (target.is_present() && target.is_surrendered());
+                if visible_unit[j] || !inactive_on_map || !is_hostile(target.placement.faction, vf)
                 {
                     continue;
                 }
+                let range = base_range * target.def.conspicuity;
                 if observer.nav.position.distance(target.nav.position) <= range + 1e-6
                     && map::detectable_t(
                         terrain,
@@ -195,7 +197,7 @@ impl ViewerVisibility {
         let mut by_enemy: BTreeMap<u32, ViewerContact> = BTreeMap::new();
         for &v_idx in &self.viewer_units {
             let observer = &units[v_idx];
-            if observer.vitals.hp <= 0.0 {
+            if !observer.can_act() {
                 continue;
             }
             if let Some(seen_list) = post_observations.get(v_idx) {
@@ -239,8 +241,9 @@ impl ViewerVisibility {
         by_enemy.into_values().collect()
     }
 
-    /// Filters impact events for this viewer: omits `origin` when the shooter is unseen, and
-    /// clears `hit_unit_id` if the struck unit is hidden from the viewer.
+    /// Filters impact events for this viewer: omits `origin` when the shooter is unseen,
+    /// clears `hit_unit_id` if the struck unit is hidden from the viewer, and drops unseen
+    /// melee events so hidden close-combat positions never leak in multi-faction fog of war.
     pub(crate) fn filter_impacts(
         &self,
         impacts: &[ImpactEvent],
@@ -251,10 +254,13 @@ impl ViewerVisibility {
         }
         impacts
             .iter()
-            .map(|ev| {
+            .filter_map(|ev| {
                 let shooter_visible = self.is_id_visible(units, ev.shooter_id);
                 let hit_unit_id = ev.hit_unit_id.filter(|&id| self.is_id_visible(units, id));
-                ImpactEvent {
+                if ev.source == ImpactSource::Melee && !shooter_visible && hit_unit_id.is_none() {
+                    return None;
+                }
+                Some(ImpactEvent {
                     tick: ev.tick,
                     shooter_id: ev.shooter_id,
                     source: ev.source,
@@ -263,7 +269,7 @@ impl ViewerVisibility {
                     kind: ev.kind,
                     hit_unit_id,
                     friendly_fire: ev.friendly_fire,
-                }
+                })
             })
             .collect()
     }

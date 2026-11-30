@@ -1,9 +1,11 @@
 //! Top-level simulation state machine: orchestrates fixed-step sustainment, perception,
-//! staggered tactical decisions, movement, combat, and victory evaluation.
+//! morale (ADR 0014), staggered tactical decisions behind the morale gate, movement, combat, and
+//! victory evaluation.
 
 use crate::{
     decisions,
     definitions::TUNING,
+    morale::{self, MoraleSystem},
     navigation::SearchScratch,
     perception,
     sharing::SharingState,
@@ -132,9 +134,15 @@ pub struct Battle {
     allies_buf: Vec<Point>,
     pre_observations: Vec<Vec<usize>>,
     post_observations: Vec<Vec<usize>>,
+    sight_marks: perception::SightMarks,
+    /// Per unit: received a full routing plan (protected stage or capped fallback) this tick.
+    routing_planned: Vec<bool>,
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
+    morale: MoraleSystem,
+    /// Close-combat contact query radius; `0.0` when no unit can strike (ADR 0015).
+    melee_radius: f64,
     units: Vec<Unit>,
     tick: u32,
     rng: u64,
@@ -162,6 +170,11 @@ impl Battle {
         }
         units.sort_by_key(|u| u.placement.id);
         for u in &mut units {
+            crate::melee::fix_at_start(u);
+            crate::melee::draw_at_start(u);
+        }
+        let melee_radius = crate::melee::query_radius(&units);
+        for u in &mut units {
             if !scenario.map.patrol.is_empty() {
                 u.nav.patrol_index = (u.placement.id as usize) % scenario.map.patrol.len();
             }
@@ -170,6 +183,7 @@ impl Battle {
         let spatial = SpatialGrid::new(scenario.map.width, scenario.map.height);
         let scratch = SearchScratch::new(terrain.width, terrain.height);
         let sharing = SharingState::new(&scenario.groups, &units);
+        let morale = MoraleSystem::new(&scenario, &units);
         let unit_count = units.len();
         Ok(Self {
             rng: scenario.seed as u64 + 1,
@@ -182,9 +196,13 @@ impl Battle {
             allies_buf: Vec::new(),
             pre_observations: vec![Vec::new(); unit_count],
             post_observations: vec![Vec::new(); unit_count],
+            sight_marks: perception::SightMarks::default(),
+            routing_planned: vec![false; unit_count],
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
             sharing,
+            morale,
+            melee_radius,
             units,
             tick: 0,
             result: None,
@@ -327,6 +345,34 @@ impl Battle {
         viewer: &Viewer,
         unit_id: u32,
     ) -> Option<Vec<ContactSnapshot>> {
+        self.unit_contacts_and_morale_for_viewer(viewer, unit_id)
+            .map(|(contacts, _)| contacts)
+    }
+    /// Viewer-gated live morale readout for the inspected unit in compact-snapshot mode
+    /// (`None` for unseen or hostile units, and for units without a morale model).
+    pub fn unit_morale_for_viewer(&self, viewer: &Viewer, unit_id: u32) -> Option<MoraleSnapshot> {
+        self.unit_contacts_and_morale_for_viewer(viewer, unit_id)
+            .and_then(|(_, morale)| morale)
+    }
+    /// Viewer-gated contacts and live morale readout computed in a single visibility pass.
+    pub fn unit_contacts_and_morale_for_viewer(
+        &self,
+        viewer: &Viewer,
+        unit_id: u32,
+    ) -> Option<(Vec<ContactSnapshot>, Option<MoraleSnapshot>)> {
+        self.unit_inspection_for_viewer(viewer, unit_id)
+            .map(|(contacts, morale, _)| (contacts, morale))
+    }
+    /// Viewer-gated contacts, live morale, and live weapon status computed in one visibility pass.
+    pub fn unit_inspection_for_viewer(
+        &self,
+        viewer: &Viewer,
+        unit_id: u32,
+    ) -> Option<(
+        Vec<ContactSnapshot>,
+        Option<MoraleSnapshot>,
+        Option<WeaponStatusSnapshot>,
+    )> {
         let unit = self
             .units
             .binary_search_by_key(&unit_id, |u| u.placement.id)
@@ -346,10 +392,23 @@ impl Battle {
                 return None;
             }
             if vis.is_hostile_to_viewer(unit.placement.faction) {
-                return Some(Vec::new());
+                return Some((Vec::new(), None, None));
             }
         }
-        Some(unit.perception.contacts_snapshot(self.tick))
+        Some((
+            unit.perception.contacts_snapshot(self.tick),
+            unit.morale.as_ref().map(|m| m.snapshot()),
+            unit.weapon_status_snapshot(self.tick),
+        ))
+    }
+    /// Test access to runtime units (morale tests inject state and inspect latches).
+    #[cfg(test)]
+    pub(crate) fn units_for_test(&self) -> &[Unit] {
+        &self.units
+    }
+    #[cfg(test)]
+    pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
+        &mut self.units
     }
     /// Test helper for verifying ungrouped battles are bit-identical with sharing enabled vs disabled.
     #[cfg(test)]
@@ -393,10 +452,15 @@ impl Battle {
         for u in &mut self.units {
             crate::sustainment::advance(u);
         }
+        if self.morale.enabled() {
+            // Stance changes land before perception so pre- and post-movement sight agree.
+            morale::apply_stance_transitions(&mut self.units, self.tick);
+        }
         timer.mark_sustainment();
         let terrain = self.terrain.view(&self.scenario.map);
         self.spatial.rebuild(&self.units);
-        // Sight is refreshed every tick independently for each living unit via the spatial grid.
+        // Sight is refreshed every tick for each living unit via the spatial grid; far pairs are
+        // sampled on a staggered cadence and otherwise hold last tick's result (perception.rs).
         for i in 0..self.units.len() {
             perception::observe_all_with_grid(
                 &self.units,
@@ -404,12 +468,15 @@ impl Battle {
                 terrain,
                 i,
                 self.tick,
+                &self.post_observations[i],
+                perception::far_sample_due(self.units[i].placement.id, self.tick),
+                &mut self.sight_marks,
                 &mut self.pre_observations[i],
             );
         }
         let mut contacts = Vec::new();
         for (i, seen) in self.pre_observations.iter().enumerate() {
-            if self.units[i].vitals.hp <= 0.0 {
+            if !self.units[i].can_act() {
                 continue;
             }
             contacts.clear();
@@ -417,25 +484,114 @@ impl Battle {
                 let u = &self.units[j];
                 (u.placement.id, u.placement.faction, u.nav.position, u.def)
             }));
-            if self.units[i]
+            let had_target = self.units[i].perception.target.is_some();
+            let changed = self.units[i]
                 .perception
-                .update_observations(self.tick, &contacts)
-            {
+                .update_observations(self.tick, &contacts);
+            // Option R: tactics may ignore a switch between visible targets (cadence decides).
+            let retarget = had_target && !contacts.is_empty();
+            if changed && (self.units[i].def.tactics.decide_on_retarget || !retarget) {
                 self.units[i].needs_decision = true;
             }
         }
         self.sharing
             .step(&mut self.units, terrain, self.tick, &mut self.rng);
+        if self.morale.update(
+            &mut self.units,
+            &self.spatial,
+            terrain,
+            &self.scenario,
+            self.tick,
+            &self.moved,
+            &self.pre_observations,
+            &mut self.rng,
+        ) {
+            // A fled unit leaves the spatial grid immediately so same-tick ally/combat queries
+            // never see it even if no unit moves this tick.
+            self.spatial.rebuild(&self.units);
+        }
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
+        // Protected routing searches left this tick (option I).
+        let mut routing_searches = crate::definitions::ROUTING_SEARCHES_PER_TICK;
+        self.routing_planned.clear();
+        self.routing_planned.resize(self.units.len(), false);
         for i in 0..self.units.len() {
-            let cadence_due = (self.tick + self.units[i].placement.id)
-                .is_multiple_of(TUNING.decision_interval_ticks);
-            if self.units[i].vitals.hp <= 0.0 || (!cadence_due && !self.units[i].needs_decision) {
+            let tactics = self.units[i].def.tactics;
+            let id = self.units[i].placement.id;
+            // Coprime phase multiplier interleaves consecutive faction IDs across 10/20-tick
+            // windows so placing faction 0 then faction 1 never grants one side an early volley.
+            let phase = id.wrapping_mul(7);
+            // First decisions (and route plans) spread over the quiet cadence window (option F).
+            let window = tactics.quiet_decision_interval_ticks;
+            if tactics.stagger_first_decision
+                && self.tick <= window
+                && !self.tick.wrapping_add(phase).is_multiple_of(window)
+            {
+                decisions.push(None);
+                continue;
+            }
+            let pos = self.units[i].nav.position;
+            let in_contact = self.pre_observations[i].first().is_some_and(|&j| {
+                self.units[j].nav.position.distance(pos) <= tactics.contact_radius
+            });
+            let interval = if in_contact {
+                TUNING.decision_interval_ticks
+            } else {
+                tactics.quiet_decision_interval_ticks
+            };
+            let cadence_due = self.tick.wrapping_add(phase).is_multiple_of(interval);
+            // A broken soldier without a current route (a stage reached, or stale) asks at once.
+            let routing_due = self.units[i].is_broken()
+                && !morale::keeps_routing_route(&self.units[i], self.tick);
+            if !self.units[i].can_act()
+                || (!cadence_due && !self.units[i].needs_decision && !routing_due)
+            {
                 decisions.push(None);
                 continue;
             }
             let unit = &self.units[i];
+            if unit.is_broken() {
+                if morale::keeps_routing_route(unit, self.tick) {
+                    decisions.push(None);
+                    continue;
+                }
+                let edge = self.morale.retreat_edge(unit.placement.faction);
+                if routing_searches == 0 {
+                    // Wait for a search: keep any route still being followed, else run straight
+                    // back on a fastest route.
+                    if unit.combat.behavior == Behavior::Routing
+                        && unit
+                            .nav
+                            .goal
+                            .is_some_and(|g| unit.nav.route.is_following(g))
+                    {
+                        decisions.push(None);
+                        continue;
+                    }
+                    if let Some(decision) = morale::interim_routing_decision(
+                        unit,
+                        edge,
+                        self.tick,
+                        terrain,
+                        &mut self.scratch,
+                    ) {
+                        decisions.push(Some(decision));
+                        continue;
+                    }
+                }
+                routing_searches = routing_searches.saturating_sub(1);
+                self.routing_planned[i] = true;
+                decisions.push(Some(morale::routing_decision(
+                    unit,
+                    edge,
+                    self.tick,
+                    terrain,
+                    &mut self.scratch,
+                    &mut self.threats_buf,
+                )));
+                continue;
+            }
             let patrol_direction = self
                 .scenario
                 .faction(unit.placement.faction)
@@ -451,7 +607,7 @@ impl Battle {
                 let my_pos = unit.nav.position;
                 let my_faction = unit.placement.faction;
                 let my_id = unit.placement.id;
-                let radius = TUNING.fallback_radius;
+                let radius = unit.def.tactics.fallback_radius;
                 self.spatial
                     .query_ally_radius(my_pos, radius, my_faction, |entry| {
                         if entry.id != my_id
@@ -465,7 +621,7 @@ impl Battle {
                 self.allies_buf
                     .extend(self.allies_scratch.iter().map(|&(_, p)| p));
             }
-            decisions.push(Some(decisions::decide_with(
+            let proposal = decisions::decide_with(
                 &decisions::DecisionInput {
                     unit,
                     visible_enemy,
@@ -479,13 +635,21 @@ impl Battle {
                 &mut self.scratch,
                 &mut self.threats_buf,
                 patrol_direction,
-            )));
+            );
+            // Morale decides whether this soldier complies (ADR 0014 §10).
+            decisions.push(Some(morale::gate(proposal, unit)));
         }
-        for (u, decision) in self.units.iter_mut().zip(decisions) {
+        for (i, (u, decision)) in self.units.iter_mut().zip(decisions).enumerate() {
             if let Some(decision) = decision {
                 let fallback = decision.fallback_goal;
                 let old_fallback = u.nav.fallback_goal;
                 u.combat.behavior = decision.behavior;
+                let planned = self.routing_planned[i];
+                if u.combat.behavior == Behavior::Routing && planned {
+                    if let Some(m) = u.morale.as_mut() {
+                        m.routing_planned_tick = Some(self.tick);
+                    }
+                }
                 u.nav.goal = decision.goal;
                 u.nav.fallback_goal = fallback;
                 u.nav.patrol_index = decision.patrol_index;
@@ -495,7 +659,10 @@ impl Battle {
                 if decision.mark_investigated {
                     u.perception.mark_primary_investigated();
                 }
-                u.needs_decision = false;
+                // A soldier on an interim retreat (waiting for this tick's search budget) keeps
+                // asking; a full plan, including a capped fallback, holds until its replan time.
+                u.needs_decision =
+                    u.combat.behavior == Behavior::Routing && u.nav.goal.is_some() && !planned;
                 u.nav.fallback_threat = if fallback.is_some() && fallback == old_fallback {
                     u.nav.fallback_threat
                 } else if fallback.is_some() {
@@ -527,7 +694,10 @@ impl Battle {
             &self.pre_observations,
             &self.moved,
             &mut self.post_observations,
+            &mut self.sight_marks,
             &mut self.recent_impacts,
+            self.morale.pads(),
+            self.melee_radius,
             timer,
         );
         if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
@@ -585,6 +755,16 @@ impl Battle {
                         Vec::new()
                     } else {
                         u.perception.contacts_snapshot(self.tick)
+                    },
+                    morale: if hide_private {
+                        None
+                    } else {
+                        u.morale.as_ref().map(|m| m.snapshot())
+                    },
+                    weapon: if hide_private {
+                        None
+                    } else {
+                        u.weapon_status_snapshot(self.tick)
                     },
                     terrain: TerrainStatus {
                         surface: crate::map::surface(&self.scenario.map, u.nav.position),
@@ -648,6 +828,10 @@ mod tests {
                 medical: MedicalDoctrine::default(),
                 out_of_ammo_behavior: OutOfAmmoBehavior::default(),
                 fire_while_moving: false,
+                mission: Mission::Patrol,
+                charge_distance: 0.0,
+                bayonet: BayonetPolicy::OnCharge,
+                max_shooters_per_target: 0,
             }
             .into(),
             group: None,
@@ -664,6 +848,14 @@ mod tests {
             width: 1,
             height: 1,
             height_metres: 2.4,
+        });
+        // Isolate unit 3 behind a full wall so unit 1 only sees unit 2 initially.
+        map.obstacles.push(Obstacle {
+            x: 15,
+            y: 0,
+            width: 1,
+            height: 20,
+            height_metres: 2.5,
         });
         let scenario = Scenario {
             map,
@@ -698,6 +890,14 @@ mod tests {
     fn test_battle() -> Battle {
         let mut map = ArenaMap::flat(32, 20);
         map.patrol = vec![Point { x: 12.5, y: 10.5 }];
+        // Wall isolates the two sides at start so tests explicitly control contact.
+        map.obstacles.push(Obstacle {
+            x: 16,
+            y: 0,
+            width: 1,
+            height: 20,
+            height_metres: 2.5,
+        });
         Battle::new(Scenario {
             map,
             seed: 1,
@@ -716,6 +916,8 @@ mod tests {
     #[test]
     fn new_sighting_interrupts_patrol_on_the_next_tick() {
         let mut battle = test_battle();
+        // Advance past first-decision stagger so patrol and immediate sighting interrupts run on single ticks.
+        battle.tick = 20;
         battle.step();
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::Searching);
         battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
@@ -727,11 +929,15 @@ mod tests {
     #[test]
     fn threshold_crossing_interrupts_engagement() {
         let mut battle = test_battle();
+        battle.tick = 20;
         battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
-        battle.units[0].vitals.hp = 40.0;
+        battle.units[0].vitals.hp = 80.0;
         battle.units[0].doctrine.fallback_hp = 30.0;
         battle.step();
-        assert_eq!(battle.snapshot().units[0].hp, 20.0);
+        assert_eq!(
+            battle.snapshot().units[0].hp,
+            80.0 - crate::definitions::DAMAGE
+        );
         battle.step();
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::FallingBack);
     }
@@ -739,6 +945,7 @@ mod tests {
     #[test]
     fn fallback_reconsiders_when_threat_moves_across_unit() {
         let mut battle = test_battle();
+        battle.tick = 20;
         battle.units[0].nav.position = Point { x: 10.5, y: 10.5 };
         battle.units[1].nav.position = Point { x: 14.5, y: 10.5 };
         battle.units[0].doctrine.fallback_hp = 100.0;
@@ -754,12 +961,12 @@ mod tests {
     #[test]
     fn simultaneous_damage_takes_priority_over_final_tick_timeout() {
         let mut battle = test_battle();
-        battle.scenario.time_limit = Some(1.0);
-        battle.tick = 19;
+        battle.scenario.time_limit = Some(2.0);
+        battle.tick = 39;
         battle.units[0].nav.position = Point { x: 3.5, y: 10.5 };
         battle.units[1].nav.position = Point { x: 7.5, y: 10.5 };
-        battle.units[0].vitals.hp = 20.0;
-        battle.units[1].vitals.hp = 20.0;
+        battle.units[0].vitals.hp = crate::definitions::DAMAGE;
+        battle.units[1].vitals.hp = crate::definitions::DAMAGE;
         battle.step();
         let result = battle.snapshot().result.unwrap();
         assert_eq!(result.reason, ResultReason::SimultaneousElimination);
@@ -769,13 +976,21 @@ mod tests {
 
     #[test]
     fn all_seen_threats_retain_individual_last_positions_until_expiry() {
-        let mut battle = test_battle();
-        battle.units[0].nav.position = Point { x: 2.5, y: 5.5 };
-        battle.units[1].nav.position = Point { x: 6.5, y: 5.5 };
-        let mut third = battle.units[1].placement.clone();
-        third.id = 3;
-        third.position = Point { x: 7.5, y: 7.5 };
-        battle.units.push(Unit::new(third));
+        let map = ArenaMap::flat(32, 20);
+        let mut battle = Battle::new(Scenario {
+            map,
+            seed: 1,
+            factions: default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            units: vec![
+                placement(1, 0, Point { x: 2.5, y: 5.5 }),
+                placement(2, 1, Point { x: 6.5, y: 5.5 }),
+                placement(3, 1, Point { x: 7.5, y: 7.5 }),
+            ],
+            time_limit: Some(180.0),
+        })
+        .unwrap();
         // Keep units stationary so only observation changes drive this regression.
         for u in &mut battle.units {
             u.doctrine.fallback_hp = 100.0;
@@ -847,12 +1062,13 @@ mod tests {
         for unit in &terminal.units {
             assert_eq!(unit.hp, 100.0);
             assert_eq!(unit.shots_fired, 0);
-            assert_eq!(unit.inventory.weight_grams, 7520);
-            assert_eq!(unit.inventory.stowed_volume_ml, 3900);
+            // Starts at 10,080 g / 6,925 mL (after filling 5-round clip), then consumes 2 rations + 2 waters.
+            assert_eq!(unit.inventory.weight_grams, 8080);
+            assert_eq!(unit.inventory.stowed_volume_ml, 4325);
             assert_eq!(unit.sustainment.hydration, 0.0);
             assert!((unit.sustainment.nutrition - 80.0).abs() < 1e-7);
             assert!(unit.sustainment.hydration_shortage);
-            assert!((unit.mobility_factor - 0.65025).abs() < 1e-7);
+            assert!((unit.mobility_factor - 0.6418125).abs() < 1e-7);
             for id in ["ration", "water"] {
                 assert_eq!(
                     unit.inventory
@@ -874,13 +1090,7 @@ mod tests {
     #[test]
     fn unreachable_memory_returns_unit_to_patrol_in_battle() {
         let mut battle = test_battle();
-        battle.scenario.map.obstacles.push(Obstacle {
-            x: 15,
-            y: 0,
-            width: 1,
-            height: 20,
-            height_metres: 2.5,
-        });
+        battle.tick = 20;
         battle.units[0]
             .perception
             .remember_for_test(Point { x: 20.5, y: 10.5 }, 0);
@@ -927,7 +1137,13 @@ mod tests {
         })
         .unwrap();
 
-        battle.step();
+        // Step past first-decision stagger (up to 20 ticks).
+        for _ in 0..20 {
+            battle.step();
+            if battle.snapshot().units[0].behavior == Behavior::Advancing {
+                break;
+            }
+        }
         // Distance is 9.0 m (< doctrine 10.0 m, > test-carbine 5.0 m): must advance, not hold!
         assert_eq!(battle.snapshot().units[0].behavior, Behavior::Advancing);
         assert_eq!(battle.snapshot().units[0].shots_fired, 0);
@@ -978,7 +1194,7 @@ mod tests {
             let mut mover = placement(1, 0, Point { x: 2.5, y: 4.5 });
             mover.definition_id = definition_id.into();
             mover.loadout = equal_loadout.clone();
-            // Place the opposing unit beyond test-scout spotting range (18 m) from the entire route.
+            // Place the opposing unit behind the wall at x=32 so movement is isolated.
             let mut distant_foe = placement(2, 1, Point { x: 34.5, y: 4.5 });
             distant_foe.loadout = equal_loadout.clone();
             let mut battle = Battle::new(Scenario {
@@ -1010,7 +1226,7 @@ mod tests {
         let scout_ticks = run_arrival_ticks("test-scout");
         assert!(
             scout_ticks * 2 <= infantry_ticks + 4,
-            "4 m/s test-scout ({scout_ticks} ticks) should arrive roughly twice as fast as 2 m/s infantry ({infantry_ticks} ticks)"
+            "4 m/s test-scout ({scout_ticks} ticks) should arrive at least twice as fast as 1.4 m/s infantry ({infantry_ticks} ticks)"
         );
     }
 
@@ -1053,11 +1269,11 @@ mod tests {
         assert_eq!(scout_battle.snapshot().units[0].target_id, Some(2));
         assert_eq!(scout_battle.snapshot().units[0].shots_fired, 1);
 
-        // Open ground at 16.0 m: beyond infantry spotting_range (14.0 m), inside test-scout spotting_range (18.0 m).
-        let open_map = ArenaMap::flat(22, 6);
+        // Open ground at 25.0 m: beyond test-scout spotting_range (18.0 m), inside infantry spotting_range (300.0 m).
+        let open_map = ArenaMap::flat(32, 6);
         let mut scout = placement(1, 0, Point { x: 2.5, y: 3.0 });
         scout.definition_id = "test-scout".into();
-        let inf = placement(2, 1, Point { x: 18.5, y: 3.0 });
+        let inf = placement(2, 1, Point { x: 27.5, y: 3.0 });
         let mut range_battle = Battle::new(Scenario {
             map: open_map,
             seed: 1,
@@ -1070,7 +1286,7 @@ mod tests {
         .unwrap();
         range_battle.step();
         let snap = range_battle.snapshot();
-        assert_eq!(snap.units[0].target_id, Some(2));
-        assert_eq!(snap.units[1].target_id, None);
+        assert_eq!(snap.units[0].target_id, None);
+        assert_eq!(snap.units[1].target_id, Some(1));
     }
 }

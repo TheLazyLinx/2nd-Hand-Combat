@@ -15,6 +15,7 @@ pub const ENGINE_MAX_GROUP_DEPTH: usize = 8;
 pub(crate) fn overrides_finite(o: &DoctrineOverrides) -> bool {
     o.engagement_distance.is_none_or(f64::is_finite)
         && o.fallback_hp.is_none_or(f64::is_finite)
+        && o.charge_distance.is_none_or(f64::is_finite)
         && o.grenades
             .as_ref()
             .is_none_or(|g| g.max_distance.is_finite() && g.safety_margin.is_finite())
@@ -113,6 +114,22 @@ fn apply_with_provenance(
     if let Some(v) = overrides.fire_while_moving {
         effective.fire_while_moving = v;
         provenance.fire_while_moving = source.clone();
+    }
+    if let Some(v) = overrides.mission {
+        effective.mission = v;
+        provenance.mission = source.clone();
+    }
+    if let Some(v) = overrides.charge_distance {
+        effective.charge_distance = v;
+        provenance.charge_distance = source.clone();
+    }
+    if let Some(v) = overrides.bayonet {
+        effective.bayonet = v;
+        provenance.bayonet = source.clone();
+    }
+    if let Some(v) = overrides.max_shooters_per_target {
+        effective.max_shooters_per_target = v;
+        provenance.max_shooters_per_target = source.clone();
     }
 }
 
@@ -358,6 +375,7 @@ pub(crate) fn group_warnings(s: &Scenario) -> Vec<AnalysisIssue> {
 
 /// Acting-leader query (ADR 0010): returns the designated leader if alive and a direct member of
 /// `group_id`; otherwise returns the lowest unit ID among living direct members; else `None`.
+/// Surrendered and fled units count as absent (ADR 0014); for legacy units this is `hp > 0.0`.
 pub(crate) fn acting_leader(
     groups: &[GroupDefinition],
     units: &[Unit],
@@ -366,14 +384,14 @@ pub(crate) fn acting_leader(
     let group = groups.iter().find(|g| g.id == group_id)?;
     if let Some(leader_id) = group.leader {
         if units.iter().any(|u| {
-            u.vitals.hp > 0.0 && u.placement.id == leader_id && u.placement.group == Some(group_id)
+            u.can_act() && u.placement.id == leader_id && u.placement.group == Some(group_id)
         }) {
             return Some(leader_id);
         }
     }
     units
         .iter()
-        .filter(|u| u.vitals.hp > 0.0 && u.placement.group == Some(group_id))
+        .filter(|u| u.can_act() && u.placement.group == Some(group_id))
         .map(|u| u.placement.id)
         .min()
 }

@@ -21,6 +21,18 @@ pub(crate) struct ShotTrace {
     pub impact: Point,
     pub kind: ImpactKind,
     pub hit_unit_idx: Option<usize>,
+    /// Point `0.05 m` back along the round's path from the impact, and its height above ground,
+    /// used to test whether a nearby soldier is on the shooter's side of what stopped the round.
+    pub approach: Point,
+    pub approach_height: f64,
+}
+
+/// A living body the traced round passed close to before it stopped (ADR 0014 §4).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NearMiss {
+    pub unit_idx: usize,
+    /// Gap between the traced segment and the body cylinder (metres).
+    pub distance: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -30,6 +42,8 @@ pub(crate) struct ShotParams {
     pub aim_height: f64,
     pub max_range: f64,
     pub sigma_rad: f64,
+    /// Near-miss collection pad (metres); `0.0` disables collection (legacy path unchanged).
+    pub suppression_pad: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -308,13 +322,20 @@ fn first_vegetation_stop(
 /// Traces a single dispersed 3D shot from the shooter's muzzle toward `(aim_pos, aim_height)` and
 /// returns the first hit along the ray among living bodies, obstacles, ground, vegetation, or
 /// maximum trace range.
+///
+/// When `params.suppression_pad > 0`, also fills `near_misses` with bodies whose closest approach
+/// lies strictly before the final stopping point (so nobody behind the wall that stopped the round
+/// is listed), excluding the shooter and the body hit. Widening the strip never changes the hit:
+/// the cylinder test and the lower-ID tie-break are independent of visit order.
 pub(crate) fn trace_shot(
     units: &[Unit],
     spatial: &SpatialGrid,
     terrain: Terrain<'_>,
     params: ShotParams,
     rng: &mut u64,
+    near_misses: &mut Vec<NearMiss>,
 ) -> ShotTrace {
+    near_misses.clear();
     let shooter = &units[params.shooter_idx];
     let a = shooter.nav.position;
     let z0 = terrain.cache.ground_height(terrain.map, a) + shooter.def.muzzle_height;
@@ -355,6 +376,8 @@ pub(crate) fn trace_shot(
             impact: a,
             kind: ImpactKind::MaxRange,
             hit_unit_idx: None,
+            approach: a,
+            approach_height: shooter.def.muzzle_height,
         };
     }
 
@@ -390,13 +413,30 @@ pub(crate) fn trace_shot(
     }
 
     let b_clipped = map::point(a, b, best_t);
-    spatial.query_segment(a, b_clipped, 0.5, |entry| {
+    let collect = params.suppression_pad > 0.0;
+    let strip = if collect {
+        params.suppression_pad.max(0.5)
+    } else {
+        0.5
+    };
+    // Candidate near misses as (unit index, closest-approach parameter, gap); filtered below.
+    let mut candidates: [(usize, f64, f64); 64] = [(0, 0.0, 0.0); 64];
+    let mut candidate_count = 0usize;
+    spatial.query_segment(a, b_clipped, strip, |entry| {
         let idx = entry.index();
         if idx == params.shooter_idx {
             return;
         }
         let target = &units[idx];
         let g = terrain.cache.ground_height(terrain.map, entry.position);
+        if collect && target.morale.is_some() && candidate_count < candidates.len() {
+            if let Some((t_near, gap)) = closest_approach(ray, entry.position, g, target.def) {
+                if t_near < best_t - 1e-9 && gap < params.suppression_pad {
+                    candidates[candidate_count] = (idx, t_near, gap);
+                    candidate_count += 1;
+                }
+            }
+        }
         let Some(t_hit) = ray_cylinder_hit(
             ray,
             entry.position,
@@ -425,11 +465,50 @@ pub(crate) fn trace_shot(
         best_unit = None;
     }
 
+    for &(idx, t_near, gap) in &candidates[..candidate_count] {
+        if t_near < best_t - 1e-9 && Some(idx) != best_unit {
+            near_misses.push(NearMiss {
+                unit_idx: idx,
+                distance: gap,
+            });
+        }
+    }
+
+    let t_back = (best_t - 0.05 / s_max).max(0.0);
+    let approach = map::point(a, b, t_back);
+    let approach_height =
+        ray.z0 + ray.dz_total * t_back - terrain.cache.ground_height(terrain.map, approach);
     ShotTrace {
         impact: map::point(a, b, best_t),
         kind: best_kind,
         hit_unit_idx: best_unit,
+        approach,
+        approach_height,
     }
+}
+
+/// Closest approach of the ray to a body's vertical axis: returns the ray parameter (strictly
+/// after the muzzle) and the gap between the ray and the body cylinder, or `None` when the
+/// closest point lies at or behind the muzzle.
+#[inline]
+fn closest_approach(ray: RaySegment, p: Point, ground: f64, def: &UnitSpec) -> Option<(f64, f64)> {
+    let dx = ray.b.x - ray.a.x;
+    let dy = ray.b.y - ray.a.y;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq <= EPS {
+        return None;
+    }
+    let t = ((p.x - ray.a.x) * dx + (p.y - ray.a.y) * dy) / len_sq;
+    if t <= 0.0 {
+        return None;
+    }
+    let t = t.min(1.0);
+    let cx = ray.a.x + dx * t;
+    let cy = ray.a.y + dy * t;
+    let dh = (p.x - cx).hypot(p.y - cy);
+    let z = ray.z0 + ray.dz_total * t;
+    let dz = (ground - z).max(z - (ground + def.body_height)).max(0.0);
+    Some((t, (dh.hypot(dz) - def.body_radius).max(0.0)))
 }
 
 /// Computes a dispersed grenade landing point (`sigma = sigma_ang * throw_distance`).

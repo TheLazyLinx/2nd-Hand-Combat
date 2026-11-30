@@ -3,7 +3,15 @@
  * Owns session types, cloning/fingerprinting, map resizing, brush painting,
  * hit-testing, and bounds-checked entity mutations with zero Svelte/DOM/Worker imports.
  */
-import type { ArenaMap, Catalog, Point, Scenario, ScenarioDocument, Surface } from './types';
+import type {
+  ArenaMap,
+  Catalog,
+  Point,
+  Scenario,
+  ScenarioDocument,
+  ScenarioPreset,
+  Surface,
+} from './types';
 
 export type EditorTool =
   'surface' | 'raise' | 'lower' | 'set' | 'smooth' | 'obstacle' | 'select' | 'patrol' | 'soldier';
@@ -19,6 +27,7 @@ export interface EditorSettings {
   setValue: number;
   obstacleHeight: number;
   faction: number;
+  unitDefinitionId?: string;
   brushRadius: number;
   terrainOverlay: boolean;
 }
@@ -57,10 +66,24 @@ export function createSession(
     camera: null,
   };
 }
-export function blankDocument(catalog: Catalog, width = 32, height = 20): ScenarioDocument {
+/** A portable document for a built-in scenario (or an edited copy of its scenario). */
+export function presetDocument(
+  preset: ScenarioPreset,
+  scenario: Scenario = preset.scenario,
+): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 4,
+    schemaVersion: 5,
+    name: preset.name,
+    description: preset.description,
+    scenario: copy(scenario),
+  };
+}
+
+export function blankDocument(catalog: Catalog, width = 128, height = 80): ScenarioDocument {
+  return {
+    format: '2nd-hand-combat-scenario',
+    schemaVersion: 5,
     name: 'Untitled scenario',
     description: '',
     scenario: {
@@ -230,6 +253,7 @@ export function placeSoldier(
   faction: number,
   point: Point,
   catalog: Catalog,
+  definitionId: string = catalog.units[0].id,
 ): number | null {
   if (
     !scenario.factions.some((f) => f.id === faction) ||
@@ -237,13 +261,16 @@ export function placeSoldier(
   ) {
     return null;
   }
+  const resolvedDef = catalog.units.some((u) => u.id === definitionId)
+    ? definitionId
+    : catalog.units[0].id;
   const ids = new Set(scenario.units.map((u) => u.id));
   let id = 1;
   while (ids.has(id)) id++;
   scenario.units.push({
     id,
     faction,
-    definitionId: catalog.units[0].id,
+    definitionId: resolvedDef,
     position: { x: Math.floor(point.x) + 0.5, y: Math.floor(point.y) + 0.5 },
     doctrine: {},
   });

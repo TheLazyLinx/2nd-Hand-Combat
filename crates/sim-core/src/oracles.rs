@@ -201,10 +201,11 @@ fn oracle_spotting_cost(m: &ArenaMap, a: Point, b: Point) -> f64 {
 }
 
 fn oracle_exposure(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> f64 {
+    let range = crate::definitions::default_unit_spec().spotting_range;
     let d = a.distance(b);
-    let detectable = d <= 14.0
+    let detectable = d <= range
         && oracle_visible(m, a, b, 1.6, 1.6)
-        && (revealed || d <= 2.0 || oracle_spotting_cost(m, a, b) <= 14.0 + EPS);
+        && (revealed || d <= 2.0 || oracle_spotting_cost(m, a, b) <= range + EPS);
     if !detectable {
         return 0.0;
     }
@@ -545,14 +546,71 @@ fn geometry_queries_match_reference_oracles_across_presets_and_generated_maps() 
     }
 }
 
-#[test]
-fn search_matches_reference_oracle_for_fastest_protected_and_targeted_queries() {
+/// Extracts a representative sub-window from a large preset map so full-grid unoptimized
+/// Dijkstra reference checks cover every preset's terrain features in debug test runs.
+fn crop_map(m: &ArenaMap, x0: u32, y0: u32, w: u32, h: u32) -> ArenaMap {
+    let mut surfaces = Vec::with_capacity((w * h) as usize);
+    for y in y0..y0 + h {
+        let row = (y * m.width) as usize;
+        surfaces.extend_from_slice(&m.surfaces[row + x0 as usize..row + (x0 + w) as usize]);
+    }
+    let mut elevations = Vec::with_capacity(((w + 1) * (h + 1)) as usize);
+    let stride = (m.width + 1) as usize;
+    for y in y0..=y0 + h {
+        let row = y as usize * stride;
+        elevations.extend_from_slice(&m.elevations[row + x0 as usize..=row + (x0 + w) as usize]);
+    }
+    let mut obstacles = Vec::new();
+    for o in &m.obstacles {
+        let ox0 = o.x.max(x0);
+        let oy0 = o.y.max(y0);
+        let ox1 = o.x.saturating_add(o.width).min(x0 + w);
+        let oy1 = o.y.saturating_add(o.height).min(y0 + h);
+        if ox0 < ox1 && oy0 < oy1 {
+            obstacles.push(Obstacle {
+                x: ox0 - x0,
+                y: oy0 - y0,
+                width: ox1 - ox0,
+                height: oy1 - oy0,
+                height_metres: o.height_metres,
+            });
+        }
+    }
+    ArenaMap {
+        width: w,
+        height: h,
+        surfaces,
+        elevations,
+        obstacles,
+        patrol: vec![],
+    }
+}
+
+fn oracle_search_maps(gen_seed: u64) -> Vec<(String, ArenaMap)> {
     let mut maps: Vec<(String, ArenaMap)> = catalog()
         .maps
         .into_iter()
-        .map(|preset| (preset.name, preset.map))
+        .map(|preset| {
+            let (x0, y0) = match preset.id.as_str() {
+                "training" => (50, 26),
+                "ridge" => (52, 22),
+                "woodland" => (42, 22),
+                _ => (0, 0),
+            };
+            let cropped = crop_map(&preset.map, x0, y0, 24, 16);
+            (format!("{} (24x16 crop)", preset.name), cropped)
+        })
         .collect();
-    maps.push(("generated-14x10".into(), generated_test_map(303, 14, 10)));
+    maps.push((
+        "generated-14x10".into(),
+        generated_test_map(gen_seed, 14, 10),
+    ));
+    maps
+}
+
+#[test]
+fn search_matches_reference_oracle_for_fastest_protected_and_targeted_queries() {
+    let maps = oracle_search_maps(303);
 
     for (name, m) in &maps {
         let start = Point { x: 2.5, y: 2.5 };
@@ -626,12 +684,7 @@ fn search_matches_reference_oracle_for_fastest_protected_and_targeted_queries() 
 
 #[test]
 fn astar_single_goal_matches_dijkstra_oracle_costs_across_presets_and_generated_maps() {
-    let mut maps: Vec<(String, ArenaMap)> = catalog()
-        .maps
-        .into_iter()
-        .map(|preset| (preset.name, preset.map))
-        .collect();
-    maps.push(("generated-14x10".into(), generated_test_map(404, 14, 10)));
+    let maps = oracle_search_maps(404);
 
     for (name, m) in &maps {
         let cache = crate::terrain::TerrainCache::new(m);
@@ -680,6 +733,7 @@ fn astar_single_goal_matches_dijkstra_oracle_costs_across_presets_and_generated_
                 threats: &threat_infos,
                 preference: pref,
                 revealed,
+                coarse_risk: false,
             };
             for goal in goals {
                 scratch.run_astar(terrain, &params, goal);
@@ -722,4 +776,81 @@ fn single_pass_advance_toward_matches_whole_segment_validity_and_travel_time() {
     let (end, spent) = map::advance_toward_t(terrain, a, mid, expected + 1.0, SPEED);
     assert_eq!(end, mid);
     assert!((spent - expected).abs() < 1e-9);
+}
+
+/// The pre-merge production `map::breaks` (multiply by the inverse, sort, dedup), frozen so the
+/// merged builder can be checked bit for bit (ADR 0016 §7 amendment).
+fn sorted_breaks_reference(m: &ArenaMap, a: Point, b: Point) -> Vec<f64> {
+    let mut ts = vec![0.0, 1.0];
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let interior = |t: &f64| *t > EPS && *t < 1.0 - EPS;
+    if dx.abs() > EPS {
+        let inv = 1.0 / dx;
+        let x0 = a.x.min(b.x).floor().max(0.0) as u32;
+        let x1 = a.x.max(b.x).ceil().min(m.width as f64) as u32;
+        ts.extend((x0..=x1).map(|x| (x as f64 - a.x) * inv).filter(interior));
+    }
+    if dy.abs() > EPS {
+        let inv = 1.0 / dy;
+        let y0 = a.y.min(b.y).floor().max(0.0) as u32;
+        let y1 = a.y.max(b.y).ceil().min(m.height as f64) as u32;
+        ts.extend((y0..=y1).map(|y| (y as f64 - a.y) * inv).filter(interior));
+    }
+    if (dx - dy).abs() > EPS {
+        let inv = 1.0 / (dx - dy);
+        let d0 = (a.x - a.y).min(b.x - b.y).floor() as i32;
+        let d1 = (a.x - a.y).max(b.x - b.y).ceil() as i32;
+        ts.extend(
+            (d0..=d1)
+                .map(|k| (k as f64 - (a.x - a.y)) * inv)
+                .filter(interior),
+        );
+    }
+    ts.sort_by(|a, b| a.total_cmp(b));
+    ts.dedup_by(|a, b| (*a - *b).abs() < EPS);
+    ts
+}
+
+#[test]
+fn merged_breaks_are_bit_identical_to_sorted_breaks() {
+    let m = ArenaMap::flat(384, 256);
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = |scale: f64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64 * scale
+    };
+    let mut cases = vec![
+        // Axis-aligned, diagonal, zero-length, and grid-exact segments.
+        (Point { x: 10.5, y: 10.5 }, Point { x: 310.5, y: 10.5 }),
+        (Point { x: 10.5, y: 10.5 }, Point { x: 10.5, y: 250.5 }),
+        (Point { x: 5.0, y: 5.0 }, Point { x: 250.0, y: 250.0 }),
+        (Point { x: 7.25, y: 3.5 }, Point { x: 7.25, y: 3.5 }),
+        (Point { x: 1.0, y: 2.0 }, Point { x: 3.0, y: 0.0 }),
+    ];
+    for _ in 0..2_000 {
+        let a = Point {
+            x: next(384.0),
+            y: next(256.0),
+        };
+        let b = Point {
+            x: next(384.0),
+            y: next(256.0),
+        };
+        cases.push((a, b));
+    }
+    for (a, b) in cases {
+        let merged: Vec<u64> = map::breaks(&m, a, b)
+            .as_slice()
+            .iter()
+            .map(|t| t.to_bits())
+            .collect();
+        let sorted: Vec<u64> = sorted_breaks_reference(&m, a, b)
+            .iter()
+            .map(|t| t.to_bits())
+            .collect();
+        assert_eq!(merged, sorted, "breaks differ for {a:?} -> {b:?}");
+    }
 }

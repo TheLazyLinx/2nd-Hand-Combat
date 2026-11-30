@@ -8,8 +8,16 @@
 import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
 import { resolveUnitDoctrineLocal } from '../doctrine';
-import { factionColor, unitDefinition } from '../factions';
-import type { Catalog, ImpactKind, ImpactSource, Point, Scenario } from '../types';
+import { factionColor, heldWeaponRange, unitDefinition } from '../factions';
+import type {
+  Behavior,
+  Catalog,
+  ImpactKind,
+  ImpactSource,
+  MoraleStateKind,
+  Point,
+  Scenario,
+} from '../types';
 import { ContactsLayer } from './contacts-layer';
 import type { MapView } from './map-view';
 
@@ -32,6 +40,11 @@ interface UnitView {
   hp: number;
   maxHp: number;
   hasState: boolean;
+  dead: boolean;
+  surrendered: boolean;
+  prone: boolean;
+  moraleState: MoraleStateKind | null;
+  behavior: Behavior | null;
   hiddenByFog: boolean;
   visible: boolean;
 }
@@ -144,7 +157,30 @@ export class BattleLayer {
       if (view.id === this.selectedId) {
         this.hpLayer.circle(view.x, view.y, 0.48).stroke({ color: 0xf6e3ad, width: 0.07 });
       }
-      if (this.showHp && view.hasState) {
+      if (view.hasState && !view.dead) {
+        if (view.surrendered) {
+          this.hpLayer
+            .circle(view.x, view.y, 0.38)
+            .stroke({ color: 0xf4f0e4, width: 0.06, alpha: 0.9 });
+        } else if (view.moraleState === 'broken' || view.behavior === 'routing') {
+          this.hpLayer
+            .circle(view.x, view.y, 0.4)
+            .stroke({ color: 0xd94b3d, width: 0.06, alpha: 0.9 });
+        } else if (view.moraleState === 'pinned' || view.behavior === 'pinned') {
+          this.hpLayer
+            .circle(view.x, view.y, 0.39)
+            .stroke({ color: 0xe08b36, width: 0.06, alpha: 0.9 });
+        } else if (view.behavior === 'charging' || view.behavior === 'melee') {
+          this.hpLayer
+            .circle(view.x, view.y, 0.41)
+            .stroke({ color: 0xeef4fa, width: 0.06, alpha: 0.9 });
+        } else if (view.moraleState === 'shaken') {
+          this.hpLayer
+            .circle(view.x, view.y, 0.37)
+            .stroke({ color: 0xd9a74a, width: 0.05, alpha: 0.75 });
+        }
+      }
+      if (this.showHp && view.hasState && !view.surrendered) {
         const ratio = Math.max(0, Math.min(1, view.hp / view.maxHp));
         this.hpLayer.rect(view.x - 0.4, view.y - 0.65, 0.8, 0.09).fill(0x302f25);
         this.hpLayer.rect(view.x - 0.4, view.y - 0.65, 0.8 * ratio, 0.09).fill(0xe4c77e);
@@ -203,24 +239,38 @@ export class BattleLayer {
       let stateY = placement.position.y;
       let stateHp = 0;
       let stateDead = false;
+      let stateSurrendered = false;
+      let stateProne = false;
+      let stateMorale: MoraleStateKind | null = null;
+      let stateBehavior: Behavior | null = null;
 
       if (compact) {
         const idx = compact.indexOf(placement.id);
         if (idx !== undefined) {
-          hasState = true;
+          const behavior = compact.behavior(idx);
+          // Fled soldiers have left the battlefield and are no longer drawn.
+          hasState = behavior !== 'fled';
           stateX = compact.x(idx);
           stateY = compact.y(idx);
           stateHp = compact.hp(idx);
-          stateDead = compact.behavior(idx) === 'dead';
+          stateDead = behavior === 'dead';
+          stateSurrendered = behavior === 'surrendered';
+          stateProne = !stateDead && compact.prone(idx);
+          stateMorale = compact.moraleState(idx);
+          stateBehavior = behavior;
         }
       } else if (snapshots) {
         const st = snapshots.get(placement.id);
         if (st) {
-          hasState = true;
+          hasState = st.behavior !== 'fled';
           stateX = st.position.x;
           stateY = st.position.y;
           stateHp = st.hp;
           stateDead = st.behavior === 'dead';
+          stateSurrendered = st.behavior === 'surrendered';
+          stateProne = !stateDead && st.morale?.stance === 'prone';
+          stateMorale = st.morale?.state ?? null;
+          stateBehavior = st.behavior;
         }
       }
 
@@ -250,6 +300,11 @@ export class BattleLayer {
           hp: stateHp,
           maxHp: unitMaxHp,
           hasState,
+          dead: stateDead,
+          surrendered: stateSurrendered,
+          prone: stateProne,
+          moraleState: stateMorale,
+          behavior: stateBehavior,
           hiddenByFog,
           visible: !hiddenByFog,
         };
@@ -261,6 +316,12 @@ export class BattleLayer {
       if (view.textureColor !== textureColor) {
         view.textureColor = textureColor;
         view.sprite.texture = this.unitTexture(textureColor);
+      }
+      view.sprite.alpha = stateSurrendered ? 0.65 : 1;
+      if (stateProne) {
+        view.sprite.scale.set(0.011, 0.007);
+      } else {
+        view.sprite.scale.set(0.01, 0.01);
       }
       if (!snapshot) {
         view.from.x = placement.position.x;
@@ -287,6 +348,11 @@ export class BattleLayer {
       view.hp = stateHp;
       view.maxHp = unitMaxHp;
       view.hasState = hasState;
+      view.dead = stateDead;
+      view.surrendered = stateSurrendered;
+      view.prone = stateProne;
+      view.moraleState = stateMorale;
+      view.behavior = stateBehavior;
       view.hiddenByFog = hiddenByFog;
       this.syncUnitVisibility(view, showLabels);
     }
@@ -301,7 +367,12 @@ export class BattleLayer {
         selection,
         catalog.defaultDoctrine,
       ).effective.engagementDistance;
-      this.range.circle(selection.position.x, selection.position.y, effectiveEngagement).stroke({
+      const weaponRange = heldWeaponRange(catalog, scenario, selection);
+      const displayRange =
+        weaponRange !== undefined
+          ? Math.min(effectiveEngagement, weaponRange)
+          : effectiveEngagement;
+      this.range.circle(selection.position.x, selection.position.y, displayRange).stroke({
         color: factionColor(scenario.factions, selection.faction),
         alpha: 0.45,
         width: 0.06,
@@ -374,6 +445,19 @@ export class BattleLayer {
           .circle(e.impact.x, e.impact.y, radius)
           .fill({ color, alpha: 0.22 * alpha })
           .stroke({ color, width: 0.1, alpha: 0.9 * alpha });
+        continue;
+      }
+      if (e.source === 'melee') {
+        const color = e.kind === 'parried' ? 0xdbe7f2 : e.friendlyFire ? 0xff4f3d : 0xd94b3d;
+        if (e.origin !== null) {
+          this.effects
+            .moveTo(e.origin.x, e.origin.y)
+            .lineTo(e.impact.x, e.impact.y)
+            .stroke({ color: 0xe6edf2, width: 0.09, alpha: 0.85 * alpha });
+        }
+        this.effects
+          .circle(e.impact.x, e.impact.y, e.kind === 'parried' ? 0.2 : 0.28)
+          .stroke({ color, width: 0.08, alpha: 0.95 * alpha });
         continue;
       }
       const tracerColor = e.friendlyFire ? 0xff6b57 : e.kind === 'soldier' ? 0xffe08a : 0xf4e3b2;

@@ -41,7 +41,7 @@
       </strong><small>FACTION {String(side + 1).padStart(2, '0')}</small>
     </div>
     <span>
-      {roster.length} / {catalog?.maxPerFaction ?? 8}
+      {roster.length} / {catalog?.maxPerFaction ?? '—'}
     </span>
   </div>
   {#each roster as unit (unit.id)}
@@ -78,7 +78,7 @@
     <button
       class="add"
       data-testid={`add-soldier-${faction.id}`}
-      disabled={busy || roster.length >= (catalog?.maxPerFaction ?? 8)}
+      disabled={busy || !catalog || roster.length >= catalog.maxPerFaction}
       onclick={onAdd}
     >
       + <span>Add soldier</span>

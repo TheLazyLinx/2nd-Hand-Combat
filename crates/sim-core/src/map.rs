@@ -16,22 +16,23 @@ use crate::terrain::TerrainCache;
 pub(crate) const UNIT_RADIUS: f64 = 0.25;
 pub(crate) const EPS: f64 = 1e-9;
 
+/// Inline break-point capacity: covers sight lines of a few hundred metres (a 300 m ray crosses
+/// about 600 grid, row, and diagonal lines) without touching the heap (ADR 0016 §7).
+const CUTS_INLINE: usize = 1024;
+
 /// Stack-backed sorted break points along a segment; avoids heap allocation for normal ray lengths.
 pub(crate) struct Cuts {
-    inline: [f64; 96],
+    inline: [f64; CUTS_INLINE],
     len: usize,
     overflow: Vec<f64>,
 }
 
 impl Cuts {
     #[inline]
-    fn new() -> Self {
-        let mut inline = [0.0; 96];
-        inline[0] = 0.0;
-        inline[1] = 1.0;
+    fn empty() -> Self {
         Self {
-            inline,
-            len: 2,
+            inline: [0.0; CUTS_INLINE],
+            len: 0,
             overflow: Vec::new(),
         }
     }
@@ -52,10 +53,10 @@ impl Cuts {
         }
     }
 
-    fn sort_and_dedup(&mut self) {
+    /// Removes near-duplicates (within `EPS`) from an ascending sequence, keeping the first.
+    fn dedup_sorted(&mut self) {
         if self.overflow.is_empty() {
             let slice = &mut self.inline[..self.len];
-            slice.sort_by(|a, b| a.total_cmp(b));
             if self.len > 1 {
                 let mut write = 1usize;
                 for read in 1..self.len {
@@ -67,7 +68,6 @@ impl Cuts {
                 self.len = write;
             }
         } else {
-            self.overflow.sort_by(|a, b| a.total_cmp(b));
             self.overflow.dedup_by(|a, b| (*a - *b).abs() < EPS);
         }
     }
@@ -156,45 +156,119 @@ pub(crate) fn ground_height(m: &ArenaMap, p: Point) -> f64 {
     }
 }
 
+/// One family of grid lines (`x = k`, `y = k`, or `x - y = k`) crossed by a segment, yielding
+/// their parameters `t = (k - origin) * inv` in ascending order.
+struct Lines {
+    next: i64,
+    last: i64,
+    step: i64,
+    origin: f64,
+    inv: f64,
+}
+
+impl Lines {
+    /// Lines `lo..=hi` when the segment's delta along this family exceeds `EPS`, else none.
+    fn new(lo: i64, hi: i64, origin: f64, delta: f64) -> Self {
+        if delta.abs() <= EPS {
+            return Self {
+                next: 1,
+                last: 0,
+                step: 1,
+                origin,
+                inv: 0.0,
+            };
+        }
+        let inv = 1.0 / delta;
+        // `(k - origin) * inv` is monotone in `k`: ascending for `inv > 0`, so walk upward.
+        let (next, last, step) = if inv > 0.0 { (lo, hi, 1) } else { (hi, lo, -1) };
+        Self {
+            next,
+            last,
+            step,
+            origin,
+            inv,
+        }
+    }
+
+    #[inline]
+    fn peek(&self) -> Option<f64> {
+        let done = if self.step > 0 {
+            self.next > self.last
+        } else {
+            self.next < self.last
+        };
+        if done {
+            None
+        } else {
+            Some((self.next as f64 - self.origin) * self.inv)
+        }
+    }
+
+    #[inline]
+    fn bump(&mut self) {
+        self.next += self.step;
+    }
+}
+
 // Split at every grid line and diagonal: ground and surface are linear/constant in each interval.
+// The three families are already ordered along the segment, so a three-way merge yields the
+// sorted cut list directly (identical to sorting all cuts; ADR 0016 §7 amendment).
 pub(crate) fn breaks(m: &ArenaMap, a: Point, b: Point) -> Cuts {
-    let mut ts = Cuts::new();
+    let mut ts = Cuts::empty();
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    if dx.abs() > EPS {
-        let inv_dx = 1.0 / dx;
-        let x0 = a.x.min(b.x).floor().max(0.0) as u32;
-        let x1 = a.x.max(b.x).ceil().min(m.width as f64) as u32;
-        for x in x0..=x1 {
-            let t = (x as f64 - a.x) * inv_dx;
-            if t > EPS && t < 1.0 - EPS {
-                ts.push(t);
+    let mut x_lines = Lines::new(
+        a.x.min(b.x).floor().max(0.0) as u32 as i64,
+        a.x.max(b.x).ceil().min(m.width as f64) as u32 as i64,
+        a.x,
+        dx,
+    );
+    let mut y_lines = Lines::new(
+        a.y.min(b.y).floor().max(0.0) as u32 as i64,
+        a.y.max(b.y).ceil().min(m.height as f64) as u32 as i64,
+        a.y,
+        dy,
+    );
+    let mut diagonals = Lines::new(
+        (a.x - a.y).min(b.x - b.y).floor() as i32 as i64,
+        (a.x - a.y).max(b.x - b.y).ceil() as i32 as i64,
+        a.x - a.y,
+        dx - dy,
+    );
+    ts.push(0.0);
+    loop {
+        let (tx, ty, td) = (x_lines.peek(), y_lines.peek(), diagonals.peek());
+        let mut best = f64::INFINITY;
+        let mut family = 3;
+        for (i, t) in [tx, ty, td].into_iter().enumerate() {
+            if let Some(t) = t {
+                if t < best {
+                    best = t;
+                    family = i;
+                }
             }
         }
-    }
-    if dy.abs() > EPS {
-        let inv_dy = 1.0 / dy;
-        let y0 = a.y.min(b.y).floor().max(0.0) as u32;
-        let y1 = a.y.max(b.y).ceil().min(m.height as f64) as u32;
-        for y in y0..=y1 {
-            let t = (y as f64 - a.y) * inv_dy;
-            if t > EPS && t < 1.0 - EPS {
-                ts.push(t);
+        match family {
+            0 => x_lines.bump(),
+            1 => y_lines.bump(),
+            2 => diagonals.bump(),
+            _ => break,
+        }
+        if best >= 1.0 - EPS {
+            // Every remaining cut in this family lies past the segment end.
+            match family {
+                0 => x_lines.next = x_lines.last + x_lines.step,
+                1 => y_lines.next = y_lines.last + y_lines.step,
+                _ => diagonals.next = diagonals.last + diagonals.step,
             }
+            continue;
+        }
+        if best > EPS {
+            ts.push(best);
         }
     }
-    if (dx - dy).abs() > EPS {
-        let inv_d = 1.0 / (dx - dy);
-        let d0 = (a.x - a.y).min(b.x - b.y).floor() as i32;
-        let d1 = (a.x - a.y).max(b.x - b.y).ceil() as i32;
-        for k in d0..=d1 {
-            let t = (k as f64 - (a.x - a.y)) * inv_d;
-            if t > EPS && t < 1.0 - EPS {
-                ts.push(t);
-            }
-        }
-    }
-    ts.sort_and_dedup();
+    ts.push(1.0);
+    ts.dedup_sorted();
     ts
 }
 
@@ -460,7 +534,8 @@ pub(crate) fn detectable_t(
     revealed: bool,
 ) -> bool {
     let distance = a.distance(b);
-    let spotting_range = observer.spotting_range;
+    // Conspicuity scales the observer's budget against this target (`* 1.0` for legacy).
+    let spotting_range = observer.spotting_range * target.conspicuity;
     if distance > spotting_range {
         return false;
     }
@@ -502,7 +577,7 @@ pub(crate) fn exposure_t(
     revealed: bool,
 ) -> f64 {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range;
+    let spotting_range = shooter.spotting_range * target.conspicuity;
     if distance > spotting_range {
         return 0.0;
     }
@@ -545,7 +620,7 @@ pub(crate) fn shot_aim_height_t(
     revealed: bool,
 ) -> Option<f64> {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range;
+    let spotting_range = shooter.spotting_range * target.conspicuity;
     if distance > spotting_range {
         return None;
     }
@@ -914,19 +989,20 @@ mod tests {
     }
     #[test]
     fn foliage_cost_and_reveal_preserve_physical_sight() {
-        let mut m = ArenaMap::flat(16, 3);
+        let mut m = ArenaMap::flat(120, 3);
         m.surfaces.fill(Surface::Woodland);
-        assert!(!detectable(&m, p(1.0, 1.5), p(8.0, 1.5), false));
-        assert!(detectable(&m, p(1.0, 1.5), p(8.0, 1.5), true));
+        // 104 m through Woodland (x3 = 312 > 300 m spotting) is concealed unless revealed.
+        assert!(!detectable(&m, p(1.0, 1.5), p(105.0, 1.5), false));
+        assert!(detectable(&m, p(1.0, 1.5), p(105.0, 1.5), true));
         assert!(detectable(&m, p(1.0, 1.5), p(2.5, 1.5), false));
         m.obstacles.push(Obstacle {
-            x: 4,
+            x: 50,
             y: 1,
             width: 1,
             height: 1,
             height_metres: 3.0,
         });
-        assert!(!detectable(&m, p(1.0, 1.5), p(8.0, 1.5), true));
+        assert!(!detectable(&m, p(1.0, 1.5), p(105.0, 1.5), true));
     }
     #[test]
     fn swept_radius_and_segment_speed_are_applied() {
@@ -942,9 +1018,12 @@ mod tests {
         assert!(travel_time(&m, p(1.0, 0.75), p(6.0, 0.75)).is_some());
         m.surfaces.fill(Surface::Road);
         let t = travel_time(&m, p(1.0, 3.0), p(6.0, 3.0)).unwrap();
-        assert!((t - 5.0 / (2.0 * 1.15)).abs() < 1e-8);
+        assert!((t - 5.0 / (crate::definitions::SPEED * 1.15)).abs() < 1e-8);
         let (end, spent) = advance_toward(&m, p(1.0, 3.0), p(6.0, 3.0), 1.0);
-        assert!((end.x - 3.3).abs() < 1e-8 && (spent - 1.0).abs() < 1e-8);
+        assert!(
+            (end.x - (1.0 + crate::definitions::SPEED * 1.15)).abs() < 1e-8
+                && (spent - 1.0).abs() < 1e-8
+        );
     }
     #[test]
     fn steep_slope_cannot_be_crossed() {
@@ -956,9 +1035,10 @@ mod tests {
     }
     #[test]
     fn exact_detection_limit_across_grid_corners() {
-        let m = ArenaMap::flat(20, 20);
+        let range = crate::definitions::default_unit_spec().spotting_range;
+        let m = ArenaMap::flat(250, 250);
         let a = p(1.0, 1.0);
-        let b = p(1.0 + 14.0 / 2.0_f64.sqrt(), 1.0 + 14.0 / 2.0_f64.sqrt());
+        let b = p(1.0 + range / 2.0_f64.sqrt(), 1.0 + range / 2.0_f64.sqrt());
         assert!(detectable(&m, a, b, false));
         assert!(!detectable(&m, a, p(b.x + 0.01, b.y + 0.01), false));
     }
@@ -1073,10 +1153,11 @@ mod tests {
         }
         let a = p(1.5, 0.5);
         let b = p(2.5, 0.5);
-        let expected = 0.5 / (2.0 * 1.15) + 0.5 / (2.0 * 0.6);
+        let speed = crate::definitions::SPEED;
+        let expected = 0.5 / (speed * 1.15) + 0.5 / (speed * 0.6);
         assert!((travel_time(&m, a, b).unwrap() - expected).abs() < 1e-8);
-        let (q, used) = advance_toward(&m, a, b, 0.5 / (2.0 * 1.15));
-        assert!((q.x - 2.0).abs() < 1e-8 && (used - 0.5 / (2.0 * 1.15)).abs() < 1e-8);
+        let (q, used) = advance_toward(&m, a, b, 0.5 / (speed * 1.15));
+        assert!((q.x - 2.0).abs() < 1e-8 && (used - 0.5 / (speed * 1.15)).abs() < 1e-8);
         let (q, used) = advance_toward(&m, a, b, 10.0);
         assert_eq!(q, b);
         assert!((used - expected).abs() < 1e-8);

@@ -7,7 +7,9 @@
 
 use crate::{
     definitions::{unit_spec, UnitSpec, WeaponId, TUNING},
-    inventory::Inventory,
+    inventory::{Inventory, ItemId},
+    melee::MeleeState,
+    morale::MoraleState,
     navigation::Route,
     types::*,
 };
@@ -271,6 +273,17 @@ pub(crate) struct WeaponState {
     pub entry_id: u32,
     pub weapon: WeaponId,
     pub cooldown: u32,
+    /// Bayonet fixed (or being fixed) on this weapon (ADR 0015).
+    pub bayonet: Option<ItemId>,
+    /// Tick from which the fixed bayonet is ready.
+    pub bayonet_ready: u32,
+    /// Rounds in the magazine (ADR 0016 §3); unused for magazine-less weapons.
+    pub loaded: u32,
+    /// A per-round reload with setup (revolver cylinder open) is in progress: the weapon cannot
+    /// fire until it is full or carried rounds run out (ADR 0017 §4).
+    pub reload_in_progress: bool,
+    /// Tick when the active reload timed action finishes (for live UI readout).
+    pub reload_until: u32,
 }
 
 #[derive(Clone)]
@@ -281,6 +294,10 @@ pub(crate) struct CombatState {
     pub action_cooldown: u32,
     pub revealed_until: u32,
     pub last_medical: Option<u32>,
+    /// Drawn blade and the tick it is fully drawn (ADR 0017 §2); `None` = firearm in use.
+    pub blade: Option<(ItemId, u32)>,
+    /// Unit ID of the last target fired at and the tick of that shot (`maxShootersPerTarget`).
+    pub fire_target: Option<(u32, u32)>,
 }
 
 impl CombatState {
@@ -292,6 +309,11 @@ impl CombatState {
                 entry_id,
                 weapon,
                 cooldown: 0,
+                bayonet: None,
+                bayonet_ready: 0,
+                loaded: 0,
+                reload_in_progress: false,
+                reload_until: 0,
             })
             .collect();
         Self {
@@ -301,6 +323,8 @@ impl CombatState {
             action_cooldown: 0,
             revealed_until: 0,
             last_medical: None,
+            blade: None,
+            fire_target: None,
         }
     }
 
@@ -352,7 +376,11 @@ pub(crate) struct Unit {
     pub placement: UnitPlacement,
     /// Flat resolved doctrine (game default -> faction -> ancestor groups -> unit), computed once at battle start.
     pub doctrine: Doctrine,
+    /// Current body/posture spec used by every sight, shot, and movement query. Equals
+    /// `standing_def` unless the unit is prone (ADR 0014 §8).
     pub def: &'static UnitSpec,
+    /// The unit type's standing spec (resolved from `placement.definition_id`).
+    pub standing_def: &'static UnitSpec,
     pub vitals: Vitals,
     pub nav: NavigationState,
     pub perception: PerceptionMemory,
@@ -360,9 +388,53 @@ pub(crate) struct Unit {
     pub sustainment: SustainmentState,
     pub inventory: Inventory,
     pub needs_decision: bool,
+    /// Morale state (ADR 0014); `None` when the unit type has no `MoraleSpec`.
+    pub morale: Option<MoraleState>,
+    /// Close-combat state (ADR 0015); stays default for units that never strike.
+    pub melee: MeleeState,
 }
 
 impl Unit {
+    /// Alive and still on the battlefield (not fled). Equals `hp > 0.0` without morale.
+    #[inline]
+    pub(crate) fn is_present(&self) -> bool {
+        self.vitals.hp > 0.0 && self.morale.as_ref().is_none_or(|m| !m.fled)
+    }
+
+    /// Alive, present, and not surrendered: may perceive, decide, move, and act.
+    /// Equals `hp > 0.0` without morale.
+    #[inline]
+    pub(crate) fn can_act(&self) -> bool {
+        self.vitals.hp > 0.0
+            && self
+                .morale
+                .as_ref()
+                .is_none_or(|m| !m.fled && !m.surrendered)
+    }
+
+    #[inline]
+    pub(crate) fn is_surrendered(&self) -> bool {
+        self.morale.as_ref().is_some_and(|m| m.surrendered)
+    }
+
+    #[inline]
+    pub(crate) fn is_fled(&self) -> bool {
+        self.morale.as_ref().is_some_and(|m| m.fled)
+    }
+
+    #[inline]
+    pub(crate) fn is_broken(&self) -> bool {
+        self.morale
+            .as_ref()
+            .is_some_and(|m| m.band == crate::morale::Band::Broken)
+    }
+
+    /// Combat-effective for victory evaluation: can act and is not Broken (ADR 0014 §11).
+    #[inline]
+    pub(crate) fn is_combat_effective(&self) -> bool {
+        self.can_act() && !self.is_broken()
+    }
+
     #[inline]
     pub(crate) fn is_low_hp(&self) -> bool {
         self.vitals.hp <= self.vitals.max_hp * self.doctrine.fallback_hp / 100.0
@@ -373,18 +445,15 @@ impl Unit {
         crate::sustainment::factor(self.sustainment.nutrition, self.sustainment.hydration)
     }
 
-    /// True when the unit's currently equipped weapon has zero ammunition remaining.
+    /// True when the unit's currently equipped weapon has zero ammunition remaining
+    /// (loaded plus carried; equals the carried count for magazine-less weapons).
     pub(crate) fn is_out_of_ammo(&self) -> bool {
-        self.inventory
-            .held_weapon_spec()
-            .is_some_and(|weapon| self.inventory.count_item(weapon.ammo_item) == 0)
+        self.inventory.held_weapon_spec().is_some() && crate::magazine::rounds_available(self) == 0
     }
 
     /// True when the unit's currently equipped weapon still has ammunition available.
     pub(crate) fn has_weapon_ammo(&self) -> bool {
-        self.inventory
-            .held_weapon_spec()
-            .is_some_and(|weapon| self.inventory.count_item(weapon.ammo_item) > 0)
+        self.inventory.held_weapon_spec().is_some() && crate::magazine::rounds_available(self) > 0
     }
 
     /// Effective engagement distance capped by the currently held weapon's range.
@@ -400,6 +469,57 @@ impl Unit {
         self.is_low_hp()
             || (self.is_out_of_ammo()
                 && self.doctrine.out_of_ammo_behavior == OutOfAmmoBehavior::Withdraw)
+    }
+
+    /// Live weapon, magazine, reload, bayonet, and blade readout for snapshots (Phase 18).
+    pub(crate) fn weapon_status_snapshot(&self, tick: u32) -> Option<WeaponStatusSnapshot> {
+        let held = self.inventory.held_weapon_entry();
+        if held.is_none() && self.combat.blade.is_none() {
+            return None;
+        }
+        let (blade_drawn, ready_item_id, blade_switching) =
+            if let Some((blade_item, ready_tick)) = self.combat.blade {
+                (
+                    true,
+                    Some(crate::inventory::item_spec(blade_item).id.to_owned()),
+                    tick < ready_tick,
+                )
+            } else {
+                (
+                    false,
+                    held.and_then(|(_, wid)| {
+                        crate::inventory::weapon_item(wid).map(|s| s.id.to_owned())
+                    }),
+                    false,
+                )
+            };
+        let (magazine_loaded, magazine_capacity, reloading, fixed_bayonet, bayonet_switching) =
+            if let Some((entry_id, weapon_id)) = held {
+                let mag = crate::definitions::weapon_spec(weapon_id).magazine;
+                let state = self.combat.weapons.iter().find(|w| w.entry_id == entry_id);
+                let loaded = mag.and_then(|_| state.map(|s| s.loaded));
+                let capacity = mag.map(|m| m.capacity);
+                let reloading = mag.is_some()
+                    && !blade_drawn
+                    && state.is_some_and(|s| s.reload_in_progress || tick < s.reload_until);
+                let bayonet = state.and_then(|s| {
+                    s.bayonet
+                        .map(|b| crate::inventory::item_spec(b).id.to_owned())
+                });
+                let fixing = state.is_some_and(|s| s.bayonet.is_some() && tick < s.bayonet_ready);
+                (loaded, capacity, reloading, bayonet, fixing)
+            } else {
+                (None, None, false, None, false)
+            };
+        Some(WeaponStatusSnapshot {
+            ready_item_id,
+            blade_drawn,
+            magazine_loaded,
+            magazine_capacity,
+            reloading,
+            fixed_bayonet,
+            switching: blade_switching || bayonet_switching,
+        })
     }
 
     pub(crate) fn from_placement(
@@ -434,7 +554,7 @@ impl Unit {
             }
         };
         let combat = CombatState::from_inventory(&inventory);
-        Ok(Self {
+        let mut unit = Self {
             vitals: Vitals {
                 hp: def.max_hp,
                 max_hp: def.max_hp,
@@ -456,10 +576,15 @@ impl Unit {
             },
             inventory,
             def,
+            standing_def: def,
             doctrine,
             placement,
             needs_decision: true,
-        })
+            morale: def.morale.map(MoraleState::new),
+            melee: MeleeState::default(),
+        };
+        crate::magazine::fill_at_start(&mut unit);
+        Ok(unit)
     }
 
     #[cfg(test)]

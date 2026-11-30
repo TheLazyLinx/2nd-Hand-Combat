@@ -2,7 +2,7 @@
 //! bounded search cost/radius, and marks unreachable memories investigated so units never stall.
 
 use super::{Decision, DecisionContext};
-use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*};
+use crate::{map, navigation::SearchScratch, types::*};
 
 pub(crate) enum InvestigateOutcome {
     Decision(Decision),
@@ -23,13 +23,21 @@ pub(crate) fn propose(
     }
 
     let params = ctx.search_params();
-    if map::clear_t(
-        ctx.terrain,
-        me.nav.position,
-        memory.position,
-        me.def,
-        memory.def,
-    ) {
+    // Option W: a `hold` soldier only looks within its hold radius (the mission filter would
+    // discard anything farther), with the search cost capped to match.
+    let tactics = me.def.tactics;
+    let bounded = tactics.investigate_within_hold_radius && me.doctrine.mission == Mission::Hold;
+    let anchor = me.placement.position;
+    let within_hold = |p: Point| !bounded || p.distance(anchor) <= tactics.reposition_radius + 1e-9;
+    if within_hold(memory.position)
+        && map::clear_t(
+            ctx.terrain,
+            me.nav.position,
+            memory.position,
+            me.def,
+            memory.def,
+        )
+    {
         if map::travel_time_t(ctx.terrain, me.nav.position, memory.position, me.def.speed).is_some()
         {
             return InvestigateOutcome::Decision(Decision::move_to(
@@ -59,22 +67,40 @@ pub(crate) fn propose(
         return InvestigateOutcome::Unreachable;
     }
 
-    let max_radius = TUNING.investigate_max_radius;
+    let max_radius = me.def.tactics.investigate_max_radius;
     let spotting_range = me.def.spotting_range;
     let target_pos = memory.position;
     let target_def = memory.def;
     let start_pos = me.nav.position;
 
-    if let Some(goal) = scratch.run_dijkstra_first_matching(
-        ctx.terrain,
-        &params,
-        TUNING.investigate_max_cost,
-        |p| {
-            p.distance(target_pos) <= spotting_range
-                && p.distance(start_pos) <= max_radius
-                && map::exposure_t(ctx.terrain, p, target_pos, me.def, target_def, false) > 0.0
-        },
-    ) {
+    // Already observing the remembered spot from here: nothing to investigate within the post.
+    if bounded
+        && start_pos.distance(target_pos) <= spotting_range * target_def.conspicuity
+        && map::exposure_t(
+            ctx.terrain,
+            start_pos,
+            target_pos,
+            me.def,
+            target_def,
+            false,
+        ) > 0.0
+    {
+        return InvestigateOutcome::None;
+    }
+    let max_cost = if bounded {
+        // Three times the straight-line time across the hold radius.
+        tactics
+            .investigate_max_cost
+            .min(3.0 * 2.0 * tactics.reposition_radius / me.def.speed.max(1e-6))
+    } else {
+        tactics.investigate_max_cost
+    };
+    if let Some(goal) = scratch.run_dijkstra_first_matching(ctx.terrain, &params, max_cost, |p| {
+        p.distance(target_pos) <= spotting_range * target_def.conspicuity
+            && p.distance(start_pos) <= max_radius
+            && within_hold(p)
+            && map::exposure_t(ctx.terrain, p, target_pos, me.def, target_def, false) > 0.0
+    }) {
         let route = scratch.route_with_threats(ctx.terrain, goal, ctx.threats, ctx.preference);
         return InvestigateOutcome::Decision(Decision::move_to(
             Behavior::Investigating,
@@ -85,7 +111,7 @@ pub(crate) fn propose(
         ));
     }
 
-    if scratch.cost(target_pos).is_some() {
+    if !bounded && scratch.cost(target_pos).is_some() {
         let route =
             scratch.route_with_threats(ctx.terrain, target_pos, ctx.threats, ctx.preference);
         return InvestigateOutcome::Decision(Decision::move_to(

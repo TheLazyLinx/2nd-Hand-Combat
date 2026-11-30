@@ -48,6 +48,8 @@ pub enum ItemCategory {
     Medical,
     Ration,
     Water,
+    Bayonet,
+    Blade,
 }
 
 impl ItemCategory {
@@ -69,6 +71,9 @@ pub struct ItemDefinition {
     pub mass_grams: u32,
     pub volume_ml: u32,
     pub hands_required: u32,
+    // Physical length and bulk (ADR 0017 §8); bulk is reserved for future collision.
+    pub length_mm: u32,
+    pub width_mm: u32,
     pub weapon_id: Option<String>,
 }
 

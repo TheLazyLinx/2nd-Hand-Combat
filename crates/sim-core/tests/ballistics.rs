@@ -23,6 +23,10 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         },
         out_of_ammo_behavior: OutOfAmmoBehavior::ContinueDoctrine,
         fire_while_moving: false,
+        mission: Mission::Patrol,
+        charge_distance: 0.0,
+        bayonet: BayonetPolicy::OnCharge,
+        max_shooters_per_target: 0,
     }
 }
 
@@ -65,9 +69,16 @@ fn single_shot_outcome(
         time_limit: Some(60.0),
     })
     .unwrap();
-    battle.step();
+    // Step past the 20-tick first-decision stagger until the first shot or blast resolves.
+    let mut impacts = Vec::new();
+    for _ in 0..25 {
+        battle.step();
+        impacts = battle.impacts_since(0);
+        if !impacts.is_empty() {
+            break;
+        }
+    }
     let snap = battle.snapshot();
-    let impacts = battle.impacts_since(0);
     (snap, impacts)
 }
 
@@ -75,12 +86,13 @@ fn single_shot_outcome(
 fn hit_rate_falls_with_range_for_fixed_exposed_target() {
     let trials = 250u32;
     let measure_hits = |distance: f64| -> usize {
+        let width = distance as u32 + 6;
         let mut hits = 0;
         for seed in 1..=trials {
-            let map = ArenaMap::flat(24, 8);
+            let map = ArenaMap::flat(width, 2);
             let units = vec![
-                armed_unit(1, 0, pt(2.5, 4.5), static_doctrine(12.0)),
-                unarmed_unit(2, 1, pt(2.5 + distance, 4.5), static_doctrine(12.0)),
+                armed_unit(1, 0, pt(2.5, 1.0), static_doctrine(300.0)),
+                unarmed_unit(2, 1, pt(2.5 + distance, 1.0), static_doctrine(300.0)),
             ];
             let (snap, impacts) = single_shot_outcome(map, units, seed);
             assert_eq!(snap.units[0].shots_fired, 1);
@@ -94,20 +106,20 @@ fn hit_rate_falls_with_range_for_fixed_exposed_target() {
         hits
     };
 
-    let hits_near = measure_hits(3.0);
-    let hits_mid = measure_hits(8.0);
-    let hits_far = measure_hits(12.0);
+    let hits_near = measure_hits(40.0);
+    let hits_mid = measure_hits(120.0);
+    let hits_far = measure_hits(240.0);
     assert!(
         hits_near > hits_mid + 40 && hits_mid > hits_far + 20,
-        "expected monotonic range falloff across {trials} trials: 3m={hits_near}, 8m={hits_mid}, 12m={hits_far}"
+        "expected monotonic range falloff across {trials} trials: 40m={hits_near}, 120m={hits_mid}, 240m={hits_far}"
     );
     assert!(
         hits_near as f64 / trials as f64 > 0.80,
-        "expected high close-range accuracy at 3m, got {hits_near}/{trials}"
+        "expected high close-range accuracy at 40m, got {hits_near}/{trials}"
     );
     assert!(
-        (hits_far as f64 / trials as f64) < 0.55 && hits_far > 20,
-        "expected degraded but non-zero accuracy at 12m, got {hits_far}/{trials}"
+        (hits_far as f64 / trials as f64) < 0.55 && hits_far > 15,
+        "expected degraded but non-zero accuracy at 240m, got {hits_far}/{trials}"
     );
 }
 
@@ -119,20 +131,20 @@ fn partial_cover_lowers_hit_rate_and_records_wall_impacts() {
     let mut wall_impacts = 0usize;
 
     for seed in 1..=trials {
-        let open_map = ArenaMap::flat(20, 8);
+        let open_map = ArenaMap::flat(106, 3);
         let units = vec![
-            armed_unit(1, 0, pt(2.5, 4.5), static_doctrine(12.0)),
-            unarmed_unit(2, 1, pt(10.5, 4.5), static_doctrine(12.0)),
+            armed_unit(1, 0, pt(2.5, 1.5), static_doctrine(150.0)),
+            unarmed_unit(2, 1, pt(102.5, 1.5), static_doctrine(150.0)),
         ];
         let (_, open_impacts) = single_shot_outcome(open_map, units.clone(), seed);
         if open_impacts[0].kind == ImpactKind::Soldier {
             open_hits += 1;
         }
 
-        let mut cover_map = ArenaMap::flat(20, 8);
+        let mut cover_map = ArenaMap::flat(106, 3);
         cover_map.obstacles.push(Obstacle {
-            x: 9,
-            y: 4,
+            x: 101,
+            y: 1,
             width: 1,
             height: 1,
             height_metres: 0.9,
@@ -144,7 +156,7 @@ fn partial_cover_lowers_hit_rate_and_records_wall_impacts() {
             ImpactKind::Obstacle => {
                 let p = cover_impacts[0].impact;
                 assert!(
-                    (8.99..=10.01).contains(&p.x) && (3.99..=5.01).contains(&p.y),
+                    (100.99..=102.01).contains(&p.x) && (0.99..=2.01).contains(&p.y),
                     "wall impact should lie on obstacle footprint, got {p:?}"
                 );
                 wall_impacts += 1;
@@ -202,18 +214,18 @@ fn vegetation_stops_some_rounds_and_lowers_hit_rate() {
     let mut veg_stops_before_target = 0usize;
 
     for seed in 1..=trials {
-        // Place target 4 m away (spotting cost in woodland = 12 <= 14 so observer sees target).
-        let open_map = ArenaMap::flat(16, 8);
+        // Place target 10 m away (spotting cost in woodland = 30 <= 300 so observer sees target).
+        let open_map = ArenaMap::flat(20, 8);
         let units = vec![
-            armed_unit(1, 0, pt(2.5, 4.5), static_doctrine(12.0)),
-            unarmed_unit(2, 1, pt(6.5, 4.5), static_doctrine(12.0)),
+            armed_unit(1, 0, pt(2.5, 4.5), static_doctrine(20.0)),
+            unarmed_unit(2, 1, pt(12.5, 4.5), static_doctrine(20.0)),
         ];
         let (_, open_impacts) = single_shot_outcome(open_map, units.clone(), seed);
         if open_impacts[0].kind == ImpactKind::Soldier {
             open_hits += 1;
         }
 
-        let mut wood_map = ArenaMap::flat(16, 8);
+        let mut wood_map = ArenaMap::flat(20, 8);
         wood_map.surfaces.fill(Surface::Woodland);
         let (_, wood_impacts) = single_shot_outcome(wood_map, units, seed);
         assert_eq!(wood_impacts.len(), 1);
@@ -222,10 +234,10 @@ fn vegetation_stops_some_rounds_and_lowers_hit_rate() {
             ImpactKind::Vegetation => {
                 let p = wood_impacts[0].impact;
                 assert!(
-                    p.x >= 2.5 - 1e-6 && p.x <= 16.0 + 1e-6,
+                    p.x >= 2.5 - 1e-6 && p.x <= 20.0 + 1e-6,
                     "vegetation stop should occur along the traced ray inside the map, got {p:?}"
                 );
-                if p.x <= 6.5 + 1e-6 {
+                if p.x <= 12.5 + 1e-6 {
                     veg_stops_before_target += 1;
                 }
                 veg_stops += 1;

@@ -10,7 +10,10 @@ mod fog;
 mod groups;
 mod inventory;
 mod item_actions;
+mod magazine;
 mod map;
+mod melee;
+mod morale;
 mod movement;
 mod navigation;
 #[cfg(test)]
@@ -27,8 +30,9 @@ mod validation;
 
 pub use battle::{Battle, StepTimings};
 pub use compact_snapshot::{
-    COMPACT_FLAG_HAS_PROTECTION, COMPACT_FLAG_HYDRATION_SHORTAGE, COMPACT_FLAG_NUTRITION_SHORTAGE,
-    COMPACT_FLAG_REVEALED, COMPACT_UNIT_BYTES,
+    encode_behavior, COMPACT_FLAG_HAS_PROTECTION, COMPACT_FLAG_HYDRATION_SHORTAGE,
+    COMPACT_FLAG_NUTRITION_SHORTAGE, COMPACT_FLAG_REVEALED, COMPACT_MORALE_PRONE,
+    COMPACT_UNIT_BYTES,
 };
 pub use definitions::{catalog, default_factions};
 pub use groups::{

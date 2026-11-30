@@ -20,6 +20,12 @@ const BEHAVIOR_LABELS: Record<Behavior, string> = {
   fallingBack: 'Falling back',
   defending: 'Defending',
   dead: 'Dead',
+  pinned: 'Pinned',
+  routing: 'Routing',
+  surrendered: 'Surrendered',
+  fled: 'Fled',
+  charging: 'Charging',
+  melee: 'In melee',
 };
 
 export function behaviorLabel(behavior: Behavior): string {
@@ -175,4 +181,34 @@ export function previewUnitInventory(
     loadFactor: 1 - 0.25 * weightFraction - 0.15 * volumeFraction,
     uses: [],
   };
+}
+
+/** Range (m) of the weapon a soldier starts holding, if any. */
+export function heldWeaponRange(
+  catalog: Catalog,
+  scenario: Scenario,
+  unit: UnitPlacement,
+): number | undefined {
+  const inventory = previewUnitInventory(catalog, scenario, unit);
+  const held = inventory.entries.find(
+    (e) => e.id === inventory.rightHand || e.id === inventory.leftHand,
+  );
+  const weaponId = held && catalog.items.find((i) => i.id === held.itemId)?.weaponId;
+  return weaponId ? catalog.weapons.find((w) => w.id === weaponId)?.range : undefined;
+}
+
+/**
+ * Engagement-distance slider maximum: the longest held-weapon range among `units`, capped by
+ * the doctrine rule (the rule maximum when none is armed). Legacy riflemen stay at 12 m.
+ */
+export function engagementMax(
+  catalog: Catalog,
+  scenario: Scenario,
+  units: UnitPlacement[],
+): number {
+  const rule = catalog.doctrineRules.engagementDistance;
+  const ranges = units
+    .map((u) => heldWeaponRange(catalog, scenario, u))
+    .filter((r): r is number => r !== undefined);
+  return ranges.length ? Math.min(rule.max, Math.max(rule.min, ...ranges)) : rule.max;
 }

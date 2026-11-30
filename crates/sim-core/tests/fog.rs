@@ -24,6 +24,7 @@ fn passive_overrides() -> DoctrineOverrides {
         }),
         out_of_ammo_behavior: Some(OutOfAmmoBehavior::ContinueDoctrine),
         fire_while_moving: Some(false),
+        ..DoctrineOverrides::default()
     }
 }
 
@@ -393,5 +394,258 @@ fn viewer_contacts_expose_reported_and_last_known_ghost_contacts_when_enemy_is_u
     assert!(
         saw_ghost,
         "expected a last-known ghost contact after enemy retreated behind cover"
+    );
+}
+
+// ------------------------------------------------------------------ Sprint D (ADR 0014/0016)
+// Morale-enabled 1914 soldiers: viewer queries never alter outcomes, and morale never reads an
+// unseen enemy's position (mirrors the in-crate `morale::tests::invariants` with public specs).
+
+fn ww1_unit(id: u32, faction: u32, def: &str, x: f64, y: f64, group: Option<u32>) -> UnitPlacement {
+    UnitPlacement {
+        definition_id: def.into(),
+        ..unit(id, faction, x, y, group)
+    }
+}
+
+fn box_around(map: &mut ArenaMap, x: u32, y: u32) {
+    map.obstacles.push(wall(x - 1, y - 1, 3, 1));
+    map.obstacles.push(wall(x - 1, y + 1, 3, 1));
+    map.obstacles.push(wall(x - 1, y, 1, 1));
+    map.obstacles.push(wall(x + 1, y, 1, 1));
+}
+
+#[test]
+fn viewer_changes_leave_1914_morale_outcomes_bit_identical() {
+    let mut map = ArenaMap::flat(120, 30);
+    map.obstacles.push(wall(60, 5, 1, 8));
+    let scenario = Scenario {
+        map,
+        seed: 17,
+        factions: default_factions(),
+        groups: vec![group(1, "Section", 0, None, Some(1))],
+        loadouts: vec![],
+        units: vec![
+            ww1_unit(1, 0, "fr-officer-1914", 10.5, 15.5, Some(1)),
+            ww1_unit(2, 0, "fr-infantry-1914", 12.5, 12.5, Some(1)),
+            ww1_unit(3, 0, "fr-infantry-1914", 12.5, 18.5, Some(1)),
+            ww1_unit(10, 1, "de-infantry-1914", 90.5, 12.5, None),
+            ww1_unit(11, 1, "de-infantry-1914", 90.5, 18.5, None),
+        ],
+        time_limit: Some(120.0),
+    };
+    let viewers = [
+        Viewer::AllSeeing,
+        Viewer::Faction { faction_id: 0 },
+        Viewer::Faction { faction_id: 1 },
+        Viewer::Group { group_id: 1 },
+    ];
+    let mut baseline = Battle::new(scenario.clone()).unwrap();
+    let mut observed = Battle::new(scenario).unwrap();
+    let mut buf = Vec::new();
+    let mut saw_morale = false;
+    for step in 0..600 {
+        baseline.step();
+        observed.step();
+        let v = &viewers[step % viewers.len()];
+        let _ = observed.snapshot_for_viewer(v);
+        let _ = observed.write_compact_units_for_viewer(v, &mut buf);
+        let _ = observed.unit_morale_for_viewer(v, 2);
+        let snap = baseline.snapshot();
+        saw_morale |= snap
+            .units
+            .iter()
+            .any(|u| u.morale.as_ref().is_some_and(|m| m.suppression > 0.0));
+        assert_eq!(snap, observed.snapshot(), "tick {}", baseline.tick());
+        if baseline.is_finished() {
+            break;
+        }
+    }
+    assert!(saw_morale, "the scenario exercises live suppression");
+}
+
+fn holding_ww1_unit(id: u32, faction: u32, def: &str, x: f64, y: f64) -> UnitPlacement {
+    let mut u = ww1_unit(id, faction, def, x, y, None);
+    u.doctrine.mission = Some(Mission::Hold);
+    u
+}
+
+fn hidden_enemy_battle(hidden_x: u32) -> Battle {
+    // A 200 m exchange: aimed fire misses often enough to suppress before anyone falls.
+    let mut map = ArenaMap::flat(260, 30);
+    box_around(&mut map, hidden_x, 26);
+    Battle::new(Scenario {
+        map,
+        seed: 23,
+        factions: default_factions(),
+        groups: vec![],
+        loadouts: vec![],
+        units: vec![
+            holding_ww1_unit(1, 0, "fr-infantry-1914", 10.5, 10.5),
+            holding_ww1_unit(2, 1, "de-infantry-1914", 210.5, 10.5),
+            holding_ww1_unit(3, 1, "de-infantry-1914", hidden_x as f64 + 0.5, 26.5),
+        ],
+        time_limit: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn morale_never_reads_an_unseen_1914_enemy_position() {
+    let mut a = hidden_enemy_battle(40);
+    let mut b = hidden_enemy_battle(240);
+    let mut peak: f64 = 0.0;
+    for _ in 0..800 {
+        a.step();
+        b.step();
+        let ma = a
+            .snapshot()
+            .units
+            .into_iter()
+            .find(|u| u.id == 1)
+            .unwrap()
+            .morale;
+        let mb = b
+            .snapshot()
+            .units
+            .into_iter()
+            .find(|u| u.id == 1)
+            .unwrap()
+            .morale;
+        assert_eq!(ma, mb, "observer morale diverged at tick {}", a.tick());
+        peak = peak.max(ma.map_or(0.0, |m| m.suppression));
+        if a.is_finished() {
+            break;
+        }
+    }
+    assert!(peak > 0.0, "the observer was under live fire");
+}
+
+#[test]
+fn dead_high_conspicuity_enemy_remains_visible_past_base_spotting_range() {
+    // German rifleman (spotting_range 300 m) watches a French rifleman (conspicuity 1.25 -> 375 m)
+    // at 340 m; another German outside the observer's group kills the French soldier.
+    let map = ArenaMap::flat(380, 20);
+    let mut u1 = holding_ww1_unit(1, 0, "de-infantry-1914", 10.5, 10.5);
+    u1.group = Some(1);
+    u1.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let mut fr = holding_ww1_unit(2, 1, "fr-infantry-1914", 350.5, 10.5);
+    fr.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let killer = holding_ww1_unit(3, 0, "de-infantry-1914", 345.5, 10.5);
+    let mut fr_boxed = holding_ww1_unit(4, 1, "fr-infantry-1914", 376.5, 16.5);
+    let mut map = map;
+    box_around(&mut map, 376, 16);
+    fr_boxed.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+
+    let scenario = Scenario {
+        map,
+        seed: 17,
+        factions: default_factions(),
+        groups: vec![group(1, "Observer", 0, None, Some(1))],
+        loadouts: vec![],
+        units: vec![u1, fr, killer, fr_boxed],
+        time_limit: Some(120.0),
+    };
+    let mut battle = Battle::new(scenario).unwrap();
+    let mut died = false;
+    for _ in 0..400 {
+        battle.step();
+        if battle
+            .snapshot()
+            .units
+            .iter()
+            .any(|u| u.id == 2 && u.hp <= 0.0)
+        {
+            died = true;
+            break;
+        }
+    }
+    assert!(died, "unit 2 should be killed by the adjacent German");
+    let group_snap = battle.snapshot_for_viewer(&Viewer::Group { group_id: 1 });
+    assert!(
+        group_snap.units.iter().any(|u| u.id == 2 && u.hp <= 0.0),
+        "dead French soldier (conspicuity 1.25) at 340 m must stay visible to 300 m German observer"
+    );
+}
+
+#[test]
+fn hidden_melee_impacts_between_other_factions_are_omitted_from_viewer() {
+    let mut map = ArenaMap::flat(32, 16);
+    map.obstacles.push(wall(12, 0, 1, 16));
+    let mut factions = default_factions();
+    factions.push(FactionDefinition {
+        id: 2,
+        name: "Third".into(),
+        color: 0x557733,
+        patrol_direction: PatrolDirection::Forward,
+        doctrine: DoctrineOverrides::default(),
+    });
+    let mut observer = unit(1, 0, 4.5, 8.5, None);
+    observer.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let mut fighter_a = holding_ww1_unit(2, 1, "fr-infantry-1914", 20.5, 8.5);
+    fighter_a.doctrine.bayonet = Some(BayonetPolicy::Fixed);
+    fighter_a.loadout = Some(UnitLoadout::Inline {
+        entries: vec![
+            LoadoutEntry {
+                item_id: "lebel-1886".into(),
+                quantity: 1,
+            },
+            LoadoutEntry {
+                item_id: "lebel-bayonet".into(),
+                quantity: 1,
+            },
+        ],
+    });
+    let mut fighter_b = holding_ww1_unit(3, 2, "de-infantry-1914", 21.7, 8.5);
+    fighter_b.doctrine.bayonet = Some(BayonetPolicy::Fixed);
+    fighter_b.loadout = Some(UnitLoadout::Inline {
+        entries: vec![
+            LoadoutEntry {
+                item_id: "gewehr-98".into(),
+                quantity: 1,
+            },
+            LoadoutEntry {
+                item_id: "sg-98-bayonet".into(),
+                quantity: 1,
+            },
+        ],
+    });
+    let mut battle = Battle::new(Scenario {
+        map,
+        seed: 7,
+        factions,
+        groups: vec![],
+        loadouts: vec![],
+        units: vec![observer, fighter_a, fighter_b],
+        time_limit: Some(60.0),
+    })
+    .unwrap();
+    let mut total_melee = 0;
+    let mut leaked_melee = 0;
+    let v0 = Viewer::Faction { faction_id: 0 };
+    for _ in 0..200 {
+        let before = battle.tick();
+        battle.step();
+        total_melee += battle
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+        leaked_melee += battle
+            .impacts_since_for_viewer(&v0, before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+        if battle.is_finished() {
+            break;
+        }
+    }
+    assert!(
+        total_melee > 0,
+        "hidden factions must exchange melee strikes"
+    );
+    assert_eq!(
+        leaked_melee, 0,
+        "hidden melee events must not leak through fog of war"
     );
 }

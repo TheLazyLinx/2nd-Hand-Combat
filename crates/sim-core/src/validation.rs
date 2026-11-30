@@ -1,7 +1,7 @@
 //! Scenario structural safety gate, gameplay validation, and editor terrain analysis.
 //!
 //! Invariant: engine structural limits (`ENGINE_MAX_*`) are separated from mode rules (`ModeRules`,
-//! e.g., Skirmish's 8-per-faction cap) so larger modes and benchmarks can exceed Skirmish limits.
+//! e.g., Skirmish's per-faction cap) so larger modes and benchmarks can exceed Skirmish limits.
 
 use crate::{
     definitions::unit_spec,
@@ -15,7 +15,9 @@ pub const ENGINE_MAX_UNITS: usize = 10_000;
 pub const ENGINE_MAX_FACTIONS: usize = 256;
 pub const ENGINE_MAX_LOADOUTS: usize = 256;
 pub const ENGINE_MAX_LOADOUT_ENTRIES: usize = 64;
-pub const SKIRMISH_MAX_PER_FACTION: u32 = 8;
+// Raised from 8 to 100 by the project owner on 29 November 2026 so built-in scenarios such as
+// Bois-le-Comte (49 vs 33) can start in the browser.
+pub const SKIRMISH_MAX_PER_FACTION: u32 = 100;
 
 /// Mode-level validation limits decoupled from core engine structural safety bounds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,12 +65,23 @@ fn validate_doctrine_overrides(
     unit_id: Option<u32>,
     add: &mut dyn FnMut(IssueCode, String, Option<u32>),
 ) {
+    let rules = crate::definitions::doctrine_rules();
     let bad_basic = overrides
         .engagement_distance
-        .is_some_and(|v| !v.is_finite() || !(2.0..=12.0).contains(&v))
+        // Range only: fractional distances were always accepted, so no step check.
+        .is_some_and(|v| {
+            !v.is_finite()
+                || !(rules.engagement_distance.min..=rules.engagement_distance.max).contains(&v)
+        })
         || overrides
             .fallback_hp
-            .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v));
+            .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v))
+        || overrides
+            .charge_distance
+            .is_some_and(|v| !rule_valid(v, &rules.charge_distance))
+        || overrides
+            .max_shooters_per_target
+            .is_some_and(|v| !rule_valid(v as f64, &rules.max_shooters_per_target));
     if bad_basic {
         add(
             IssueCode::InvalidDoctrine,
@@ -110,12 +123,12 @@ fn loadout_error_message(error: InventoryError) -> &'static str {
 fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
     let r = crate::definitions::editor_rules();
     let m = &s.map;
-    if !(r.min_dimension..=r.max_dimension).contains(&m.width)
-        || !(r.min_dimension..=r.max_dimension).contains(&m.height)
+    if !(r.min_dimension..=r.max_width).contains(&m.width)
+        || !(r.min_dimension..=r.max_height).contains(&m.height)
     {
         return Some((
             IssueCode::InvalidMapDimensions,
-            "Map dimensions must be between 1 and 128.",
+            "Map width must be between 1 and 384 and height between 1 and 256.",
         ));
     }
     let area = (m.width * m.height) as usize;
@@ -463,7 +476,7 @@ pub fn validate_scenario(s: &Scenario, for_start: bool) -> Validation {
     validate_scenario_with_rules(s, for_start, &ModeRules::engine())
 }
 
-/// Validates a scenario using Skirmish mode rules (enforces 8 units per faction).
+/// Validates a scenario using Skirmish mode rules (enforces `SKIRMISH_MAX_PER_FACTION` units per faction).
 pub fn validate_skirmish_scenario(s: &Scenario, for_start: bool) -> Validation {
     validate_scenario_with_rules(s, for_start, &ModeRules::skirmish())
 }
@@ -1128,5 +1141,96 @@ mod tests {
                 && i.severity == IssueSeverity::Warning
                 && i.unit_id == Some(1)
         }));
+    }
+
+    #[test]
+    fn charge_distance_and_skirmish_faction_cap_validation() {
+        let mut s = scenario();
+        s.units.push(UnitPlacement {
+            id: 1,
+            faction: 1,
+            definition_id: "infantry".into(),
+            position: Point { x: 2.5, y: 2.5 },
+            doctrine: DoctrineOverrides {
+                charge_distance: Some(f64::NAN),
+                ..DoctrineOverrides::default()
+            },
+            group: None,
+            loadout: None,
+        });
+        let nan_analysis = analyze_scenario(&s);
+        assert!(!nan_analysis.structural_valid);
+        assert_eq!(nan_analysis.issues[0].code, IssueCode::NonFiniteValue);
+
+        s.units[0].doctrine.charge_distance = Some(f64::INFINITY);
+        assert!(!analyze_scenario(&s).structural_valid);
+
+        // Out-of-range or non-integer charge_distance stays structurally editable but fails validation.
+        s.units[0].doctrine.charge_distance = Some(12.5);
+        let frac = analyze_scenario(&s);
+        assert!(frac.structural_valid);
+        assert!(!frac.can_start);
+        assert!(frac
+            .issues
+            .iter()
+            .any(|i| i.code == IssueCode::InvalidDoctrine && i.unit_id == Some(1)));
+
+        s.units[0].doctrine.charge_distance = Some(250.0);
+        assert!(analyze_scenario(&s)
+            .issues
+            .iter()
+            .any(|i| i.code == IssueCode::InvalidDoctrine && i.unit_id == Some(1)));
+
+        // Skirmish faction cap accepts SKIRMISH_MAX_PER_FACTION and rejects +1.
+        let mut cap = Scenario {
+            map: ArenaMap::flat(32, 32),
+            seed: 1,
+            factions: crate::default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            units: vec![],
+            time_limit: Some(60.0),
+        };
+        let total = SKIRMISH_MAX_PER_FACTION;
+        for i in 0..total {
+            cap.units.push(UnitPlacement {
+                id: i + 1,
+                faction: 0,
+                definition_id: "infantry".into(),
+                position: Point {
+                    x: (i % 20) as f64 + 1.5,
+                    y: (i / 20) as f64 + 1.5,
+                },
+                doctrine: DoctrineOverrides::default(),
+                group: None,
+                loadout: None,
+            });
+        }
+        cap.units.push(UnitPlacement {
+            id: total + 1,
+            faction: 1,
+            definition_id: "infantry".into(),
+            position: Point { x: 25.5, y: 25.5 },
+            doctrine: DoctrineOverrides::default(),
+            group: None,
+            loadout: None,
+        });
+        assert!(validate_skirmish_scenario(&cap, true).valid);
+
+        cap.units.push(UnitPlacement {
+            id: total + 2,
+            faction: 0,
+            definition_id: "infantry".into(),
+            position: Point { x: 1.5, y: 15.5 },
+            doctrine: DoctrineOverrides::default(),
+            group: None,
+            loadout: None,
+        });
+        let over = validate_skirmish_scenario(&cap, true);
+        assert!(!over.valid);
+        assert!(over
+            .issues
+            .iter()
+            .any(|i| i.code == IssueCode::FactionUnitLimitExceeded));
     }
 }

@@ -22,6 +22,7 @@
     pickSelection,
     placeObstacle,
     placeSoldier,
+    presetDocument,
     resizeObstacleAxis,
     resizeScenario,
     type EditorSession,
@@ -80,16 +81,17 @@
   let setValue = $state(0);
   let obstacleHeight = $state(0.9);
   let faction = $state(0);
+  let unitDefinitionId = $state('');
   let brushRadius = $state(0);
   let terrainOverlay = $state(true);
   let inspectX = $state(0);
   let inspectY = $state(0);
   let x = $state(0);
   let y = $state(0);
-  let width = $state(32);
-  let height = $state(20);
-  let newWidth = $state(32);
-  let newHeight = $state(20);
+  let width = $state(128);
+  let height = $state(80);
+  let newWidth = $state(128);
+  let newHeight = $state(80);
   let resizePreview = $state(false);
   let deleteId = $state<string | null>(null);
   let renameId = $state<string | null>(null);
@@ -202,6 +204,7 @@
       setValue,
       obstacleHeight,
       faction,
+      unitDefinitionId,
       brushRadius,
       terrainOverlay,
     };
@@ -235,6 +238,9 @@
       redo: [...session.redo, copy(session.document)],
       selection: null,
     };
+    width = session.document.scenario.map.width;
+    height = session.document.scenario.map.height;
+    resizePreview = false;
     publish();
     requestAnalysis();
   }
@@ -249,6 +255,9 @@
       undo: [...session.undo.slice(-99), copy(session.document)],
       selection: null,
     };
+    width = session.document.scenario.map.width;
+    height = session.document.scenario.map.height;
+    resizePreview = false;
     publish();
     requestAnalysis();
   }
@@ -284,6 +293,9 @@
   function receive(message: WorkerReply) {
     if (message.type === 'ready') {
       catalog = message.catalog;
+      if (!unitDefinitionId || !catalog.units.some((u) => u.id === unitDefinitionId)) {
+        unitDefinitionId = catalog.units[0]?.id ?? '';
+      }
       if (!session) session = createSession(blankDocument(catalog));
       lastTimeLimit = session.document.scenario.timeLimit ?? catalog.defaultTimeLimit;
       width = session.document.scenario.map.width;
@@ -313,6 +325,9 @@
       if (initialSession.settings) {
         ({ surface, amount, setValue, obstacleHeight, faction, brushRadius, terrainOverlay } =
           initialSession.settings);
+        if (initialSession.settings.unitDefinitionId) {
+          unitDefinitionId = initialSession.settings.unitDefinitionId;
+        }
       }
     }
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -463,6 +478,8 @@
   function load(document: ScenarioDocument, id: string | null = null) {
     documentGeneration++;
     error = '';
+    analysisError = '';
+    resizePreview = false;
     session = createSession(document, id);
     width = document.scenario.map.width;
     height = document.scenario.map.height;
@@ -558,7 +575,13 @@
       current.map.patrol.push({ x: Math.floor(point.x) + 0.5, y: Math.floor(point.y) + 0.5 });
       session.selection = { kind: 'patrol', index: current.map.patrol.length - 1 };
     } else if (session.tool === 'soldier') {
-      const id = placeSoldier(current, faction, point, catalog);
+      const id = placeSoldier(
+        current,
+        faction,
+        point,
+        catalog,
+        unitDefinitionId || catalog.units[0].id,
+      );
       if (id !== null) session.selection = { kind: 'unit', index: id };
     }
     session = { ...session };
@@ -649,8 +672,8 @@
       !Number.isInteger(height) ||
       width < catalog.editorRules.minDimension ||
       height < catalog.editorRules.minDimension ||
-      width > catalog.editorRules.maxDimension ||
-      height > catalog.editorRules.maxDimension
+      width > catalog.editorRules.maxWidth ||
+      height > catalog.editorRules.maxHeight
     )
       return;
     edit((d) => {
@@ -914,6 +937,14 @@
 
   function copyBuiltIn(mapId: string) {
     if (!catalog) return;
+    if (mapId.startsWith('scenario:')) {
+      const scenarioPreset = catalog.scenarios.find(
+        (s) => s.id === mapId.slice('scenario:'.length),
+      );
+      if (!scenarioPreset) return;
+      guard(() => load(presetDocument(scenarioPreset)));
+      return;
+    }
     const preset = catalog.maps.find((m) => m.id === mapId);
     if (!preset) return;
     const activeCatalog = catalog;
@@ -988,6 +1019,7 @@
           bind:setValue
           bind:obstacleHeight
           bind:faction
+          bind:unitDefinitionId
           bind:x
           bind:y
           bind:terrainOverlay

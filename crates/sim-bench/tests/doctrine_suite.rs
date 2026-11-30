@@ -278,7 +278,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             id: 1,
                             faction: 0,
                             definition_id: "infantry".into(),
-                            position: Point { x: 4.5, y: 7.5 },
+                            position: Point { x: 18.5, y: 30.5 },
                             doctrine: unit_overrides.clone(),
                             group: with_groups.then_some(2),
                             loadout: None,
@@ -287,7 +287,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             id: 2,
                             faction: 0,
                             definition_id: "infantry".into(),
-                            position: Point { x: 4.5, y: 12.5 },
+                            position: Point { x: 18.5, y: 50.5 },
                             doctrine: unit_overrides.clone(),
                             group: with_groups.then_some(4),
                             loadout: None,
@@ -296,7 +296,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             id: 3,
                             faction: 1,
                             definition_id: "infantry".into(),
-                            position: Point { x: 27.5, y: 7.5 },
+                            position: Point { x: 108.5, y: 30.5 },
                             doctrine: unit_overrides.clone(),
                             group: with_groups.then_some(6),
                             loadout: None,
@@ -305,7 +305,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             id: 4,
                             faction: 1,
                             definition_id: "infantry".into(),
-                            position: Point { x: 27.5, y: 12.5 },
+                            position: Point { x: 108.5, y: 50.5 },
                             doctrine: unit_overrides,
                             group: with_groups.then_some(8),
                             loadout: None,
@@ -319,7 +319,11 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                 run_battle_metrics(build_preset(default_doctrine.clone().into(), false), 1200);
             let v4_default =
                 run_battle_metrics(build_preset(DoctrineOverrides::default(), false), 1200);
-            let v4_grouped =
+            // Morale casualty notice and leadership depend on group membership, so compare
+            // grouped explicit overrides against grouped two-level inheritance directly.
+            let v4_grouped_explicit =
+                run_battle_metrics(build_preset(default_doctrine.clone().into(), true), 1200);
+            let v4_grouped_inherited =
                 run_battle_metrics(build_preset(DoctrineOverrides::default(), true), 1200);
 
             assert_eq!(
@@ -328,15 +332,15 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                 preset.id
             );
             assert_eq!(
-                v3_migrated.fingerprint, v4_grouped.fingerprint,
-                "preset `{}` seed {seed}: v4 isolated two-level group inheritance differed from ungrouped baseline",
+                v4_grouped_explicit.fingerprint, v4_grouped_inherited.fingerprint,
+                "preset `{}` seed {seed}: v4 two-level group inheritance differed from grouped explicit baseline",
                 preset.id
             );
         }
     }
 
     // 2. Every standard doctrine scenario produces bit-identical fingerprints when per-unit
-    //    doctrines are hoisted into faction overrides and isolated two-level group chains.
+    //    doctrines are hoisted into faction overrides and two-level group chains.
     for std_scenario in standard_scenarios() {
         for &seed in &[1_u32, 2, 3] {
             let baseline_scenario = (std_scenario.build)(seed);
@@ -366,19 +370,40 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                 std_scenario.name
             );
 
-            // (b) Isolated two-level group inheritance (one soldier per branch, no sharing channels):
+            // (b) Two-level group inheritance compared against the same group structure with explicit unit overrides:
+            let mut grouped_explicit = baseline_scenario.clone();
             let mut inherited = baseline_scenario.clone();
             let mut next_group_id = 1_u32;
-            for u in &mut inherited.units {
-                let sample = u.doctrine.clone();
+            for idx in 0..inherited.units.len() {
+                let sample = inherited.units[idx].doctrine.clone();
+                let uid = inherited.units[idx].id;
+                let faction = inherited.units[idx].faction;
                 let root_id = next_group_id;
                 next_group_id += 1;
                 let leaf_id = next_group_id;
                 next_group_id += 1;
+                grouped_explicit.groups.push(GroupDefinition {
+                    id: root_id,
+                    name: format!("Platoon #{uid}"),
+                    faction,
+                    parent: None,
+                    leader: None,
+                    doctrine: DoctrineOverrides::default(),
+                });
+                grouped_explicit.groups.push(GroupDefinition {
+                    id: leaf_id,
+                    name: format!("Element #{uid}"),
+                    faction,
+                    parent: Some(root_id),
+                    leader: Some(uid),
+                    doctrine: DoctrineOverrides::default(),
+                });
+                grouped_explicit.units[idx].group = Some(leaf_id);
+
                 inherited.groups.push(GroupDefinition {
                     id: root_id,
-                    name: format!("Platoon #{}", u.id),
-                    faction: u.faction,
+                    name: format!("Platoon #{uid}"),
+                    faction,
                     parent: None,
                     leader: None,
                     doctrine: DoctrineOverrides {
@@ -391,10 +416,10 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                 });
                 inherited.groups.push(GroupDefinition {
                     id: leaf_id,
-                    name: format!("Element #{}", u.id),
-                    faction: u.faction,
+                    name: format!("Element #{uid}"),
+                    faction,
                     parent: Some(root_id),
-                    leader: Some(u.id),
+                    leader: Some(uid),
                     doctrine: DoctrineOverrides {
                         grenades: sample.grenades.clone(),
                         medical: sample.medical.clone(),
@@ -403,13 +428,14 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                         ..DoctrineOverrides::default()
                     },
                 });
-                u.group = Some(leaf_id);
-                u.doctrine = DoctrineOverrides::default();
+                inherited.units[idx].group = Some(leaf_id);
+                inherited.units[idx].doctrine = DoctrineOverrides::default();
             }
 
+            let grouped_baseline = run_battle_metrics(grouped_explicit, 1200);
             let inherited_run = run_battle_metrics(inherited, 1200);
             assert_eq!(
-                baseline.fingerprint, inherited_run.fingerprint,
+                grouped_baseline.fingerprint, inherited_run.fingerprint,
                 "standard scenario `{}` seed {seed}: inherited v4 group chain changed outcome fingerprint",
                 std_scenario.name
             );

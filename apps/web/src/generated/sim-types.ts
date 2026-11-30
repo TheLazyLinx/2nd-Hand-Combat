@@ -21,11 +21,25 @@ export type BattleResult = {
   elapsed: number;
   factions: Array<FactionResult>;
 };
+export type BayonetPolicy = 'never' | 'onCharge' | 'fixed';
 export type Behavior =
-  'searching' | 'investigating' | 'advancing' | 'engaging' | 'fallingBack' | 'defending' | 'dead';
+  | 'searching'
+  | 'investigating'
+  | 'advancing'
+  | 'engaging'
+  | 'fallingBack'
+  | 'defending'
+  | 'dead'
+  | 'pinned'
+  | 'routing'
+  | 'surrendered'
+  | 'fled'
+  | 'charging'
+  | 'melee';
 export type Catalog = {
   editorRules: EditorRules;
   maps: Array<MapPreset>;
+  scenarios: Array<ScenarioPreset>;
   surfaces: Array<SurfaceDefinition>;
   lowObstacleHeight: number;
   fullObstacleHeight: number;
@@ -60,6 +74,10 @@ export type Doctrine = {
   medical: MedicalDoctrine;
   outOfAmmoBehavior: OutOfAmmoBehavior;
   fireWhileMoving: boolean;
+  mission: Mission;
+  chargeDistance: number;
+  bayonet: BayonetPolicy;
+  maxShootersPerTarget: number;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -70,6 +88,10 @@ export type DoctrineOverrides = {
   medical?: MedicalDoctrine;
   outOfAmmoBehavior?: OutOfAmmoBehavior;
   fireWhileMoving?: boolean;
+  mission?: Mission;
+  chargeDistance?: number;
+  bayonet?: BayonetPolicy;
+  maxShootersPerTarget?: number;
 };
 export type DoctrineProvenance = {
   engagementDistance: DoctrineSource;
@@ -80,14 +102,21 @@ export type DoctrineProvenance = {
   medical: DoctrineSource;
   outOfAmmoBehavior: DoctrineSource;
   fireWhileMoving: DoctrineSource;
+  mission: DoctrineSource;
+  chargeDistance: DoctrineSource;
+  bayonet: DoctrineSource;
+  maxShootersPerTarget: DoctrineSource;
 };
 export type DoctrineRules = {
+  engagementDistance: Rule;
   grenadeMaxDistance: Rule;
   grenadeMinEnemies: Rule;
   grenadeSafetyMargin: Rule;
   medicalHpThreshold: Rule;
   medicalSafeSeconds: Rule;
   medicalCooldownSeconds: Rule;
+  chargeDistance: Rule;
+  maxShootersPerTarget: Rule;
 };
 export type DoctrineSource =
   | { kind: 'gameDefault' }
@@ -96,7 +125,8 @@ export type DoctrineSource =
   | { kind: 'unit'; unitId: number };
 export type EditorRules = {
   minDimension: number;
-  maxDimension: number;
+  maxWidth: number;
+  maxHeight: number;
   minElevation: number;
   maxElevation: number;
   maxObstacleHeight: number;
@@ -108,7 +138,13 @@ export type FactionDefinition = {
   patrolDirection: PatrolDirection;
   doctrine: DoctrineOverrides;
 };
-export type FactionResult = { faction: number; survivors: number; casualties: number };
+export type FactionResult = {
+  faction: number;
+  survivors: number;
+  casualties: number;
+  surrendered: number;
+  fled: number;
+};
 export type GrenadeDoctrine = {
   policy: GrenadePolicy;
   maxDistance: number;
@@ -134,8 +170,9 @@ export type ImpactEvent = {
   hitUnitId: number | null;
   friendlyFire: boolean;
 };
-export type ImpactKind = 'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast';
-export type ImpactSource = 'shot' | 'blast';
+export type ImpactKind =
+  'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast' | 'parried';
+export type ImpactSource = 'shot' | 'blast' | 'melee';
 export type InventoryEntry = { id: number; itemId: string; quantity: number };
 export type InventorySnapshot = {
   entries: Array<InventoryEntry>;
@@ -193,7 +230,8 @@ export type IssueCode =
   | 'disconnectedRegions'
   | 'engagementDistanceExceedsWeaponRange';
 export type IssueSeverity = 'error' | 'warning';
-export type ItemCategory = 'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water';
+export type ItemCategory =
+  'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water' | 'bayonet' | 'blade';
 export type ItemDefinition = {
   id: string;
   name: string;
@@ -201,6 +239,8 @@ export type ItemDefinition = {
   massGrams: number;
   volumeMl: number;
   handsRequired: number;
+  lengthMm: number;
+  widthMm: number;
   weaponId: string | null;
 };
 export type ItemUse = { itemId: string; count: number };
@@ -224,6 +264,15 @@ export type MedicalDoctrine = {
   cooldownSeconds: number;
 };
 export type MedicalPolicy = 'never' | 'outOfContact' | 'lowHealth';
+export type Mission = 'patrol' | 'hold';
+export type MoraleSnapshot = {
+  state: MoraleStateKind;
+  morale: number;
+  suppression: number;
+  exertion: number;
+  stance: Stance;
+};
+export type MoraleStateKind = 'steady' | 'shaken' | 'pinned' | 'broken' | 'surrendered';
 export type NamedLoadout = { name: string; entries: Array<LoadoutEntry> };
 export type Obstacle = {
   x: number;
@@ -246,7 +295,8 @@ export type ResolvedUnitDoctrine = {
   effective: Doctrine;
   provenance: DoctrineProvenance;
 };
-export type ResultReason = 'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped';
+export type ResultReason =
+  'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped' | 'rout';
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };
 export type Scenario = {
@@ -267,6 +317,7 @@ export type ScenarioAnalysis = {
   unitDoctrines: Array<ResolvedUnitDoctrine>;
   groupDoctrines: Array<ResolvedGroupDoctrine>;
 };
+export type ScenarioPreset = { id: string; name: string; description: string; scenario: Scenario };
 export type Snapshot = {
   tick: number;
   elapsed: number;
@@ -275,6 +326,7 @@ export type Snapshot = {
   impacts: Array<ImpactEvent>;
   viewerContacts: Array<ViewerContact>;
 };
+export type Stance = 'standing' | 'prone';
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
 export type SurfaceDefinition = {
   id: Surface;
@@ -305,7 +357,12 @@ export type TerrainStatus = {
   revealed: boolean;
   protection: number | null;
 };
-export type UnitContactsUpdate = { unitId: number; contacts: Array<ContactSnapshot> };
+export type UnitContactsUpdate = {
+  unitId: number;
+  contacts: Array<ContactSnapshot>;
+  morale: MoraleSnapshot | null;
+  weapon: WeaponStatusSnapshot | null;
+};
 export type UnitDefinition = {
   id: string;
   name: string;
@@ -350,6 +407,8 @@ export type UnitSnapshot = {
   sustainment: Sustainment;
   mobilityFactor: number;
   contacts: Array<ContactSnapshot>;
+  morale: MoraleSnapshot | null;
+  weapon: WeaponStatusSnapshot | null;
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };
@@ -377,4 +436,13 @@ export type WeaponDefinition = {
   ammoItemId: string;
   cooldown: number;
   movingFireMultiplier: number;
+};
+export type WeaponStatusSnapshot = {
+  readyItemId: string | null;
+  bladeDrawn: boolean;
+  magazineLoaded: number | null;
+  magazineCapacity: number | null;
+  reloading: boolean;
+  fixedBayonet: string | null;
+  switching: boolean;
 };

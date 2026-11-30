@@ -4,9 +4,11 @@
 //! Invariant: decisions read only immutable unit perception/memory/doctrine, faction patrol
 //! direction, and terrain queries; `battle.rs` applies the returned `Decision` intention.
 
+mod charge;
 mod engage;
 mod fallback;
 mod investigate;
+mod mission;
 mod patrol;
 mod reposition;
 
@@ -89,8 +91,29 @@ impl<'a> DecisionContext<'a> {
             threats: self.threats,
             preference: self.preference,
             revealed: self.revealed,
+            coarse_risk: false,
         }
     }
+}
+
+/// The threats a position or withdrawal candidate is scored against: all known, or the nearest
+/// `reposition_threat_limit` (ADR 0016 §7 Option P).
+pub(super) fn scored_threats<'a>(ctx: &DecisionContext<'a>) -> std::borrow::Cow<'a, [ThreatInfo]> {
+    let me = ctx.input.unit;
+    let limit = me.def.tactics.reposition_threat_limit;
+    if limit == 0 || ctx.threats.len() <= limit {
+        return std::borrow::Cow::Borrowed(ctx.threats);
+    }
+    let pos = me.nav.position;
+    let mut nearest = ctx.threats.to_vec();
+    // Stable: ties keep memory order (by enemy ID).
+    nearest.sort_by(|a, b| {
+        a.position
+            .distance(pos)
+            .total_cmp(&b.position.distance(pos))
+    });
+    nearest.truncate(limit);
+    std::borrow::Cow::Owned(nearest)
 }
 
 /// Clamped integer cell bounds `[x0..=x1] × [y0..=y1]` covering all cell centers within `radius`.
@@ -158,19 +181,47 @@ pub(crate) fn decide_with(
     if let Some(decision) = fallback::propose(&ctx, scratch) {
         return decision;
     }
-    if let Some(decision) = engage::propose(&ctx, scratch) {
+    // Soldiers in close-combat contact stand and fight unless withdrawing (ADR 0015 §3).
+    if me.melee.contact {
+        return Decision::hold(Behavior::Melee, None, me.nav.patrol_index);
+    }
+    if let Some(decision) = charge::propose(&ctx) {
         return decision;
+    }
+    // Mission filter (schema v5): `patrol` accepts everything; `hold` rejects goals that leave
+    // the placement radius and falls through to the next proposer.
+    if let Some(decision) = engage::propose(&ctx, scratch) {
+        if mission::allows(&ctx, &decision) {
+            return decision;
+        }
     }
     if let Some(decision) = reposition::propose(&ctx, scratch) {
-        return decision;
+        if mission::allows(&ctx, &decision) {
+            return decision;
+        }
     }
     let mut mark_investigated = false;
-    match investigate::propose(&ctx, scratch) {
-        investigate::InvestigateOutcome::Decision(decision) => return decision,
+    // The morale gate turns any investigation by a Pinned soldier into a Pinned hold and drops
+    // `mark_investigated`, so the (costly) search is skipped: outcomes are unchanged.
+    let pinned = me
+        .morale
+        .as_ref()
+        .is_some_and(|m| m.kind() == MoraleStateKind::Pinned);
+    let investigation = if pinned {
+        investigate::InvestigateOutcome::None
+    } else {
+        investigate::propose(&ctx, scratch)
+    };
+    match investigation {
+        investigate::InvestigateOutcome::Decision(decision) => {
+            if mission::allows(&ctx, &decision) {
+                return decision;
+            }
+        }
         investigate::InvestigateOutcome::Unreachable => mark_investigated = true,
         investigate::InvestigateOutcome::None => {}
     }
-    let mut decision = patrol::propose(&ctx);
+    let mut decision = mission::hold_position(&ctx).unwrap_or_else(|| patrol::propose(&ctx));
     decision.mark_investigated = mark_investigated;
     decision
 }
@@ -362,7 +413,7 @@ mod acceptance_tests {
             (concealed, concealed_decision.route.unwrap()),
         ] {
             let mut pos = u.nav.position;
-            for _ in 0..100 {
+            for _ in 0..200 {
                 pos = route.advance(&map, pos, 0.05);
             }
             assert!(pos.distance(goal) < 0.001);
@@ -372,8 +423,9 @@ mod acceptance_tests {
     fn empty_ammunition_withdrawal_depends_on_doctrine() {
         let map = arena();
         let mut u = unit(p(5.5, 5.5));
-        for _ in 0..60 {
-            u.inventory.consume("rifle-ammo").unwrap();
+        while u.inventory.consume("rifle-ammo").is_ok() {}
+        for w in &mut u.combat.weapons {
+            w.loaded = 0;
         }
         let retreat = choose(&u, &map, Some(p(10.5, 5.5)));
         assert_eq!(retreat.behavior, Behavior::FallingBack);

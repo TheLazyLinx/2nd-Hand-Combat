@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 19 November 2026 against `main` `0acc5c8`). Phase 0 (0A–0D), Phase 1, and Phase 2 are complete; Phase 3 is next. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 30 November 2026). Phases 0–12 and Sprint D Phases 13–19 are complete; 1914 sprite-sheet rendering is deferred to a separate art sprint, and long-ray coarse height bounds (ADR 0012 §4) are deferred to a separate performance pass. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -49,7 +49,7 @@ The simulation step budget is 50 ms (20 Hz), and WASM is typically slower than n
 - Every sight, shot, and traversal query loops over **all** obstacles ([map.rs](crates/sim-core/src/map.rs) `blocked`, `visible`, `exposure`, `sweep_clear`).
 - `breaks()` allocates a `Vec` on every query.
 - Each route search recomputes static cell-to-cell travel times ([navigation.rs](crates/sim-core/src/navigation.rs)).
-- `decide()` scans the full grid 2–4 times per decision; the investigation branch runs a sight check for every reachable cell ([decisions.rs](crates/sim-core/src/decisions.rs)).
+- `decide()` scans the full grid 2–4 times per decision; the investigation branch runs a sight check for every reachable cell ([decisions/](crates/sim-core/src/decisions/mod.rs)).
 - All units decide on the same tick (`tick % 10 == 1`), stacking decision cost into one spike.
 - **Double O(n²) perception every tick:** [battle.rs](crates/sim-core/src/battle.rs) runs `observe_all` before movement and [combat.rs](crates/sim-core/src/combat.rs) runs `observe_all` again after movement, with no spatial index.
 - **Per-tick inventory overhead:** `Inventory::totals()` runs linear string lookups and an O(m²) duplicate-ID scan on every `load_factor()`, `can_use()`, and `snapshot()` call (twice per snapshot); `held_weapon()` allocates a `WeaponDefinition` every tick; `UnitSnapshot` serializes full inventory entries and use counters as JSON at 10 Hz.
@@ -126,11 +126,11 @@ Behaviour preserved; Phase 0 reference oracles (including A* and single-pass `ad
 - [x] Made `breaks()` allocation-free for normal ray lengths via stack-backed `Cuts` (`[f64; 96]` inline buffer with heap fallback). Reused pathfinding buffers across the entire battle via generation-stamped `SearchScratch` (`O(1)` reset between searches).
 - [x] Single-goal searches (`Route::prepare_with`) use A* with an admissible, consistent heuristic (`distance / MAX_SPEED`); multi-target and full-grid searches remain Dijkstra with early exit.
 - [x] Single-pass `advance_toward_t` (one `sweep_clear_t`, one `breaks()`, one multiplier loop while preserving whole-segment validity).
-- [x] Unified `visible_t`, `shot_fraction_t`, `detectable_t`, and `exposure_t` behind one shared `eval_rays_t` kernel, and replaced duplicate `detectable` + `shot_fraction` pairs in [decisions.rs](crates/sim-core/src/decisions.rs) with `exposure_t`.
+- [x] Unified `visible_t`, `shot_fraction_t`, `detectable_t`, and `exposure_t` behind one shared `eval_rays_t` kernel, and replaced duplicate `detectable` + `shot_fraction` pairs in [decisions/](crates/sim-core/src/decisions/mod.rs) with `exposure_t`.
 - [x] **Eliminated per-tick inventory and perception waste:**
   - Cached `weight_grams`, `stowed_volume_ml`, and `load_factor` inside [inventory.rs](crates/sim-core/src/inventory.rs) (updated only on mutation); made `consume()` validate and update in place without cloning `Inventory`.
   - Added incremental post-movement perception (`perception::refresh_post_movement`) reusing pre-movement observations for stationary unit pairs and reusing observation buffers inside `Battle`.
-  - Replaced per-tick heap-allocated `WeaponDefinition` with static `&'static WeaponSpec` in [definitions.rs](crates/sim-core/src/definitions.rs), [item_actions.rs](crates/sim-core/src/item_actions.rs), and [combat.rs](crates/sim-core/src/combat.rs).
+  - Replaced per-tick heap-allocated `WeaponDefinition` with static `&'static WeaponSpec` in [definitions/](crates/sim-core/src/definitions/mod.rs), [item_actions.rs](crates/sim-core/src/item_actions.rs), and [combat.rs](crates/sim-core/src/combat.rs).
 
 #### Phase 1 benchmark results (`npm run bench:rust`, native release, 8 v 8, Cover doctrine)
 
@@ -159,7 +159,7 @@ Restructured decisions and item actions into modular candidate-proposal pipeline
 
 - [x] **Candidate-action doctrine structure:** refactored `decisions` and [item_actions.rs](crates/sim-core/src/item_actions.rs) into typed proposals (`Decision` / `ActionProposal` + `ActionPriority`) filtered and scored by doctrine while staying cleanly separated from execution.
 - [x] Split `decisions.rs` into per-behaviour modules: [decisions/mod.rs](crates/sim-core/src/decisions/mod.rs), [fallback.rs](crates/sim-core/src/decisions/fallback.rs), [engage.rs](crates/sim-core/src/decisions/engage.rs), [reposition.rs](crates/sim-core/src/decisions/reposition.rs), [investigate.rs](crates/sim-core/src/decisions/investigate.rs), and [patrol.rs](crates/sim-core/src/decisions/patrol.rs). Replaced positional tuples with named candidate structs (`FallbackCandidate`, `ApproachCandidate`, `PositionCandidate`) and explicit `is_better_than` comparators.
-- [x] Introduced **`TUNING: Tuning`** in [definitions.rs](crates/sim-core/src/definitions.rs) centralizing decision cadence (`10`), memory expiry (`200` ticks), tolerances (`0.01`, `0.2`, `0.3`, `0.25`, `0.4`), threat-moved distance (`2.0`), reposition/fallback/investigation radii (`3.0`, `5.0`, `24.0`), investigation cost cap (`40.0`), sustainment rates/penalties, and consumable constants.
+- [x] Introduced **`TUNING: Tuning`** in [definitions/](crates/sim-core/src/definitions/mod.rs) centralizing decision cadence (`10`), memory expiry (`200` ticks), tolerances (`0.01`, `0.2`, `0.3`, `0.25`, `0.4`), threat-moved distance (`2.0`), reposition/fallback/investigation radii (`3.0`, `5.0`, `24.0`), investigation cost cap (`40.0`), sustainment rates/penalties, and consumable constants.
 - [x] **Bounded candidate scans and searches:** added `grid_window` for local cell scans in fallback, engage, and reposition; added `SearchScratch::run_dijkstra_until_best_target` (optimal early cutoff for blocked approach) and `SearchScratch::run_dijkstra_first_matching` (bounded cost/radius investigation with distance filters before sight rays).
 - [x] **Staggered decisions** deterministically by unit ID (`(tick + id) % 10 == 0`) in [battle.rs](crates/sim-core/src/battle.rs) while preserving tick-1 initialization and immediate `needs_decision` interrupts. Updated [crates/sim-bench/fingerprints.json](crates/sim-bench/fingerprints.json) with human approval after verifying all 6 statistical cross-seed doctrine tests pass.
 - [x] Fixed `Investigating` units standing still when both the remembered position and observation spots are unreachable (`Decision::mark_investigated` marks memory investigated and falls back to patrol, covered by unit tests).
@@ -270,6 +270,142 @@ Begin only after Phases 1–2 and after measuring 100 / 1,000 / 5,000 units with
 - [x] Update [InventoryDisplay.svelte](apps/web/src/components/InventoryDisplay.svelte) to iterate actual unit inventory entries and equipped weapon ammo rather than `catalog.defaultLoadout` and hardcoded `'rifle-ammo'`.
 - [x] Drive faction panels, map colours, and results from scenario faction definitions (Phase 3).
 
+---
+
+## Sprint D — Morale, melee, and August 1914
+
+The full plan and checklists are in [docs/sprints/SPRINT_D.md](docs/sprints/SPRINT_D.md). Sprint D phases are numbered 13–17, which overlaps the earlier Phase 13 (GitHub Pages deployment, commit `69611d8`); call them "Sprint D Phase N".
+
+### Sprint D Phase 13 — Decision records (no simulation code)
+
+- [x] [ADR 0014](docs/decisions/0014-suppression-morale-fatigue-and-stance.md) (suppression, morale, fatigue, stance), [ADR 0015](docs/decisions/0015-melee-and-the-bayonet-charge.md) (melee and the bayonet charge), and [ADR 0016](docs/decisions/0016-the-1914-setting-and-realistic-calibration.md) (1914 setting and calibration) recorded and **Accepted**.
+- [x] Human approval of ADRs 0014–0016 before Sprint D Phase 14 starts (approved 29 November 2026).
+
+Summary: documentation only, so no benchmark table. The ADRs keep legacy behaviour frozen in four ways: `UnitSpec.morale: None`, no magazine model on the legacy `rifle`, `conspicuity 1.0`, and a `TacticsSpec` holding exactly today's `TUNING` values. They also keep the 72-byte compact stride: morale state and stance go in the reserved byte 71. The single schema v5 bump (`mission`, `chargeDistance`, `bayonet`) and the `MVP.md` / `README.md` map-cap edits stay behind human checkpoints.
+
+### Sprint D Phase 14 — Suppression, morale, fatigue, and stance
+
+- [x] `MoraleSpec` / `ProneSpec` (`definitions/morale.rs`), opt-in per unit spec; legacy `infantry` has `morale: None`.
+- [x] `morale/` module: per-tick stage, events from combat (near misses up to the round's stopping point, nearby impacts with line of sight, blasts, wounds), friendly-casualty shock, leadership, cohesion, cover, flanking/outnumbering from known threats, exertion, hysteresis latches, surrender, flight, prone posture, decision gate, and routing.
+- [x] Live `ShooterModifiers` slots (suppression, morale, fatigue, stance) and the Pinned cooldown multiplier, exactly `1.0` without morale.
+- [x] `Behavior::{Pinned, Routing, Surrendered, Fled}`, `MoraleStateKind`, `Stance`, `MoraleSnapshot`, `ResultReason::Rout`, `FactionResult.{surrendered, fled}`; compact stride unchanged (byte 71 = morale state + prone bit).
+- [x] Schema v5 (approved 29 November 2026): `mission`, `chargeDistance` (0–200 m, default 0), and `bayonet` doctrine fields with provenance, validation, Map Maker/Skirmish controls, and in-memory v1–v4 → v5 migration. `mission: Hold` keeps soldiers within the reposition radius of their placement (`decisions/mission.rs`); `chargeDistance`/`bayonet` behaviour lands in Phase 15.
+
+Summary: 12 new native tests in `crates/sim-core/src/morale/tests/`. Leadership test, 10 seeds: the first break comes later with the leader in voice range in 10/10 seeds (12–19 s, or no break within 120 s in 2 seeds) than with the leader out of range (6–10 s). All 15 × 10 legacy fingerprints and the reference oracles are unchanged.
+
+Benchmark (`npm run bench:rust:quick`, native release, legacy scenarios; baseline = `main` `41e2890` measured in the same session):
+
+| Scenario | Mean before → after (ms) | p99 before → after (ms) | Worst before → after (ms) |
+| --- | ---: | ---: | ---: |
+| training-fastest | 0.153 → 0.160 | 0.64 → 0.66 | 0.69 → 0.70 |
+| training-protected | 0.641 → 0.698 | 2.74 → 3.20 | 3.37 → 3.67 |
+| ridge-fastest | 0.395 → 0.448 | 1.65 → 1.83 | 2.32 → 2.49 |
+| ridge-protected | 1.117 → 1.106 | 8.99 → 8.13 | 12.38 → 11.49 |
+| woodland-fastest | 0.321 → 0.310 | 1.38 → 1.35 | 2.07 → 2.03 |
+| woodland-protected | 0.541 → 0.513 | 2.54 → 2.56 | 7.14 → 6.51 |
+| 128x128-open-fastest | 0.228 → 0.232 | 8.91 → 8.69 | 8.91 → 8.69 |
+| 128x128-open-protected | 0.120 → 0.109 | 8.49 → 7.68 | 8.49 → 7.68 |
+
+The differences go both ways (−10% to +13%), consistent with quick-run noise; no step exceeds 50 ms. Morale-scale performance is measured with the 1914 fixture in Phase 16.
+
+### Sprint D Phase 15 — Melee and the bayonet charge
+
+- [x] `MeleeSpec` / `BayonetSpec` / `MELEE` constants (`definitions/melee.rs`); `WeaponSpec.melee` and `compatible_bayonets` (legacy `rifle`: none); `UnitSpec.charge_speed_multiplier` and `melee_skill`; `ItemCategory::Bayonet`.
+- [x] `melee/`: contact and pairing, initiative, `A / (A + D / n)` contest, disengagement free strikes, point-blank fire through `trace_shot`, strikes in the simultaneous damage pass, `ImpactSource::Melee` / `ImpactKind::Parried`.
+- [x] Bayonet fixing as a timed action; `bayonet: fixed` fixes before battle.
+- [x] Charge (`decisions/charge.rs`): Steady trigger from known threats, Fastest route, charge speed once the bayonet is fixed, winded at exertion 95, ends on contact, target loss, Pinned, or Broken; `Behavior::{Charging, Melee}`.
+- [x] Shock checks (`morale/system/shock.rs`): defender test against seen chargers, attacker go-to-ground test on friendly casualties; a Broken soldier in contact surrenders.
+
+Summary: 8 new native tests in `crates/sim-core/src/melee/tests.rs`. Measured margins: the lone defender lost in 10/10 seeds; fire into a melee hit the friend 6 times in 55 shots; Steady led defenders broke less often than Shaken leaderless ones in 10/10 seeds (0–1 vs 4–6 of 6 broke), and a no-charge control broke none, so the difference comes from the shock check. All 15 × 10 legacy fingerprints and the oracles are unchanged; melee and shock work is skipped entirely in legacy battles (`query_radius == 0`, no seen chargers).
+
+### Sprint D Phase 16 — August 1914 materials and realistic scale (complete)
+
+- [x] `TacticsSpec` per unit (legacy values identical: fingerprints and oracles unchanged).
+- [x] Physical dimensions on items, bayonets, and blades; melee reach derived from real lengths and body geometry (ADR 0017 §8).
+- [x] Magazines and reloading (`magazine.rs`): Lebel 8-round tube by single rounds, Gewehr 98 5-round clip, Modèle 1892 cylinder (open once, load all six), C96 / Red 9 10-round charger.
+- [x] Conspicuity on unit specs, applied to spotting budgets.
+- [x] Officer blades and weapon switching (`melee/blade.rs`, ADR 0017); `bayonet` doctrine as "cold steel".
+- [x] 1914 catalog (`definitions/ww1.rs`): French and German infantry and officers, rifles, pistols, ammunition, long Seitengewehr 98 and épée bayonets, sabre M1882, Degen 1889, field dressing.
+- [x] Map cap split into `maxWidth` 384 / `maxHeight` 256 (code, `MAP_MAKER.md`, and, with approval, `MVP.md` / `README.md`).
+- [x] Thresholded casualty shock (ADR 0014 amendment): notice radius, decaying recent losses, light shock up to a tenth of local strength and surge shock past it.
+- [x] Approved optimizations A–C (ADR 0016 §7 amendment): distance-tiered sight, 1,024-entry `Cuts` buffer, quiet decision cadence and a capped 1914 investigation budget.
+- [x] Approved optimizations E–G (ADR 0016 §7 amendment): bounded routing searches (2 s replan, nearest 4 threats), staggered first decisions for 1914 units, merged break points (bit-identical).
+- [x] Staggered breaking (ADR 0014 amendment, 1914: up to 1 s by unit ID) and option I (one protected routing search per tick; waiting soldiers run straight back on a fastest route).
+- [x] Option M (1914 fastest routes ignore threat-list changes) and a 20-tick staggered-start window.
+- [x] Option L: routing searches sample risk at cell centres only and weigh the nearest threat only.
+- [x] Performance gate (raised to a 40 ms native worst step by the project owner): worst step **41.5–43.6 ms** across benchmark runs after L (36 ms in per-tick traces), **accepted by the project owner** on 29 November 2026. A routing search is still about 19 ms, almost all one long exposure check per cell; revisit with long-ray cost (coarse height bounds, ADR 0012 §4) after Phase 17.
+
+Benchmark (`npm run bench:rust:quick`, native release):
+
+| Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50 ms | Percept | Decide | Move | PostPerc |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 384x256-open-fastest (8 v 8 legacy) | 80 | 1.34 | 81.89 | 81.89 | 1 | 0.011 | 0.001 | 1.310 | 0.011 |
+| 384x256-open-protected (8 v 8 legacy) | 80 | 1.01 | 78.28 | 78.28 | 1 | 0.012 | 0.001 | 0.982 | 0.011 |
+| 1914-fr48-vs-de32 (first measurement) | 64 | 116.42 | 862.76 | 862.76 | 64 | 44.81 | 20.68 | 5.67 | 45.17 |
+| 1914-fr48-vs-de32 (after calibration and A–C) | 126 | 36.13 | 334.14 | 358.64 | 13 | 9.60 | 18.10 | 7.64 | 0.71 |
+| 1914-fr48-vs-de32 (after E–G) | 183 | 19.99 | 271.54 | 317.14 | 6 | 7.91 | 9.36 | 1.95 | 0.69 |
+| 1914-fr48-vs-de32 (after I and staggered breaking) | 153 | 18.77 | 44.63 | 45.53 | 0 | 8.14 | 7.46 | 2.36 | 0.74 |
+| 1914-fr48-vs-de32 (after M and a 20-tick F window) | 146 | 18.39 | 41.83 | 50.53 | 1 | 8.91 | 5.94 | 2.72 | 0.74 |
+| 1914-fr48-vs-de32 (after L) | 146 | 16.73 | 40.35 | 41.49 | 0 | 7.84 | 5.56 | 2.56 | 0.70 |
+
+Map Maker analysis of the 384 × 256 fixture: mean 40.7–48.2 ms, worst 42.0–55.1 ms across runs (gate 100 ms: **passes**). The first run ended in a `rout` after 3.2 s, when one volley broke 45 of 48 French soldiers at once. With thresholded casualty shock, the line now holds through the first losses. A local break follows when about a quarter of a neighbourhood falls within 4 s, and the rout comes after 6.3 s. After M and the wider F window, start ticks cost about 20 ms. A second run measured a 42.0 ms worst step (noise is about ±5 ms). Every remaining peak is a routing tick: one protected search, 22–37 ms, plus sight.
+
+### Sprint D Phase 17 — *Bois-le-Comte, 22 August 1914*
+
+- [x] Engagement distance widened to 2–400 m (per-soldier slider capped by weapon range; legacy stays 2–12 m).
+- [x] Built-in scenario preset (`definitions/scenarios.rs`, `catalog().scenarios`) with Rust tests; the map faces east (384 × 256).
+- [x] Skirmish "Built-in scenarios" entry and "Open in Map Maker" (unsaved copy), with a browser smoke test. The Skirmish cap was raised from 8 to 100 per faction (approved 29 November 2026) so the preset can start.
+- [x] `maxShootersPerTarget` doctrine (schema v5, default 0 = no limit) with native tests.
+- [x] 1914 performance options P–U and the pinned-investigation skip; 1914 morale tuning M1–M3.
+- [x] Performance recorded (final setup, one battle at a time, `report1914 --seeds 3 --threads 1`, 29 November 2026): native step means of 37–48 ms per variant, worst steps 204–264 ms, all in decisions. That is about real time natively, above the 40 ms worst-step gate set for the Phase 16 fixture. The browser (WASM) will run slower than real time; not yet measured.
+- [x] 10-seed report and doctrine contrasts (`sim-bench report1914 [--seeds N] [--threads N]`, parallel by default). Final setup (29 November 2026): the French split into a fire base (1re and 2e escouades, `Hold`, 400 m) and an assault (3e and 4e escouades and the lieutenant, no fire on the move, charge 70 m), and morale tuning M4 (cover steadies, ADR 0014). 10 seeds per variant, all ending by `Rout`, no panics:
+
+  | Variant | France wins / Germany wins | Mean length | Casualties FR / DE | Fled FR / DE | Charges / melee |
+  | --- | --- | ---: | --- | --- | --- |
+  | As authored (charge 70 m) | 2 / 8 | 60 s | 23.3 / 9.7 | 11.0 / 1.1 | 0 / 0 |
+  | French charge 80 m | 2 / 8 | 60 s | 23.3 / 9.7 | 11.0 / 1.1 | 0 / 0 |
+  | French charge 30 m | 2 / 8 | 60 s | 23.3 / 9.7 | 11.0 / 1.1 | 0 / 0 |
+  | No fire spreading (both sides) | 4 / 6 | 49 s | 19.5 / 8.9 | 8.2 / 1.3 | 0 / 0 |
+  | No fire base (all French advance firing) | 0 / 10 | 45 s | 20.0 / 8.0 | 2.4 / 1.5 | 0 / 0 |
+
+  - **Contrasts:** a fire base doubles the French chance from 0 to 2 in 10 and lengthens the fight. Fire spreading (`maxShootersPerTarget` 3) makes the German defence more lethal, cutting French wins from 4 to 2.
+  - **Charge distance has no effect on this map:** the assault breaks or wins by fire 150–200 m out, before any charge. The project owner accepted this as the expected 1914 result for an attack over open ground against smokeless-powder rifles.
+  - **History:** with everyone advancing and firing and the old cover multiplier, battles lasted 35 s and France won 4 of 10. The fire-base split alone gave 70 s and 5 of 10.
+  - **Deferred:** a French `Protected` route variant. Each soldier's first protected search toward the patrol point costs about 10–20 s, so it is left out of the report until long-ray cost is addressed.
+
+### Sprint D Phase 18 — Live combat & morale presentation (procedural UI; complete)
+
+Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and deferred to a dedicated art sprint (owner decision, 30 November 2026).
+
+- [x] Added viewer-gated `WeaponStatusSnapshot` (`readyItemId`, `bladeDrawn`, `magazineLoaded`, `magazineCapacity`, `reloading`, `fixedBayonet`, `switching`) on `UnitSnapshot` and `UnitContactsUpdate`, keeping the 72-byte compact snapshot stride unchanged.
+- [x] Fixed magazine `uses` accounting (`fill_at_start` and reloads no longer inflate `uses`; actual shots fired do) and fixed `"Out of ammunition"` in `InventoryDisplay.svelte` to include loaded magazine rounds.
+- [x] Wired live behavior, ready weapon, magazine, reload, bayonet, and blade readouts into `LiveUnitStatus.svelte` and procedural battlefield cues (prone posture, melee/parry marks, morale/charge/surrender rings) into `battle-layer.ts`.
+- [x] Fixed *Bois-le-Comte* street-overlap and officer engagement-distance warning nits and updated `MVP.md` as completed/superseded.
+
+### Sprint D Phase 19 — Normalize Sprint D systems across the whole game (complete)
+
+- [x] Upgraded baseline `infantry` (`1.4 m/s`, `300 m` spotting, `30 m` voice, `20 MOA`, `STANDARD_MORALE`, prone posture, `STANDARD_TACTICS`, `charge_speed_multiplier: 2.2`) and `rifle` (`400 m` range, `800 m` max range, `55` damage, `4 MOA`, `3.0 s` cycle, 5-round clip `4.5 s`, butt stroke + standard `bayonet` item), scaled all three built-in maps and Map Maker defaults to `128 × 80`, and updated default doctrine (`engagementDistance: 100 m`, `fallbackHp: 50`). Retained `#[cfg(test)]` `test-dummy` / `test-rifle` / `LEGACY_TACTICS` strictly for small-arena unit tests.
+- [x] Fixed three normalization issues surfaced by realistic-scale base combat: scale-normalized `PositionPreference::Concealment` scoring (`decisions/reposition.rs`), bounded fallback candidate scanning with nearest-4 `scored_threats` + two-tier ring sampling + `run_dijkstra_bounded` (`decisions/fallback.rs`, `navigation.rs`), and coprime phase interleaving (`id.wrapping_mul(7)`) for decision/sight staggering (`battle.rs`, `perception.rs`) to eliminate consecutive-ID faction opening-volley bias.
+- [x] Regenerated `crates/sim-bench/fingerprints.json` with full before/after 15-scenario × 10-seed `report:doctrine` comparison (preserving all `>= 80%` cross-seed doctrine assertions; human sign-off required before commit/PR per checkpoint 3).
+- [x] Native release benchmark sweep (`npm run bench:rust`, 30 November 2026) and real-browser 16-unit `@stress` measurements (`128 × 80` presets ran at `19.3–20.0` ticks/s, frame p95 `50.0 ms`, max `66.7 ms`; Map Maker analysis of the `384 × 256` 1914 fixture: mean `51.7 ms`, worst `56.7 ms`, `< 100 ms` gate):
+
+  | Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50ms | Result |
+  | --- | ---: | ---: | ---: | ---: | ---: | --- |
+  | `training-fastest` | 448 | 0.815 | 6.25 | 8.39 | 0 | rout |
+  | `training-protected` | 343 | 6.971 | 68.24 | 222.37 | 9 | rout |
+  | `ridge-fastest` | 3600 | 0.644 | 1.28 | 1.95 | 0 | timeout |
+  | `ridge-protected` | 3600 | 0.625 | 1.43 | 2.73 | 0 | timeout |
+  | `woodland-fastest` | 3583 | 1.344 | 7.10 | 14.92 | 0 | rout |
+  | `woodland-protected` | 3583 | 2.386 | 24.48 | 72.43 | 5 | rout |
+  | `128x128-open-fastest` | 709 | 0.421 | 5.96 | 9.40 | 0 | rout |
+  | `128x128-open-protected` | 317 | 2.287 | 27.49 | 32.57 | 0 | rout |
+  | `384x256-open-fastest` | 600 | 0.664 | 8.31 | 12.04 | 0 | unfinished |
+  | `384x256-open-protected` | 600 | 0.410 | 8.22 | 10.03 | 0 | unfinished |
+  | `1914-fr48-vs-de32` | 277 | 12.147 | 53.87 | 60.50 | 4 | rout |
+  | `128x128-obs1500-fastest` | 1140 | 2.839 | 44.37 | 55.86 | 3 | rout |
+  | `128x128-obs1500-protected` | 1739 | 9.137 | 113.21 | 297.60 | 137 | rout |
+
+- **Deferred:** Long-ray coarse height bounds (ADR 0012 §4) to bring worst-step protected-route spikes on `training-protected`, `128x128-obs1500-protected`, and `Bois-le-Comte` down further; 1914 sprite-sheet art remains deferred to a dedicated art sprint.
 ---
 
 ## Phase order and dependencies

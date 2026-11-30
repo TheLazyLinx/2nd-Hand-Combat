@@ -6,6 +6,7 @@
    */
   import { formatDoctrineSource } from '../lib/doctrine';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
+  import MissionDoctrineFields from './doctrine/MissionDoctrineFields.svelte';
 
   interface Props {
     eyebrow?: string;
@@ -23,6 +24,8 @@
     onReset?: (field: keyof Doctrine) => void;
     onRemove?: () => void;
     removeLabel?: string;
+    /** Engagement-distance slider maximum (weapon range); defaults to the doctrine rule. */
+    engagementMax?: number;
   }
 
   let {
@@ -41,12 +44,26 @@
     onReset,
     onRemove,
     removeLabel = 'Remove soldier',
+    engagementMax,
   }: Props = $props();
+  const engagementRule = $derived(catalog.doctrineRules.engagementDistance);
 
   const tid = (name: string) => `${idPrefix}${name}`;
   const hasOverride = (field: keyof Doctrine) => overrides[field] !== undefined;
   const sourceLabel = (field: keyof Doctrine) =>
     provenance ? formatDoctrineSource(provenance[field]) : '';
+
+  function finiteNumber(raw: string): number | null {
+    if (raw.trim() === '') return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function nonNegativeInt(raw: string): number | null {
+    if (raw.trim() === '') return null;
+    const value = Number(raw);
+    return Number.isInteger(value) && value >= 0 ? value : null;
+  }
 </script>
 
 <section class="editor" data-testid={testId}>
@@ -86,9 +103,9 @@
     id={tid('distance')}
     data-testid={tid('engagement-distance')}
     type="range"
-    min="2"
-    max="12"
-    step="1"
+    min={engagementRule.min}
+    max={engagementMax ?? engagementRule.max}
+    step={engagementRule.step}
     disabled={busy}
     value={effective.engagementDistance}
     oninput={(e) => onChange('engagementDistance', Number(e.currentTarget.value))}
@@ -269,11 +286,10 @@
         {...catalog.doctrineRules.grenadeMaxDistance}
         disabled={busy}
         value={effective.grenades.maxDistance}
-        oninput={(e) =>
-          onChange('grenades', {
-            ...effective.grenades,
-            maxDistance: Number(e.currentTarget.value),
-          })}
+        oninput={(e) => {
+          const maxDistance = finiteNumber(e.currentTarget.value);
+          if (maxDistance !== null) onChange('grenades', { ...effective.grenades, maxDistance });
+        }}
       />
       {#if effective.grenades.policy === 'clusters'}<label for={tid('grenade-enemies')}>
           Minimum enemies in blast
@@ -284,11 +300,10 @@
           {...catalog.doctrineRules.grenadeMinEnemies}
           disabled={busy}
           value={effective.grenades.minEnemies}
-          oninput={(e) =>
-            onChange('grenades', {
-              ...effective.grenades,
-              minEnemies: Number(e.currentTarget.value),
-            })}
+          oninput={(e) => {
+            const minEnemies = nonNegativeInt(e.currentTarget.value);
+            if (minEnemies !== null) onChange('grenades', { ...effective.grenades, minEnemies });
+          }}
         />{/if}
       <label for={tid('grenade-safety')}>Friendly safety margin (m)</label><input
         id={tid('grenade-safety')}
@@ -297,11 +312,10 @@
         {...catalog.doctrineRules.grenadeSafetyMargin}
         disabled={busy}
         value={effective.grenades.safetyMargin}
-        oninput={(e) =>
-          onChange('grenades', {
-            ...effective.grenades,
-            safetyMargin: Number(e.currentTarget.value),
-          })}
+        oninput={(e) => {
+          const safetyMargin = finiteNumber(e.currentTarget.value);
+          if (safetyMargin !== null) onChange('grenades', { ...effective.grenades, safetyMargin });
+        }}
       />
     {/if}
   </details>
@@ -350,11 +364,10 @@
         {...catalog.doctrineRules.medicalHpThreshold}
         disabled={busy}
         value={effective.medical.hpThreshold}
-        oninput={(e) =>
-          onChange('medical', {
-            ...effective.medical,
-            hpThreshold: Number(e.currentTarget.value),
-          })}
+        oninput={(e) => {
+          const hpThreshold = finiteNumber(e.currentTarget.value);
+          if (hpThreshold !== null) onChange('medical', { ...effective.medical, hpThreshold });
+        }}
       />
       {#if effective.medical.policy === 'outOfContact'}<label for={tid('medical-safe')}>
           Time out of contact (seconds)
@@ -365,11 +378,10 @@
           {...catalog.doctrineRules.medicalSafeSeconds}
           disabled={busy}
           value={effective.medical.safeSeconds}
-          oninput={(e) =>
-            onChange('medical', {
-              ...effective.medical,
-              safeSeconds: Number(e.currentTarget.value),
-            })}
+          oninput={(e) => {
+            const safeSeconds = finiteNumber(e.currentTarget.value);
+            if (safeSeconds !== null) onChange('medical', { ...effective.medical, safeSeconds });
+          }}
         />{/if}
       <label for={tid('medical-cooldown')}>Time between uses (seconds)</label><input
         id={tid('medical-cooldown')}
@@ -378,14 +390,25 @@
         {...catalog.doctrineRules.medicalCooldownSeconds}
         disabled={busy}
         value={effective.medical.cooldownSeconds}
-        oninput={(e) =>
-          onChange('medical', {
-            ...effective.medical,
-            cooldownSeconds: Number(e.currentTarget.value),
-          })}
+        oninput={(e) => {
+          const cooldownSeconds = finiteNumber(e.currentTarget.value);
+          if (cooldownSeconds !== null)
+            onChange('medical', { ...effective.medical, cooldownSeconds });
+        }}
       />
     {/if}
   </details>
+
+  <MissionDoctrineFields
+    {effective}
+    {overrides}
+    {provenance}
+    {busy}
+    {catalog}
+    {tid}
+    {onChange}
+    {onReset}
+  />
 
   <div class="doctrine-field-head">
     <label for={tid('ammo-behavior')}>When rifle ammunition runs out</label>

@@ -8,9 +8,11 @@
   import { Battlefield } from '../lib/battlefield';
   import { CompactSnapshotView, isCompactFrame, type LiveFrame } from '../lib/compact-snapshot';
   import { unitEffectiveDoctrine } from '../lib/doctrine';
+  import { presetDocument } from '../lib/editor';
   import {
     factionColorHex,
     factionName,
+    engagementMax,
     previewUnitInventory,
     unitDefinition,
   } from '../lib/factions';
@@ -42,9 +44,17 @@
     initialDocument?: ScenarioDocument | null;
     onBack: () => void;
     returnToMaker?: boolean;
+    /** Opens a document as a new unsaved Map Maker draft. */
+    onOpenInMaker?: (document: ScenarioDocument) => void;
   }
 
-  let { showHp = true, initialDocument = null, onBack, returnToMaker = false }: Props = $props();
+  let {
+    showHp = true,
+    initialDocument = null,
+    onBack,
+    returnToMaker = false,
+    onOpenInMaker,
+  }: Props = $props();
 
   let catalog = $state.raw<Catalog | null>(null);
   let saved = $state.raw<SavedScenario[]>([]);
@@ -92,6 +102,12 @@
   }
 
   const selectedUnit = $derived(scenario?.units.find((unit) => unit.id === selected) ?? null);
+  const setupBlockingIssue = $derived.by(() => {
+    if (!analysis || analysis.canStart) return '';
+    const errors = analysis.issues.filter((issue) => issue.severity === 'error');
+    if (errors.some((i) => i.code === 'emptyFaction' || i.code === 'tooFewFactions')) return '';
+    return errors[0]?.message ?? '';
+  });
   const inspected = $derived(
     scenario &&
       analysis &&
@@ -115,8 +131,16 @@
         : catalog && scenario && selectedUnit
           ? previewUnitInventory(catalog, scenario, selectedUnit)
           : null;
-    const contacts = inspectedContacts?.unitId === selected ? inspectedContacts.contacts : [];
-    return inv ? snapshot.unitSnapshot(selected, inv, contacts) : null;
+    const inspected = inspectedContacts?.unitId === selected ? inspectedContacts : null;
+    return inv
+      ? snapshot.unitSnapshot(
+          selected,
+          inv,
+          inspected?.contacts ?? [],
+          inspected?.morale ?? null,
+          inspected?.weapon ?? null,
+        )
+      : null;
   });
 
   $effect(() => {
@@ -151,7 +175,10 @@
     analysis = null;
     try {
       const next = await client!.analyze(value, revision);
-      if (revision === analysisRevision) analysis = next;
+      if (revision === analysisRevision) {
+        analysis = next;
+        error = '';
+      }
     } catch (e) {
       if (revision === analysisRevision) error = e instanceof Error ? e.message : String(e);
     }
@@ -318,11 +345,20 @@
     if (phase !== 'setup') {
       if (isCompactFrame(snapshot)) {
         selected = snapshot.findNearest(x, y, 0.65);
+      } else if (snapshot) {
+        let bestId: number | null = null;
+        let bestDist = 0.65;
+        for (const unit of snapshot.units) {
+          if (unit.behavior === 'fled') continue;
+          const d = Math.hypot(unit.position.x - x, unit.position.y - y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestId = unit.id;
+          }
+        }
+        selected = bestId;
       } else {
-        const nearest = snapshot?.units.find(
-          (unit) => Math.hypot(unit.position.x - x, unit.position.y - y) < 0.65,
-        );
-        selected = nearest?.id ?? null;
+        selected = null;
       }
       return;
     }
@@ -412,8 +448,15 @@
   async function changeMap(id: string) {
     if (!catalog || !scenario || !client || phase !== 'setup' || busy) return;
     const preset = catalog.maps.find((map) => map.id === id);
+    const builtIn = catalog.scenarios.find((p) => `scenario:${p.id}` === id);
     const entry = saved.find((item) => `saved:${item.id}` === id);
-    if (preset) {
+    if (builtIn) {
+      mapId = id;
+      description = builtIn.description;
+      const candidate = copy(builtIn.scenario);
+      scenario = candidate;
+      lastNumericTimeLimit = candidate.timeLimit ?? catalog.defaultTimeLimit;
+    } else if (preset) {
       mapId = id;
       description = preset.description;
       scenario = {
@@ -453,6 +496,13 @@
     inspectX = 0;
     inspectY = 0;
     error = '';
+  }
+
+  /** Hands the selected built-in scenario, with any doctrine edits, to Map Maker as a draft. */
+  function openInMaker() {
+    const builtIn = catalog?.scenarios.find((p) => `scenario:${p.id}` === mapId);
+    if (!builtIn || !scenario || !onOpenInMaker || phase !== 'setup' || busy) return;
+    onOpenInMaker(presetDocument(builtIn, scenario));
   }
 
   function removeUnit() {
@@ -621,10 +671,10 @@
         </div>
         <div
           class="battlefield"
-          style={`aspect-ratio: ${scenario?.map.width ?? 32} / ${scenario?.map.height ?? 20}; max-height: 70vh`}
+          style={`aspect-ratio: ${scenario?.map.width ?? 128} / ${scenario?.map.height ?? 80}; max-height: 70vh`}
           data-testid="battlefield"
-          data-map-width={scenario?.map.width ?? 32}
-          data-map-height={scenario?.map.height ?? 20}
+          data-map-width={scenario?.map.width ?? 128}
+          data-map-height={scenario?.map.height ?? 80}
           bind:this={host}
         ></div>
         <div class="map-bottom">
@@ -662,6 +712,7 @@
           onFit={() => battlefield?.fit()}
           onZoom={(factor) => battlefield?.zoomBy(factor)}
           onChangeMap={changeMap}
+          onOpenInMaker={onOpenInMaker && !returnToMaker ? openInMaker : undefined}
           onViewerChange={changeViewer}
           onTimeLimitInput={changeTimeLimitMinutes}
           onToggleNoTimeLimit={toggleNoTimeLimit}
@@ -682,6 +733,7 @@
         {phase}
         {busy}
         canStart={!!analysis?.canStart}
+        blockingIssue={setupBlockingIssue}
         hasStarting={!!starting}
         onStart={start}
         onPause={pause}
@@ -735,6 +787,7 @@
           overrides={selectedUnit.doctrine}
           provenance={resolvedSelected.provenance}
           {catalog}
+          engagementMax={engagementMax(catalog, scenario, [selectedUnit])}
           {busy}
           onClose={() => (selected = null)}
           onChange={doctrine}

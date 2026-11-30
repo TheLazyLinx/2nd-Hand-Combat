@@ -42,6 +42,15 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         ));
     }
 
+    // A `hold` unit cannot leave `reposition_radius` of its placement, so skip the firing-cell
+    // scan and Dijkstra search when no point within the hold radius can be inside weapon range.
+    if me.doctrine.mission == Mission::Hold
+        && me.placement.position.distance(enemy.position)
+            > engagement_distance + me.def.tactics.reposition_radius + 1e-9
+    {
+        return None;
+    }
+
     // Only cells within engagement_distance of the enemy can be valid firing positions.
     let map = ctx.terrain.map;
     let width = ctx.terrain.cache.width;

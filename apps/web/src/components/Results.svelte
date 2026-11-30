@@ -23,7 +23,11 @@
         ? 'Battle ended early'
         : result.reason === 'simultaneous_elimination'
           ? 'All sides eliminated'
-          : 'Opposing forces eliminated'} &middot; {result.elapsed.toFixed(1)} seconds
+          : result.reason === 'rout'
+            ? result.winner === null
+              ? 'All sides routed'
+              : 'Opposing forces routed'
+            : 'Opposing forces eliminated'} &middot; {result.elapsed.toFixed(1)} seconds
   </p>
   <div class="result-grid">
     {#each result.factions as entry (entry.faction)}
@@ -32,7 +36,11 @@
         <strong>
           {#if def}<i class="dot" style={`background:${factionColorHex(def.color)}`}></i>{/if}
           {factionName(factions, entry.faction)}
-        </strong><span>{entry.survivors} survivors / {entry.casualties} casualties</span>
+        </strong><span>
+          {entry.survivors} survivors / {entry.casualties} casualties{entry.surrendered > 0
+            ? ` (${entry.surrendered} surrendered)`
+            : ''}{entry.fled > 0 ? ` / ${entry.fled} fled` : ''}
+        </span>
       </div>
     {/each}
   </div>

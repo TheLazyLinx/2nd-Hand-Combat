@@ -158,6 +158,7 @@ mod ts_export_tests {
         assert_json_keys_match_ts(&decls, "Catalog", &cat, false);
         assert_json_keys_match_ts(&decls, "EditorRules", &cat.editor_rules, false);
         assert_json_keys_match_ts(&decls, "MapPreset", &cat.maps[0], false);
+        assert_json_keys_match_ts(&decls, "ScenarioPreset", &cat.scenarios[0], false);
         assert_json_keys_match_ts(&decls, "ArenaMap", &cat.maps[0].map, false);
         assert_json_keys_match_ts(&decls, "Obstacle", &cat.maps[0].map.obstacles[0], false);
         assert_json_keys_match_ts(&decls, "Point", &cat.maps[0].map.patrol[0], false);
@@ -418,6 +419,37 @@ mod ts_export_tests {
             &UnitContactsUpdate {
                 unit_id: 1,
                 contacts: vec![],
+                morale: None,
+                weapon: None,
+            },
+            false,
+        );
+        let morale_snapshot = MoraleSnapshot {
+            state: MoraleStateKind::Pinned,
+            morale: 55.0,
+            suppression: 62.0,
+            exertion: 12.0,
+            stance: Stance::Prone,
+        };
+        assert_json_keys_match_ts(&decls, "MoraleSnapshot", &morale_snapshot, false);
+        let weapon_snapshot = WeaponStatusSnapshot {
+            ready_item_id: Some("lebel-1886".into()),
+            blade_drawn: false,
+            magazine_loaded: Some(6),
+            magazine_capacity: Some(8),
+            reloading: false,
+            fixed_bayonet: Some("lebel-bayonet".into()),
+            switching: false,
+        };
+        assert_json_keys_match_ts(&decls, "WeaponStatusSnapshot", &weapon_snapshot, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "UnitContactsUpdate",
+            &UnitContactsUpdate {
+                unit_id: 1,
+                contacts: vec![],
+                morale: Some(morale_snapshot.clone()),
+                weapon: Some(weapon_snapshot.clone()),
             },
             false,
         );
@@ -549,6 +581,34 @@ mod ts_export_tests {
                 Behavior::FallingBack,
                 Behavior::Defending,
                 Behavior::Dead,
+                Behavior::Pinned,
+                Behavior::Routing,
+                Behavior::Surrendered,
+                Behavior::Fled,
+                Behavior::Charging,
+                Behavior::Melee,
+            ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "MoraleStateKind",
+            &[
+                MoraleStateKind::Steady,
+                MoraleStateKind::Shaken,
+                MoraleStateKind::Pinned,
+                MoraleStateKind::Broken,
+                MoraleStateKind::Surrendered,
+            ],
+        );
+        assert_enum_variants_match_ts(&decls, "Stance", &[Stance::Standing, Stance::Prone]);
+        assert_enum_variants_match_ts(&decls, "Mission", &[Mission::Patrol, Mission::Hold]);
+        assert_enum_variants_match_ts(
+            &decls,
+            "BayonetPolicy",
+            &[
+                BayonetPolicy::Never,
+                BayonetPolicy::OnCharge,
+                BayonetPolicy::Fixed,
             ],
         );
         assert_eq!(
@@ -563,6 +623,7 @@ mod ts_export_tests {
                 ResultReason::SimultaneousElimination,
                 ResultReason::Timeout,
                 ResultReason::Stopped,
+                ResultReason::Rout,
             ],
         );
         assert_enum_variants_match_ts(
@@ -627,6 +688,8 @@ mod ts_export_tests {
                 ItemCategory::Ammo,
                 ItemCategory::Grenade,
                 ItemCategory::Tool,
+                ItemCategory::Bayonet,
+                ItemCategory::Blade,
                 ItemCategory::Medical,
                 ItemCategory::Ration,
                 ItemCategory::Water,
@@ -650,7 +713,7 @@ mod ts_export_tests {
         assert_enum_variants_match_ts(
             &decls,
             "ImpactSource",
-            &[ImpactSource::Shot, ImpactSource::Blast],
+            &[ImpactSource::Shot, ImpactSource::Blast, ImpactSource::Melee],
         );
         assert_enum_variants_match_ts(
             &decls,
@@ -662,6 +725,7 @@ mod ts_export_tests {
                 ImpactKind::Vegetation,
                 ImpactKind::MaxRange,
                 ImpactKind::Blast,
+                ImpactKind::Parried,
             ],
         );
     }

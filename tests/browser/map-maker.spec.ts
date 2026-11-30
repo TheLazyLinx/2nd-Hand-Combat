@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { observeWorkers } from './helpers';
 
 test.beforeEach(async ({ page }) => {
-  observeWorkers(page);
+  await observeWorkers(page);
   await page.goto('/');
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
@@ -17,7 +17,7 @@ test('resize preserves the northwest corner and undo restores the map', async ({
   await page.getByRole('button', { name: 'Apply resize' }).click();
   await expect(page.getByText('4 × 3', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('32 × 20', { exact: true })).toBeVisible();
+  await expect(page.getByText('128 × 80', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(page.getByText('4 × 3', { exact: true })).toBeVisible();
 });
@@ -243,20 +243,20 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   await page.getByTestId('fallback-hp').fill('60');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
   await page.getByTestId('reset-fallbackHp').click();
-  await expect(page.getByTestId('fallback-hp')).toHaveValue('30');
+  await expect(page.getByTestId('fallback-hp')).toHaveValue('50');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Game default');
 
   // Apply a soldier-level fallback override while leaving other fields inherited.
   await page.getByTestId('fallback-hp').fill('55');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
 
-  // Export v4 JSON and verify partial overrides and group hierarchy.
+  // Export JSON (schema v5) and verify partial overrides and group hierarchy.
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const path = info.outputPath('grouped-v4.json');
   await (await downloaded).saveAs(path);
   const exportedDoc = JSON.parse(await readFile(path, 'utf8'));
-  expect(exportedDoc.schemaVersion).toBe(4);
+  expect(exportedDoc.schemaVersion).toBe(5);
   expect(exportedDoc.scenario.factions[0].doctrine).toEqual({ routePreference: 'protected' });
   expect(exportedDoc.scenario.groups).toEqual([
     { id: 1, name: '1st Platoon', faction: 0, doctrine: { engagementDistance: 4 } },

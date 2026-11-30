@@ -122,10 +122,18 @@ impl WasmBattle {
     }
 
     pub fn unit_contacts_json(&self, unit_id: u32) -> Result<Option<String>, JsValue> {
-        let Some(contacts) = self.battle.unit_contacts_for_viewer(&self.viewer, unit_id) else {
+        let Some((contacts, morale, weapon)) = self
+            .battle
+            .unit_inspection_for_viewer(&self.viewer, unit_id)
+        else {
             return Ok(None);
         };
-        let update = UnitContactsUpdate { unit_id, contacts };
+        let update = UnitContactsUpdate {
+            unit_id,
+            contacts,
+            morale,
+            weapon,
+        };
         serde_json::to_string(&update).map(Some).map_err(js_error)
     }
 

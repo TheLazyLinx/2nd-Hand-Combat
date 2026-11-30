@@ -6,7 +6,7 @@
 
 use crate::{
     ballistics, consumables,
-    definitions::{weapon_spec, WeaponSpec, STEP},
+    definitions::{weapon_spec, BayonetSpec, WeaponSpec, STEP},
     inventory::ItemId,
     map,
     spatial::SpatialGrid,
@@ -32,6 +32,21 @@ pub(crate) enum Action {
         moving_multiplier: f64,
         weapon: &'static WeaponSpec,
     },
+    /// Close-combat strike at an adjacent enemy (ADR 0015 §4); `free` = disengagement strike.
+    Strike {
+        target_idx: usize,
+        free: bool,
+    },
+    /// Timed magazine reload (ADR 0016 §3).
+    Reload(crate::magazine::ReloadPlan),
+    /// Timed blade draw or sheathe (ADR 0017 §2).
+    DrawBlade(&'static crate::definitions::BladeSpec),
+    SheatheBlade(&'static crate::definitions::BladeSpec),
+    /// Timed bayonet fixing (ADR 0015 §2).
+    FixBayonet {
+        entry_id: u32,
+        bayonet: &'static BayonetSpec,
+    },
 }
 
 #[inline]
@@ -44,22 +59,37 @@ fn is_moving_behavior(behavior: &Behavior) -> bool {
 
 #[inline]
 fn can_attack(unit: &Unit) -> bool {
+    // A drawn blade holsters the firearm (ADR 0017 §2); broken soldiers do not attack.
+    if unit.is_broken() || crate::melee::blade_out(unit) {
+        return false;
+    }
     match unit.combat.behavior {
         Behavior::Engaging | Behavior::Defending => true,
         Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating => {
             unit.doctrine.fire_while_moving
         }
-        Behavior::Searching | Behavior::Dead => false,
+        // Pinned soldiers fire from where they lie; crawling to cover follows the moving rule.
+        Behavior::Pinned => unit.nav.goal.is_none() || unit.doctrine.fire_while_moving,
+        // Charging soldiers do not stop to fire; melee uses `propose_melee` instead.
+        Behavior::Searching
+        | Behavior::Dead
+        | Behavior::Routing
+        | Behavior::Surrendered
+        | Behavior::Fled
+        | Behavior::Charging
+        | Behavior::Melee => false,
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ActionPriority {
-    Fire = 1,
-    Grenade = 2,
-    Ration = 3,
-    Water = 4,
-    Medical = 5,
+    ReloadTopUp = 1,
+    Fire = 2,
+    Reload = 3,
+    Grenade = 4,
+    Ration = 5,
+    Water = 6,
+    Medical = 7,
 }
 
 #[derive(Clone, Copy)]
@@ -199,7 +229,8 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         return None;
     }
     let weapon = weapon_spec(weapon_id);
-    if !u.inventory.can_use_item(weapon.ammo_item) {
+    // Magazine-less weapons check carried ammunition exactly as before (legacy-identical).
+    if !crate::magazine::can_fire(u, entry_id, weapon) {
         return None;
     }
     let moving_multiplier = if is_moving_behavior(&u.combat.behavior) {
@@ -207,6 +238,10 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     } else {
         1.0
     };
+    // `maxShootersPerTarget`: skip targets already engaged by enough friends; if every valid
+    // target is, fire at the first anyway. `0` keeps the pre-existing first-valid choice.
+    let limit = u.doctrine.max_shooters_per_target;
+    let mut saturated: Option<ActionProposal> = None;
     for &j in ctx.observed {
         let target = &ctx.units[j];
         if u.nav.position.distance(target.nav.position) > weapon.range {
@@ -221,7 +256,7 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             target.def,
             ctx.tick < target.combat.revealed_until,
         ) {
-            return Some(ActionProposal {
+            let proposal = ActionProposal {
                 priority: ActionPriority::Fire,
                 action: Action::Fire {
                     entry_id,
@@ -230,25 +265,184 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
                     moving_multiplier,
                     weapon,
                 },
-            });
+            };
+            if limit == 0 || shooters_on(ctx, j) < limit {
+                return Some(proposal);
+            }
+            saturated.get_or_insert(proposal);
         }
     }
-    None
+    saturated
+}
+
+/// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, read
+/// from friendly state before this tick's fire (simultaneous resolution is kept).
+fn shooters_on(ctx: &ActionContext<'_>, j: usize) -> u32 {
+    let u = ctx.unit;
+    let target_id = ctx.units[j].placement.id;
+    let window = (crate::definitions::TUNING.fire_target_memory_seconds / STEP).round() as u32;
+    let (pos, faction, radius) = (u.nav.position, u.placement.faction, u.def.voice_range);
+    let mut n = 0;
+    ctx.spatial
+        .query_ally_radius(pos, radius, faction, |entry| {
+            let friend = &ctx.units[entry.index()];
+            if entry.faction == faction
+                && friend.placement.id != u.placement.id
+                && entry.position.distance(pos) <= radius
+                && friend.can_act()
+                && friend
+                    .combat
+                    .fire_target
+                    .is_some_and(|(id, t)| id == target_id && ctx.tick.saturating_sub(t) <= window)
+            {
+                n += 1;
+            }
+        });
+    n
+}
+
+/// In melee contact: point-blank fire at the opponent through normal ballistics when a round is
+/// ready, otherwise a strike when the strike cooldown allows (ADR 0015 §4). No other actions.
+fn propose_melee(ctx: &ActionContext<'_>) -> Option<Action> {
+    let u = ctx.unit;
+    let opponent_id = u.melee.opponent?;
+    let j = ctx
+        .units
+        .binary_search_by_key(&opponent_id, |x| x.placement.id)
+        .ok()?;
+    let target = &ctx.units[j];
+    let mut round_ready = false;
+    if let Some((entry_id, weapon_id)) = u.inventory.held_weapon_entry() {
+        let weapon = weapon_spec(weapon_id);
+        round_ready = !crate::melee::blade_out(u) && crate::magazine::can_fire(u, entry_id, weapon);
+        if round_ready && u.combat.weapon_ready(entry_id) {
+            if let Some(aim_height) = map::shot_aim_height_t(
+                ctx.terrain,
+                u.nav.position,
+                target.nav.position,
+                u.def,
+                target.def,
+                ctx.tick < target.combat.revealed_until,
+            ) {
+                return Some(Action::Fire {
+                    entry_id,
+                    target_idx: j,
+                    aim_height,
+                    moving_multiplier: 1.0,
+                    weapon,
+                });
+            }
+        }
+    }
+    // No round loaded: draw a carried blade if doctrine allows (ADR 0017 §3).
+    if !round_ready && !crate::melee::blade_out(u) && crate::melee::wants_cold_steel(u) {
+        if let Some(blade) = crate::melee::carried_blade(u) {
+            return u.combat.attack_ready().then_some(Action::DrawBlade(blade));
+        }
+    }
+    let can_strike = crate::melee::melee_spec(u, ctx.tick).is_some();
+    (can_strike && u.melee.strike_cooldown == 0 && u.combat.attack_ready()).then_some(
+        Action::Strike {
+            target_idx: j,
+            free: false,
+        },
+    )
+}
+
+/// Charging soldiers only fix a bayonet (doctrine `onCharge`); they neither fire nor use items.
+fn propose_fix_bayonet(ctx: &ActionContext<'_>) -> Option<Action> {
+    let u = ctx.unit;
+    if u.doctrine.bayonet != BayonetPolicy::OnCharge || !u.combat.attack_ready() {
+        return None;
+    }
+    // Officers draw their blade for the charge (ADR 0017 §3).
+    if !crate::melee::blade_out(u) {
+        if let Some(blade) = crate::melee::carried_blade(u) {
+            return Some(Action::DrawBlade(blade));
+        }
+    }
+    let bayonet = crate::melee::unfixed_bayonet(u)?;
+    let (entry_id, _) = u.inventory.held_weapon_entry()?;
+    Some(Action::FixBayonet { entry_id, bayonet })
+}
+
+/// Refill an empty magazine (ADR 0016 §3). Blocked while broken or while a blade is drawn
+/// (firearm is holstered, ADR 0017 §2).
+fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    if !ctx.unit.combat.attack_ready() || ctx.unit.is_broken() || crate::melee::blade_out(ctx.unit)
+    {
+        return None;
+    }
+    let plan = crate::magazine::plan(ctx.unit, false)?;
+    Some(ActionProposal {
+        priority: ActionPriority::Reload,
+        action: Action::Reload(plan),
+    })
+}
+
+/// Top up a partly filled per-round magazine while no enemy is in sight (ADR 0016 §3).
+fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    if !ctx.unit.combat.attack_ready()
+        || !ctx.observed.is_empty()
+        || ctx.unit.is_broken()
+        || crate::melee::blade_out(ctx.unit)
+    {
+        return None;
+    }
+    let plan = crate::magazine::plan(ctx.unit, true)?;
+    let per_round = ctx
+        .unit
+        .inventory
+        .held_weapon_spec()
+        .and_then(|w| w.magazine)
+        .is_some_and(|m| matches!(m.reload, crate::definitions::Reload::PerRound { .. }));
+    per_round.then_some(ActionProposal {
+        priority: ActionPriority::ReloadTopUp,
+        action: Action::Reload(plan),
+    })
 }
 
 type Proposer = fn(&ActionContext<'_>) -> Option<ActionProposal>;
 
-const PROPOSERS: [Proposer; 5] = [
+// Ordered from highest to lowest priority.
+const PROPOSERS: [Proposer; 7] = [
     propose_medical,
     propose_water,
     propose_ration,
     propose_grenade,
+    propose_reload,
     propose_fire,
+    propose_reload_top_up,
 ];
 
 fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
-    if ctx.unit.vitals.hp <= 0.0 {
+    if !ctx.unit.can_act() {
         return None;
+    }
+    if let Some(target_idx) = ctx.unit.melee.free_strike {
+        if crate::melee::melee_spec(ctx.unit, ctx.tick).is_some() {
+            return Some(Action::Strike {
+                target_idx,
+                free: true,
+            });
+        }
+    }
+    if ctx.unit.melee.contact {
+        return propose_melee(ctx);
+    }
+    if ctx.unit.combat.behavior == Behavior::Charging {
+        return propose_fix_bayonet(ctx);
+    }
+    if crate::melee::blade_out(ctx.unit) && ctx.unit.combat.attack_ready() {
+        let nearest = ctx
+            .observed
+            .first()
+            .map(|&j| ctx.unit.nav.position.distance(ctx.units[j].nav.position));
+        if crate::melee::should_sheathe(ctx.unit, ctx.tick, nearest) {
+            if let Some(blade) = crate::melee::drawn_blade(ctx.unit, ctx.tick) {
+                return Some(Action::SheatheBlade(blade));
+            }
+        }
     }
     // Proposers are ordered from highest to lowest priority; select the highest-priority proposal.
     let mut best: Option<ActionProposal> = None;

@@ -96,7 +96,9 @@ pub struct TerrainCellInfo {
 #[serde(rename_all = "camelCase")]
 pub struct EditorRules {
     pub min_dimension: u32,
-    pub max_dimension: u32,
+    // Separate width and height caps (ADR 0016 §6, Sprint D decision D4).
+    pub max_width: u32,
+    pub max_height: u32,
     pub min_elevation: f64,
     pub max_elevation: f64,
     pub max_obstacle_height: f64,
