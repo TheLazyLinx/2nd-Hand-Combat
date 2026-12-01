@@ -57,6 +57,10 @@ pub(crate) fn execute_with(
             }
             // A routing soldier follows its planned route; the routing decision replans it.
             if !(routing && u.nav.route.is_following(goal)) {
+                let allow_threat_replan = u.def.tactics.reposition_sample_spacing <= 0.0
+                    || tick
+                        .wrapping_add(u.placement.id.wrapping_mul(7))
+                        .is_multiple_of(crate::definitions::TUNING.decision_interval_ticks);
                 u.nav.route.prepare_with(
                     terrain,
                     scratch,
@@ -67,6 +71,7 @@ pub(crate) fn execute_with(
                         threats: threats.as_slice(),
                         preference,
                         revealed: tick < u.combat.revealed_until,
+                        allow_threat_replan,
                     },
                 );
             }

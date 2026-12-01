@@ -33,11 +33,17 @@ export type WorkerCommand =
   | { type: 'inspect'; battleId: number; unitId: number | null }
   | { type: 'pause' | 'resume' | 'stop' | 'reset'; battleId: number };
 
+export interface WorkerStepTiming {
+  steps: number;
+  totalMs: number;
+  worstBatchMs: number;
+}
+
 export type WorkerReply =
   | { type: 'ready'; catalog: Catalog }
   | { type: 'analysis'; requestId: number; revision: number; analysis: ScenarioAnalysis }
   | { type: 'validation'; requestId: number; validation: Validation }
-  | { type: 'snapshot'; battleId: number; snapshot: Snapshot }
+  | { type: 'snapshot'; battleId: number; snapshot: Snapshot; stepTiming?: WorkerStepTiming }
   | {
       type: 'compactSnapshot';
       battleId: number;
@@ -50,6 +56,7 @@ export type WorkerReply =
       viewerContacts: ViewerContact[];
       inspectedInventory: UnitInventoryUpdate | null;
       inspectedContacts: UnitContactsUpdate | null;
+      stepTiming?: WorkerStepTiming;
     }
   | { type: 'unitInventory'; battleId: number; update: UnitInventoryUpdate }
   | { type: 'unitContacts'; battleId: number; update: UnitContactsUpdate }

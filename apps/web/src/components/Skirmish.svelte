@@ -13,7 +13,7 @@
     factionColorHex,
     factionName,
     engagementMax,
-    previewUnitInventory,
+    resolvedUnitInventory,
     unitDefinition,
   } from '../lib/factions';
   import { listScenarios, type SavedScenario } from '../lib/scenario-library';
@@ -120,27 +120,38 @@
       ? analysis.cells[inspectY * scenario.map.width + inspectX]
       : null,
   );
+  const EMPTY_INVENTORY: InventorySnapshot = {
+    entries: [],
+    leftHand: null,
+    rightHand: null,
+    weightGrams: 0,
+    stowedVolumeMl: 0,
+    maxWeightGrams: 0,
+    maxStowedVolumeMl: 0,
+    loadFactor: 1,
+    uses: [],
+  };
+  const selectedInventoryPending = $derived(
+    !!snapshot &&
+      isCompactFrame(snapshot) &&
+      selected !== null &&
+      inspectedInventory?.unitId !== selected,
+  );
   const selectedState = $derived.by(() => {
     if (!snapshot || selected === null) return null;
     if (!isCompactFrame(snapshot)) {
       return snapshot.units.find((unit) => unit.id === selected) ?? null;
     }
     const inv =
-      inspectedInventory?.unitId === selected
-        ? inspectedInventory.inventory
-        : catalog && scenario && selectedUnit
-          ? previewUnitInventory(catalog, scenario, selectedUnit)
-          : null;
+      inspectedInventory?.unitId === selected ? inspectedInventory.inventory : EMPTY_INVENTORY;
     const inspected = inspectedContacts?.unitId === selected ? inspectedContacts : null;
-    return inv
-      ? snapshot.unitSnapshot(
-          selected,
-          inv,
-          inspected?.contacts ?? [],
-          inspected?.morale ?? null,
-          inspected?.weapon ?? null,
-        )
-      : null;
+    return snapshot.unitSnapshot(
+      selected,
+      inv,
+      inspected?.contacts ?? [],
+      inspected?.morale ?? null,
+      inspected?.weapon ?? null,
+    );
   });
 
   $effect(() => {
@@ -159,6 +170,7 @@
         phase === 'running',
         catalog,
         terrainOverlay,
+        analysis,
       );
     }
   });
@@ -780,6 +792,7 @@
           selectedUnit.group !== undefined
             ? (scenario.groups.find((g) => g.id === selectedUnit.group)?.name ?? '')
             : ''}
+        {@const unitInventory = resolvedUnitInventory(analysis, selectedUnit.id)}
         <DoctrineEditor
           title={`${unitDefinition(catalog, selectedUnit.definitionId).name} #${selectedUnit.id}`}
           subtitle={unitGroupName ? `Group: ${unitGroupName}` : ''}
@@ -787,19 +800,35 @@
           overrides={selectedUnit.doctrine}
           provenance={resolvedSelected.provenance}
           {catalog}
-          engagementMax={engagementMax(catalog, scenario, [selectedUnit])}
+          engagementMax={engagementMax(catalog, analysis, [selectedUnit])}
           {busy}
           onClose={() => (selected = null)}
           onChange={doctrine}
           onReset={resetDoctrine}
           onRemove={removeUnit}
         />
-        <InventoryDisplay
-          {catalog}
-          inventory={previewUnitInventory(catalog, scenario, selectedUnit)}
-        />
+        {#if unitInventory.inventory}
+          <InventoryDisplay {catalog} inventory={unitInventory.inventory} />
+        {:else if unitInventory.ready}
+          <section class="editor inventory" data-testid="inventory">
+            <h3>Starting inventory</h3>
+            <p data-testid="inventory-unresolved">
+              Inventory unresolved — fix unknown unit or loadout errors.
+            </p>
+          </section>
+        {:else}
+          <section class="editor inventory" data-testid="inventory">
+            <h3>Starting inventory</h3>
+            <p data-testid="inventory-pending">Loading inventory…</p>
+          </section>
+        {/if}
       {:else if catalog && selectedUnit && selectedState}
-        <LiveUnitStatus {catalog} unit={selectedUnit} state={selectedState} />
+        <LiveUnitStatus
+          {catalog}
+          unit={selectedUnit}
+          state={selectedState}
+          inventoryPending={selectedInventoryPending}
+        />
       {/if}
     </aside>
   </div>

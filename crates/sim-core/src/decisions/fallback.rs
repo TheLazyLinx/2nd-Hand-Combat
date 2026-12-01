@@ -194,8 +194,36 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         ));
     }
 
-    let targets: Vec<Point> = scored.iter().map(|&(p, _, _)| p).collect();
     let mut params = ctx.search_params();
+    let pick_best = |scratch: &SearchScratch, items: &[(Point, f64, f64, bool)]| {
+        let mut best: Option<FallbackCandidate> = None;
+        for &(p, protection, enemy_distance, is_ally) in items {
+            let Some(cost) = scratch.cost(p) else {
+                continue;
+            };
+            let candidate = FallbackCandidate {
+                point: p,
+                protection,
+                enemy_distance,
+                cost,
+                is_ally,
+            };
+            if best
+                .as_ref()
+                .is_none_or(|b| candidate.is_better_than(b, current.0))
+            {
+                best = Some(candidate);
+            }
+        }
+        best
+    };
+
+    let scored_all: Vec<(Point, f64, f64, bool)> = scored
+        .into_iter()
+        .map(|(p, prot, dist)| (p, prot, dist, ctx.input.allies.contains(&p)))
+        .collect();
+
+    let mut best: Option<FallbackCandidate> = None;
     if spacing > 0.0 {
         params.threats = &threats;
         params.coarse_risk = true;
@@ -204,35 +232,72 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         } else {
             1.0
         };
-        let max_cost = (radius * 2.0) / me.def.speed.max(0.1) * risk_budget;
-        scratch.run_dijkstra_bounded(ctx.terrain, &params, &targets, max_cost);
-    } else {
-        scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
-    }
+        let max_cost = (radius * 1.5) / me.def.speed.max(0.1) * risk_budget;
+        let max_radius = radius + 12.0;
 
-    let mut best: Option<FallbackCandidate> = None;
-    for (p, protection, enemy_distance) in scored {
-        let Some(cost) = scratch.cost(p) else {
-            continue;
-        };
-        let candidate = FallbackCandidate {
-            point: p,
-            protection,
-            enemy_distance,
-            cost,
-            is_ally: ctx.input.allies.contains(&p),
-        };
-        if best
-            .as_ref()
-            .is_none_or(|b| candidate.is_better_than(b, current.0))
-        {
-            best = Some(candidate);
+        // When safer cover exists (`max_prot > current + tol`), any reachable candidate in the
+        // highest protection tier wins by lowest travel cost (allies first). Stopping Dijkstra as
+        // soon as the cheapest top-tier candidate is settled avoids expanding the full 40 m ring.
+        let max_prot = scored_all.iter().map(|c| c.1).fold(0.0_f64, f64::max);
+        if max_prot > current.0 + tol {
+            let top_allies: Vec<_> = scored_all
+                .iter()
+                .copied()
+                .filter(|c| c.3 && c.1 >= max_prot - tol)
+                .collect();
+            if !top_allies.is_empty() {
+                let ally_pts: Vec<Point> = top_allies.iter().map(|c| c.0).collect();
+                scratch.run_dijkstra_until_best_target(
+                    ctx.terrain,
+                    &params,
+                    &ally_pts,
+                    tol,
+                    max_cost,
+                    max_radius,
+                );
+                best = pick_best(scratch, &top_allies);
+            }
+            if best.is_none() {
+                let top_cover: Vec<_> = scored_all
+                    .iter()
+                    .copied()
+                    .filter(|c| !c.3 && c.1 >= max_prot - tol)
+                    .collect();
+                if !top_cover.is_empty() {
+                    let cover_pts: Vec<Point> = top_cover.iter().map(|c| c.0).collect();
+                    scratch.run_dijkstra_until_best_target(
+                        ctx.terrain,
+                        &params,
+                        &cover_pts,
+                        tol,
+                        max_cost,
+                        max_radius,
+                    );
+                    best = pick_best(scratch, &top_cover);
+                }
+            }
         }
+        if best.is_none() {
+            let fallback_cost = (radius * 1.15) / me.def.speed.max(0.1) * risk_budget.min(1.5);
+            let targets: Vec<Point> = scored_all.iter().map(|c| c.0).collect();
+            scratch.run_dijkstra_bounded_radius(
+                ctx.terrain,
+                &params,
+                &targets,
+                fallback_cost,
+                radius + 4.0,
+            );
+            best = pick_best(scratch, &scored_all);
+        }
+    } else {
+        let targets: Vec<Point> = scored_all.iter().map(|c| c.0).collect();
+        scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
+        best = pick_best(scratch, &scored_all);
     }
 
     if let Some(chosen) = best {
         let route =
-            scratch.route_with_threats(ctx.terrain, chosen.point, ctx.threats, ctx.preference);
+            scratch.route_with_threats(ctx.terrain, chosen.point, params.threats, ctx.preference);
         return Some(Decision::move_to(
             Behavior::FallingBack,
             chosen.point,

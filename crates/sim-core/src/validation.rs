@@ -207,6 +207,18 @@ fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
     if let Some(problem) = crate::groups::structural_group_problem(s) {
         return Some(problem);
     }
+    let mut faction_ids = HashSet::with_capacity(s.factions.len());
+    for f in &s.factions {
+        if !faction_ids.insert(f.id) {
+            return Some((IssueCode::DuplicateFactionId, "Faction IDs must be unique."));
+        }
+    }
+    let mut unit_ids = HashSet::with_capacity(s.units.len());
+    for u in &s.units {
+        if !unit_ids.insert(u.id) {
+            return Some((IssueCode::DuplicateUnitId, "Unit IDs must be unique."));
+        }
+    }
     None
 }
 
@@ -523,6 +535,7 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             steep_edges: vec![],
             unit_doctrines: vec![],
             group_doctrines: vec![],
+            unit_inventories: vec![],
         };
     }
     let structural_valid = true;
@@ -569,23 +582,32 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
     let unit_doctrines = crate::groups::resolve_all_unit_doctrines(s);
     let group_doctrines = crate::groups::resolve_all_group_doctrines(s);
     issues.extend(crate::groups::group_warnings(s));
+    let mut unit_inventories = Vec::with_capacity(s.units.len());
     for (u, resolved) in s.units.iter().zip(&unit_doctrines) {
-        if let Some(weapon) =
-            resolved_unit_inventory(u, &s.loadouts).and_then(|inv| inv.held_weapon_spec())
-        {
-            if resolved.effective.engagement_distance > weapon.range {
+        let inv = resolved_unit_inventory(u, &s.loadouts);
+        let held_weapon_range = inv
+            .as_ref()
+            .and_then(|i| i.held_weapon_spec())
+            .map(|w| w.range);
+        if let Some(range) = held_weapon_range {
+            if resolved.effective.engagement_distance > range {
                 issues.push(AnalysisIssue {
                     code: IssueCode::EngagementDistanceExceedsWeaponRange,
                     severity: IssueSeverity::Warning,
                     message: format!(
                         "Engagement distance ({:.1} m) exceeds equipped weapon range ({:.1} m); unit will close to weapon range.",
-                        resolved.effective.engagement_distance, weapon.range
+                        resolved.effective.engagement_distance, range
                     ),
                     unit_id: Some(u.id),
                     position: Some(u.position),
                 });
             }
         }
+        unit_inventories.push(ResolvedUnitInventory {
+            unit_id: u.id,
+            inventory: inv.map(|i| i.snapshot()),
+            held_weapon_range,
+        });
     }
     let w = cache.width;
     let h = cache.height;
@@ -605,7 +627,14 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             }
         })
         .collect();
-    let mut links = vec![Vec::new(); w * h];
+    // Flat 8-direction adjacency bitmask matching `terrain::DIRS` (avoids w*h heap Vec allocations).
+    const HALF_DIRS: [(isize, isize, u8, u8); 4] = [
+        (1, 0, 1 << 0, 1 << 2),
+        (0, 1, 1 << 1, 1 << 3),
+        (1, 1, 1 << 4, 1 << 6),
+        (-1, 1, 1 << 5, 1 << 7),
+    ];
+    let mut adj = vec![0_u8; w * h];
     let mut steep_edges = Vec::new();
     for y in 0..h {
         for x in 0..w {
@@ -613,7 +642,7 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             if occupied[a] {
                 continue;
             }
-            for (dx, dy) in [(1isize, 0isize), (0, 1), (1, 1), (-1, 1)] {
+            for (dx, dy, bit_a, bit_b) in HALF_DIRS {
                 let nx = x as isize + dx;
                 let ny = y as isize + dy;
                 if nx < 0 || nx >= w as isize || ny >= h as isize {
@@ -628,8 +657,8 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
                     continue;
                 }
                 if cache.is_flat || map::ground_traversable(m, point(a), point(b)) {
-                    links[a].push(b);
-                    links[b].push(a);
+                    adj[a] |= bit_a;
+                    adj[b] |= bit_b;
                 } else {
                     let pa = point(a);
                     let pb = point(b);
@@ -650,7 +679,9 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
             position: steep_edges.first().copied(),
         });
     }
+    let dir_offsets = cache.dir_offsets;
     let mut seen = vec![false; w * h];
+    let mut stack = Vec::new();
     let mut regions = 0;
     for i in 0..w * h {
         if occupied[i] || seen[i] {
@@ -658,9 +689,13 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
         }
         regions += 1;
         seen[i] = true;
-        let mut stack = vec![i];
+        stack.push(i);
         while let Some(a) = stack.pop() {
-            for &b in &links[a] {
+            let mut mask = adj[a];
+            while mask != 0 {
+                let dir = mask.trailing_zeros() as usize;
+                mask &= mask - 1;
+                let b = (a as isize + dir_offsets[dir]) as usize;
                 if !seen[b] {
                     seen[b] = true;
                     stack.push(b);
@@ -685,6 +720,7 @@ pub fn analyze_scenario_with_rules(s: &Scenario, rules: &ModeRules) -> ScenarioA
         steep_edges,
         unit_doctrines,
         group_doctrines,
+        unit_inventories,
     }
 }
 

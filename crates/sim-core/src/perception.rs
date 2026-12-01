@@ -14,38 +14,73 @@
 //!   matches a full pairwise scan exactly, so legacy outcomes stay bit-identical.
 
 use crate::{
-    definitions::TUNING, map, spatial::SpatialGrid, terrain::Terrain, types::is_hostile,
-    types::Point, unit::Unit,
+    definitions::{UnitSpec, TUNING},
+    map,
+    spatial::SpatialGrid,
+    terrain::Terrain,
+    types::is_hostile,
+    types::Point,
+    unit::Unit,
 };
 
 #[cfg(test)]
 use crate::{terrain::TerrainCache, types::ArenaMap};
 
+/// One enemy sighting held by an observer.
+///
+/// For near pairs (within `sight_near_radius`), fresh sample ticks, and muzzle-flash reveals,
+/// `fresh == true` and `(position, def, observed_tick)` reflect the current tick. For held far
+/// pairs between sample ticks, `fresh == false` and `(position, def, observed_tick)` remain
+/// frozen at the last confirmed sample so unseen movement behind cover never leaks (H1).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sighting {
+    pub index: usize,
+    pub position: Point,
+    pub def: &'static UnitSpec,
+    pub observed_tick: u32,
+    pub fresh: bool,
+}
+
+impl PartialEq for Sighting {
+    fn eq(&self, other: &Self) -> bool {
+        self.index == other.index
+            && self.position == other.position
+            && std::ptr::eq(self.def, other.def)
+            && self.observed_tick == other.observed_tick
+            && self.fresh == other.fresh
+    }
+}
+
 /// Reusable membership marks for one observer's previous sight list (no per-tick allocation).
 #[derive(Default)]
 pub(crate) struct SightMarks {
     stamp: Vec<u32>,
+    held: Vec<Option<Sighting>>,
     current: u32,
 }
 
 impl SightMarks {
-    fn load(&mut self, units: usize, previous: &[usize]) {
+    fn load(&mut self, units: usize, previous: &[Sighting]) {
         if self.stamp.len() < units {
             self.stamp.resize(units, 0);
+            self.held.resize(units, None);
         }
         self.current = self.current.wrapping_add(1);
         if self.current == 0 {
             self.stamp.fill(0);
             self.current = 1;
         }
-        for &j in previous {
-            self.stamp[j] = self.current;
+        for &s in previous {
+            self.stamp[s.index] = self.current;
+            self.held[s.index] = Some(s);
         }
     }
 
     #[inline]
-    fn contains(&self, j: usize) -> bool {
-        self.stamp[j] == self.current
+    fn get(&self, j: usize) -> Option<Sighting> {
+        (self.stamp[j] == self.current)
+            .then(|| self.held[j])
+            .flatten()
     }
 }
 
@@ -59,17 +94,24 @@ pub(crate) fn far_sample_due(id: u32, tick: u32) -> bool {
 }
 
 #[inline]
-fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [usize]) {
+fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
     seen.sort_by(|a, b| {
         observer_pos
-            .distance(units[*a].nav.position)
-            .total_cmp(&observer_pos.distance(units[*b].nav.position))
-            .then(units[*a].placement.id.cmp(&units[*b].placement.id))
+            .distance(a.position)
+            .total_cmp(&observer_pos.distance(b.position))
+            .then(
+                units[a.index]
+                    .placement
+                    .id
+                    .cmp(&units[b.index].placement.id),
+            )
     });
 }
 
-/// Sight of hostile `j` at `target_pos` by observer `me`. `held` is the observer's previous
-/// result for this pair when the pass does not sample far pairs.
+/// Sight of hostile `j` at `target_pos` by observer `me`. `held` is `Some(previous_sighting)`
+/// when the pass does not sample far pairs fresh; held far sightings retain their earlier sampled
+/// position, posture, and tick instead of disclosing live movement between samples.
+#[allow(clippy::too_many_arguments)]
 #[inline]
 fn sight(
     me: &Unit,
@@ -77,9 +119,10 @@ fn sight(
     terrain: Terrain<'_>,
     j: usize,
     target_pos: Point,
+    tick: u32,
     revealed: bool,
-    held: Option<bool>,
-) -> bool {
+    held: Option<Option<Sighting>>,
+) -> Option<Sighting> {
     let target = &units[j];
     // Per-target budget: exactly `range` for conspicuity 1.0 (legacy-identical).
     let r = me.def.spotting_range * target.def.conspicuity;
@@ -87,16 +130,27 @@ fn sight(
     let dy = target_pos.y - me.nav.position.y;
     let d2 = dx * dx + dy * dy;
     if d2 > (r + 1e-6) * (r + 1e-6) {
-        return false;
+        return None;
     }
     // Surrendered soldiers are no longer threats (ADR 0014); legacy units never surrender.
     if target.is_surrendered() {
-        return false;
+        return None;
     }
     let near = TUNING.sight_near_radius;
-    if let Some(was_seen) = held {
-        if d2 > near * near && (was_seen || !revealed) {
-            return was_seen;
+    if let Some(prev) = held {
+        if d2 > near * near {
+            if let Some(s) = prev {
+                return Some(Sighting {
+                    index: j,
+                    position: s.position,
+                    def: s.def,
+                    observed_tick: s.observed_tick,
+                    fresh: false,
+                });
+            }
+            if !revealed {
+                return None;
+            }
         }
     }
     map::detectable_t(
@@ -107,6 +161,13 @@ fn sight(
         target.def,
         revealed,
     )
+    .then_some(Sighting {
+        index: j,
+        position: target_pos,
+        def: target.def,
+        observed_tick: tick,
+        fresh: true,
+    })
 }
 
 /// Full observation pass for one observer. `previous` is the observer's last sight list, held
@@ -118,10 +179,10 @@ pub(crate) fn observe_all_with_grid(
     terrain: Terrain<'_>,
     index: usize,
     tick: u32,
-    previous: &[usize],
+    previous: &[Sighting],
     sample: bool,
     marks: &mut SightMarks,
-    out: &mut Vec<usize>,
+    out: &mut Vec<Sighting>,
 ) {
     out.clear();
     let me = &units[index];
@@ -138,17 +199,18 @@ pub(crate) fn observe_all_with_grid(
             return;
         }
         let j = entry.index();
-        let held = (!sample).then(|| marks.contains(j));
-        if sight(
+        let held = (!sample).then(|| marks.get(j));
+        if let Some(s) = sight(
             me,
             units,
             terrain,
             j,
             entry.position,
+            tick,
             tick < entry.revealed_until,
             held,
         ) {
-            out.push(j);
+            out.push(s);
         }
     });
     sort_seen(units, me.nav.position, out);
@@ -162,10 +224,10 @@ pub(crate) fn refresh_post_movement(
     spatial: &SpatialGrid,
     terrain: Terrain<'_>,
     tick: u32,
-    pre: &[Vec<usize>],
+    pre: &[Vec<Sighting>],
     moved: &[bool],
     marks: &mut SightMarks,
-    post: &mut [Vec<usize>],
+    post: &mut [Vec<Sighting>],
 ) {
     if !moved.iter().any(|&m| m) {
         for (i, (dst, src)) in post.iter_mut().zip(pre).enumerate() {
@@ -174,7 +236,7 @@ pub(crate) fn refresh_post_movement(
                 continue;
             }
             // Drop any hostile that surrendered or fled during this tick's morale stage.
-            dst.extend(src.iter().copied().filter(|&j| units[j].can_act()));
+            dst.extend(src.iter().copied().filter(|s| units[s.index].can_act()));
         }
         return;
     }
@@ -199,9 +261,9 @@ pub(crate) fn refresh_post_movement(
         }
         let dst = &mut post[i];
         dst.clear();
-        for &j in &pre[i] {
-            if !moved[j] && units[j].can_act() {
-                dst.push(j);
+        for &s in &pre[i] {
+            if !moved[s.index] && units[s.index].can_act() {
+                dst.push(s);
             }
         }
         marks.load(units.len(), &pre[i]);
@@ -213,16 +275,17 @@ pub(crate) fn refresh_post_movement(
             if !moved[j] || !is_hostile(my_faction, entry.faction) {
                 return;
             }
-            if sight(
+            if let Some(s) = sight(
                 u,
                 units,
                 terrain,
                 j,
                 entry.position,
+                tick,
                 tick < entry.revealed_until,
-                Some(marks.contains(j)),
+                Some(marks.get(j)),
             ) {
-                dst.push(j);
+                dst.push(s);
                 added_moved = true;
             }
         });
@@ -250,7 +313,7 @@ pub(crate) fn observe_all(units: &[Unit], map: &ArenaMap, index: usize, tick: u3
         &mut SightMarks::default(),
         &mut out,
     );
-    out
+    out.into_iter().map(|s| s.index).collect()
 }
 
 #[cfg(test)]
@@ -371,7 +434,12 @@ mod tests {
     }
 
     /// Observer index 0 at x 10.5; hostile index 1 at 200 m and index 2 at 30 m.
-    fn tiered(map: &ArenaMap, units: &[Unit], previous: &[usize], sample: bool) -> Vec<usize> {
+    fn tiered(
+        map: &ArenaMap,
+        units: &[Unit],
+        previous: &[Sighting],
+        sample: bool,
+    ) -> Vec<Sighting> {
         let cache = TerrainCache::without_neighbors(map);
         let mut spatial = SpatialGrid::new(map.width, map.height);
         spatial.rebuild(units);
@@ -382,7 +450,7 @@ mod tests {
             &spatial,
             cache.view(map),
             0,
-            1,
+            5,
             previous,
             sample,
             &mut marks,
@@ -406,8 +474,31 @@ mod tests {
             tiered(&map, &units, &[], true).is_empty(),
             "a sample sees neither"
         );
-        // Off the sample tick the far pair keeps the earlier sighting; the near pair is fresh.
-        assert_eq!(tiered(&map, &units, &[1, 2], false), vec![1]);
+        let sampled_pos = Point { x: 200.5, y: 2.5 };
+        let prev = [
+            Sighting {
+                index: 1,
+                position: sampled_pos,
+                def: units[1].def,
+                observed_tick: 1,
+                fresh: true,
+            },
+            Sighting {
+                index: 2,
+                position: units[2].nav.position,
+                def: units[2].def,
+                observed_tick: 1,
+                fresh: true,
+            },
+        ];
+        // Off the sample tick the far pair keeps its earlier sampled coordinates/tick (not the live
+        // behind-wall position) and marks `fresh = false`; the near pair is freshly rechecked.
+        let held = tiered(&map, &units, &prev, false);
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].index, 1);
+        assert_eq!(held[0].position, sampled_pos);
+        assert_eq!(held[0].observed_tick, 1);
+        assert!(!held[0].fresh);
         assert!(tiered(&map, &units, &[], false).is_empty());
     }
 
@@ -416,7 +507,9 @@ mod tests {
         let map = ArenaMap::flat(260, 20);
         let mut units = [soldier_1914(1, 0, 10.5), soldier_1914(2, 1, 210.5)];
         assert!(
-            tiered(&map, &units, &[], true).contains(&1),
+            tiered(&map, &units, &[], true)
+                .iter()
+                .any(|s| s.index == 1 && s.fresh),
             "in plain sight"
         );
         assert!(
@@ -424,11 +517,10 @@ mod tests {
             "not yet sampled"
         );
         units[1].combat.revealed_until = 100;
-        assert_eq!(
-            tiered(&map, &units, &[], false),
-            vec![1],
-            "muzzle flash seen"
-        );
+        let seen = tiered(&map, &units, &[], false);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].index, 1);
+        assert!(seen[0].fresh, "muzzle flash checked fresh");
         let n = TUNING.sight_far_refresh_ticks;
         for tick in 0..2 * n {
             let due = (0..n).filter(|&id| far_sample_due(id, tick)).count();

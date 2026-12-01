@@ -17,6 +17,7 @@ import type {
   ViewerContact,
   WorkerCommand,
   WorkerReply,
+  WorkerStepTiming,
 } from './lib/types';
 
 const STEP_MS = 50;
@@ -39,6 +40,26 @@ let lastPublishedTick = 0;
 let behindRealTime = false;
 let caughtUpPumps = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
+let stepsSincePublish = 0;
+let stepTotalMsSincePublish = 0;
+let worstBatchMsSincePublish = 0;
+
+function resetStepTiming() {
+  stepsSincePublish = 0;
+  stepTotalMsSincePublish = 0;
+  worstBatchMsSincePublish = 0;
+}
+
+function consumeStepTiming(): WorkerStepTiming | undefined {
+  if (stepsSincePublish === 0) return undefined;
+  const timing: WorkerStepTiming = {
+    steps: stepsSincePublish,
+    totalMs: stepTotalMsSincePublish,
+    worstBatchMs: worstBatchMsSincePublish,
+  };
+  resetStepTiming();
+  return timing;
+}
 
 const send = (message: WorkerReply) => self.postMessage(message);
 
@@ -114,6 +135,7 @@ function publishCompact() {
       ? (bytes.buffer as ArrayBuffer)
       : bytes.slice().buffer;
   lastPublishedTick = tick;
+  const stepTiming = consumeStepTiming();
   const reply: WorkerReply = {
     type: 'compactSnapshot',
     battleId,
@@ -126,6 +148,7 @@ function publishCompact() {
     viewerContacts,
     inspectedInventory,
     inspectedContacts,
+    ...(stepTiming ? { stepTiming } : {}),
   };
   self.postMessage(reply, [buffer]);
   finishIfResult(result);
@@ -138,7 +161,13 @@ function publish() {
   }
   const value = fullSnapshot();
   lastPublishedTick = value.tick;
-  send({ type: 'snapshot', battleId, snapshot: value });
+  const stepTiming = consumeStepTiming();
+  send({
+    type: 'snapshot',
+    battleId,
+    snapshot: value,
+    ...(stepTiming ? { stepTiming } : {}),
+  });
   finishIfResult(value.result);
 }
 
@@ -152,7 +181,12 @@ function pump() {
     previousTime = now;
     const steps = Math.floor(accumulator / STEP_MS);
     if (steps === 0) return;
+    const stepStart = performance.now();
     battle.advance(steps);
+    const batchMs = performance.now() - stepStart;
+    stepsSincePublish += steps;
+    stepTotalMsSincePublish += batchMs;
+    if (batchMs > worstBatchMsSincePublish) worstBatchMsSincePublish = batchMs;
     accumulator -= steps * STEP_MS;
     updateLagState(clamped);
     // Build and serialize snapshots only when publishing (10 Hz) or when the battle finishes.
@@ -214,6 +248,7 @@ async function command(message: WorkerCommand) {
     inspectedInventoryVersion = 0;
     lastPublishedTick = 0;
     emittedResult = false;
+    resetStepTiming();
     publish();
     run();
     return;
@@ -229,6 +264,7 @@ async function command(message: WorkerCommand) {
     inspectedInventoryVersion = 0;
     lastPublishedTick = 0;
     emittedResult = false;
+    resetStepTiming();
     send({ type: 'state', battleId, state: 'setup' });
     return;
   }

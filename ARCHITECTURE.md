@@ -86,7 +86,7 @@ Map Maker edits portable scenario documents independently from live simulation s
 - Future timestep, multi-day time compression, real-world sustainment rates, snapshot representation, and persistence schema beyond the current slice (proposed direction in [ADR 0013](docs/decisions/0013-time-compression-for-multi-day-sequences.md)).
 - Kilometre-scale world/terrain representation, air altitude, and recalibration of Phase 9 provisional ranges/dispersion beyond the current small grids (proposed direction in [ADR 0012](docs/decisions/0012-world-scale-and-terrain-resolution.md)).
 - Replay determinism, recording format, and seeking.
-- Hosting provider, dependency versions, and supported browser/device matrix.
+- Alternative static hosts (GitHub Pages is active via `.github/workflows/pages.yml`), dependency versions, and supported browser/device matrix.
 
 Do not implement campaign services, map importers, multiplayer, LLM integration, terrain deformation, or large-scale simulation machinery merely to preserve the possibility of adding them.
 

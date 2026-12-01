@@ -9,6 +9,7 @@ use crate::{
     definitions::{weapon_spec, BayonetSpec, WeaponSpec, STEP},
     inventory::ItemId,
     map,
+    perception::Sighting,
     spatial::SpatialGrid,
     terrain::Terrain,
     types::*,
@@ -104,7 +105,7 @@ struct ActionContext<'a> {
     spatial: &'a SpatialGrid,
     terrain: Terrain<'a>,
     tick: u32,
-    observed: &'a [usize],
+    observed: &'a [Sighting],
 }
 
 fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
@@ -174,7 +175,11 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     }
     let item = u.inventory.find_usable_category(ItemCategory::Grenade)?;
     let safe_radius = consumables::BLAST_RADIUS + grenade.safety_margin;
-    for &j in ctx.observed {
+    for &s in ctx.observed {
+        if !s.fresh {
+            continue;
+        }
+        let j = s.index;
         let target = ctx.units[j].nav.position;
         if u.nav.position.distance(target) > grenade.max_distance
             || !map::clear_t(ctx.terrain, u.nav.position, target, u.def, ctx.units[j].def)
@@ -190,13 +195,14 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         let affected = ctx
             .observed
             .iter()
-            .filter(|&&k| {
-                ctx.units[k].nav.position.distance(target) <= consumables::BLAST_RADIUS
+            .filter(|k| {
+                k.fresh
+                    && ctx.units[k.index].nav.position.distance(target) <= consumables::BLAST_RADIUS
                     && ballistics::blast_reaches(
                         ctx.terrain,
                         target,
-                        ctx.units[k].nav.position,
-                        ctx.units[k].def,
+                        ctx.units[k.index].nav.position,
+                        ctx.units[k.index].def,
                     )
             })
             .count();
@@ -242,11 +248,30 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     // target is, fire at the first anyway. `0` keeps the pre-existing first-valid choice.
     let limit = u.doctrine.max_shooters_per_target;
     let mut saturated: Option<ActionProposal> = None;
-    for &j in ctx.observed {
+    for &s in ctx.observed {
+        let j = s.index;
         let target = &ctx.units[j];
-        if u.nav.position.distance(target.nav.position) > weapon.range {
-            // `ctx.observed` is sorted by ascending distance (then unit ID), so no further target is in range.
+        if u.nav.position.distance(s.position) > weapon.range {
+            // `ctx.observed` is sorted by ascending observed distance (then unit ID).
             break;
+        }
+        let revealed = ctx.tick < target.combat.revealed_until;
+        if !s.fresh {
+            let spot = u.def.spotting_range * target.def.conspicuity;
+            let live_dist = u.nav.position.distance(target.nav.position);
+            if live_dist > weapon.range
+                || live_dist > spot + 1e-6
+                || !map::detectable_t(
+                    ctx.terrain,
+                    u.nav.position,
+                    target.nav.position,
+                    u.def,
+                    target.def,
+                    revealed,
+                )
+            {
+                continue;
+            }
         }
         if let Some(aim_height) = map::shot_aim_height_t(
             ctx.terrain,
@@ -254,7 +279,7 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             target.nav.position,
             u.def,
             target.def,
-            ctx.tick < target.combat.revealed_until,
+            revealed,
         ) {
             let proposal = ActionProposal {
                 priority: ActionPriority::Fire,
@@ -437,7 +462,7 @@ fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
         let nearest = ctx
             .observed
             .first()
-            .map(|&j| ctx.unit.nav.position.distance(ctx.units[j].nav.position));
+            .map(|s| ctx.unit.nav.position.distance(s.position));
         if crate::melee::should_sheathe(ctx.unit, ctx.tick, nearest) {
             if let Some(blade) = crate::melee::drawn_blade(ctx.unit, ctx.tick) {
                 return Some(Action::SheatheBlade(blade));
@@ -462,7 +487,7 @@ pub(crate) fn select(
     spatial: &SpatialGrid,
     terrain: Terrain<'_>,
     tick: u32,
-    observations: &[Vec<usize>],
+    observations: &[Vec<Sighting>],
 ) -> Vec<Option<Action>> {
     units
         .iter()

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { CompactSnapshotView } from '../../apps/web/src/lib/compact-snapshot';
 import { clickMap, latestSnapshot, observeWorkers, openSkirmish, place } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
@@ -352,10 +353,12 @@ test(
       const samples: { wallMs: number; tick: number }[] = [];
       for (let second = 0; second < 8; second++) {
         await page.waitForTimeout(1000);
+        const snap = await latestSnapshot(page);
         samples.push({
           wallMs: Date.now() - started,
-          tick: (await latestSnapshot(page))?.tick ?? 0,
+          tick: snap?.tick ?? 0,
         });
+        if (snap?.result) break;
       }
       const frames = await page.evaluate(() => {
         const probe = (window as unknown as { frameProbe: { active: boolean; gaps: number[] } })
@@ -367,25 +370,78 @@ test(
           p95: sorted[Math.floor(sorted.length * 0.95)] ?? Infinity,
         };
       });
-      const errors = await page.evaluate(() =>
-        window.observedWorkers.at(-1)!.received.filter((m) => m.type === 'error'),
-      );
+      const { errors, stepStats, activeWallMs } = await page.evaluate(() => {
+        const worker = window.observedWorkers.at(-1)!;
+        const start = worker.sent.findLast((m) => m.type === 'start');
+        const activeBattleId = start && start.type === 'start' ? start.battleId : -1;
+        const errors = worker.received.filter(
+          (m) => m.type === 'error' && (m.battleId === undefined || m.battleId === activeBattleId),
+        );
+        let totalSteps = 0;
+        let totalMs = 0;
+        let worstBatchMs = 0;
+        let samplesCount = 0;
+        let firstSnapTime: number | null = null;
+        let lastSnapTime: number | null = null;
+        for (let i = 0; i < worker.received.length; i++) {
+          const m = worker.received[i];
+          if (
+            (m.type === 'snapshot' || m.type === 'compactSnapshot') &&
+            m.battleId === activeBattleId
+          ) {
+            if (firstSnapTime === null) firstSnapTime = worker.times[i];
+            lastSnapTime = worker.times[i];
+            if (m.stepTiming && m.stepTiming.steps > 0) {
+              totalSteps += m.stepTiming.steps;
+              totalMs += m.stepTiming.totalMs;
+              if (m.stepTiming.worstBatchMs > worstBatchMs) {
+                worstBatchMs = m.stepTiming.worstBatchMs;
+              }
+              samplesCount++;
+            }
+          }
+        }
+        return {
+          errors,
+          activeWallMs:
+            firstSnapTime !== null && lastSnapTime !== null ? lastSnapTime - firstSnapTime : 0,
+          stepStats: {
+            samples: samplesCount,
+            totalSteps,
+            meanStepMs: totalSteps > 0 ? totalMs / totalSteps : 0,
+            worstBatchMs,
+          },
+        };
+      });
       const shots =
         (await latestSnapshot(page))?.units.reduce((total, unit) => total + unit.shotsFired, 0) ??
         0;
       const last = samples.at(-1)!;
+      const measuredWallMs = activeWallMs > 0 ? activeWallMs : last.wallMs;
       await testInfo.attach(`${id}-performance`, {
-        body: JSON.stringify({ samples, frames, errors, shots }, null, 2),
+        body: JSON.stringify(
+          { samples, measuredWallMs, frames, stepStats, errors, shots },
+          null,
+          2,
+        ),
         contentType: 'application/json',
       });
       console.log(
-        `${id}: tick ${last.tick}, wall ${last.wallMs} ms, frame p95 ${frames.p95.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`,
+        `${id}: tick ${last.tick}, active wall ${measuredWallMs.toFixed(0)} ms, worker step mean ${stepStats.meanStepMs.toFixed(2)} ms / worst batch ${stepStats.worstBatchMs.toFixed(2)} ms, frame p95 ${frames.p95.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`,
       );
       expect(errors, `${id} worker errors`).toEqual([]);
       expect(shots, `${id} combat activity`).toBeGreaterThan(0);
-      expect(last.tick, `${id} worker progression`).toBeGreaterThan((last.wallMs / 50) * 0.8);
-      expect(frames.p95, `${id} p95 frame gap`).toBeLessThan(100);
-      expect(frames.max, `${id} maximum frame gap`).toBeLessThan(750);
+      expect(stepStats.samples, `${id} real Worker step timing samples`).toBeGreaterThan(10);
+      // ADR 0001 hard Worker stall ceiling (<250 ms); reference-machine 5/20/40 ms targets are
+      // enforced via native proxy budgets (`npm run bench:rust:check`).
+      expect(
+        stepStats.worstBatchMs,
+        `${id} ADR 0001 hard worker stall ceiling (<250 ms)`,
+      ).toBeLessThan(250);
+      expect(last.tick, `${id} worker progression`).toBeGreaterThan((measuredWallMs / 50) * 0.8);
+      // CI main-thread responsiveness guards (software compositing; not 60 fps hardware acceptance).
+      expect(frames.p95, `${id} CI p95 frame gap responsiveness guard`).toBeLessThan(100);
+      expect(frames.max, `${id} CI maximum frame gap stall guard`).toBeLessThan(750);
       await page.getByTestId('reset-battle').click();
     }
   },
@@ -548,6 +604,9 @@ test(
         wallMs: number;
         tick: number;
         finished: boolean;
+        workerStepMeanMs: number;
+        workerStepWorstBatchMs: number;
+        workerStepSamples: number;
         errors: string[];
       }[] = [];
       for (const [index, preset] of catalog.maps.entries()) {
@@ -585,19 +644,48 @@ test(
           worker.addEventListener('message', onMessage);
         });
         const wallMs = performance.now() - started;
-        const latest = received.findLast(
-          (message) => message.type === 'snapshot' && message.battleId === battleId,
+        const snaps = received.filter(
+          (message) =>
+            (message.type === 'snapshot' || message.type === 'compactSnapshot') &&
+            message.battleId === battleId,
         );
+        const latest = snaps.at(-1);
+        let totalSteps = 0;
+        let totalStepMs = 0;
+        let worstBatchMs = 0;
+        let timingSamples = 0;
+        for (const msg of snaps) {
+          if (
+            (msg.type === 'snapshot' || msg.type === 'compactSnapshot') &&
+            msg.stepTiming &&
+            msg.stepTiming.steps > 0
+          ) {
+            totalSteps += msg.stepTiming.steps;
+            totalStepMs += msg.stepTiming.totalMs;
+            if (msg.stepTiming.worstBatchMs > worstBatchMs) {
+              worstBatchMs = msg.stepTiming.worstBatchMs;
+            }
+            timingSamples++;
+          }
+        }
         const errors = received
           .filter((message) => message.type === 'error' && message.battleId === battleId)
           .map((message) => (message.type === 'error' ? message.message : ''));
         measurements.push({
           id: preset.id,
           wallMs,
-          tick: latest?.type === 'snapshot' ? latest.snapshot.tick : 0,
+          tick:
+            latest?.type === 'snapshot'
+              ? latest.snapshot.tick
+              : latest?.type === 'compactSnapshot'
+                ? latest.tick
+                : 0,
           finished: received.some(
             (message) => message.type === 'result' && message.battleId === battleId,
           ),
+          workerStepMeanMs: totalSteps > 0 ? totalStepMs / totalSteps : 0,
+          workerStepWorstBatchMs: worstBatchMs,
+          workerStepSamples: timingSamples,
           errors,
         });
         worker.postMessage({ type: 'reset', battleId: battleId + 1 });
@@ -610,9 +698,16 @@ test(
     });
     for (const result of measurements) {
       console.log(
-        `${result.id} protected: tick ${result.tick}, wall ${result.wallMs.toFixed(0)} ms, finished ${result.finished}`,
+        `${result.id} protected: tick ${result.tick}, wall ${result.wallMs.toFixed(0)} ms, worker step mean ${result.workerStepMeanMs.toFixed(2)} ms / worst batch ${result.workerStepWorstBatchMs.toFixed(2)} ms, finished ${result.finished}`,
       );
       expect(result.errors, `${result.id} protected worker errors`).toEqual([]);
+      expect(result.workerStepSamples, `${result.id} worker step samples`).toBeGreaterThan(0);
+      // ADR 0001 hard stall ceiling (Never > 250 ms); reference-laptop 5/20/40 ms targets are
+      // tracked via native proxy budgets (`sim-bench bench --check-budgets`) and attached metrics.
+      expect(
+        result.workerStepWorstBatchMs,
+        `${result.id} ADR 0001 hard worker stall ceiling (<250 ms)`,
+      ).toBeLessThan(250);
       if (!result.finished)
         expect(result.tick, `${result.id} protected worker progression`).toBeGreaterThan(
           (result.wallMs / 50) * 0.8,
@@ -741,14 +836,67 @@ test(
         }),
     );
     frameGaps.sort((a, b) => a - b);
-    expect(frameGaps[Math.floor(frameGaps.length * 0.95)]).toBeLessThan(100);
-    expect(Math.max(...frameGaps)).toBeLessThan(750);
-    const timing = await page.evaluate(() => {
+    // CI main-thread responsiveness guards (headless Chromium software compositing; NOT 60 fps
+    // reference-machine acceptance). Real WASM Worker step latencies are asserted separately below.
+    const frameP95Ms = frameGaps[Math.floor(frameGaps.length * 0.95)];
+    const frameMaxMs = Math.max(...frameGaps);
+    expect(frameP95Ms, 'CI main-thread frame p95 responsiveness guard').toBeLessThan(100);
+    expect(frameMaxMs, 'CI main-thread frame max stall guard').toBeLessThan(750);
+    const { timing, stepStats } = await page.evaluate(() => {
       const worker = window.observedWorkers.at(-1)!;
-      return worker.received.flatMap((message, i) =>
+      const timing = worker.received.flatMap((message, i) =>
         message.type === 'snapshot' ? [{ tick: message.snapshot.tick, time: worker.times[i] }] : [],
       );
+      let totalSteps = 0;
+      let totalMs = 0;
+      let worstBatchMs = 0;
+      const batchMeans: number[] = [];
+      for (const message of worker.received) {
+        if (
+          (message.type === 'snapshot' || message.type === 'compactSnapshot') &&
+          message.stepTiming &&
+          message.stepTiming.steps > 0
+        ) {
+          totalSteps += message.stepTiming.steps;
+          totalMs += message.stepTiming.totalMs;
+          if (message.stepTiming.worstBatchMs > worstBatchMs) {
+            worstBatchMs = message.stepTiming.worstBatchMs;
+          }
+          batchMeans.push(message.stepTiming.totalMs / message.stepTiming.steps);
+        }
+      }
+      batchMeans.sort((a, b) => a - b);
+      return {
+        timing,
+        stepStats: {
+          samples: batchMeans.length,
+          totalSteps,
+          meanStepMs: totalSteps > 0 ? totalMs / totalSteps : 0,
+          p95BatchStepMs: batchMeans[Math.floor(batchMeans.length * 0.95)] ?? 0,
+          worstBatchMs,
+        },
+      };
     });
+    await info.attach('128x128-mixed-performance', {
+      body: JSON.stringify(
+        {
+          ciMainThreadGuards: { frameP95Ms, frameMaxMs },
+          workerStepLatency: stepStats,
+        },
+        null,
+        2,
+      ),
+      contentType: 'application/json',
+    });
+    expect(stepStats.samples, 'real Worker step timing samples').toBeGreaterThan(10);
+    // ADR 0001 hard stall ceiling (<250 ms) + real-time Worker step mean (<50 ms budget).
+    expect(stepStats.worstBatchMs, 'ADR 0001 hard worker stall ceiling (<250 ms)').toBeLessThan(
+      250,
+    );
+    expect(
+      stepStats.meanStepMs,
+      'Worker mean step must stay below 50 ms real-time budget',
+    ).toBeLessThan(50);
     expect(timing.length).toBeGreaterThan(10);
     const first = timing[0],
       last = timing.at(-1)!;
@@ -1508,4 +1656,119 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   await page.getByTestId('viewer-select').selectOption('all');
   await expect(page.getByTestId('unit-morale')).toBeVisible();
   await expect(page.getByTestId('unit-weapon-status')).toBeVisible();
+});
+
+test('compact binary frames preserve high unsigned 32-bit target IDs matching JSON snapshots', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  const comparison = await page.evaluate(async () => {
+    const worker = window.observedWorkers.at(-1)!.worker;
+    const ready = window.observedWorkers.at(-1)!.received.find((m) => m.type === 'ready');
+    if (!ready || ready.type !== 'ready') throw new Error('Catalog missing');
+    const highId = 0x80000002; // 2147483650 (> i32::MAX)
+    const maxId = 0xffffffff; // 4294967295 (u32::MAX)
+    const scenario = {
+      seed: 11,
+      timeLimit: 60,
+      factions: ready.catalog.defaultFactions,
+      groups: [],
+      loadouts: [],
+      map: {
+        width: 20,
+        height: 12,
+        surfaces: Array(20 * 12).fill('open'),
+        elevations: Array(21 * 13).fill(0),
+        obstacles: [],
+        patrol: [
+          { x: 3.5, y: 6.5 },
+          { x: 16.5, y: 6.5 },
+        ],
+      },
+      units: [
+        {
+          id: 0,
+          faction: 0,
+          definitionId: 'infantry',
+          position: { x: 4.5, y: 6.5 },
+          doctrine: { mission: 'hold', engagementDistance: 30 },
+        },
+        {
+          id: highId,
+          faction: 1,
+          definitionId: 'infantry',
+          position: { x: 12.5, y: 6.5 },
+          doctrine: { mission: 'hold', engagementDistance: 30 },
+        },
+        {
+          id: maxId,
+          faction: 1,
+          definitionId: 'infantry',
+          position: { x: 14.5, y: 6.5 },
+          doctrine: { mission: 'hold', engagementDistance: 30 },
+        },
+      ],
+    };
+
+    const runOne = (compact: boolean) =>
+      new Promise<{
+        targets?: Record<number, number | null>;
+        tick?: number;
+        elapsed?: number;
+        unitCount?: number;
+        bytes?: number[];
+      }>((resolve, reject) => {
+        const battleId = compact ? 9902 : 9901;
+        const timeout = setTimeout(
+          () => reject(new Error('Timed out waiting for snapshot')),
+          10_000,
+        );
+        const onMsg = (event: MessageEvent) => {
+          const msg = event.data;
+          if (msg.battleId !== battleId) return;
+          if (msg.type === 'snapshot' && msg.snapshot.tick >= 2) {
+            clearTimeout(timeout);
+            worker.removeEventListener('message', onMsg);
+            worker.postMessage({ type: 'stop', battleId });
+            const targets: Record<number, number | null> = {};
+            for (const u of msg.snapshot.units) targets[u.id] = u.targetId;
+            resolve({ targets });
+          } else if (msg.type === 'compactSnapshot' && msg.tick >= 2) {
+            clearTimeout(timeout);
+            worker.removeEventListener('message', onMsg);
+            worker.postMessage({ type: 'stop', battleId });
+            resolve({
+              tick: msg.tick,
+              elapsed: msg.elapsed,
+              unitCount: msg.unitCount,
+              bytes: Array.from(new Uint8Array(msg.buffer)),
+            });
+          }
+        };
+        worker.addEventListener('message', onMsg);
+        worker.postMessage({ type: 'start', battleId, scenario, compact });
+      });
+
+    const json = await runOne(false);
+    const compact = await runOne(true);
+    return { highId, maxId, json: json.targets!, compact };
+  });
+
+  const view = new CompactSnapshotView(
+    comparison.compact.tick!,
+    comparison.compact.elapsed!,
+    comparison.compact.unitCount!,
+    Uint8Array.from(comparison.compact.bytes!).buffer,
+    null,
+  );
+  const compactTargets: Record<number, number | null> = {};
+  for (let i = 0; i < view.unitCount; i++) {
+    compactTargets[view.id(i)] = view.targetId(i);
+  }
+  expect(comparison.json[0]).toBe(comparison.highId);
+  expect(compactTargets[0]).toBe(comparison.highId);
+  expect(comparison.json[comparison.highId]).toBe(0);
+  expect(compactTargets[comparison.highId]).toBe(0);
+  expect(comparison.json[comparison.maxId]).toBe(0);
+  expect(compactTargets[comparison.maxId]).toBe(0);
 });

@@ -298,17 +298,77 @@ struct ContactScan {
     free_strike: Option<(u32, usize)>,
 }
 
+/// Physical reach test for melee across solid terrain and obstacles (H3).
+/// Uses `any_target_ray_clear_t` from attacker strike height to defender target heights: full
+/// walls, ground crests, and low cover shielding a prone body block reach, while standing
+/// soldiers may still reach over short (0.9 m) walls. Future geometry expansion should require
+/// unobstructed strike motion and > 50% exposed body surface area.
+#[inline]
+fn melee_clear(terrain: crate::terrain::Terrain<'_>, attacker: &Unit, defender: &Unit) -> bool {
+    crate::map::any_target_ray_clear_t(
+        terrain,
+        attacker.nav.position,
+        defender.nav.position,
+        attacker.def.muzzle_height,
+        defender.def.target_heights,
+    )
+}
+
+/// Returns indices of Broken units that currently have a living hostile within physical melee
+/// reach on post-movement positions (used to enforce immediate surrender before combat actions,
+/// ADR 0015 §7).
+pub(crate) fn broken_in_contact(
+    units: &[Unit],
+    spatial: &SpatialGrid,
+    terrain: crate::terrain::Terrain<'_>,
+    radius: f64,
+    tick: u32,
+) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, u) in units.iter().enumerate() {
+        if !u.can_act() || !u.is_broken() {
+            continue;
+        }
+        let my_reach = potential_reach(u, tick).unwrap_or(0.0);
+        let pos = u.nav.position;
+        let faction = u.placement.faction;
+        let mut contacted = false;
+        spatial.query_hostile_radius(pos, radius, faction, |entry| {
+            if contacted || !is_hostile(faction, entry.faction) {
+                return;
+            }
+            let other = &units[entry.index()];
+            if !other.can_act() {
+                return;
+            }
+            let edge = entry.position.distance(pos) - u.def.body_radius - other.def.body_radius;
+            let their_reach = potential_reach(other, tick).unwrap_or(0.0);
+            let i_reach = my_reach > 0.0 && edge <= my_reach && melee_clear(terrain, u, other);
+            let other_reach =
+                their_reach > 0.0 && edge <= their_reach && melee_clear(terrain, other, u);
+            if i_reach || other_reach {
+                contacted = true;
+            }
+        });
+        if contacted {
+            out.push(i);
+        }
+    }
+    out
+}
+
 /// Post-movement contact detection, pairing, initiative, disengagement free strikes, and charge
 /// arrival (ADR 0015 §3, §5, §8). Mutates only `MeleeState` and charge-arrival behaviour.
 pub(crate) fn update_contacts(
     units: &mut [Unit],
     spatial: &SpatialGrid,
+    terrain: crate::terrain::Terrain<'_>,
     radius: f64,
     tick: u32,
     moved: &[bool],
 ) {
     let scans: Vec<Option<ContactScan>> = (0..units.len())
-        .map(|i| scan(units, spatial, radius, tick, moved, i))
+        .map(|i| scan(units, spatial, terrain, radius, tick, moved, i))
         .collect();
     let mut new_pairs = Vec::new();
     for (i, scan) in scans.into_iter().enumerate() {
@@ -334,7 +394,10 @@ pub(crate) fn update_contacts(
         if scan.contact || u.combat.behavior == Behavior::Charging {
             u.melee.engaged_tick = tick;
         }
-        if scan.contact && !matches!(u.combat.behavior, Behavior::Melee | Behavior::FallingBack) {
+        if scan.contact
+            && !u.is_broken()
+            && !matches!(u.combat.behavior, Behavior::Melee | Behavior::FallingBack)
+        {
             u.combat.behavior = Behavior::Melee;
             u.nav.goal = None;
             u.nav.route.clear();
@@ -367,6 +430,7 @@ pub(crate) fn update_contacts(
 fn scan(
     units: &[Unit],
     spatial: &SpatialGrid,
+    terrain: crate::terrain::Terrain<'_>,
     radius: f64,
     tick: u32,
     moved: &[bool],
@@ -396,13 +460,19 @@ fn scan(
         }
         let edge = entry.position.distance(pos) - u.def.body_radius - other.def.body_radius;
         let their_reach = potential_reach(other, tick).unwrap_or(0.0);
-        if edge <= my_reach.max(their_reach) {
+        if edge > my_reach.max(their_reach) {
+            return;
+        }
+        let i_clear = edge <= my_reach && melee_clear(terrain, u, other);
+        let other_clear =
+            their_reach > 0.0 && edge <= their_reach && melee_clear(terrain, other, u);
+        if i_clear || other_clear {
             out.contact = true;
         }
-        if ready_reach.is_some_and(|r| edge <= r) {
+        if ready_reach.is_some_and(|r| edge <= r) && i_clear {
             out.reach_ids.push(entry.id);
         }
-        if edge <= my_reach
+        if i_clear
             && out.opponent.is_none_or(|(best, id)| {
                 edge < best - 1e-12 || ((edge - best).abs() <= 1e-12 && entry.id < id)
             })

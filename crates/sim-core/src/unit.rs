@@ -62,35 +62,44 @@ pub(crate) struct PerceptionMemory {
 impl PerceptionMemory {
     /// Updates remembered threats from current-tick observations, expires stale entries,
     /// and updates `target`, `primary_id`, and `last_contact`.
+    /// Each contact carries its own `observed_tick`: held far-tier observations preserve their
+    /// original sampled tick/position instead of refreshing memory with unseen movement (H1).
     /// Returns `true` when the primary visible target changed.
     pub(crate) fn update_observations(
         &mut self,
         tick: u32,
-        contacts: &[(u32, u32, Point, &'static UnitSpec)],
+        contacts: &[(u32, u32, Point, &'static UnitSpec, u32)],
     ) -> bool {
-        if !contacts.is_empty() {
-            self.last_contact = tick;
+        if let Some(freshest) = contacts.iter().map(|c| c.4).max() {
+            self.last_contact = self.last_contact.max(freshest);
         }
         let previous_target = self.target;
         self.threats
-            .retain(|memory| tick - memory.tick <= TUNING.memory_expiry_ticks);
-        for &(id, faction, position, def) in contacts {
+            .retain(|memory| tick.saturating_sub(memory.tick) <= TUNING.memory_expiry_ticks);
+        for &(id, faction, position, def, observed_tick) in contacts {
+            if tick.saturating_sub(observed_tick) > TUNING.memory_expiry_ticks {
+                continue;
+            }
             if let Some(memory) = self.threats.iter_mut().find(|memory| memory.id == id) {
-                memory.faction = faction;
-                memory.position = position;
-                memory.def = def;
-                memory.tick = tick;
-                memory.source = ContactSource::Seen;
-                memory.hops = 0;
-                memory.error_radius = 0.0;
-                memory.investigated = false;
+                if observed_tick > memory.tick
+                    || (observed_tick == memory.tick && memory.source != ContactSource::Seen)
+                {
+                    memory.faction = faction;
+                    memory.position = position;
+                    memory.def = def;
+                    memory.tick = observed_tick;
+                    memory.source = ContactSource::Seen;
+                    memory.hops = 0;
+                    memory.error_radius = 0.0;
+                    memory.investigated = false;
+                }
             } else {
                 self.threats.push(ThreatMemory {
                     id,
                     faction,
                     position,
                     def,
-                    tick,
+                    tick: observed_tick,
                     source: ContactSource::Seen,
                     hops: 0,
                     error_radius: 0.0,
@@ -99,7 +108,7 @@ impl PerceptionMemory {
             }
         }
         self.threats.sort_by_key(|memory| memory.id);
-        if let Some(&(id, _, _, _)) = contacts.first() {
+        if let Some(&(id, _, _, _, _)) = contacts.first() {
             self.target = Some(id);
             self.primary_id = Some(id);
             previous_target != Some(id)
@@ -296,6 +305,8 @@ pub(crate) struct CombatState {
     pub last_medical: Option<u32>,
     /// Drawn blade and the tick it is fully drawn (ADR 0017 §2); `None` = firearm in use.
     pub blade: Option<(ItemId, u32)>,
+    /// Blade currently being sheathed and the tick sheathing finishes (presentation status, L2).
+    pub sheathing_blade: Option<(ItemId, u32)>,
     /// Unit ID of the last target fired at and the tick of that shot (`maxShootersPerTarget`).
     pub fire_target: Option<(u32, u32)>,
 }
@@ -324,6 +335,7 @@ impl CombatState {
             revealed_until: 0,
             last_medical: None,
             blade: None,
+            sheathing_blade: None,
             fire_target: None,
         }
     }
@@ -474,15 +486,27 @@ impl Unit {
     /// Live weapon, magazine, reload, bayonet, and blade readout for snapshots (Phase 18).
     pub(crate) fn weapon_status_snapshot(&self, tick: u32) -> Option<WeaponStatusSnapshot> {
         let held = self.inventory.held_weapon_entry();
-        if held.is_none() && self.combat.blade.is_none() {
+        let active_sheathe = self
+            .combat
+            .sheathing_blade
+            .filter(|&(_, until)| tick < until);
+        if held.is_none() && self.combat.blade.is_none() && active_sheathe.is_none() {
             return None;
         }
-        let (blade_drawn, ready_item_id, blade_switching) =
+        let (blade_drawn, ready_item_id, blade_switching, sheathing) =
             if let Some((blade_item, ready_tick)) = self.combat.blade {
                 (
                     true,
                     Some(crate::inventory::item_spec(blade_item).id.to_owned()),
                     tick < ready_tick,
+                    false,
+                )
+            } else if let Some((blade_item, _)) = active_sheathe {
+                (
+                    false,
+                    Some(crate::inventory::item_spec(blade_item).id.to_owned()),
+                    true,
+                    true,
                 )
             } else {
                 (
@@ -490,6 +514,7 @@ impl Unit {
                     held.and_then(|(_, wid)| {
                         crate::inventory::weapon_item(wid).map(|s| s.id.to_owned())
                     }),
+                    false,
                     false,
                 )
             };
@@ -501,6 +526,7 @@ impl Unit {
                 let capacity = mag.map(|m| m.capacity);
                 let reloading = mag.is_some()
                     && !blade_drawn
+                    && !sheathing
                     && state.is_some_and(|s| s.reload_in_progress || tick < s.reload_until);
                 let bayonet = state.and_then(|s| {
                     s.bayonet
@@ -519,6 +545,7 @@ impl Unit {
             reloading,
             fixed_bayonet,
             switching: blade_switching || bayonet_switching,
+            sheathing,
         })
     }
 

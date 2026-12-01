@@ -58,7 +58,7 @@ impl MoraleSystem {
         terrain: Terrain<'_>,
         tick: u32,
         moved: &[bool],
-        seen: &[Vec<usize>],
+        seen: &[Vec<crate::perception::Sighting>],
     ) -> Inputs {
         let u = &units[i];
         let Some(m) = u.morale.as_ref() else {
@@ -114,7 +114,7 @@ impl MoraleSystem {
         let shortage = sustainment::shortage(u.sustainment.nutrition)
             || sustainment::shortage(u.sustainment.hydration);
 
-        let cornered = self.cornered(u, units, seen.get(i));
+        let cornered = self.cornered(u, seen.get(i));
 
         Inputs {
             leader_present: self.leadership(i, units),
@@ -132,7 +132,7 @@ impl MoraleSystem {
     /// Broken, a currently seen hostile within `surrender_range`, and no escape: either any
     /// seen hostile inside `surrender_range` lies across the escape bearing, or routing found
     /// no route to the edge.
-    fn cornered(&self, u: &Unit, units: &[Unit], seen: Option<&Vec<usize>>) -> bool {
+    fn cornered(&self, u: &Unit, seen: Option<&Vec<crate::perception::Sighting>>) -> bool {
         let Some(m) = u.morale.as_ref() else {
             return false;
         };
@@ -144,11 +144,13 @@ impl MoraleSystem {
             return false;
         };
         let pos = u.nav.position;
-        let no_route = u.combat.behavior == Behavior::Routing && u.nav.goal.is_none();
+        let no_route = u.combat.behavior == Behavior::Routing
+            && u.nav.goal.is_none()
+            && !m.awaiting_routing_search;
         let (ex, ey) = self.retreat_edge(u.placement.faction).direction();
         let escape_arc = m.spec.surrender_escape_arc_degrees.to_radians();
-        for &j in list {
-            let hostile = units[j].nav.position;
+        for s in list {
+            let hostile = s.position;
             let d = hostile.distance(pos);
             if d > m.spec.surrender_range {
                 // `seen` is sorted by ascending distance.

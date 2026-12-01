@@ -350,6 +350,12 @@ mod ts_export_tests {
         );
         assert_json_keys_match_ts(
             &decls,
+            "ResolvedUnitInventory",
+            &analysis.unit_inventories[0],
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
             "DoctrineProvenance",
             &analysis.unit_doctrines[0].provenance,
             false,
@@ -440,6 +446,7 @@ mod ts_export_tests {
             reloading: false,
             fixed_bayonet: Some("lebel-bayonet".into()),
             switching: false,
+            sheathing: false,
         };
         assert_json_keys_match_ts(&decls, "WeaponStatusSnapshot", &weapon_snapshot, false);
         assert_json_keys_match_ts(

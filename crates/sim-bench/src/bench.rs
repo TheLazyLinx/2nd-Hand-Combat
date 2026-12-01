@@ -11,6 +11,80 @@ pub struct BenchConfig {
     pub show_sweep_plan: bool,
 }
 
+/// ADR 0001 native release proxy budgets (half of browser acceptance targets).
+pub const NATIVE_MEAN_BUDGET_MS: f64 = 2.5;
+pub const NATIVE_P99_BUDGET_MS: f64 = 10.0;
+pub const NATIVE_WORST_BUDGET_MS: f64 = 20.0;
+/// ADR 0016 §7 project-owner gate for the 80-soldier 384×256 1914 fixture (accepted 29 Nov 2026).
+pub const SCALE_1914_WORST_GATE_MS: f64 = 40.0;
+/// ADR 0001 / ADR 0016 §7 Map Maker analysis budget.
+pub const ANALYSIS_MEAN_BUDGET_MS: f64 = 100.0;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BudgetStatus {
+    Pass,
+    AcceptedException(String),
+    Fail(String),
+}
+
+impl BudgetStatus {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Pass => "PASS".into(),
+            Self::AcceptedException(note) => format!("ACCEPTED EXCEPTION ({note})"),
+            Self::Fail(reason) => format!("FAIL ({reason})"),
+        }
+    }
+
+    pub fn is_fail(&self) -> bool {
+        matches!(self, Self::Fail(_))
+    }
+}
+
+/// Evaluates a single benchmark row against ADR 0001 native proxy targets and documented
+/// ADR 0016 / SCALE.md exceptions.
+pub fn evaluate_budget(r: &BenchResult) -> BudgetStatus {
+    if r.name.starts_with("sweep-") || r.name.starts_with("company-") {
+        return BudgetStatus::AcceptedException("scale trend sweep".into());
+    }
+    if r.name == "1914-fr48-vs-de32" {
+        if r.worst_ms <= SCALE_1914_WORST_GATE_MS && r.over_50ms == 0 {
+            return BudgetStatus::AcceptedException(format!(
+                "ADR 0016 <= {:.0} ms worst gate",
+                SCALE_1914_WORST_GATE_MS
+            ));
+        }
+        return BudgetStatus::Fail(format!(
+            "worst {:.2}>{:.0}ms",
+            r.worst_ms, SCALE_1914_WORST_GATE_MS
+        ));
+    }
+    let mut misses = Vec::new();
+    if r.mean_ms > NATIVE_MEAN_BUDGET_MS {
+        misses.push(format!(
+            "mean {:.3}>{:.1}ms",
+            r.mean_ms, NATIVE_MEAN_BUDGET_MS
+        ));
+    }
+    if r.p99_ms > NATIVE_P99_BUDGET_MS {
+        misses.push(format!("p99 {:.2}>{:.0}ms", r.p99_ms, NATIVE_P99_BUDGET_MS));
+    }
+    if r.worst_ms > NATIVE_WORST_BUDGET_MS {
+        misses.push(format!(
+            "worst {:.2}>{:.0}ms",
+            r.worst_ms, NATIVE_WORST_BUDGET_MS
+        ));
+    }
+    if r.over_50ms > 0 {
+        misses.push(format!(">50ms={}", r.over_50ms));
+    }
+    if misses.is_empty() {
+        BudgetStatus::Pass
+    } else {
+        BudgetStatus::Fail(misses.join(", "))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct BenchResult {
     pub name: String,
@@ -18,6 +92,10 @@ pub struct BenchResult {
     pub mean_ms: f64,
     pub p99_ms: f64,
     pub worst_ms: f64,
+    pub worst_tick: usize,
+    pub worst_percept_ms: f64,
+    pub worst_decide_ms: f64,
+    pub worst_move_ms: f64,
     pub over_50ms: usize,
     pub result_reason: String,
     pub sustainment_ms: f64,
@@ -299,6 +377,11 @@ pub(crate) fn run_one_with_groups(
     let mut snapshot_samples = 0usize;
     let mut bin_buf = Vec::new();
     let mut last_inv_version = 0u32;
+    let mut worst_ns = 0u64;
+    let mut worst_tick = 0usize;
+    let mut worst_percept_ns = 0u64;
+    let mut worst_decide_ns = 0u64;
+    let mut worst_move_ns = 0u64;
 
     let wall_start = Instant::now();
     while !battle.is_finished()
@@ -306,6 +389,14 @@ pub(crate) fn run_one_with_groups(
         && wall_start.elapsed().as_secs() < max_secs
     {
         let timings = battle.step_profiled();
+        let total = timings.total_ns();
+        if total >= worst_ns {
+            worst_ns = total;
+            worst_tick = step_ms.len() + 1;
+            worst_percept_ns = timings.perception_ns;
+            worst_decide_ns = timings.decisions_ns;
+            worst_move_ns = timings.movement_ns;
+        }
         sustainment_ns += timings.sustainment_ns;
         perception_ns += timings.perception_ns;
         decisions_ns += timings.decisions_ns;
@@ -313,7 +404,7 @@ pub(crate) fn run_one_with_groups(
         post_perception_ns += timings.post_perception_ns;
         item_actions_ns += timings.item_actions_ns;
         combat_ns += timings.combat_ns;
-        step_ms.push(timings.total_ns() as f64 / 1e6);
+        step_ms.push(total as f64 / 1e6);
 
         // Mirror the Worker's 10 Hz snapshot publication rate (every second 20 Hz step).
         if step_ms.len() % 2 == 0 {
@@ -362,6 +453,10 @@ pub(crate) fn run_one_with_groups(
         mean_ms,
         p99_ms,
         worst_ms,
+        worst_tick,
+        worst_percept_ms: worst_percept_ns as f64 / 1e6,
+        worst_decide_ms: worst_decide_ns as f64 / 1e6,
+        worst_move_ms: worst_move_ns as f64 / 1e6,
         over_50ms,
         result_reason: reason,
         sustainment_ms: to_mean_ms(sustainment_ns, steps),
@@ -482,13 +577,36 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
 
 pub fn format_bench_table(results: &[BenchResult], show_sweep_note: bool) -> String {
     let mut out = String::new();
-    out.push_str("| Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50ms | Result |\n");
-    out.push_str("| --- | ---: | ---: | ---: | ---: | ---: | --- |\n");
+    out.push_str(
+        "| Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50ms | Result | Budget (ADR 0001: <=2.5 / <=10 / <=20 ms) |\n",
+    );
+    out.push_str("| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |\n");
     for r in results {
+        let status = evaluate_budget(r);
         out.push_str(&format!(
-            "| {} | {} | {:.3} | {:.2} | {:.2} | {} | {} |\n",
-            r.name, r.steps, r.mean_ms, r.p99_ms, r.worst_ms, r.over_50ms, r.result_reason
+            "| {} | {} | {:.3} | {:.2} | {:.2} | {} | {} | {} |\n",
+            r.name,
+            r.steps,
+            r.mean_ms,
+            r.p99_ms,
+            r.worst_ms,
+            r.over_50ms,
+            r.result_reason,
+            status.label()
         ));
+    }
+    let failed: Vec<&BenchResult> = results
+        .iter()
+        .filter(|r| evaluate_budget(r).is_fail())
+        .collect();
+    if !failed.is_empty() {
+        out.push_str("\n### Budget misses (worst-step stage breakdown)\n\n");
+        for r in failed {
+            out.push_str(&format!(
+                "- `{}` worst {:.2} ms at tick {} (Percept {:.2} ms, Decide {:.2} ms, Move {:.2} ms)\n",
+                r.name, r.worst_ms, r.worst_tick, r.worst_percept_ms, r.worst_decide_ms, r.worst_move_ms
+            ));
+        }
     }
     out.push_str(
         "\n### Mean stage breakdown (ms / step; SnapJSON & SnapBin are per published snapshot)\n\n",
@@ -514,8 +632,63 @@ pub fn format_bench_table(results: &[BenchResult], show_sweep_note: bool) -> Str
     }
     if show_sweep_note {
         out.push_str(
-            "\nNote: 100 / 1,000 / 5,000 entity sweeps run against core engine validation (decoupled from Skirmish's 100-per-faction limit).\n",
+            "\nNote: 100 / 1,000 / 5,000 entity sweeps run against core engine validation (decoupled from Skirmish's 100-per-faction limit) and are reported as scale trend measurements without ADR 0001 budgets.\n",
         );
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(
+        name: &str,
+        mean_ms: f64,
+        p99_ms: f64,
+        worst_ms: f64,
+        over_50ms: usize,
+    ) -> BenchResult {
+        BenchResult {
+            name: name.into(),
+            steps: 100,
+            mean_ms,
+            p99_ms,
+            worst_ms,
+            worst_tick: 1,
+            worst_percept_ms: 0.0,
+            worst_decide_ms: 0.0,
+            worst_move_ms: 0.0,
+            over_50ms,
+            result_reason: "rout".into(),
+            sustainment_ms: 0.0,
+            perception_ms: 0.0,
+            decisions_ms: 0.0,
+            movement_ms: 0.0,
+            post_perception_ms: 0.0,
+            item_actions_ms: 0.0,
+            combat_ms: 0.0,
+            snapshot_json_ms: 0.0,
+            snapshot_bin_ms: 0.0,
+        }
+    }
+
+    #[test]
+    fn budget_evaluator_distinguishes_pass_fail_and_accepted_exceptions() {
+        assert_eq!(
+            evaluate_budget(&sample("training-protected", 1.0, 5.0, 12.0, 0)),
+            BudgetStatus::Pass
+        );
+        assert!(evaluate_budget(&sample("training-protected", 1.0, 12.0, 25.0, 0)).is_fail());
+        assert!(evaluate_budget(&sample("128x128-obs1500-protected", 3.0, 8.0, 15.0, 0)).is_fail());
+        assert!(matches!(
+            evaluate_budget(&sample("1914-fr48-vs-de32", 4.0, 8.0, 35.0, 0)),
+            BudgetStatus::AcceptedException(_)
+        ));
+        assert!(evaluate_budget(&sample("1914-fr48-vs-de32", 4.0, 8.0, 45.0, 0)).is_fail());
+        assert!(matches!(
+            evaluate_budget(&sample("sweep-1000-open128", 250.0, 320.0, 320.0, 40)),
+            BudgetStatus::AcceptedException(_)
+        ));
+    }
 }

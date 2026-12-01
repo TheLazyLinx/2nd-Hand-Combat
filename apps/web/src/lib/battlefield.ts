@@ -8,7 +8,7 @@ import type { LiveFrame } from './compact-snapshot';
 import { BattleLayer } from './renderer/battle-layer';
 import { EditorOverlay, type EditorOptions } from './renderer/editor-overlay';
 import { MapView, type Camera } from './renderer/map-view';
-import type { Catalog, Scenario } from './types';
+import type { Catalog, Scenario, ScenarioAnalysis } from './types';
 
 export type { Camera, EditorOptions };
 
@@ -53,9 +53,10 @@ export class Battlefield {
     running: boolean,
     catalog: Catalog,
     overlay: boolean,
+    analysis: ScenarioAnalysis | null = null,
   ) {
     this.mapView.syncTerrain(scenario, catalog, overlay);
-    this.battleLayer.update(scenario, snapshot, selected, showHp, running, catalog);
+    this.battleLayer.update(scenario, snapshot, selected, showHp, running, catalog, analysis);
   }
 
   setEditor(options: EditorOptions) {

@@ -7,7 +7,7 @@
 //! - `24..28`: `id: u32`
 //! - `28..32`: `faction: u32`
 //! - `32..36`: `shots_fired: u32`
-//! - `36..40`: `target_id: i32` (`-1` when `None`)
+//! - `36..40`: `target_id: u32` (`0` when `None`; see `COMPACT_FLAG_HAS_TARGET`)
 //! - `40..44`: `elevation: f32`
 //! - `44..48`: `movement_multiplier: f32`
 //! - `48..52`: `protection: f32` (`0.0` when `None`; see `COMPACT_FLAG_HAS_PROTECTION`)
@@ -17,7 +17,7 @@
 //! - `64..68`: `needs_factor: f32`
 //! - `68`:     `behavior: u8` (`0..=12`)
 //! - `69`:     `surface: u8` (`0..=4`)
-//! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage)
+//! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage, bit 4 has_target)
 //! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone)
 
 use crate::{
@@ -33,6 +33,7 @@ pub const COMPACT_FLAG_REVEALED: u8 = 1 << 0;
 pub const COMPACT_FLAG_HAS_PROTECTION: u8 = 1 << 1;
 pub const COMPACT_FLAG_NUTRITION_SHORTAGE: u8 = 1 << 2;
 pub const COMPACT_FLAG_HYDRATION_SHORTAGE: u8 = 1 << 3;
+pub const COMPACT_FLAG_HAS_TARGET: u8 = 1 << 4;
 
 #[inline]
 pub const fn encode_behavior(behavior: &Behavior) -> u8 {
@@ -104,7 +105,7 @@ pub(crate) fn write_units(
     terrain: Terrain<'_>,
     tick: u32,
     visible_filter: Option<&[bool]>,
-    viewer_faction: Option<u32>,
+    viewer_unit_mask: Option<&[bool]>,
     out: &mut Vec<u8>,
 ) -> usize {
     out.clear();
@@ -116,7 +117,7 @@ pub(crate) fn write_units(
             continue;
         }
         written += 1;
-        let hide_private = viewer_faction.is_some_and(|vf| is_hostile(u.placement.faction, vf));
+        let hide_private = viewer_unit_mask.is_some_and(|m| !m.get(idx).copied().unwrap_or(false));
         let needs_factor = u.needs_factor();
         let mobility_factor = u.inventory.load_factor() * needs_factor;
         let surface = map::surface(map_data, u.nav.position);
@@ -138,6 +139,11 @@ pub(crate) fn write_units(
                     )
                 })
         };
+        let target_opt = if hide_private {
+            None
+        } else {
+            u.perception.target
+        };
         let mut flags = 0u8;
         if revealed {
             flags |= COMPACT_FLAG_REVEALED;
@@ -151,11 +157,10 @@ pub(crate) fn write_units(
         if crate::sustainment::shortage(u.sustainment.hydration) {
             flags |= COMPACT_FLAG_HYDRATION_SHORTAGE;
         }
-        let target_id = if hide_private {
-            -1i32
-        } else {
-            u.perception.target.map_or(-1i32, |id| id as i32)
-        };
+        if target_opt.is_some() {
+            flags |= COMPACT_FLAG_HAS_TARGET;
+        }
+        let target_id = target_opt.unwrap_or(0);
 
         out.extend_from_slice(&u.nav.position.x.to_le_bytes());
         out.extend_from_slice(&u.nav.position.y.to_le_bytes());
@@ -200,8 +205,8 @@ mod tests {
     fn read_u32(buf: &[u8], off: usize) -> u32 {
         u32::from_le_bytes(buf[off..off + 4].try_into().unwrap())
     }
-    fn read_i32(buf: &[u8], off: usize) -> i32 {
-        i32::from_le_bytes(buf[off..off + 4].try_into().unwrap())
+    fn read_target_id(rec: &[u8]) -> Option<u32> {
+        (rec[70] & COMPACT_FLAG_HAS_TARGET != 0).then(|| read_u32(rec, 36))
     }
 
     #[test]
@@ -262,7 +267,7 @@ mod tests {
             assert_eq!(read_u32(rec, 24), u.id);
             assert_eq!(read_u32(rec, 28), u.faction);
             assert_eq!(read_u32(rec, 32), u.shots_fired);
-            assert_eq!(read_i32(rec, 36), u.target_id.map_or(-1, |t| t as i32));
+            assert_eq!(read_target_id(rec), u.target_id);
             assert!((read_f32(rec, 40) as f64 - u.terrain.elevation).abs() < 1e-5);
             assert!((read_f32(rec, 44) as f64 - u.terrain.movement_multiplier).abs() < 1e-5);
             let flags = rec[70];
@@ -371,5 +376,56 @@ mod tests {
         assert_eq!(written, 2);
         assert_eq!(viewer_bytes[71], 3 | COMPACT_MORALE_PRONE);
         assert_eq!(viewer_bytes[COMPACT_UNIT_BYTES + 71], 0);
+    }
+
+    #[test]
+    fn compact_encoding_preserves_full_unsigned_32bit_target_ids() {
+        let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        for (a_id, b_id) in [(0u32, 0x8000_0002u32), (1u32, u32::MAX)] {
+            let scenario = Scenario {
+                map: ArenaMap::flat(16, 8),
+                seed: 5,
+                factions: default_factions(),
+                groups: vec![],
+                loadouts: vec![],
+                time_limit: Some(60.0),
+                units: vec![
+                    UnitPlacement {
+                        id: a_id,
+                        faction: 0,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 3.5, y: 2.5 },
+                        doctrine: doctrine.clone(),
+                        group: None,
+                        loadout: None,
+                    },
+                    UnitPlacement {
+                        id: b_id,
+                        faction: 1,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 7.5, y: 2.5 },
+                        doctrine: doctrine.clone(),
+                        group: None,
+                        loadout: None,
+                    },
+                ],
+            };
+            let mut battle = Battle::new(scenario).unwrap();
+            battle.step();
+            let full = battle.snapshot();
+            let mut bytes = Vec::new();
+            battle.write_compact_units(&mut bytes);
+            assert_eq!(bytes.len(), 2 * COMPACT_UNIT_BYTES);
+            for (i, u) in full.units.iter().enumerate() {
+                let rec = &bytes[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES];
+                assert_eq!(read_u32(rec, 24), u.id);
+                assert_eq!(read_target_id(rec), u.target_id);
+                assert!(
+                    u.target_id.is_some(),
+                    "expected live target for unit {}",
+                    u.id
+                );
+            }
+        }
     }
 }

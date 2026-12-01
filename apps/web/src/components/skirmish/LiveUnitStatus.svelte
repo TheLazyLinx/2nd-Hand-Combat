@@ -8,9 +8,10 @@
     catalog: Catalog;
     unit: UnitPlacement;
     state: UnitSnapshot;
+    inventoryPending?: boolean;
   }
 
-  let { catalog, unit, state }: Props = $props();
+  let { catalog, unit, state, inventoryPending = false }: Props = $props();
 
   function itemName(itemId: string | null): string {
     if (!itemId) return 'Unarmed';
@@ -25,14 +26,16 @@
   </p>
   {#if state.weapon}
     <p data-testid="unit-weapon-status">
-      Ready: {itemName(state.weapon.readyItemId)}{#if state.weapon.bladeDrawn}
-        {state.weapon.switching
-          ? ' (drawing…)'
-          : ' (drawn)'}{/if}{#if state.weapon.magazineCapacity !== null}
+      {#if state.weapon.sheathing}Sheathing: {itemName(state.weapon.readyItemId)}…{:else}Ready: {itemName(
+          state.weapon.readyItemId,
+        )}{#if state.weapon.bladeDrawn}
+          {state.weapon.switching
+            ? ' (drawing…)'
+            : ' (drawn)'}{/if}{/if}{#if state.weapon.magazineCapacity !== null}
         &nbsp;| Magazine: {state.weapon.magazineLoaded ?? 0} / {state.weapon
           .magazineCapacity}{#if state.weapon.reloading}
           (reloading…){/if}{/if}{#if state.weapon.fixedBayonet}
-        &nbsp;| {state.weapon.switching && !state.weapon.bladeDrawn
+        &nbsp;| {state.weapon.switching && !state.weapon.bladeDrawn && !state.weapon.sheathing
           ? 'Fixing bayonet…'
           : `${itemName(state.weapon.fixedBayonet)} fixed`}{/if}
     </p>
@@ -79,4 +82,11 @@
     {/if}
   </div>
 </section>
-<InventoryDisplay {catalog} inventory={state.inventory} live={state} />
+{#if inventoryPending}
+  <section class="editor inventory" data-testid="inventory">
+    <h3>Inventory</h3>
+    <p data-testid="inventory-pending">Loading live inventory…</p>
+  </section>
+{:else}
+  <InventoryDisplay {catalog} inventory={state.inventory} live={state} />
+{/if}

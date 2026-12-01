@@ -295,6 +295,11 @@ export type ResolvedUnitDoctrine = {
   effective: Doctrine;
   provenance: DoctrineProvenance;
 };
+export type ResolvedUnitInventory = {
+  unitId: number;
+  inventory: InventorySnapshot | null;
+  heldWeaponRange: number | null;
+};
 export type ResultReason =
   'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped' | 'rout';
 export type RoutePreference = 'fastest' | 'protected';
@@ -316,6 +321,7 @@ export type ScenarioAnalysis = {
   steepEdges: Array<Point>;
   unitDoctrines: Array<ResolvedUnitDoctrine>;
   groupDoctrines: Array<ResolvedGroupDoctrine>;
+  unitInventories: Array<ResolvedUnitInventory>;
 };
 export type ScenarioPreset = { id: string; name: string; description: string; scenario: Scenario };
 export type Snapshot = {
@@ -445,4 +451,5 @@ export type WeaponStatusSnapshot = {
   reloading: boolean;
   fixedBayonet: string | null;
   switching: boolean;
+  sheathing: boolean;
 };

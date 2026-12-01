@@ -175,8 +175,26 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     }
 
     let targets: Vec<_> = candidates.iter().map(|(p, _)| *p).collect();
-    let params = ctx.search_params();
-    scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
+    let mut params = ctx.search_params();
+    if me.def.tactics.reposition_sample_spacing > 0.0 {
+        params.threats = &threats;
+        params.coarse_risk = true;
+        let risk_budget = if params.preference == RoutePreference::Protected {
+            3.0
+        } else {
+            1.0
+        };
+        let max_cost = (radius * 2.5) / me.def.speed.max(0.1) * risk_budget;
+        scratch.run_dijkstra_bounded_radius(
+            ctx.terrain,
+            &params,
+            &targets,
+            max_cost,
+            radius + 12.0,
+        );
+    } else {
+        scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
+    }
 
     let mut best: Option<PositionCandidate> = None;
     for (p, score) in candidates {
@@ -195,7 +213,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
 
     if let Some(chosen) = best {
         let route =
-            scratch.route_with_threats(ctx.terrain, chosen.point, ctx.threats, ctx.preference);
+            scratch.route_with_threats(ctx.terrain, chosen.point, params.threats, ctx.preference);
         return Some(Decision::move_to(
             Behavior::Advancing,
             chosen.point,

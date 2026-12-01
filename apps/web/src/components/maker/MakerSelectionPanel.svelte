@@ -11,7 +11,7 @@
     unitEffectiveDoctrine,
     validParentOptions,
   } from '../../lib/doctrine';
-  import { engagementMax, previewUnitInventory, unitDefinition } from '../../lib/factions';
+  import { engagementMax, resolvedUnitInventory, unitDefinition } from '../../lib/factions';
   import type {
     Catalog,
     Doctrine,
@@ -183,19 +183,31 @@
       </select>
     </label>
   </div>
+  {@const unitInventory = resolvedUnitInventory(analysis, selectedUnit.id)}
   <DoctrineEditor
     title={`${unitDefinition(catalog, selectedUnit.definitionId).name} #${selectedUnit.id}`}
     effective={resolvedUnit.effective}
     overrides={selectedUnit.doctrine}
     provenance={resolvedUnit.provenance}
     {catalog}
-    engagementMax={engagementMax(catalog, scenario, [selectedUnit])}
+    engagementMax={engagementMax(catalog, analysis, [selectedUnit])}
     busy={false}
     onClose={onClearSelection}
     onChange={onChangeDoctrine}
     onReset={onResetUnitDoctrine}
     onRemove={onRemoveSelected}
-  /><InventoryDisplay {catalog} inventory={previewUnitInventory(catalog, scenario, selectedUnit)} />
+  />{#if unitInventory.inventory}<InventoryDisplay
+      {catalog}
+      inventory={unitInventory.inventory}
+    />{:else if unitInventory.ready}<section class="editor inventory" data-testid="inventory">
+      <h3>Starting inventory</h3>
+      <p data-testid="inventory-unresolved">
+        Inventory unresolved — fix unknown unit or loadout errors.
+      </p>
+    </section>{:else}<section class="editor inventory" data-testid="inventory">
+      <h3>Starting inventory</h3>
+      <p data-testid="inventory-pending">Loading inventory…</p>
+    </section>{/if}
 {/if}
 {#if selectedGroup && resolvedGroup}
   <div class="controls" data-testid="selected-group-controls">
@@ -256,7 +268,7 @@
     overrides={selectedGroup.doctrine}
     provenance={resolvedGroup.provenance}
     {catalog}
-    engagementMax={engagementMax(catalog, scenario, groupSubtreeUnits)}
+    engagementMax={engagementMax(catalog, analysis, groupSubtreeUnits)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
@@ -275,7 +287,7 @@
     overrides={selectedFaction.doctrine}
     provenance={resolvedFaction.provenance}
     {catalog}
-    engagementMax={engagementMax(catalog, scenario, factionUnits)}
+    engagementMax={engagementMax(catalog, analysis, factionUnits)}
     busy={false}
     onClose={onClearSelection}
     onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}

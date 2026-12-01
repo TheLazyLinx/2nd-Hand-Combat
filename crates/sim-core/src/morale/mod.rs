@@ -70,6 +70,9 @@ pub(crate) struct MoraleState {
     pub last_shock_tick: Option<u32>,
     /// Tick the current routing route was planned (option E replan bound).
     pub routing_planned_tick: Option<u32>,
+    /// True when waiting for a budgeted protected routing search on a blocked retreat (M7).
+    /// Prevents `cornered` from treating "awaiting turn" as "confirmed no escape".
+    pub awaiting_routing_search: bool,
     /// Tick a hesitating soldier (morale below `broken_below`) breaks, if it has not recovered.
     pub breaking_at: Option<u32>,
 }
@@ -94,6 +97,7 @@ impl MoraleState {
             recent_losses: 0.0,
             last_shock_tick: None,
             routing_planned_tick: None,
+            awaiting_routing_search: false,
             breaking_at: None,
         }
     }

@@ -198,7 +198,7 @@ impl SharingState {
         let group_count = self.groups.len();
         for gidx in 0..group_count {
             let group_id = self.groups[gidx].group_id;
-            if !(tick + group_id).is_multiple_of(interval) {
+            if !(u64::from(tick) + u64::from(group_id)).is_multiple_of(u64::from(interval)) {
                 continue;
             }
 
@@ -357,7 +357,7 @@ mod tests {
         let reported_pos = Point { x: 11.0, y: 5.0 };
 
         // Direct sighting at tick 50.
-        mem.update_observations(50, &[(9, 1, seen_pos, def)]);
+        mem.update_observations(50, &[(9, 1, seen_pos, def, 50)]);
         assert_eq!(mem.threats().len(), 1);
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].hops, 0);
@@ -386,7 +386,7 @@ mod tests {
         assert!(mem.threats().iter().all(|m| m.id != 10));
 
         // Own sighting at tick 62 immediately supersedes Reported back to Seen(hops=0).
-        mem.update_observations(62, &[(9, 1, seen_pos, def)]);
+        mem.update_observations(62, &[(9, 1, seen_pos, def, 62)]);
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].hops, 0);
         assert_eq!(mem.threats()[0].error_radius, 0.0);
@@ -454,5 +454,70 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn high_group_id_dispatch_does_not_overflow_or_wrap_cadence() {
+        let mut map = ArenaMap::flat(32, 16);
+        map.obstacles.push(Obstacle {
+            x: 10,
+            y: 0,
+            width: 1,
+            height: 16,
+            height_metres: 3.0,
+        });
+        let high_group = u32::MAX;
+        let mut u1 = UnitPlacement {
+            id: 1,
+            faction: 0,
+            definition_id: "infantry".into(),
+            position: Point { x: 5.5, y: 5.5 },
+            doctrine: DoctrineOverrides {
+                mission: Some(Mission::Hold),
+                ..DoctrineOverrides::default()
+            },
+            group: Some(high_group),
+            loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+        };
+        let mut u2 = u1.clone();
+        u2.id = 2;
+        u2.position = Point { x: 14.5, y: 5.5 };
+        let mut enemy = u1.clone();
+        enemy.id = 10;
+        enemy.faction = 1;
+        enemy.group = None;
+        enemy.position = Point { x: 22.5, y: 5.5 };
+        u1.position = Point { x: 5.5, y: 5.5 };
+
+        let scenario = Scenario {
+            map,
+            seed: 9,
+            factions: default_factions(),
+            groups: vec![GroupDefinition {
+                id: high_group,
+                name: "High ID Group".into(),
+                faction: 0,
+                parent: None,
+                leader: Some(1),
+                doctrine: DoctrineOverrides::default(),
+            }],
+            loadouts: vec![],
+            units: vec![u1, u2, enemy],
+            time_limit: Some(60.0),
+        };
+        let mut battle = Battle::new(scenario).unwrap();
+        // Advance past several sharing intervals + report delivery delay; must not overflow u32.
+        for _ in 0..80 {
+            battle.step();
+        }
+        let snap = battle.snapshot();
+        let listener = snap.units.iter().find(|u| u.id == 1).unwrap();
+        assert!(
+            listener
+                .contacts
+                .iter()
+                .any(|c| c.enemy_id == 10 && c.source == ContactSource::Reported),
+            "expected report relayed cleanly for group_id = u32::MAX"
+        );
     }
 }

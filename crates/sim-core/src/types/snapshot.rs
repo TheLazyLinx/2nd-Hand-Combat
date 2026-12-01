@@ -74,6 +74,8 @@ pub struct WeaponStatusSnapshot {
     pub reloading: bool,
     pub fixed_bayonet: Option<String>,
     pub switching: bool,
+    #[serde(default)]
+    pub sheathing: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

@@ -49,13 +49,15 @@ pub(crate) fn start_drawing(unit: &mut Unit, blade: &BladeSpec, tick: u32) {
         w.reload_until = 0;
     }
     unit.combat.blade = Some((blade.item, tick + ticks));
+    unit.combat.sheathing_blade = None;
 }
 
 /// Sheathes the drawn blade (timed); the firearm is usable again once the cooldown ends.
-pub(crate) fn start_sheathing(unit: &mut Unit, blade: &BladeSpec) {
+pub(crate) fn start_sheathing(unit: &mut Unit, blade: &BladeSpec, tick: u32) {
     let ticks = (blade.sheathe_seconds / STEP).round().max(1.0) as u32;
     unit.combat.set_attack_cooldown(ticks);
     unit.combat.blade = None;
+    unit.combat.sheathing_blade = Some((blade.item, tick + ticks));
 }
 
 /// `onCharge` soldiers sheathe after a quiet spell: out of contact, not charging, and no seen

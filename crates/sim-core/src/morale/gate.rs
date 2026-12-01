@@ -99,12 +99,29 @@ pub(crate) fn interim_routing_decision(
         .as_ref()
         .map_or(1.0, |m| m.spec.flee_edge_distance);
     let goal = edge.point_behind(terrain.map, unit.nav.position, 0.5 * flee);
+    let revealed = tick < unit.combat.revealed_until;
+    if let Some(route) = crate::navigation::Route::direct_optimal_fastest_route(
+        terrain,
+        unit.nav.position,
+        goal,
+        unit.def.speed,
+        &[],
+        revealed,
+    ) {
+        return Some(Decision::move_to(
+            Behavior::Routing,
+            goal,
+            None,
+            unit.nav.patrol_index,
+            Some(route),
+        ));
+    }
     let params = SearchParams {
         start: unit.nav.position,
         unit_def: unit.def,
         threats: &[],
         preference: RoutePreference::Fastest,
-        revealed: tick < unit.combat.revealed_until,
+        revealed,
         coarse_risk: false,
     };
     scratch.run_astar(terrain, &params, goal);
@@ -149,16 +166,37 @@ pub(crate) fn routing_decision(
     let target = flee.max(edge.distance(map, unit.nav.position) - ROUTING_STAGE_METRES);
     // Option V: cap the stage search; without a protected stage in reach, run straight back.
     let cap = ROUTING_STAGE_COST_FACTOR * ROUTING_STAGE_METRES / unit.def.speed.max(1e-6);
-    let mut goal = scratch
+    let goal = scratch
         .run_dijkstra_first_matching(terrain, &params, cap, |p| edge.distance(map, p) <= target);
     if goal.is_none() {
         if let Some(decision) = interim_routing_decision(unit, edge, tick, terrain, scratch) {
             return decision;
         }
-        // Neither: search without the cap so a reachable edge is never missed (cornered check).
-        goal = scratch.run_dijkstra_first_matching(terrain, &params, f64::INFINITY, |p| {
-            edge.distance(map, p) <= target
-        });
+        // Neither: run an uncapped Fastest (zero-exposure) search so a reachable escape around
+        // obstacles is never missed for the cornered check without expanding the full map with
+        // protected raycasts (M4).
+        let fast_params = SearchParams {
+            start: unit.nav.position,
+            unit_def: unit.def,
+            threats: &[],
+            preference: RoutePreference::Fastest,
+            revealed: tick < unit.combat.revealed_until,
+            coarse_risk: false,
+        };
+        if let Some(escape) =
+            scratch.run_dijkstra_first_matching(terrain, &fast_params, f64::INFINITY, |p| {
+                edge.distance(map, p) <= target
+            })
+        {
+            let route = scratch.route_with_threats(terrain, escape, &[], RoutePreference::Fastest);
+            return Decision::move_to(
+                Behavior::Routing,
+                escape,
+                None,
+                unit.nav.patrol_index,
+                Some(route),
+            );
+        }
     }
     match goal {
         Some(goal) => {
