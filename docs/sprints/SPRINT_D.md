@@ -226,8 +226,26 @@ Bring Sprint D's morale, stance, close combat, magazines, and realistic scale fr
 - [x] Normalized base-game `infantry` (`1.4 m/s`, `300 m` spotting, `30 m` voice, `20 MOA`, `STANDARD_MORALE`, prone posture, `STANDARD_TACTICS`, `charge_speed_multiplier: 2.2`) and `rifle` (`400 m` range, `800 m` max range, `55` damage, `4 MOA`, `3.0 s` cycle, 5-round clip `4.5 s`, butt stroke + standard `bayonet` item), scaled all 3 built-in maps and Map Maker defaults to `128 × 80`, and updated default doctrine (`engagement_distance: 100 m`, `fallback_hp: 50`).
 - [x] Enabled morale, stance, close combat, and magazines uniformly across all standard Skirmish units and built-in maps; kept `#[cfg(test)]` `test-dummy` / `test-rifle` / `LEGACY_TACTICS` strictly for small-arena unit tests.
 - [x] Eliminated fallback-search worst-step spikes on `128 × 80` maps by sharing nearest-4 `scored_threats`, adding two-tier ring sampling (`fallback_cells`), pre-filtering safer candidates, and bounding Dijkstra (`run_dijkstra_bounded`); fixed scale-normalized `PositionPreference::Concealment` scoring. Coarse height bounds for long rays (ADR 0012 §4) remain deferred to a dedicated performance pass.
-- [x] Captured before/after `report:doctrine` tables across all 15 scenarios × 10 seeds (preserving all `>= 80%` statistical assertions) and updated `crates/sim-bench/fingerprints.json` (presented for explicit human sign-off before commit/PR, checkpoint 3).
+- [x] Captured before/after `report:doctrine` tables across all 15 scenarios × 10 seeds (preserving all `>= 80%` statistical assertions) and updated `crates/sim-bench/fingerprints.json` (**owner sign-off recorded 1 December 2026** for Phase 19's `fingerprints.json` baseline and `behavior.rs` / `oracles.rs` / `doctrine_suite.rs` updates, checkpoint 3).
 - [x] Verified with full `npm run verify` (all Rust, benchmark, type-sync, lint, privacy, build, and real-browser Playwright tests including `@stress`) and updated `INVENTORY.md`, `TERRAIN.md`, `MVP.md`, `ARCHITECTURE.md`, `crates/sim-core/AGENTS.md`, `IMPROVEMENT_PLAN.md`, and `README.md`.
+
+## Post-Sprint-D Review Remediation (1 December 2026)
+
+All 14 findings (`H1`–`H4`, `M1`–`M7`, `L1`–`L3`) from `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` and open items #1 & #4 in `Issue and Bug list.md` were validated and remediated (with explicit owner approval on 1 December 2026 for updated `fingerprints.json` baselines, sibling-group inventory visibility, and melee over low 0.9 m walls):
+
+- [x] **Perception, fog, melee, morale, and routing correctness (`H1`, `H2`, `H3`, `M1`, `M7`, `L1`, `L2`):**
+  - `H1`: Far-tier perception sightings now retain `observed_tick` + `fresh`, re-verify LOS/detectability before firing or publishing live snapshots, and never refresh position behind cover between samples.
+  - `H2`: `Group` viewer hides sibling-group private fields (`contacts`, `target_id`, `terrain.protection`, `morale`, `weapon`) across JSON, compact binary, and inspection while keeping sibling markers and inventories inspectable.
+  - `H3`: Melee contact, disengagement free strikes, and pairing now require `map::any_target_ray_clear_t` from `muzzle_height` to `target_heights` (blocking 2.4 m+ solid walls and prone cover while permitting standing strikes over 0.9 m walls; future geometry note: gate melee on unobstructed strike motion and exposed body surface area once richer body geometry lands).
+  - `M1`: Newly contacted Broken soldiers surrender before melee pairing and combat action selection so they never get a free strike before surrendering.
+  - `M7`: Round-robin routing-search tokens prevent blocked retreats from triggering uncapped routing searches or false cornered surrenders.
+  - `L1` / `L2`: Widened `sharing.rs` cadence arithmetic to `u64` and added `sheathing: bool` on `WeaponStatusSnapshot`.
+- [x] **Contracts, transport, editor, and test hardening (`H4`, `M2`, `M3`, `M5`, `M6`, `L3`):**
+  - `H4` / `M3`: Atomic single-transaction `renameScenario` in `scenario-library.ts` and async load-token stale-reply guards in `MapMaker.svelte`.
+  - `M2` / `M5`: Promoted duplicate group/faction/unit IDs into the structural validation gate and moved scenario inventory preview + held-weapon range authority into Rust `ScenarioAnalysis.unit_inventories`.
+  - `M6`: Compact binary snapshot byte 70 bit 4 (`COMPACT_FLAG_HAS_TARGET = 1 << 4`) now gates full unsigned `u32` `target_id` at bytes `36..40` (72-byte stride unchanged).
+  - `L3`: Tracked `shots_by_behavior` in `sim-bench` and updated `fire_while_moving_increases_shots_while_advancing_across_seeds` to compare advancing shots directly.
+- [x] **Long-ray coarse chunk bounds & protected-route performance (`M4`):** Implemented 8×8 coarse height/obstacle/uniform-surface chunks (ADR 0012 §4), lazy `BestMatching` approach search, tight admissible A* speed bounds with exact straight-line shortcut, top-tier early exit in `fallback.rs`, closed-list `2.5×` weighted coarse Protected A*, flat adjacency bitmask in scenario analysis, explicit `PASS`/`FAIL`/`ACCEPTED EXCEPTION` budget reporting (`sim-bench bench --check-budgets`), and real Worker step-latency measurement in Playwright `@stress` tests. All 13 benchmark scenarios and Map Maker analysis now pass ADR 0001 / ADR 0016 budgets.
 
 ## Stretch goals (deferred)
 
@@ -249,7 +267,8 @@ Bring Sprint D's morale, stance, close combat, magazines, and realistic scale fr
 | Before Phase 16 | Approve ADR 0017 (sidearms, blades, weapon switching, `bayonet` → cold-steel meaning change) — approved 29 November 2026, with reach derived from real weapon dimensions (§8) |
 | Phase 16 | `MVP.md` / `README.md` edits for the map cap (D4) |
 | Phase 18 | Sprite assets deferred to a separate art sprint (approved 30 November 2026); `MVP.md` updated as superseded |
-| Phase 19 | Approve base-game normalization, before/after doctrine reports, and updated `fingerprints.json` baselines |
+| Phase 19 | Approve base-game normalization, before/after doctrine reports, and updated `fingerprints.json` baselines (**approved 1 December 2026**) |
+| Post-Sprint-D review | Approve `H3` low-wall melee rule, `H2` sibling inventory visibility, explicit `sim-bench` budget reporting, and updated `fingerprints.json` baselines (**approved 1 December 2026**); compact snapshot byte 70 bit 4 (`COMPACT_FLAG_HAS_TARGET`) noted above |
 | Any phase | Any fingerprint change, loosened tolerance, or deleted test |
 
 ## Definition of done

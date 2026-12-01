@@ -1,6 +1,6 @@
 //! Engagement approach proposal: closes distance toward a visible enemy beyond engagement range.
 
-use super::{grid_window, Decision, DecisionContext};
+use super::{scored_threats, Decision, DecisionContext};
 use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*};
 
 #[derive(Clone, Copy)]
@@ -51,22 +51,31 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         return None;
     }
 
-    // Only cells within engagement_distance of the enemy can be valid firing positions.
-    let map = ctx.terrain.map;
-    let width = ctx.terrain.cache.width;
-    let (x0, x1, y0, y1) = grid_window(map, enemy.position, engagement_distance);
-    let mut firing_cells = Vec::new();
-    for y in y0..=y1 {
-        let row = y as usize * width;
-        for x in x0..=x1 {
-            if ctx.terrain.cache.occupied[row + x as usize] {
-                continue;
-            }
-            let p = Point {
-                x: x as f64 + 0.5,
-                y: y as f64 + 0.5,
-            };
-            if p.distance(enemy.position) <= engagement_distance
+    // Lazily evaluate firing eligibility only on cells Dijkstra actually pops within
+    // `engagement_distance` of the enemy, halting once all ties within `score_tolerance` of the
+    // cheapest firing cell are settled (exact equivalent of scanning the full circle, M4).
+    let threats = scored_threats(ctx);
+    let mut params = ctx.search_params();
+    let max_cost = if me.def.tactics.reposition_sample_spacing > 0.0 {
+        params.threats = &threats;
+        params.coarse_risk = true;
+        let risk_budget = if params.preference == RoutePreference::Protected {
+            2.5
+        } else {
+            1.0
+        };
+        let approach = (distance - engagement_distance).max(16.0);
+        (approach * 2.0) / me.def.speed.max(0.1) * risk_budget
+    } else {
+        f64::INFINITY
+    };
+    let matches = scratch.run_dijkstra_until_best_matching(
+        ctx.terrain,
+        &params,
+        TUNING.score_tolerance,
+        max_cost,
+        |p| {
+            p.distance(enemy.position) <= engagement_distance
                 && map::exposure_t(
                     ctx.terrain,
                     p,
@@ -75,46 +84,29 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
                     enemy.def,
                     ctx.input.visible_enemy_revealed,
                 ) > 0.0
-            {
-                firing_cells.push(p);
-            }
+        },
+    );
+    let mut best: Option<ApproachCandidate> = None;
+    for (p, cost) in matches {
+        let candidate = ApproachCandidate {
+            point: p,
+            cost,
+            offset: p.distance(desired),
+        };
+        if best.as_ref().is_none_or(|b| candidate.is_better_than(b)) {
+            best = Some(candidate);
         }
     }
-
-    if !firing_cells.is_empty() {
-        let params = ctx.search_params();
-        scratch.run_dijkstra_until_best_target(
-            ctx.terrain,
-            &params,
-            &firing_cells,
-            TUNING.score_tolerance,
-            f64::INFINITY,
-        );
-        let mut best: Option<ApproachCandidate> = None;
-        for p in firing_cells {
-            let Some(cost) = scratch.cost(p) else {
-                continue;
-            };
-            let candidate = ApproachCandidate {
-                point: p,
-                cost,
-                offset: p.distance(desired),
-            };
-            if best.as_ref().is_none_or(|b| candidate.is_better_than(b)) {
-                best = Some(candidate);
-            }
-        }
-        if let Some(chosen) = best {
-            let route =
-                scratch.route_with_threats(ctx.terrain, chosen.point, ctx.threats, ctx.preference);
-            return Some(Decision::move_to(
-                Behavior::Advancing,
-                chosen.point,
-                None,
-                me.nav.patrol_index,
-                Some(route),
-            ));
-        }
+    if let Some(chosen) = best {
+        let route =
+            scratch.route_with_threats(ctx.terrain, chosen.point, params.threats, ctx.preference);
+        return Some(Decision::move_to(
+            Behavior::Advancing,
+            chosen.point,
+            None,
+            me.nav.patrol_index,
+            Some(route),
+        ));
     }
 
     Some(Decision::hold(

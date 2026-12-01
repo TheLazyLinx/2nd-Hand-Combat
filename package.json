@@ -21,6 +21,7 @@
     "fmt:check": "node scripts/tool.mjs cargo fmt --all -- --check",
     "deny:rust": "node scripts/tool.mjs cargo deny check",
     "bench:rust": "node scripts/tool.mjs cargo run --release -p sim-bench -- bench --sweep",
+    "bench:rust:check": "node scripts/tool.mjs cargo run --release -p sim-bench -- bench --check-budgets",
     "bench:rust:quick": "node scripts/tool.mjs cargo run --release -p sim-bench -- bench --quick",
     "report:doctrine": "node scripts/tool.mjs cargo run --release -p sim-bench -- report",
     "fmt:web": "prettier --write .",

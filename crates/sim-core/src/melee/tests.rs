@@ -506,3 +506,248 @@ fn withdrawing_soldier_in_melee_keeps_falling_back_behavior() {
         "withdrawing unit must actually move away ({start_dist:.2} -> {end_dist:.2})"
     );
 }
+
+#[test]
+fn solid_wall_blocks_melee_while_short_wall_and_open_gap_allow_standing_reach() {
+    let build = |obstacles: Vec<Obstacle>| {
+        let mut map = ArenaMap::flat(16, 16);
+        map.obstacles = obstacles;
+        Battle::new(Scenario {
+            map,
+            seed: 13,
+            factions: default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            units: vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "fr-infantry-1914".into(),
+                    position: pt(5.65, 8.5),
+                    doctrine: doctrine(BayonetPolicy::Fixed, 0.0, Mission::Hold),
+                    group: None,
+                    loadout: Some(UnitLoadout::Inline {
+                        entries: vec![
+                            LoadoutEntry {
+                                item_id: "lebel-1886".into(),
+                                quantity: 1,
+                            },
+                            LoadoutEntry {
+                                item_id: "lebel-bayonet".into(),
+                                quantity: 1,
+                            },
+                        ],
+                    }),
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "de-infantry-1914".into(),
+                    position: pt(7.35, 8.5),
+                    doctrine: doctrine(BayonetPolicy::Fixed, 0.0, Mission::Hold),
+                    group: None,
+                    loadout: Some(UnitLoadout::Inline {
+                        entries: vec![
+                            LoadoutEntry {
+                                item_id: "gewehr-98".into(),
+                                quantity: 1,
+                            },
+                            LoadoutEntry {
+                                item_id: "sg-98-bayonet".into(),
+                                quantity: 1,
+                            },
+                        ],
+                    }),
+                },
+            ],
+            time_limit: Some(30.0),
+        })
+        .unwrap()
+    };
+
+    // 1. Solid 4 m wall between x=5.65 and x=7.35: zero melee contact, strikes, or damage.
+    let mut tall = build(vec![Obstacle {
+        x: 6,
+        y: 4,
+        width: 1,
+        height: 9,
+        height_metres: 4.0,
+    }]);
+    let mut tall_strikes = 0;
+    for _ in 0..80 {
+        let before = tall.tick();
+        tall.step();
+        tall_strikes += tall
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+        assert!(!unit(&tall, 1).melee.contact);
+        assert!(!unit(&tall, 2).melee.contact);
+        assert!(unit(&tall, 1).melee.reach_contacts.is_empty());
+        assert!(unit(&tall, 2).melee.reach_contacts.is_empty());
+    }
+    assert_eq!(
+        tall_strikes, 0,
+        "soldiers must not strike through a solid wall"
+    );
+    assert_eq!(unit(&tall, 1).vitals.hp, 100.0);
+    assert_eq!(unit(&tall, 2).vitals.hp, 100.0);
+
+    // 2. Short 0.9 m wall at the same coordinates: standing soldiers can reach over it.
+    let mut short = build(vec![Obstacle {
+        x: 6,
+        y: 4,
+        width: 1,
+        height: 9,
+        height_metres: 0.9,
+    }]);
+    let mut short_strikes = 0;
+    for _ in 0..80 {
+        let before = short.tick();
+        short.step();
+        short_strikes += short
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+    }
+    assert!(
+        short_strikes > 0,
+        "standing soldiers should be able to reach over a 0.9 m wall"
+    );
+
+    // 3. Open doorway gap in a tall wall at the exact same distance: normal melee.
+    let mut gap = build(vec![
+        Obstacle {
+            x: 6,
+            y: 4,
+            width: 1,
+            height: 4,
+            height_metres: 4.0,
+        },
+        Obstacle {
+            x: 6,
+            y: 9,
+            width: 1,
+            height: 4,
+            height_metres: 4.0,
+        },
+    ]);
+    let mut gap_strikes = 0;
+    for _ in 0..80 {
+        let before = gap.tick();
+        gap.step();
+        gap_strikes += gap
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+    }
+    assert!(
+        gap_strikes > 0,
+        "soldiers must still engage through an open doorway gap"
+    );
+
+    // 4. Unobstructed control at identical distance: normal melee.
+    let mut open = build(vec![]);
+    let mut open_strikes = 0;
+    for _ in 0..80 {
+        let before = open.tick();
+        open.step();
+        open_strikes += open
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.source == ImpactSource::Melee)
+            .count();
+    }
+    assert!(
+        open_strikes > 0,
+        "unobstructed control at same distance must engage"
+    );
+}
+
+#[test]
+fn broken_soldier_newly_contacted_on_movement_surrenders_without_attacking() {
+    // Unit 1 (faction 0, Charging) starts just outside melee reach behind unit 2 (faction 1,
+    // Broken) on a 40x40 map where unit 2's nearest retreat edge is East (x=40, 180 deg away from
+    // unit 1, so unit 2 is NOT cornered before contact). Movement brings unit 1 into reach.
+    let mut charger = melee_soldier(1, 0, pt(25.0, 20.5), BayonetPolicy::Fixed);
+    charger.doctrine.charge_distance = Some(30.0);
+    charger.doctrine.mission = Some(Mission::Patrol);
+    let mut broken = melee_soldier(2, 1, pt(26.9, 20.5), BayonetPolicy::Fixed);
+    // Give unit 2 loaded ammo as well to verify it neither fires point-blank nor strikes.
+    broken.loadout = Some(UnitLoadout::Inline {
+        entries: vec![
+            LoadoutEntry {
+                item_id: "test-bayonet-rifle".into(),
+                quantity: 1,
+            },
+            LoadoutEntry {
+                item_id: "test-bayonet".into(),
+                quantity: 1,
+            },
+            LoadoutEntry {
+                item_id: "rifle-ammo".into(),
+                quantity: 10,
+            },
+        ],
+    });
+    let mut b = Battle::new(Scenario {
+        map: ArenaMap::flat(40, 40),
+        seed: 19,
+        factions: default_factions(),
+        groups: vec![],
+        loadouts: vec![],
+        units: [charger, broken]
+            .into_iter()
+            .map(|s| UnitPlacement {
+                id: s.id,
+                faction: s.faction,
+                definition_id: s.def.into(),
+                position: s.at,
+                doctrine: s.doctrine,
+                group: s.group,
+                loadout: s.loadout,
+            })
+            .collect(),
+        time_limit: Some(60.0),
+    })
+    .unwrap();
+    // Put unit 2 into Broken morale with an open east retreat edge before contact occurs.
+    {
+        let u2 = b
+            .units_mut_for_test()
+            .iter_mut()
+            .find(|u| u.placement.id == 2)
+            .unwrap();
+        let m = u2.morale.as_mut().unwrap();
+        m.morale = 0.0;
+        m.band = crate::morale::Band::Broken;
+    }
+
+    let mut surrendered_tick = None;
+    let mut broken_attacks = 0usize;
+    for _ in 0..80 {
+        let before = b.tick();
+        b.step();
+        broken_attacks += b
+            .impacts_since(before)
+            .iter()
+            .filter(|e| e.shooter_id == 2)
+            .count();
+        if unit(&b, 2).is_surrendered() {
+            surrendered_tick = Some(b.tick());
+            break;
+        }
+    }
+    assert!(
+        surrendered_tick.is_some(),
+        "Broken soldier must surrender immediately upon melee contact"
+    );
+    assert_eq!(
+        broken_attacks, 0,
+        "Broken soldier entering melee contact must not get a shot or strike before surrendering"
+    );
+    assert_eq!(unit(&b, 2).combat.shots, 0);
+}

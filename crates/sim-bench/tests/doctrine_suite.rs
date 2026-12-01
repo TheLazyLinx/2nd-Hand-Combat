@@ -169,16 +169,39 @@ fn fallback_threshold_increases_fallback_and_defending_share_across_seeds() {
 fn fire_while_moving_increases_shots_while_advancing_across_seeds() {
     let on = run_scenario(&scenario("fire_on_move_on"), DEFAULT_SEEDS);
     let off = run_scenario(&scenario("fire_on_move_off"), DEFAULT_SEEDS);
-    let more_shots = on
+    assert!(
+        off.runs
+            .iter()
+            .all(|r| r.faction(0).shots_in_behavior("advancing") == 0),
+        "fire_on_move_off must not fire shots while advancing"
+    );
+    let more_advancing_shots = on
         .runs
         .iter()
         .zip(&off.runs)
-        .filter(|(a, b)| a.faction(0).shots_fired > b.faction(0).shots_fired)
+        .filter(|(a, b)| {
+            a.faction(0).shots_in_behavior("advancing")
+                > b.faction(0).shots_in_behavior("advancing")
+        })
         .count();
+    let on_adv_mean = on
+        .runs
+        .iter()
+        .map(|r| r.faction(0).shots_in_behavior("advancing") as f64)
+        .sum::<f64>()
+        / on.runs.len() as f64;
+    let off_adv_mean = off
+        .runs
+        .iter()
+        .map(|r| r.faction(0).shots_in_behavior("advancing") as f64)
+        .sum::<f64>()
+        / off.runs.len() as f64;
     assert!(
-        more_shots * 10 >= DEFAULT_SEEDS.len() * 8,
-        "expected fire_on_move_on to fire more shots than fire_on_move_off in >= 80% of seeds, got {more_shots}/{} (mean {:.1} vs {:.1})",
+        more_advancing_shots * 10 >= DEFAULT_SEEDS.len() * 8,
+        "expected fire_on_move_on to fire more advancing shots than fire_on_move_off in >= 80% of seeds, got {more_advancing_shots}/{} (advancing mean {:.1} vs {:.1}; total mean {:.1} vs {:.1})",
         DEFAULT_SEEDS.len(),
+        on_adv_mean,
+        off_adv_mean,
         on.mean_shots_f0,
         off.mean_shots_f0
     );

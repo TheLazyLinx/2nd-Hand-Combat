@@ -346,6 +346,89 @@ export async function saveScenario(
   return structuredClone(entry);
 }
 
+/**
+ * Atomically reads the current stored record, updates only its name and modification timestamp,
+ * and writes it back inside a single IndexedDB read-write transaction so stale tabs cannot
+ * revert newer edits or resurrect deleted scenarios.
+ */
+export async function renameScenario(
+  id: string,
+  name: string,
+  defaults: MigrationDefaults,
+): Promise<SavedScenario> {
+  text(name, 'Scenario name', 100, true);
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(STORE, 'readwrite');
+    } catch (error) {
+      db.close();
+      reject(error);
+      return;
+    }
+    const store = tx.objectStore(STORE);
+    let updated: SavedScenario | null = null;
+    let failure: Error | null = null;
+    let settled = false;
+    const finishError = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      reject(err);
+    };
+    const abortWith = (err: unknown) => {
+      failure = err instanceof Error ? err : new Error(String(err));
+      try {
+        tx.abort();
+      } catch {
+        finishError(failure);
+      }
+    };
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      try {
+        const raw = getReq.result;
+        if (raw === undefined) {
+          abortWith(
+            new Error(
+              'This saved scenario no longer exists (it may have been deleted in another tab).',
+            ),
+          );
+          return;
+        }
+        const entry = record(raw, 'Saved scenario');
+        text(entry.id, 'Saved scenario ID', 100, true);
+        text(entry.updatedAt, 'Modification time', 100, true);
+        const document = parseScenarioDocument(JSON.stringify(entry.document), defaults);
+        document.name = name;
+        const safe = parseScenarioDocument(JSON.stringify(document));
+        updated = { id: entry.id, updatedAt: new Date().toISOString(), document: safe };
+        store.put(updated);
+      } catch (err) {
+        abortWith(err);
+      }
+    };
+    tx.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      if (updated) resolve(structuredClone(updated));
+      else reject(new Error('Scenario rename completed without an updated record.'));
+    };
+    const fail = () => {
+      finishError(
+        failure ??
+          new Error(
+            `Scenario storage failed: ${tx.error?.message ?? getReq.error?.message ?? 'the transaction was aborted'}. Your draft is still open; export a JSON backup.`,
+          ),
+      );
+    };
+    tx.onerror = fail;
+    tx.onabort = fail;
+  });
+}
+
 export async function deleteScenario(id: string): Promise<void> {
   await transaction('readwrite', (store) => store.delete(id));
 }

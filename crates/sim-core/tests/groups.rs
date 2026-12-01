@@ -166,8 +166,8 @@ fn structural_validation_rejects_non_finite_overrides() {
 }
 
 #[test]
-fn validation_flags_all_recoverable_group_and_override_errors() {
-    // Duplicate group ID
+fn structural_validation_rejects_duplicate_group_faction_and_unit_ids() {
+    // Duplicate group ID is structurally rejected before terrain analysis (M2).
     let mut s = base_scenario();
     s.groups = vec![
         group(1, "First", 0, None, Some(1)),
@@ -175,14 +175,42 @@ fn validation_flags_all_recoverable_group_and_override_errors() {
     ];
     s.units[0].group = Some(1);
     let a = analyze_scenario(&s);
-    assert!(a.structural_valid);
+    assert!(!a.structural_valid);
     assert!(!a.can_start);
+    assert!(a.cells.is_empty());
     assert!(has_issue(
         &a.issues,
         IssueCode::DuplicateGroupId,
         IssueSeverity::Error
     ));
 
+    // Duplicate unit ID is structurally rejected.
+    let mut dup_unit = base_scenario();
+    dup_unit.units[1].id = dup_unit.units[0].id;
+    let a = analyze_scenario(&dup_unit);
+    assert!(!a.structural_valid);
+    assert!(!a.can_start);
+    assert!(has_issue(
+        &a.issues,
+        IssueCode::DuplicateUnitId,
+        IssueSeverity::Error
+    ));
+
+    // Duplicate faction ID is structurally rejected.
+    let mut dup_faction = base_scenario();
+    dup_faction.factions[1].id = dup_faction.factions[0].id;
+    let a = analyze_scenario(&dup_faction);
+    assert!(!a.structural_valid);
+    assert!(!a.can_start);
+    assert!(has_issue(
+        &a.issues,
+        IssueCode::DuplicateFactionId,
+        IssueSeverity::Error
+    ));
+}
+
+#[test]
+fn validation_flags_all_recoverable_group_and_override_errors() {
     // Invalid group name (empty and too long)
     let mut s = base_scenario();
     s.groups = vec![

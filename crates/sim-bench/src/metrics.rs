@@ -9,6 +9,7 @@ pub struct FactionMetrics {
     pub survivors: u32,
     pub casualties: u32,
     pub shots_fired: u32,
+    pub shots_by_behavior: BTreeMap<String, u32>,
     pub damage_taken: f64,
     pub living_unit_ticks: u32,
     pub behavior_ticks: BTreeMap<String, u32>,
@@ -56,6 +57,9 @@ impl FactionMetrics {
     }
     pub fn item_use_count(&self, item_id: &str) -> u32 {
         *self.item_uses.get(item_id).unwrap_or(&0)
+    }
+    pub fn shots_in_behavior(&self, label: &str) -> u32 {
+        *self.shots_by_behavior.get(label).unwrap_or(&0)
     }
 }
 
@@ -186,10 +190,18 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
             prev_hp.insert(u.id, u.hp);
 
             let before_shots = *prev_shots.get(&u.id).unwrap_or(&0);
-            if u.shots_fired > before_shots && !recorded_first_shot.contains_key(&u.id) {
-                recorded_first_shot.insert(u.id, true);
-                fm.first_shot_x_sum += u.position.x;
-                fm.first_shot_count += 1;
+            if u.shots_fired > before_shots {
+                let delta = u.shots_fired - before_shots;
+                *fm.shots_by_behavior
+                    .entry(behavior_key(&u.behavior).into())
+                    .or_default() += delta;
+                if let std::collections::btree_map::Entry::Vacant(entry) =
+                    recorded_first_shot.entry(u.id)
+                {
+                    entry.insert(true);
+                    fm.first_shot_x_sum += u.position.x;
+                    fm.first_shot_count += 1;
+                }
             }
             prev_shots.insert(u.id, u.shots_fired);
 

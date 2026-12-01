@@ -37,7 +37,7 @@ impl MoraleSystem {
         units: &[Unit],
         inp: &Inputs,
         tick: u32,
-        seen: Option<&Vec<usize>>,
+        seen: Option<&Vec<crate::perception::Sighting>>,
         rng: &mut u64,
     ) -> Shock {
         let u = &units[i];
@@ -70,9 +70,10 @@ impl MoraleSystem {
         let pos = u.nav.position;
         let chargers = seen.map_or(0, |list| {
             list.iter()
-                .filter(|&&j| {
-                    units[j].combat.behavior == Behavior::Charging
-                        && units[j].nav.position.distance(pos) <= spec.shock_range
+                .filter(|s| {
+                    s.fresh
+                        && units[s.index].combat.behavior == Behavior::Charging
+                        && s.position.distance(pos) <= spec.shock_range
                 })
                 .count()
         });

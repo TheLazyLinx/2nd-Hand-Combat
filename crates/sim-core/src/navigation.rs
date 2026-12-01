@@ -4,13 +4,7 @@
 //! (zero per-search heap allocation, O(1) reset), single-goal A* in `Route::prepare`, and
 //! multi-target Dijkstra with early exit for candidate scoring in `decisions`.
 
-use crate::{
-    definitions::UnitSpec,
-    map,
-    terrain::{Terrain, MAX_TERRAIN_SPEED_MULTIPLIER},
-    types::*,
-    unit::ThreatInfo,
-};
+use crate::{definitions::UnitSpec, map, terrain::Terrain, types::*, unit::ThreatInfo};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -62,6 +56,7 @@ pub(crate) struct SearchScratch {
     risk_width: usize,
     gen: u32,
     cost_gen: Vec<u32>,
+    closed_gen: Vec<u32>,
     costs: Vec<f64>,
     previous: Vec<usize>,
     target_gen: Vec<u32>,
@@ -81,6 +76,12 @@ enum StopMode<'a, F> {
     BestTarget {
         tie_margin: f64,
         best_cost: f64,
+    },
+    BestMatching {
+        tie_margin: f64,
+        best_cost: f64,
+        predicate: F,
+        matches: &'a mut Vec<(Point, f64)>,
     },
     AStar {
         goal_index: usize,
@@ -114,6 +115,7 @@ impl SearchScratch {
             risk_width,
             gen: 0,
             cost_gen: vec![0; len],
+            closed_gen: vec![0; len],
             costs: vec![f64::INFINITY; len],
             previous: vec![usize::MAX; len],
             target_gen: vec![0; len],
@@ -139,6 +141,7 @@ impl SearchScratch {
         }
         if self.gen == u32::MAX {
             self.cost_gen.fill(0);
+            self.closed_gen.fill(0);
             self.target_gen.fill(0);
             self.risk_gen.fill(0);
             self.gen = 1;
@@ -222,18 +225,20 @@ impl SearchScratch {
             terrain,
             params,
             f64::INFINITY,
+            f64::INFINITY,
             stop as StopMode<'_, fn(Point) -> bool>,
         );
     }
 
-    /// Targeted Dijkstra with a hard path-cost ceiling so unreachable or distant detour targets
-    /// never force a full-map expansion.
-    pub(crate) fn run_dijkstra_bounded(
+    /// Targeted Dijkstra with hard path-cost and Euclidean-radius ceilings so unreachable or
+    /// distant detour targets never force a full-map expansion.
+    pub(crate) fn run_dijkstra_bounded_radius(
         &mut self,
         terrain: Terrain<'_>,
         params: &SearchParams<'_>,
         targets: &[Point],
         max_cost: f64,
+        max_radius: f64,
     ) {
         self.reset(
             terrain.cache.width,
@@ -254,12 +259,13 @@ impl SearchScratch {
             terrain,
             params,
             max_cost,
+            max_radius,
             StopMode::AllTargets { remaining } as StopMode<'_, fn(Point) -> bool>,
         );
     }
 
-    /// Targeted Dijkstra that halts as soon as all targets within `tie_margin` of the cheapest
-    /// reachable target have been settled (exact optimum for cost-ordered candidate selection).
+    /// Targeted Dijkstra that halts as soon as all `targets` within `tie_margin` of the cheapest
+    /// reachable target are settled, bounded by `max_cost` and `max_radius`.
     pub(crate) fn run_dijkstra_until_best_target(
         &mut self,
         terrain: Terrain<'_>,
@@ -267,6 +273,7 @@ impl SearchScratch {
         targets: &[Point],
         tie_margin: f64,
         max_cost: f64,
+        max_radius: f64,
     ) {
         self.reset(
             terrain.cache.width,
@@ -283,11 +290,50 @@ impl SearchScratch {
             terrain,
             params,
             max_cost,
+            max_radius,
             StopMode::BestTarget {
                 tie_margin,
                 best_cost: f64::INFINITY,
             } as StopMode<'_, fn(Point) -> bool>,
         );
+    }
+
+    /// Bounded Dijkstra that evaluates `predicate` lazily only on popped cells and halts once
+    /// all matching cells within `tie_margin` of the cheapest match have been settled.
+    /// Mathematically identical to pre-marking matching targets, without scanning unreachable cells.
+    pub(crate) fn run_dijkstra_until_best_matching<F: FnMut(Point) -> bool>(
+        &mut self,
+        terrain: Terrain<'_>,
+        params: &SearchParams<'_>,
+        tie_margin: f64,
+        max_cost: f64,
+        predicate: F,
+    ) -> Vec<(Point, f64)> {
+        self.reset(
+            terrain.cache.width,
+            terrain.cache.height,
+            params.start,
+            params.unit_def.speed,
+            params.revealed,
+        );
+        if params.unit_def.speed <= 0.0 {
+            return Vec::new();
+        }
+        self.seed_start(terrain, params, None, max_cost);
+        let mut matches = Vec::new();
+        self.expand(
+            terrain,
+            params,
+            max_cost,
+            f64::INFINITY,
+            StopMode::BestMatching {
+                tie_margin,
+                best_cost: f64::INFINITY,
+                predicate,
+                matches: &mut matches,
+            },
+        );
+        matches
     }
 
     /// Bounded Dijkstra that stops immediately upon popping the cheapest cell matching `predicate`.
@@ -296,6 +342,19 @@ impl SearchScratch {
         terrain: Terrain<'_>,
         params: &SearchParams<'_>,
         max_cost: f64,
+        predicate: F,
+    ) -> Option<Point> {
+        self.run_dijkstra_first_matching_radius(terrain, params, max_cost, f64::INFINITY, predicate)
+    }
+
+    /// Bounded Dijkstra with a Euclidean radius ceiling around `params.start`, halting on the
+    /// cheapest cell matching `predicate`.
+    pub(crate) fn run_dijkstra_first_matching_radius<F: FnMut(Point) -> bool>(
+        &mut self,
+        terrain: Terrain<'_>,
+        params: &SearchParams<'_>,
+        max_cost: f64,
+        max_radius: f64,
         predicate: F,
     ) -> Option<Point> {
         self.reset(
@@ -314,6 +373,7 @@ impl SearchScratch {
             terrain,
             params,
             max_cost,
+            max_radius,
             StopMode::FirstMatching {
                 predicate,
                 found: &mut found,
@@ -322,7 +382,9 @@ impl SearchScratch {
         found
     }
 
-    /// Single-goal A* using an admissible, consistent Euclidean-distance heuristic.
+    /// Single-goal A* using an admissible Euclidean heuristic (`2.5×` closed-list weighted when
+    /// `params.coarse_risk` is set on Protected routes so long-range queries stay focused without
+    /// expanding the whole map behind cover).
     pub(crate) fn run_astar(
         &mut self,
         terrain: Terrain<'_>,
@@ -362,6 +424,7 @@ impl SearchScratch {
             terrain,
             params,
             f64::INFINITY,
+            f64::INFINITY,
             StopMode::AStar {
                 goal_index,
                 goal_center,
@@ -379,7 +442,15 @@ impl SearchScratch {
         let width = terrain.cache.width;
         let height = terrain.cache.height;
         let unit_speed = params.unit_def.speed;
-        let max_speed = MAX_TERRAIN_SPEED_MULTIPLIER * unit_speed;
+        let max_speed = terrain.cache.max_speed_multiplier * unit_speed;
+        let h_weight = if params.coarse_risk
+            && params.preference == RoutePreference::Protected
+            && !params.threats.is_empty()
+        {
+            2.5
+        } else {
+            1.0
+        };
         let sx = params.start.x.floor() as i32;
         let sy = params.start.y.floor() as i32;
         for y in (sy - 1)..=(sy + 1) {
@@ -406,7 +477,8 @@ impl SearchScratch {
                     if cost > max_cost {
                         continue;
                     }
-                    let h = heuristic_goal.map_or(0.0, |g| point.distance(g) / max_speed);
+                    let h =
+                        heuristic_goal.map_or(0.0, |g| point.distance(g) / max_speed * h_weight);
                     self.set_cost(index, cost, index);
                     self.queue.push(Entry {
                         priority: cost + h,
@@ -423,6 +495,7 @@ impl SearchScratch {
         terrain: Terrain<'_>,
         params: &SearchParams<'_>,
         max_cost: f64,
+        max_radius: f64,
         mut stop: StopMode<'_, F>,
     ) {
         let width = self.width;
@@ -432,11 +505,28 @@ impl SearchScratch {
             params.preference == RoutePreference::Protected && !params.threats.is_empty();
         let dir_offsets = terrain.cache.dir_offsets;
         let inv_speed = 1.0 / params.unit_def.speed;
-        let max_speed = MAX_TERRAIN_SPEED_MULTIPLIER * params.unit_def.speed;
+        let max_speed = terrain.cache.max_speed_multiplier * params.unit_def.speed;
+        let h_weight = if params.coarse_risk && use_risk {
+            2.5
+        } else {
+            1.0
+        };
+        let max_radius_sq = if max_radius.is_finite() {
+            max_radius * max_radius
+        } else {
+            f64::INFINITY
+        };
+        let origin = params.start;
 
         while let Some(Entry { cost, index, .. }) = self.queue.pop() {
             if cost > self.cost_at(index) {
                 continue;
+            }
+            if h_weight > 1.0 {
+                if self.closed_gen[index] == gen {
+                    continue;
+                }
+                self.closed_gen[index] = gen;
             }
             if cost > max_cost {
                 break;
@@ -469,6 +559,20 @@ impl SearchScratch {
                         *best_cost = best_cost.min(cost);
                     }
                 }
+                StopMode::BestMatching {
+                    tie_margin,
+                    best_cost,
+                    predicate,
+                    matches,
+                } => {
+                    if cost > *best_cost + *tie_margin {
+                        break;
+                    }
+                    if predicate(from) {
+                        *best_cost = best_cost.min(cost);
+                        matches.push((from, cost));
+                    }
+                }
                 StopMode::FirstMatching { predicate, found } => {
                     if predicate(from) {
                         **found = Some(from);
@@ -485,6 +589,11 @@ impl SearchScratch {
                 StopMode::BestTarget {
                     tie_margin,
                     best_cost,
+                }
+                | StopMode::BestMatching {
+                    tie_margin,
+                    best_cost,
+                    ..
                 } if best_cost.is_finite() => max_cost.min(*best_cost + *tie_margin),
                 _ => max_cost,
             };
@@ -496,11 +605,21 @@ impl SearchScratch {
                 }
                 let time = dist * inv_speed;
                 let next = (index as isize + dir_offsets[dir]) as usize;
+                if h_weight > 1.0 && self.closed_gen[next] == gen {
+                    continue;
+                }
                 let existing = self.cost_at(next);
                 if cost + time + 1e-10 >= existing || cost + time > effective_cap {
                     continue;
                 }
                 let to = center(width, next);
+                if max_radius_sq.is_finite() {
+                    let dx = to.x - origin.x;
+                    let dy = to.y - origin.y;
+                    if dx * dx + dy * dy > max_radius_sq {
+                        continue;
+                    }
+                }
                 let edge_cost = if use_risk {
                     let mut risk = 0.0_f64;
                     let mid = Point {
@@ -541,7 +660,7 @@ impl SearchScratch {
                 let candidate = cost + edge_cost;
                 if candidate <= effective_cap && candidate + 1e-10 < existing {
                     self.set_cost(next, candidate, index);
-                    let h = astar_goal.map_or(0.0, |g| to.distance(g) / max_speed);
+                    let h = astar_goal.map_or(0.0, |g| to.distance(g) / max_speed * h_weight);
                     self.queue.push(Entry {
                         priority: candidate + h,
                         cost: candidate,
@@ -827,41 +946,125 @@ pub(crate) struct RouteRequest<'a> {
     pub threats: &'a [ThreatInfo],
     pub preference: RoutePreference,
     pub revealed: bool,
+    /// When `false` and the route is already actively following `goal` with the same `preference`,
+    /// defer threat/reveal-triggered replans until the soldier's staggered replan tick.
+    pub allow_threat_replan: bool,
 }
 
 impl Route {
+    /// Exact fast path for `RoutePreference::Fastest`: if the direct segment achieves the global
+    /// Euclidean travel-time lower bound (`dist / (max_speed_multiplier * speed)`), no grid route
+    /// can beat it, so skip the A* search and emit `[goal]` directly.
+    pub(crate) fn direct_optimal_fastest_route(
+        terrain: Terrain<'_>,
+        from: Point,
+        goal: Point,
+        unit_speed: f64,
+        threats: &[ThreatInfo],
+        revealed: bool,
+    ) -> Option<Route> {
+        if unit_speed <= 0.0 {
+            return None;
+        }
+        let width = terrain.cache.width;
+        let height = terrain.cache.height;
+        if from.x < 0.0 || from.y < 0.0 || goal.x < 0.0 || goal.y < 0.0 {
+            return None;
+        }
+        let fx = from.x.floor() as usize;
+        let fy = from.y.floor() as usize;
+        let gx = goal.x.floor() as usize;
+        let gy = goal.y.floor() as usize;
+        if fx >= width || fy >= height || gx >= width || gy >= height {
+            return None;
+        }
+        let from_index = fy * width + fx;
+        let goal_index = gy * width + gx;
+        if terrain.cache.occupied[from_index] || terrain.cache.occupied[goal_index] {
+            return None;
+        }
+        let direct = map::travel_time_t(terrain, from, goal, unit_speed)?;
+        let lower_bound = from.distance(goal) / (terrain.cache.max_speed_multiplier * unit_speed);
+        if direct > lower_bound + 1e-9 {
+            return None;
+        }
+        map::travel_time_t(terrain, from, center(width, from_index), unit_speed)?;
+        map::travel_time_t(terrain, center(width, goal_index), goal, unit_speed)?;
+        Some(Route {
+            goal: Some(goal),
+            threats: threats.iter().map(|t| t.position).collect(),
+            revealed,
+            preference: Some(RoutePreference::Fastest),
+            path: vec![goal],
+            next: 0,
+        })
+    }
+
     pub(crate) fn prepare_with(
         &mut self,
         terrain: Terrain<'_>,
         scratch: &mut SearchScratch,
         req: RouteRequest<'_>,
     ) {
+        let coarse = req.preference == RoutePreference::Protected
+            && req.unit_def.tactics.reposition_sample_spacing > 0.0;
+        let threat_limit = req.unit_def.tactics.reposition_threat_limit;
+        let active_threats: std::borrow::Cow<'_, [ThreatInfo]> =
+            if coarse && threat_limit > 0 && req.threats.len() > threat_limit {
+                let mut nearest = req.threats.to_vec();
+                nearest.sort_by(|a, b| {
+                    a.position
+                        .distance(req.from)
+                        .total_cmp(&b.position.distance(req.from))
+                });
+                nearest.truncate(threat_limit);
+                std::borrow::Cow::Owned(nearest)
+            } else {
+                std::borrow::Cow::Borrowed(req.threats)
+            };
         // Threats do not enter fastest-route costs; units whose tactics say so skip the threat
         // comparison for fastest routes (option M). Legacy tactics always compare.
         let ignore_threats = req.preference == RoutePreference::Fastest
             && req.unit_def.tactics.fastest_route_ignores_threats;
         let same_threat = ignore_threats
-            || self.threats.len() == req.threats.len()
-                && self.threats.iter().zip(req.threats).all(|(a, b)| {
-                    a.distance(b.position) < req.unit_def.tactics.threat_moved_distance
-                });
+            || self.threats.len() == active_threats.len()
+                && self
+                    .threats
+                    .iter()
+                    .zip(active_threats.iter())
+                    .all(|(a, b)| {
+                        a.distance(b.position) < req.unit_def.tactics.threat_moved_distance
+                    });
         if self.goal == Some(req.goal)
-            && same_threat
             && self.preference == Some(req.preference)
-            && self.revealed == req.revealed
+            && ((!req.allow_threat_replan && self.is_following(req.goal))
+                || (same_threat && self.revealed == req.revealed))
         {
             return;
+        }
+        if req.preference == RoutePreference::Fastest {
+            if let Some(direct_route) = Self::direct_optimal_fastest_route(
+                terrain,
+                req.from,
+                req.goal,
+                req.unit_def.speed,
+                &active_threats,
+                req.revealed,
+            ) {
+                *self = direct_route;
+                return;
+            }
         }
         let params = SearchParams {
             start: req.from,
             unit_def: req.unit_def,
-            threats: req.threats,
+            threats: &active_threats,
             preference: req.preference,
             revealed: req.revealed,
-            coarse_risk: false,
+            coarse_risk: coarse,
         };
         scratch.run_astar(terrain, &params, req.goal);
-        *self = scratch.route_with_threats(terrain, req.goal, req.threats, req.preference);
+        *self = scratch.route_with_threats(terrain, req.goal, &active_threats, req.preference);
     }
 
     pub(crate) fn advance_t(
@@ -913,6 +1116,7 @@ impl Route {
                 threats: &threat_infos,
                 preference,
                 revealed,
+                allow_threat_replan: true,
             },
         );
     }
@@ -977,6 +1181,7 @@ mod tests {
                 threats: &one,
                 preference: RoutePreference::Fastest,
                 revealed: false,
+                allow_threat_replan: true,
             },
         );
         let mut pos = start;
@@ -995,6 +1200,7 @@ mod tests {
                 threats: &two,
                 preference: RoutePreference::Fastest,
                 revealed: false,
+                allow_threat_replan: true,
             },
         );
         route.next == 0

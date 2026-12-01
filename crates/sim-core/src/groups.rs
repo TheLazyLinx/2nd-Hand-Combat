@@ -46,7 +46,9 @@ pub(crate) fn structural_group_problem(s: &Scenario) -> Option<(IssueCode, &'sta
     }
     let mut by_id: HashMap<u32, &GroupDefinition> = HashMap::with_capacity(s.groups.len());
     for g in &s.groups {
-        by_id.entry(g.id).or_insert(g);
+        if by_id.insert(g.id, g).is_some() {
+            return Some((IssueCode::DuplicateGroupId, "Group IDs must be unique."));
+        }
     }
     let mut visited = HashSet::new();
     for g in &s.groups {

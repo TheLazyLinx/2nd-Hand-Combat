@@ -51,6 +51,7 @@ pub(crate) fn execute_recording(
         &mut perception::SightMarks::default(),
         impacts,
         pads,
+        None,
         melee_radius,
         &mut crate::battle::NoopTimer,
     );
@@ -79,12 +80,13 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     terrain: Terrain<'_>,
     rng: &mut u64,
     tick: u32,
-    pre_observations: &[Vec<usize>],
+    pre_observations: &[Vec<perception::Sighting>],
     moved: &[bool],
-    observations: &mut [Vec<usize>],
+    observations: &mut [Vec<perception::Sighting>],
     sight_marks: &mut perception::SightMarks,
     impacts: &mut Vec<ImpactEvent>,
     pads: SuppressionPads,
+    morale: Option<&mut crate::morale::MoraleSystem>,
     melee_radius: f64,
     timer: &mut T,
 ) {
@@ -104,8 +106,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         observations,
     );
     for (u, seen) in units.iter_mut().zip(observations.iter()) {
-        if !seen.is_empty() {
-            u.perception.last_contact = tick;
+        if let Some(freshest) = seen.iter().map(|s| s.observed_tick).max() {
+            u.perception.last_contact = u.perception.last_contact.max(freshest);
         }
     }
     timer.mark_post_perception();
@@ -118,8 +120,21 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         }
     }
     // Close-combat contact on post-movement positions; skipped when no unit can strike.
+    // Newly contacted Broken units surrender immediately before pairing or combat actions (M1).
     if melee_radius > 0.0 {
-        crate::melee::update_contacts(units, spatial, melee_radius, tick, moved);
+        if let Some(morale_sys) = morale {
+            if morale_sys.enabled() {
+                let surrendering =
+                    crate::melee::broken_in_contact(units, spatial, terrain, melee_radius, tick);
+                if !surrendering.is_empty() {
+                    morale_sys.surrender_indices(units, &surrendering);
+                    for obs in observations.iter_mut() {
+                        obs.retain(|s| units[s.index].can_act());
+                    }
+                }
+            }
+        }
+        crate::melee::update_contacts(units, spatial, terrain, melee_radius, tick, moved);
     }
     let actions = crate::item_actions::select(units, spatial, terrain, tick, observations);
     timer.mark_item_actions();
@@ -318,7 +333,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 crate::melee::start_drawing(&mut units[i], blade, tick);
             }
             Some(Action::SheatheBlade(blade)) => {
-                crate::melee::start_sheathing(&mut units[i], blade);
+                crate::melee::start_sheathing(&mut units[i], blade, tick);
             }
             Some(Action::Reload(plan)) => {
                 crate::magazine::apply(&mut units[i], plan, tick);

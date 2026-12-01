@@ -132,11 +132,17 @@ pub struct Battle {
     threats_buf: Vec<ThreatInfo>,
     allies_scratch: Vec<(usize, Point)>,
     allies_buf: Vec<Point>,
-    pre_observations: Vec<Vec<usize>>,
-    post_observations: Vec<Vec<usize>>,
+    pre_observations: Vec<Vec<perception::Sighting>>,
+    post_observations: Vec<Vec<perception::Sighting>>,
     sight_marks: perception::SightMarks,
     /// Per unit: received a full routing plan (protected stage or capped fallback) this tick.
     routing_planned: Vec<bool>,
+    /// Per unit: held in place waiting for a budgeted protected routing search (M7).
+    routing_awaiting: Vec<bool>,
+    /// Round-robin cursor ensuring fair protected-routing budget allocation across ticks (M7).
+    routing_search_cursor: usize,
+    /// Protected routing planner invocations on the most recent step (for budget instrumentation).
+    last_step_routing_searches: usize,
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
@@ -198,6 +204,9 @@ impl Battle {
             post_observations: vec![Vec::new(); unit_count],
             sight_marks: perception::SightMarks::default(),
             routing_planned: vec![false; unit_count],
+            routing_awaiting: vec![false; unit_count],
+            routing_search_cursor: 0,
+            last_step_routing_searches: 0,
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
             sharing,
@@ -250,6 +259,7 @@ impl Battle {
             &self.units,
             &self.post_observations,
             terrain,
+            self.tick,
             viewer,
         );
         vis.filter_impacts(&filtered, &self.units)
@@ -268,6 +278,7 @@ impl Battle {
             &self.units,
             &self.post_observations,
             terrain,
+            self.tick,
             viewer,
         );
         crate::compact_snapshot::write_units(
@@ -277,7 +288,7 @@ impl Battle {
             terrain,
             self.tick,
             vis.visible_flags(),
-            vis.viewer_faction(),
+            vis.viewer_unit_flags(),
             out,
         )
     }
@@ -292,9 +303,10 @@ impl Battle {
             &self.units,
             &self.post_observations,
             terrain,
+            self.tick,
             viewer,
         );
-        vis.viewer_contacts(&self.units, &self.post_observations, self.tick)
+        vis.viewer_contacts(&self.units, self.tick)
     }
     /// Returns `(version, InventorySnapshot)` for `unit_id` only when its inventory version
     /// differs from `last_version` (pass `0` for initial fetch).
@@ -319,6 +331,7 @@ impl Battle {
                 &self.units,
                 &self.post_observations,
                 terrain,
+                self.tick,
                 viewer,
             );
             if !vis.is_id_visible(&self.units, unit_id) {
@@ -373,12 +386,12 @@ impl Battle {
         Option<MoraleSnapshot>,
         Option<WeaponStatusSnapshot>,
     )> {
-        let unit = self
+        let idx = self
             .units
             .binary_search_by_key(&unit_id, |u| u.placement.id)
             .ok()
-            .map(|idx| &self.units[idx])
-            .or_else(|| self.units.iter().find(|u| u.placement.id == unit_id))?;
+            .or_else(|| self.units.iter().position(|u| u.placement.id == unit_id))?;
+        let unit = &self.units[idx];
         if !matches!(viewer, Viewer::AllSeeing) {
             let terrain = self.terrain.view(&self.scenario.map);
             let vis = crate::fog::ViewerVisibility::compute(
@@ -386,12 +399,13 @@ impl Battle {
                 &self.units,
                 &self.post_observations,
                 terrain,
+                self.tick,
                 viewer,
             );
-            if !vis.is_id_visible(&self.units, unit_id) {
+            if !vis.is_index_visible(idx) {
                 return None;
             }
-            if vis.is_hostile_to_viewer(unit.placement.faction) {
+            if !vis.is_viewer_unit(idx) {
                 return Some((Vec::new(), None, None));
             }
         }
@@ -409,6 +423,10 @@ impl Battle {
     #[cfg(test)]
     pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
         &mut self.units
+    }
+    #[cfg(test)]
+    pub(crate) fn last_step_routing_searches(&self) -> usize {
+        self.last_step_routing_searches
     }
     /// Test helper for verifying ungrouped battles are bit-identical with sharing enabled vs disabled.
     #[cfg(test)]
@@ -480,9 +498,15 @@ impl Battle {
                 continue;
             }
             contacts.clear();
-            contacts.extend(seen.iter().map(|&j| {
-                let u = &self.units[j];
-                (u.placement.id, u.placement.faction, u.nav.position, u.def)
+            contacts.extend(seen.iter().map(|s| {
+                let u = &self.units[s.index];
+                (
+                    u.placement.id,
+                    u.placement.faction,
+                    s.position,
+                    s.def,
+                    s.observed_tick,
+                )
             }));
             let had_target = self.units[i].perception.target.is_some();
             let changed = self.units[i]
@@ -512,11 +536,41 @@ impl Battle {
         }
         timer.mark_perception();
         let mut decisions = Vec::with_capacity(self.units.len());
-        // Protected routing searches left this tick (option I).
-        let mut routing_searches = crate::definitions::ROUTING_SEARCHES_PER_TICK;
+        // Protected routing searches left this tick (option I) with fair round-robin service (M7).
+        let n_units = self.units.len();
         self.routing_planned.clear();
-        self.routing_planned.resize(self.units.len(), false);
-        for i in 0..self.units.len() {
+        self.routing_planned.resize(n_units, false);
+        self.routing_awaiting.clear();
+        self.routing_awaiting.resize(n_units, false);
+        self.last_step_routing_searches = 0;
+        let mut routing_granted = vec![false; n_units];
+        if n_units > 0 && crate::definitions::ROUTING_SEARCHES_PER_TICK > 0 {
+            let mut remaining = crate::definitions::ROUTING_SEARCHES_PER_TICK;
+            let start = self.routing_search_cursor % n_units;
+            for offset in 0..n_units {
+                if remaining == 0 {
+                    break;
+                }
+                let i = (start + offset) % n_units;
+                let u = &self.units[i];
+                if !u.can_act() || !u.is_broken() || morale::keeps_routing_route(u, self.tick) {
+                    continue;
+                }
+                let tactics = u.def.tactics;
+                let phase = u.placement.id.wrapping_mul(7);
+                let window = tactics.quiet_decision_interval_ticks;
+                if tactics.stagger_first_decision
+                    && self.tick <= window
+                    && !self.tick.wrapping_add(phase).is_multiple_of(window)
+                {
+                    continue;
+                }
+                routing_granted[i] = true;
+                remaining -= 1;
+                self.routing_search_cursor = (i + 1) % n_units;
+            }
+        }
+        for (i, &granted) in routing_granted.iter().enumerate() {
             let tactics = self.units[i].def.tactics;
             let id = self.units[i].placement.id;
             // Coprime phase multiplier interleaves consecutive faction IDs across 10/20-tick
@@ -532,9 +586,9 @@ impl Battle {
                 continue;
             }
             let pos = self.units[i].nav.position;
-            let in_contact = self.pre_observations[i].first().is_some_and(|&j| {
-                self.units[j].nav.position.distance(pos) <= tactics.contact_radius
-            });
+            let in_contact = self.pre_observations[i]
+                .first()
+                .is_some_and(|s| s.position.distance(pos) <= tactics.contact_radius);
             let interval = if in_contact {
                 TUNING.decision_interval_ticks
             } else {
@@ -557,9 +611,10 @@ impl Battle {
                     continue;
                 }
                 let edge = self.morale.retreat_edge(unit.placement.faction);
-                if routing_searches == 0 {
-                    // Wait for a search: keep any route still being followed, else run straight
-                    // back on a fastest route.
+                if !granted {
+                    // Wait for a budgeted search: keep any route still being followed, else run
+                    // straight back on a fastest route; if straight-back is blocked, hold pending
+                    // a budgeted turn without falling through into an uncapped search (M7).
                     if unit.combat.behavior == Behavior::Routing
                         && unit
                             .nav
@@ -579,9 +634,16 @@ impl Battle {
                         decisions.push(Some(decision));
                         continue;
                     }
+                    self.routing_awaiting[i] = true;
+                    decisions.push(Some(decisions::Decision::hold(
+                        Behavior::Routing,
+                        None,
+                        unit.nav.patrol_index,
+                    )));
+                    continue;
                 }
-                routing_searches = routing_searches.saturating_sub(1);
                 self.routing_planned[i] = true;
+                self.last_step_routing_searches += 1;
                 decisions.push(Some(morale::routing_decision(
                     unit,
                     edge,
@@ -597,9 +659,9 @@ impl Battle {
                 .faction(unit.placement.faction)
                 .map(|f| f.patrol_direction)
                 .unwrap_or_default();
-            let visible_enemy = self.pre_observations[i].first().map(|&j| ThreatInfo {
-                position: self.units[j].nav.position,
-                def: self.units[j].def,
+            let visible_enemy = self.pre_observations[i].first().map(|s| ThreatInfo {
+                position: s.position,
+                def: s.def,
             });
             self.allies_buf.clear();
             if unit.withdrawing() {
@@ -625,9 +687,9 @@ impl Battle {
                 &decisions::DecisionInput {
                     unit,
                     visible_enemy,
-                    visible_enemy_revealed: self.pre_observations[i]
-                        .first()
-                        .is_some_and(|j| self.tick < self.units[*j].combat.revealed_until),
+                    visible_enemy_revealed: self.pre_observations[i].first().is_some_and(|s| {
+                        s.fresh && self.tick < self.units[s.index].combat.revealed_until
+                    }),
                     tick: self.tick,
                     allies: &self.allies_buf,
                 },
@@ -645,9 +707,17 @@ impl Battle {
                 let old_fallback = u.nav.fallback_goal;
                 u.combat.behavior = decision.behavior;
                 let planned = self.routing_planned[i];
-                if u.combat.behavior == Behavior::Routing && planned {
-                    if let Some(m) = u.morale.as_mut() {
-                        m.routing_planned_tick = Some(self.tick);
+                let awaiting = self.routing_awaiting[i];
+                if let Some(m) = u.morale.as_mut() {
+                    if u.combat.behavior == Behavior::Routing {
+                        if planned {
+                            m.routing_planned_tick = Some(self.tick);
+                            m.awaiting_routing_search = false;
+                        } else {
+                            m.awaiting_routing_search = awaiting;
+                        }
+                    } else {
+                        m.awaiting_routing_search = false;
                     }
                 }
                 u.nav.goal = decision.goal;
@@ -659,10 +729,10 @@ impl Battle {
                 if decision.mark_investigated {
                     u.perception.mark_primary_investigated();
                 }
-                // A soldier on an interim retreat (waiting for this tick's search budget) keeps
-                // asking; a full plan, including a capped fallback, holds until its replan time.
-                u.needs_decision =
-                    u.combat.behavior == Behavior::Routing && u.nav.goal.is_some() && !planned;
+                // A soldier waiting for this tick's search budget (interim fastest retreat or held
+                // on a blocked straight-back edge) keeps asking; a full plan holds until replan.
+                u.needs_decision = u.combat.behavior == Behavior::Routing
+                    && ((u.nav.goal.is_some() && !planned) || awaiting);
                 u.nav.fallback_threat = if fallback.is_some() && fallback == old_fallback {
                     u.nav.fallback_threat
                 } else if fallback.is_some() {
@@ -685,6 +755,7 @@ impl Battle {
         let tick = self.tick;
         self.recent_impacts
             .retain(|event| event.tick.saturating_add(IMPACT_RETENTION_TICKS) > tick);
+        let pads = self.morale.pads();
         crate::combat::execute_with_context(
             &mut self.units,
             &mut self.spatial,
@@ -696,7 +767,8 @@ impl Battle {
             &mut self.post_observations,
             &mut self.sight_marks,
             &mut self.recent_impacts,
-            self.morale.pads(),
+            pads,
+            Some(&mut self.morale),
             self.melee_radius,
             timer,
         );
@@ -720,6 +792,7 @@ impl Battle {
             &self.units,
             &self.post_observations,
             terrain,
+            self.tick,
             viewer,
         );
         let units = self
@@ -727,9 +800,8 @@ impl Battle {
             .iter()
             .enumerate()
             .filter(|(idx, _)| vis.is_index_visible(*idx))
-            .map(|(_, u)| {
-                let hide_private =
-                    !vis.is_all_seeing() && vis.is_hostile_to_viewer(u.placement.faction);
+            .map(|(idx, u)| {
+                let hide_private = !vis.is_viewer_unit(idx);
                 UnitSnapshot {
                     id: u.placement.id,
                     faction: u.placement.faction,
@@ -796,7 +868,7 @@ impl Battle {
             })
             .collect();
         let impacts = vis.filter_impacts(&self.recent_impacts, &self.units);
-        let viewer_contacts = vis.viewer_contacts(&self.units, &self.post_observations, self.tick);
+        let viewer_contacts = vis.viewer_contacts(&self.units, self.tick);
         Snapshot {
             tick: self.tick,
             elapsed: self.tick as f64 * crate::definitions::STEP,

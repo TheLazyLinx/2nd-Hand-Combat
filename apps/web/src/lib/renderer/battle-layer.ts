@@ -8,7 +8,7 @@
 import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
 import { resolveUnitDoctrineLocal } from '../doctrine';
-import { factionColor, heldWeaponRange, unitDefinition } from '../factions';
+import { factionColor, resolvedHeldWeaponRange, unitDefinition } from '../factions';
 import type {
   Behavior,
   Catalog,
@@ -17,6 +17,7 @@ import type {
   MoraleStateKind,
   Point,
   Scenario,
+  ScenarioAnalysis,
 } from '../types';
 import { ContactsLayer } from './contacts-layer';
 import type { MapView } from './map-view';
@@ -209,6 +210,7 @@ export class BattleLayer {
     showHp: boolean,
     running: boolean,
     catalog: Catalog,
+    analysis: ScenarioAnalysis | null = null,
   ) {
     this.running = running;
     this.selectedId = selected;
@@ -367,11 +369,9 @@ export class BattleLayer {
         selection,
         catalog.defaultDoctrine,
       ).effective.engagementDistance;
-      const weaponRange = heldWeaponRange(catalog, scenario, selection);
+      const weaponRange = resolvedHeldWeaponRange(analysis, selection.id);
       const displayRange =
-        weaponRange !== undefined
-          ? Math.min(effectiveEngagement, weaponRange)
-          : effectiveEngagement;
+        weaponRange !== null ? Math.min(effectiveEngagement, weaponRange) : effectiveEngagement;
       this.range.circle(selection.position.x, selection.position.y, displayRange).stroke({
         color: factionColor(scenario.factions, selection.faction),
         alpha: 0.45,

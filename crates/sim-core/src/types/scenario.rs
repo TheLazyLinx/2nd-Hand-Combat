@@ -199,6 +199,17 @@ pub struct AnalysisIssue {
     pub position: Option<Point>,
 }
 
+/// Resolved starting inventory and held weapon range for one unit placement, computed by Rust
+/// during scenario analysis so the browser UI never duplicates loadout or capacity rules (M5).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedUnitInventory {
+    pub unit_id: u32,
+    pub inventory: Option<InventorySnapshot>,
+    pub held_weapon_range: Option<f64>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -210,6 +221,7 @@ pub struct ScenarioAnalysis {
     pub steep_edges: Vec<Point>,
     pub unit_doctrines: Vec<ResolvedUnitDoctrine>,
     pub group_doctrines: Vec<ResolvedGroupDoctrine>,
+    pub unit_inventories: Vec<ResolvedUnitInventory>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

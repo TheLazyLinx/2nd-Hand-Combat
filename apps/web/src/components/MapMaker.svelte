@@ -35,6 +35,7 @@
     downloadScenario,
     listScenarios,
     parseScenarioDocument,
+    renameScenario,
     saveScenario,
     type SavedScenario,
   } from '../lib/scenario-library';
@@ -100,6 +101,7 @@
   let disposed = false;
   let lastTimeLimit = 600;
   let documentGeneration = 0;
+  let loadRequestId = 0;
   let lastPoint: Point | null = null;
   let gestureBefore: ScenarioDocument | null = null;
   let gestureStart: Point | null = null;
@@ -163,6 +165,7 @@
       false,
       catalog,
       terrainOverlay,
+      analysis,
     );
     const sel = session.selection;
     const spatialSelection =
@@ -374,6 +377,7 @@
       window.removeEventListener('beforeunload', beforeUnload);
       active = false;
       disposed = true;
+      loadRequestId++;
       client?.dispose();
       battlefield?.destroy();
     };
@@ -443,20 +447,28 @@
   }
 
   async function confirmRename() {
-    const item = saved.find((entry) => entry.id === renameId);
-    if (!item) return;
+    const targetId = renameId;
+    if (!targetId || !catalog) return;
     try {
-      const document = copy(item.document);
-      document.name = renameValue;
-      await saveScenario(document, item.id);
-      if (session?.savedId === item.id && fingerprint(session.document) === session.savedSnapshot) {
-        session = { ...session, document: copy(document), savedSnapshot: fingerprint(document) };
+      const updated = await renameScenario(targetId, renameValue, catalog);
+      if (
+        !disposed &&
+        session?.savedId === targetId &&
+        fingerprint(session.document) === session.savedSnapshot
+      ) {
+        const nextDoc = copy(updated.document);
+        session = { ...session, document: nextDoc, savedSnapshot: fingerprint(nextDoc) };
+        width = nextDoc.scenario.map.width;
+        height = nextDoc.scenario.map.height;
         publish();
+        requestAnalysis();
       }
       renameId = null;
       await refresh();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      renameId = null;
+      await refresh();
     }
   }
 
@@ -476,6 +488,7 @@
   }
 
   function load(document: ScenarioDocument, id: string | null = null) {
+    loadRequestId++;
     documentGeneration++;
     error = '';
     analysisError = '';
@@ -489,14 +502,26 @@
   }
 
   async function openSaved(item: SavedScenario) {
+    const token = ++loadRequestId;
+    const startGeneration = documentGeneration;
+    const startRevision = revision;
+    const startFingerprint = session ? fingerprint(session.document) : null;
     try {
       if (!client) throw new Error('Simulation is not ready.');
-      const result = await client.analyze(item.document.scenario, revision);
+      const result = await client.analyze(item.document.scenario, startRevision);
+      if (disposed || token !== loadRequestId || documentGeneration !== startGeneration) return;
       if (!result.structuralValid)
         throw new Error(result.issues.map((issue) => issue.message).join(' '));
+      const currentFingerprint = session ? fingerprint(session.document) : null;
+      if (revision !== startRevision || currentFingerprint !== startFingerprint) {
+        guard(() => load(item.document, item.id));
+        return;
+      }
       load(item.document, item.id);
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      if (!disposed && token === loadRequestId) {
+        error = e instanceof Error ? e.message : String(e);
+      }
     }
   }
 
@@ -520,19 +545,24 @@
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const token = ++loadRequestId;
     try {
       if (file.size > MAX_DOCUMENT_BYTES)
         throw new Error('Scenario files must be no larger than 8 MiB.');
       if (!client || !catalog) throw new Error('Simulation is not ready.');
       const document = parseScenarioDocument(await file.text(), catalog);
+      if (disposed || token !== loadRequestId) return;
       const result = await client.analyze(document.scenario, revision);
+      if (disposed || token !== loadRequestId) return;
       if (!result.structuralValid)
         throw new Error(result.issues.map((issue) => issue.message).join(' '));
       guard(() => {
         void importSaved(document);
       });
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      if (!disposed && token === loadRequestId) {
+        error = e instanceof Error ? e.message : String(e);
+      }
     }
   }
 

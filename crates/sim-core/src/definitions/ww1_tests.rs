@@ -727,4 +727,55 @@ fn weapon_status_snapshot_tracks_magazine_reload_blade_fog_and_accurate_uses() {
     let w_ready = b_off.snapshot().units[0].weapon.clone().unwrap();
     assert!(w_ready.blade_drawn);
     assert!(!w_ready.switching);
+    assert!(!w_ready.sheathing);
+
+    // Quiet officer sheathing blade reports `sheathing = true` and `switching = true` on the
+    // starting and intermediate ticks instead of falsely reporting the pistol as ready (L2).
+    let mut b_sh = battle(
+        64,
+        vec![
+            place(
+                1,
+                0,
+                "fr-officer-1914",
+                pt(10.5, 10.5),
+                doctrine(BayonetPolicy::OnCharge, 30.0, Mission::Hold),
+            ),
+            dummy(2, pt(60.5, 1.5)),
+        ],
+    );
+    let blade = crate::melee::carried_blade(unit(&b_sh, 1)).unwrap();
+    b_sh.units_mut_for_test()[0].combat.blade = Some((blade.item, 0));
+    let mut saw_sheathing_start = false;
+    let mut saw_sheathing_mid = false;
+    let mut sheathe_start_tick = 0u32;
+    for _ in 0..200 {
+        b_sh.step();
+        let w = b_sh.snapshot().units[0].weapon.clone().unwrap();
+        if !saw_sheathing_start && w.sheathing {
+            saw_sheathing_start = true;
+            sheathe_start_tick = b_sh.tick();
+            assert!(w.switching);
+            assert!(!w.blade_drawn);
+            assert_eq!(w.ready_item_id.as_deref(), Some("sabre-1882"));
+        } else if saw_sheathing_start && b_sh.tick() == sheathe_start_tick + 10 {
+            assert!(w.sheathing, "mid-sheathe must still report sheathing");
+            assert!(w.switching);
+            assert_eq!(w.ready_item_id.as_deref(), Some("sabre-1882"));
+            saw_sheathing_mid = true;
+        } else if saw_sheathing_mid && !w.sheathing {
+            assert!(!w.switching);
+            assert!(!w.blade_drawn);
+            assert_eq!(w.ready_item_id.as_deref(), Some("m1892-revolver"));
+            break;
+        }
+    }
+    assert!(
+        saw_sheathing_start,
+        "officer must begin sheathing after quiet spell"
+    );
+    assert!(
+        saw_sheathing_mid,
+        "intermediate sheathing tick must stay in sheathing state"
+    );
 }

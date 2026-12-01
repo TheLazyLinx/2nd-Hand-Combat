@@ -386,7 +386,7 @@ Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and defe
 
 - [x] Upgraded baseline `infantry` (`1.4 m/s`, `300 m` spotting, `30 m` voice, `20 MOA`, `STANDARD_MORALE`, prone posture, `STANDARD_TACTICS`, `charge_speed_multiplier: 2.2`) and `rifle` (`400 m` range, `800 m` max range, `55` damage, `4 MOA`, `3.0 s` cycle, 5-round clip `4.5 s`, butt stroke + standard `bayonet` item), scaled all three built-in maps and Map Maker defaults to `128 × 80`, and updated default doctrine (`engagementDistance: 100 m`, `fallbackHp: 50`). Retained `#[cfg(test)]` `test-dummy` / `test-rifle` / `LEGACY_TACTICS` strictly for small-arena unit tests.
 - [x] Fixed three normalization issues surfaced by realistic-scale base combat: scale-normalized `PositionPreference::Concealment` scoring (`decisions/reposition.rs`), bounded fallback candidate scanning with nearest-4 `scored_threats` + two-tier ring sampling + `run_dijkstra_bounded` (`decisions/fallback.rs`, `navigation.rs`), and coprime phase interleaving (`id.wrapping_mul(7)`) for decision/sight staggering (`battle.rs`, `perception.rs`) to eliminate consecutive-ID faction opening-volley bias.
-- [x] Regenerated `crates/sim-bench/fingerprints.json` with full before/after 15-scenario × 10-seed `report:doctrine` comparison (preserving all `>= 80%` cross-seed doctrine assertions; human sign-off required before commit/PR per checkpoint 3).
+- [x] Regenerated `crates/sim-bench/fingerprints.json` with full before/after 15-scenario × 10-seed `report:doctrine` comparison (preserving all `>= 80%` cross-seed doctrine assertions; **owner sign-off recorded 1 December 2026** for Phase 19's `fingerprints.json` and `behavior.rs` / `oracles.rs` / `doctrine_suite.rs` adjustments, checkpoint 3).
 - [x] Native release benchmark sweep (`npm run bench:rust`, 30 November 2026) and real-browser 16-unit `@stress` measurements (`128 × 80` presets ran at `19.3–20.0` ticks/s, frame p95 `50.0 ms`, max `66.7 ms`; Map Maker analysis of the `384 × 256` 1914 fixture: mean `51.7 ms`, worst `56.7 ms`, `< 100 ms` gate):
 
   | Scenario | Steps | Mean (ms) | p99 (ms) | Worst (ms) | >50ms | Result |
@@ -405,7 +405,32 @@ Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and defe
   | `128x128-obs1500-fastest` | 1140 | 2.839 | 44.37 | 55.86 | 3 | rout |
   | `128x128-obs1500-protected` | 1739 | 9.137 | 113.21 | 297.60 | 137 | rout |
 
-- **Deferred:** Long-ray coarse height bounds (ADR 0012 §4) to bring worst-step protected-route spikes on `training-protected`, `128x128-obs1500-protected`, and `Bois-le-Comte` down further; 1914 sprite-sheet art remains deferred to a dedicated art sprint.
+- **Deferred:** 1914 sprite-sheet art remains deferred to a dedicated art sprint. (Long-ray coarse height bounds from ADR 0012 §4 landed in the 1 December 2026 review-remediation pass below.)
+
+### Post-Sprint-D Review Remediation (1 December 2026; complete)
+
+- [x] Remediated all 14 validated findings (`H1`–`H4`, `M1`–`M7`, `L1`–`L3`) from `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` and open items #1 & #4 in `Issue and Bug list.md` (with owner approval on 1 December 2026 for the updated `fingerprints.json` baselines, sibling-group inventory visibility, and melee over low 0.9 m walls).
+- [x] Implemented ADR 0012 §4 8×8 coarse height/obstacle/uniform-surface chunk bounds (`terrain.rs`, `map.rs`), row-clipped obstacle ray checks, lazy `BestMatching` approach search (`decisions/engage.rs`), exact straight-line `Fastest` shortcut + tight admissible A* speed bound (`navigation.rs`), top-protection-tier `BestTarget` early exit in `decisions/fallback.rs`, closed-list `2.5×` weighted coarse Protected A* + staggered mid-route threat replans (`navigation.rs`, `movement.rs`), flat adjacency bitmask in `validation.rs`, explicit `PASS`/`FAIL`/`ACCEPTED EXCEPTION` budget reporting (`sim-bench bench --check-budgets` / `npm run bench:rust:check`), and real Worker step-latency measurement in Playwright `@stress` tests.
+- [x] Compact snapshot layout note: byte 70 bit 4 (`COMPACT_FLAG_HAS_TARGET = 1 << 4`) now gates unsigned `u32` `target_id` at bytes `36..40` (72-byte stride unchanged).
+- [x] Native release benchmark sweep (`npm run bench:rust:check`, 1 December 2026, before = Phase 19 `5c24960` → after):
+
+  | Scenario | Mean before → after (ms) | p99 before → after (ms) | Worst before → after (ms) | >50 ms | Budget |
+  | --- | ---: | ---: | ---: | ---: | --- |
+  | `training-fastest` | 0.815 → 0.228 | 6.25 → 1.20 | 8.39 → 2.37 | 0 | PASS |
+  | `training-protected` | 6.971 → 0.443 | 68.24 → 4.39 | 222.37 → 12.81 | 0 | PASS |
+  | `ridge-fastest` | 0.644 → 0.433 | 1.28 → 0.93 | 1.95 → 2.20 | 0 | PASS |
+  | `ridge-protected` | 0.625 → 0.404 | 1.43 → 0.78 | 2.73 → 1.33 | 0 | PASS |
+  | `woodland-fastest` | 1.344 → 0.293 | 7.10 → 2.48 | 14.92 → 7.07 | 0 | PASS |
+  | `woodland-protected` | 2.386 → 0.384 | 24.48 → 3.40 | 72.43 → 19.47 | 0 | PASS |
+  | `128x128-open-fastest` | 0.421 → 0.148 | 5.96 → 1.02 | 9.40 → 1.26 | 0 | PASS |
+  | `128x128-open-protected` | 2.287 → 0.202 | 27.49 → 0.84 | 32.57 → 0.94 | 0 | PASS |
+  | `384x256-open-fastest` | 0.664 → 0.839 | 8.31 → 1.46 | 12.04 → 2.01 | 0 | PASS |
+  | `384x256-open-protected` | 0.410 → 0.608 | 8.22 → 3.25 | 10.03 → 4.01 | 0 | PASS |
+  | `1914-fr48-vs-de32` | 12.147 → 3.544 | 53.87 → 4.75 | 60.50 → 5.38 | 0 | ACCEPTED EXCEPTION (<= 40 ms worst gate) |
+  | `128x128-obs1500-fastest` | 2.839 → 0.218 | 44.37 → 1.22 | 55.86 → 2.04 | 0 | PASS |
+  | `128x128-obs1500-protected` | 9.137 → 0.337 | 113.21 → 3.11 | 297.60 → 12.58 | 0 | PASS |
+
+  Map Maker analysis (`384 × 256` 1914 fixture): mean `59.0 ms` (`<= 100 ms` gate: **PASS**). Doctrine report: 12/15 scenarios bit-identical to `5c24960`; `position_cover` / `position_balanced` (`ffd1e70e2109107e → e32f1eb42e309816`, Cover `92.4% → 92.4%`, Dmg `191.0 → 182.0`) and `position_concealment` (`15dee5b8171ebdc3 → a653a2f3597f19b8`, Draw `90.0% → 90.0%`, Veg `86.8% → 86.7%`) updated with approval.
 ---
 
 ## Phase order and dependencies

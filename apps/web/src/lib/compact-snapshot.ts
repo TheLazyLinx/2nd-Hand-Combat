@@ -27,6 +27,7 @@ const FLAG_REVEALED = 1 << 0;
 const FLAG_HAS_PROTECTION = 1 << 1;
 const FLAG_NUTRITION_SHORTAGE = 1 << 2;
 const FLAG_HYDRATION_SHORTAGE = 1 << 3;
+const FLAG_HAS_TARGET = 1 << 4;
 
 const BEHAVIORS: readonly Behavior[] = [
   'searching',
@@ -98,8 +99,9 @@ export class CompactSnapshotView {
     return this.view.getUint32(index * COMPACT_UNIT_BYTES + 32, true);
   }
   targetId(index: number): number | null {
-    const raw = this.view.getInt32(index * COMPACT_UNIT_BYTES + 36, true);
-    return raw < 0 ? null : raw;
+    const base = index * COMPACT_UNIT_BYTES;
+    if ((this.view.getUint8(base + 70) & FLAG_HAS_TARGET) === 0) return null;
+    return this.view.getUint32(base + 36, true);
   }
   behavior(index: number): Behavior {
     return BEHAVIORS[this.view.getUint8(index * COMPACT_UNIT_BYTES + 68)] ?? 'dead';

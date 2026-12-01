@@ -1,13 +1,11 @@
-/** Faction presentation helpers, unit definition lookup, and setup inventory preview. */
+/** Faction presentation helpers, unit definition lookup, and Rust-resolved analysis accessors. */
 
 import type {
   Behavior,
   Catalog,
   FactionDefinition,
-  InventoryEntry,
   InventorySnapshot,
-  LoadoutEntry,
-  Scenario,
+  ScenarioAnalysis,
   UnitDefinition,
   UnitPlacement,
 } from './types';
@@ -113,102 +111,42 @@ export function unitDefinition(catalog: Catalog, definitionId: string): UnitDefi
   return catalog.units.find((u) => u.id === definitionId) ?? catalog.units[0];
 }
 
-/** Builds a setup-time inventory preview matching Rust's loadout resolution for custom loadouts. */
-export function previewUnitInventory(
-  catalog: Catalog,
-  scenario: Scenario,
-  unit: UnitPlacement,
-): InventorySnapshot {
-  if (!unit.loadout && unit.definitionId === catalog.units[0]?.id) {
-    return catalog.defaultInventory;
-  }
-  const def = unitDefinition(catalog, unit.definitionId);
-  let loadout: LoadoutEntry[] = def.defaultLoadout;
-  if (unit.loadout?.kind === 'inline') {
-    loadout = unit.loadout.entries;
-  } else if (unit.loadout?.kind === 'named') {
-    const loadoutName = unit.loadout.name;
-    const named = scenario.loadouts.find((l) => l.name === loadoutName);
-    if (named) loadout = named.entries;
-  }
-  const entries: InventoryEntry[] = loadout.map((e, i) => ({
-    id: i + 1,
-    itemId: e.itemId,
-    quantity: e.quantity,
-  }));
-  let leftHand: number | null = null;
-  let rightHand: number | null = null;
-  const itemMap = new Map(catalog.items.map((item) => [item.id, item]));
-  const weaponIdx = entries.findIndex((e) => {
-    const item = itemMap.get(e.itemId);
-    return !!item?.weaponId && item.handsRequired > 0;
-  });
-  if (weaponIdx >= 0) {
-    const entry = entries[weaponIdx];
-    const item = itemMap.get(entry.itemId)!;
-    let equippedId = entry.id;
-    if (entry.quantity > 1) {
-      equippedId = entries.length + 1;
-      entry.quantity -= 1;
-      entries.push({ id: equippedId, itemId: entry.itemId, quantity: 1 });
-    }
-    if (item.handsRequired === 2) {
-      leftHand = equippedId;
-      rightHand = equippedId;
-    } else {
-      rightHand = equippedId;
-    }
-  }
-  let weightGrams = 0;
-  let stowedVolumeMl = 0;
-  for (const entry of entries) {
-    const item = itemMap.get(entry.itemId);
-    if (!item) continue;
-    const held = leftHand === entry.id || rightHand === entry.id;
-    weightGrams += item.massGrams * entry.quantity;
-    if (!held) stowedVolumeMl += item.volumeMl * entry.quantity;
-  }
-  const weightFraction = def.maxWeightGrams > 0 ? weightGrams / def.maxWeightGrams : 0;
-  const volumeFraction = def.maxStowedVolumeMl > 0 ? stowedVolumeMl / def.maxStowedVolumeMl : 0;
-  return {
-    entries,
-    leftHand,
-    rightHand,
-    weightGrams,
-    stowedVolumeMl,
-    maxWeightGrams: def.maxWeightGrams,
-    maxStowedVolumeMl: def.maxStowedVolumeMl,
-    loadFactor: 1 - 0.25 * weightFraction - 0.15 * volumeFraction,
-    uses: [],
-  };
+/**
+ * Looks up the Rust-resolved starting inventory for `unitId` from `ScenarioAnalysis` (M5).
+ * Returns `{ ready: false, inventory: null }` while analysis is pending or stale, and
+ * `{ ready: true, inventory: null }` when Rust rejected the unit's definition or loadout.
+ */
+export function resolvedUnitInventory(
+  analysis: ScenarioAnalysis | null,
+  unitId: number,
+): { ready: boolean; inventory: InventorySnapshot | null } {
+  if (!analysis) return { ready: false, inventory: null };
+  const entry = analysis.unitInventories.find((u) => u.unitId === unitId);
+  if (!entry) return { ready: false, inventory: null };
+  return { ready: true, inventory: entry.inventory };
 }
 
-/** Range (m) of the weapon a soldier starts holding, if any. */
-export function heldWeaponRange(
-  catalog: Catalog,
-  scenario: Scenario,
-  unit: UnitPlacement,
-): number | undefined {
-  const inventory = previewUnitInventory(catalog, scenario, unit);
-  const held = inventory.entries.find(
-    (e) => e.id === inventory.rightHand || e.id === inventory.leftHand,
-  );
-  const weaponId = held && catalog.items.find((i) => i.id === held.itemId)?.weaponId;
-  return weaponId ? catalog.weapons.find((w) => w.id === weaponId)?.range : undefined;
+/** Looks up the Rust-resolved held-weapon range for `unitId` from `ScenarioAnalysis` (M5). */
+export function resolvedHeldWeaponRange(
+  analysis: ScenarioAnalysis | null,
+  unitId: number,
+): number | null {
+  return analysis?.unitInventories.find((u) => u.unitId === unitId)?.heldWeaponRange ?? null;
 }
 
 /**
- * Engagement-distance slider maximum: the longest held-weapon range among `units`, capped by
- * the doctrine rule (the rule maximum when none is armed). Legacy riflemen stay at 12 m.
+ * Engagement-distance slider maximum: the longest Rust-resolved held-weapon range among `units`,
+ * capped by the doctrine rule (the rule maximum when none is armed or analysis is pending).
  */
 export function engagementMax(
   catalog: Catalog,
-  scenario: Scenario,
+  analysis: ScenarioAnalysis | null,
   units: UnitPlacement[],
 ): number {
   const rule = catalog.doctrineRules.engagementDistance;
+  if (!analysis) return rule.max;
   const ranges = units
-    .map((u) => heldWeaponRange(catalog, scenario, u))
-    .filter((r): r is number => r !== undefined);
+    .map((u) => analysis.unitInventories.find((entry) => entry.unitId === u.id)?.heldWeaponRange)
+    .filter((r): r is number => r !== null && r !== undefined);
   return ranges.length ? Math.min(rule.max, Math.max(rule.min, ...ranges)) : rule.max;
 }

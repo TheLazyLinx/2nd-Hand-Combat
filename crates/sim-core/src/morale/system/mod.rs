@@ -95,6 +95,39 @@ impl MoraleSystem {
             .map_or(Edge::MinY, |&(_, e)| e)
     }
 
+    /// Immediately surrenders Broken units that just entered physical melee contact after movement
+    /// (ADR 0015 §7, M1), before melee pairing or combat action selection on that tick.
+    pub(crate) fn surrender_indices(&mut self, units: &mut [Unit], indices: &[usize]) {
+        if !self.enabled {
+            return;
+        }
+        for &i in indices {
+            let u = &mut units[i];
+            if !u.can_act() || !u.is_broken() {
+                continue;
+            }
+            let pos = u.nav.position;
+            let id = u.placement.id;
+            let was_leader = u.placement.group.and_then(|g| self.leader_of(g)) == Some(id);
+            if let Some(m) = u.morale.as_mut() {
+                m.surrendered = true;
+                m.stance_change = None;
+            }
+            u.combat.behavior = Behavior::Surrendered;
+            u.nav.goal = None;
+            u.nav.fallback_goal = None;
+            u.nav.route.clear();
+            u.perception.target = None;
+            u.melee = crate::melee::MeleeState::default();
+            self.pending_casualties.push(Casualty {
+                idx: i,
+                position: pos,
+                kind: CasualtyKind::Broke,
+                was_leader,
+            });
+        }
+    }
+
     /// Runs the per-tick morale stage. Returns `true` if any unit fled off the map this tick
     /// (signalling the caller to rebuild `SpatialGrid` immediately).
     #[allow(clippy::too_many_arguments)]
@@ -106,7 +139,7 @@ impl MoraleSystem {
         scenario: &Scenario,
         tick: u32,
         moved: &[bool],
-        seen: &[Vec<usize>],
+        seen: &[Vec<crate::perception::Sighting>],
         rng: &mut u64,
     ) -> bool {
         if !self.enabled {

@@ -11,33 +11,67 @@ use crate::{
     definitions::{STEP, TUNING},
     groups::ENGINE_MAX_GROUP_DEPTH,
     map,
+    perception::Sighting,
     terrain::Terrain,
     types::*,
     unit::Unit,
 };
 use std::collections::{BTreeMap, HashSet};
 
+/// Confirms whether a held sighting is currently physically detectable before exposing live
+/// enemy state to a non-omniscient viewer (H1). Fresh sightings already passed `detectable_t`
+/// this tick; held far sightings are verified against current geometry on snapshot publish so
+/// an enemy that stepped behind solid cover falls back to its last-known contact instead.
+#[inline]
+fn sighting_visible_now(
+    terrain: Terrain<'_>,
+    observer: &Unit,
+    target: &Unit,
+    sighting: &Sighting,
+    tick: u32,
+) -> bool {
+    if !target.can_act() {
+        return false;
+    }
+    if sighting.fresh {
+        return true;
+    }
+    let range = observer.def.spotting_range * target.def.conspicuity;
+    observer.nav.position.distance(target.nav.position) <= range + 1e-6
+        && map::detectable_t(
+            terrain,
+            observer.nav.position,
+            target.nav.position,
+            observer.def,
+            target.def,
+            tick < target.combat.revealed_until,
+        )
+}
+
 pub(crate) struct ViewerVisibility {
     is_all_seeing: bool,
-    viewer_faction: Option<u32>,
     viewer_units: Vec<usize>,
+    viewer_unit_mask: Vec<bool>,
     visible_unit: Vec<bool>,
+    currently_seen_enemy: Vec<bool>,
 }
 
 impl ViewerVisibility {
     pub(crate) fn compute(
         scenario: &Scenario,
         units: &[Unit],
-        post_observations: &[Vec<usize>],
+        post_observations: &[Vec<Sighting>],
         terrain: Terrain<'_>,
+        tick: u32,
         viewer: &Viewer,
     ) -> Self {
         if matches!(viewer, Viewer::AllSeeing) {
             return Self {
                 is_all_seeing: true,
-                viewer_faction: None,
                 viewer_units: Vec::new(),
+                viewer_unit_mask: Vec::new(),
                 visible_unit: Vec::new(),
+                currently_seen_enemy: Vec::new(),
             };
         }
 
@@ -60,9 +94,10 @@ impl ViewerVisibility {
                 let Some(root) = scenario.group(*group_id) else {
                     return Self {
                         is_all_seeing: false,
-                        viewer_faction: None,
                         viewer_units: Vec::new(),
+                        viewer_unit_mask: vec![false; units.len()],
                         visible_unit: vec![false; units.len()],
+                        currently_seen_enemy: vec![false; units.len()],
                     };
                 };
                 let vf = Some(root.faction);
@@ -81,13 +116,21 @@ impl ViewerVisibility {
             }
         };
 
+        let mut viewer_unit_mask = vec![false; units.len()];
+        for &idx in &viewer_units {
+            if let Some(slot) = viewer_unit_mask.get_mut(idx) {
+                *slot = true;
+            }
+        }
         let mut visible_unit = vec![false; units.len()];
+        let mut currently_seen_enemy = vec![false; units.len()];
         let Some(vf) = viewer_faction else {
             return Self {
                 is_all_seeing: false,
-                viewer_faction: None,
                 viewer_units,
+                viewer_unit_mask,
                 visible_unit,
+                currently_seen_enemy,
             };
         };
 
@@ -105,9 +148,12 @@ impl ViewerVisibility {
                 continue;
             }
             if let Some(seen_list) = post_observations.get(v_idx) {
-                for &seen_idx in seen_list {
-                    if let Some(slot) = visible_unit.get_mut(seen_idx) {
-                        *slot = true;
+                for s in seen_list {
+                    if let Some(target) = units.get(s.index) {
+                        if sighting_visible_now(terrain, observer, target, s, tick) {
+                            visible_unit[s.index] = true;
+                            currently_seen_enemy[s.index] = true;
+                        }
                     }
                 }
             }
@@ -140,15 +186,11 @@ impl ViewerVisibility {
 
         Self {
             is_all_seeing: false,
-            viewer_faction,
             viewer_units,
+            viewer_unit_mask,
             visible_unit,
+            currently_seen_enemy,
         }
-    }
-
-    #[inline]
-    pub(crate) fn is_all_seeing(&self) -> bool {
-        self.is_all_seeing
     }
 
     #[inline]
@@ -156,10 +198,11 @@ impl ViewerVisibility {
         self.is_all_seeing || self.visible_unit.get(idx).copied().unwrap_or(false)
     }
 
+    /// True when `viewer` owns the unit's private knowledge/status (all units for `AllSeeing`,
+    /// faction units for `Faction`, and group-subtree units only for `Group`).
     #[inline]
-    pub(crate) fn is_hostile_to_viewer(&self, unit_faction: u32) -> bool {
-        self.viewer_faction
-            .is_some_and(|vf| is_hostile(unit_faction, vf))
+    pub(crate) fn is_viewer_unit(&self, idx: usize) -> bool {
+        self.is_all_seeing || self.viewer_unit_mask.get(idx).copied().unwrap_or(false)
     }
 
     #[inline]
@@ -168,8 +211,8 @@ impl ViewerVisibility {
     }
 
     #[inline]
-    pub(crate) fn viewer_faction(&self) -> Option<u32> {
-        self.viewer_faction
+    pub(crate) fn viewer_unit_flags(&self) -> Option<&[bool]> {
+        (!self.is_all_seeing).then_some(self.viewer_unit_mask.as_slice())
     }
 
     pub(crate) fn is_id_visible(&self, units: &[Unit], unit_id: u32) -> bool {
@@ -185,40 +228,36 @@ impl ViewerVisibility {
 
     /// Computes the deduplicated union of living viewer units' current sightings and unexpired
     /// memories (`Seen` and `Reported`), keeping the freshest entry per enemy ID.
-    pub(crate) fn viewer_contacts(
-        &self,
-        units: &[Unit],
-        post_observations: &[Vec<usize>],
-        tick: u32,
-    ) -> Vec<ViewerContact> {
+    pub(crate) fn viewer_contacts(&self, units: &[Unit], tick: u32) -> Vec<ViewerContact> {
         if self.is_all_seeing {
             return Vec::new();
         }
         let mut by_enemy: BTreeMap<u32, ViewerContact> = BTreeMap::new();
+        for (seen_idx, &is_seen) in self.currently_seen_enemy.iter().enumerate() {
+            if !is_seen {
+                continue;
+            }
+            let enemy = &units[seen_idx];
+            if enemy.vitals.hp <= 0.0 {
+                continue;
+            }
+            let candidate = ViewerContact {
+                enemy_id: enemy.placement.id,
+                faction: enemy.placement.faction,
+                position: enemy.nav.position,
+                source: ContactSource::Seen,
+                currently_seen: true,
+                observed_tick: tick,
+                age_seconds: 0.0,
+                hops: 0,
+                error_radius: 0.0,
+            };
+            merge_contact(&mut by_enemy, candidate);
+        }
         for &v_idx in &self.viewer_units {
             let observer = &units[v_idx];
             if !observer.can_act() {
                 continue;
-            }
-            if let Some(seen_list) = post_observations.get(v_idx) {
-                for &seen_idx in seen_list {
-                    let enemy = &units[seen_idx];
-                    if enemy.vitals.hp <= 0.0 {
-                        continue;
-                    }
-                    let candidate = ViewerContact {
-                        enemy_id: enemy.placement.id,
-                        faction: enemy.placement.faction,
-                        position: enemy.nav.position,
-                        source: ContactSource::Seen,
-                        currently_seen: true,
-                        observed_tick: tick,
-                        age_seconds: 0.0,
-                        hops: 0,
-                        error_radius: 0.0,
-                    };
-                    merge_contact(&mut by_enemy, candidate);
-                }
             }
             for mem in observer.perception.threats_slice() {
                 if tick.saturating_sub(mem.tick) > TUNING.memory_expiry_ticks {

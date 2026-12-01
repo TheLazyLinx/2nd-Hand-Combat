@@ -245,7 +245,11 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
     // Viewing Platoon (group 1) includes descendant Alpha Section (unit 2) but NOT Beta Section (unit 3):
     // - Enemy 10 IS visible and deduplicated to one currently_seen Seen contact (not duplicated with unit 1's report).
     // - Enemy 11 (seen only by Beta Section) is OMITTED from units and viewer_contacts!
-    let plt_snap = battle.snapshot_for_viewer(&Viewer::Group { group_id: 1 });
+    // - Friendly sibling unit 3 stays visible as a friendly marker with inspectable inventory,
+    //   but its private contacts, target_id, directional protection, morale, and weapon status
+    //   are hidden across JSON, compact binary, and inspection queries (H2).
+    let plt_viewer = Viewer::Group { group_id: 1 };
+    let plt_snap = battle.snapshot_for_viewer(&plt_viewer);
     let plt_ids: Vec<u32> = plt_snap.units.iter().map(|u| u.id).collect();
     assert!(plt_ids.contains(&10));
     assert!(!plt_ids.contains(&11));
@@ -255,12 +259,66 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
     assert_eq!(plt_snap.viewer_contacts[0].source, ContactSource::Seen);
     assert_eq!(plt_snap.viewer_contacts[0].hops, 0);
 
-    // Viewing Faction 0 sees BOTH enemy 10 and enemy 11.
-    let f0_snap = battle.snapshot_for_viewer(&Viewer::Faction { faction_id: 0 });
+    // Inspecting sibling friendly unit 3 in JSON must NOT leak enemy 11's sighting or private state.
+    let u3_json = plt_snap
+        .units
+        .iter()
+        .find(|u| u.id == 3)
+        .expect("sibling friendly marker stays visible");
+    assert_eq!(u3_json.target_id, None);
+    assert!(u3_json.contacts.is_empty());
+    assert!(u3_json.morale.is_none());
+    assert!(u3_json.weapon.is_none());
+    assert!(u3_json.terrain.protection.is_none());
+
+    // Descendant unit 2 DOES expose its own contacts and target to Platoon (group 1) viewer.
+    let u2_json = plt_snap
+        .units
+        .iter()
+        .find(|u| u.id == 2)
+        .expect("descendant unit visible");
+    assert_eq!(u2_json.target_id, Some(10));
+    assert!(u2_json.contacts.iter().any(|c| c.enemy_id == 10));
+
+    // Compact-mode unit inspection hides sibling unit 3's contacts/morale/weapon while keeping inventory inspectable.
+    let u3_inspect = battle
+        .unit_inspection_for_viewer(&plt_viewer, 3)
+        .expect("sibling friendly marker is visible to inspect");
+    assert!(u3_inspect.0.is_empty());
+    assert!(u3_inspect.1.is_none());
+    assert!(u3_inspect.2.is_none());
+    assert!(
+        battle
+            .unit_inventory_if_changed_for_viewer(&plt_viewer, 3, 0)
+            .is_some(),
+        "sibling friendly inventory remains inspectable"
+    );
+    let u2_inspect = battle
+        .unit_inspection_for_viewer(&plt_viewer, 2)
+        .expect("descendant unit is inspectable");
+    assert!(u2_inspect.0.iter().any(|c| c.enemy_id == 10));
+
+    // Compact binary record for sibling unit 3 omits target_id, protection, and morale byte.
+    let mut compact_bytes = Vec::new();
+    let written = battle.write_compact_units_for_viewer(&plt_viewer, &mut compact_bytes);
+    assert_eq!(written, plt_snap.units.len());
+    let u3_rec = (0..written)
+        .map(|i| &compact_bytes[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES])
+        .find(|rec| u32::from_le_bytes(rec[24..28].try_into().unwrap()) == 3)
+        .expect("sibling unit 3 present in compact frame");
+    assert_eq!(u3_rec[70] & sim_core::COMPACT_FLAG_HAS_TARGET, 0);
+    assert_eq!(u3_rec[70] & sim_core::COMPACT_FLAG_HAS_PROTECTION, 0);
+    assert_eq!(u3_rec[71], 0);
+
+    // Viewing Faction 0 sees BOTH enemy 10 and enemy 11, and sibling unit 3's contacts are now accessible.
+    let f0_viewer = Viewer::Faction { faction_id: 0 };
+    let f0_snap = battle.snapshot_for_viewer(&f0_viewer);
     let f0_ids: Vec<u32> = f0_snap.units.iter().map(|u| u.id).collect();
     assert!(f0_ids.contains(&10));
     assert!(f0_ids.contains(&11));
     assert_eq!(f0_snap.viewer_contacts.len(), 2);
+    let u3_f0 = f0_snap.units.iter().find(|u| u.id == 3).unwrap();
+    assert!(u3_f0.contacts.iter().any(|c| c.enemy_id == 11));
 }
 
 #[test]
@@ -647,5 +705,133 @@ fn hidden_melee_impacts_between_other_factions_are_omitted_from_viewer() {
     assert_eq!(
         leaked_melee, 0,
         "hidden melee events must not leak through fog of war"
+    );
+}
+
+#[test]
+fn far_sighting_does_not_track_enemy_behind_solid_wall_between_samples() {
+    // Reproduce H1: an unarmed German observer at x=5.5 watches a distant French patrol at x=330.5
+    // (325 m away: visible to the German observer via 1.25 conspicuity = 375 m budget, while the
+    // French soldier with 300 m budget cannot see the German and keeps patrolling south behind a
+    // 4 m solid wall covering y=7..22 at x=320). On every tick where LOS crosses the wall, neither
+    // the observer's memory, relayed group contacts, JSON faction snapshot, nor compact binary
+    // snapshot may disclose behind-wall coordinates.
+    let mut map = ArenaMap::flat(350, 24);
+    map.obstacles.push(Obstacle {
+        x: 320,
+        y: 7,
+        width: 1,
+        height: 15,
+        height_metres: 4.0,
+    });
+    map.patrol = vec![Point { x: 330.5, y: 4.5 }, Point { x: 330.5, y: 18.5 }];
+
+    let mut observer = holding_ww1_unit(1, 0, "de-infantry-1914", 5.5, 4.5);
+    observer.group = Some(1);
+    observer.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+
+    let mut teammate = holding_ww1_unit(2, 0, "de-infantry-1914", 6.5, 18.5);
+    teammate.group = Some(1);
+    teammate.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+
+    let patrol = UnitPlacement {
+        id: 3,
+        faction: 1,
+        definition_id: "fr-infantry-1914".into(),
+        position: Point { x: 330.5, y: 4.5 },
+        doctrine: DoctrineOverrides {
+            mission: Some(Mission::Patrol),
+            route_preference: Some(RoutePreference::Fastest),
+            fallback_hp: Some(0.0),
+            ..DoctrineOverrides::default()
+        },
+        group: None,
+        loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+    };
+    let mut factions = default_factions();
+    factions[1].patrol_direction = PatrolDirection::Forward;
+
+    let scenario = Scenario {
+        map,
+        seed: 7,
+        factions,
+        groups: vec![group(1, "Watch", 0, None, Some(1))],
+        loadouts: vec![],
+        units: vec![observer, teammate, patrol],
+        time_limit: Some(60.0),
+    };
+    let mut battle = Battle::new(scenario).unwrap();
+    let v0 = Viewer::Faction { faction_id: 0 };
+
+    let mut saw_initially = false;
+    let mut checked_behind_wall = 0usize;
+    for _ in 0..160 {
+        battle.step();
+        let all = battle.snapshot();
+        let enemy = all.units.iter().find(|u| u.id == 3).unwrap();
+        let f0 = battle.snapshot_for_viewer(&v0);
+        if enemy.position.y < 6.5 && f0.units.iter().any(|u| u.id == 3) {
+            saw_initially = true;
+        }
+        // Once the enemy is behind the wall (y > 7.6), the segment from (5.5, 4.5) to (330.5, y)
+        // crosses x=320 at y_cross > 7.5, strictly inside the wall [7, 22].
+        if enemy.position.y > 7.6 {
+            checked_behind_wall += 1;
+            assert!(
+                !f0.units.iter().any(|u| u.id == 3),
+                "tick {}: hidden enemy behind wall (y={:.3}) must not appear in JSON faction snapshot",
+                all.tick,
+                enemy.position.y
+            );
+            let mut compact_bytes = Vec::new();
+            let written = battle.write_compact_units_for_viewer(&v0, &mut compact_bytes);
+            let compact_ids: Vec<u32> = (0..written)
+                .map(|i| {
+                    let off = i * COMPACT_UNIT_BYTES + 24;
+                    u32::from_le_bytes(compact_bytes[off..off + 4].try_into().unwrap())
+                })
+                .collect();
+            assert!(
+                !compact_ids.contains(&3),
+                "tick {}: hidden enemy behind wall must not appear in compact snapshot",
+                all.tick
+            );
+            for vc in &f0.viewer_contacts {
+                if vc.enemy_id == 3 {
+                    assert!(
+                        !vc.currently_seen,
+                        "tick {}: contact behind wall must not be marked currently_seen",
+                        all.tick
+                    );
+                    assert!(
+                        vc.position.y < 7.6,
+                        "tick {}: last-known contact leaked behind-wall y={:.3}",
+                        all.tick,
+                        vc.position.y
+                    );
+                }
+            }
+            for u in f0.units.iter().filter(|u| u.faction == 0) {
+                for c in &u.contacts {
+                    if c.enemy_id == 3 && c.source == ContactSource::Seen {
+                        assert!(
+                            c.position.y < 7.6,
+                            "tick {}: unit {} Seen memory leaked behind-wall y={:.3}",
+                            all.tick,
+                            u.id,
+                            c.position.y
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        saw_initially,
+        "observer must spot the distant patrol before it passes behind the wall"
+    );
+    assert!(
+        checked_behind_wall >= 20,
+        "patrol must walk behind the wall across multiple sample windows (checked {checked_behind_wall} ticks)"
     );
 }
