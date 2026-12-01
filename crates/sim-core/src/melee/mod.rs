@@ -302,7 +302,7 @@ struct ContactScan {
 /// Uses `any_target_ray_clear_t` from attacker strike height to defender target heights: full
 /// walls, ground crests, and low cover shielding a prone body block reach, while standing
 /// soldiers may still reach over short (0.9 m) walls. Future geometry expansion should require
-/// unobstructed strike motion and sufficient exposed body surface area.
+/// unobstructed strike motion and > 50% exposed body surface area.
 #[inline]
 fn melee_clear(terrain: crate::terrain::Terrain<'_>, attacker: &Unit, defender: &Unit) -> bool {
     crate::map::any_target_ray_clear_t(
