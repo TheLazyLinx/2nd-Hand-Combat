@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 30 November 2026). Phases 0–12 and Sprint D Phases 13–19 are complete; 1914 sprite-sheet rendering is deferred to a separate art sprint, and long-ray coarse height bounds (ADR 0012 §4) are deferred to a separate performance pass. Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 2 December 2026). Phases 0–12, Sprint D Phases 13–19, and the 1 December review remediation (including ADR 0012 §4 coarse height bounds) are complete; 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md), [docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), and [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -431,6 +431,16 @@ Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and defe
   | `128x128-obs1500-protected` | 9.137 → 0.337 | 113.21 → 3.11 | 297.60 → 12.58 | 0 | PASS |
 
   Map Maker analysis (`384 × 256` 1914 fixture): mean `59.0 ms` (`<= 100 ms` gate: **PASS**). Doctrine report: 12/15 scenarios bit-identical to `5c24960`; `position_cover` / `position_balanced` (`ffd1e70e2109107e → e32f1eb42e309816`, Cover `92.4% → 92.4%`, Dmg `191.0 → 182.0`) and `position_concealment` (`15dee5b8171ebdc3 → a653a2f3597f19b8`, Draw `90.0% → 90.0%`, Veg `86.8% → 86.7%`) updated with approval.
+
+---
+
+## Upcoming Sprints (Planned — 2 December 2026)
+
+Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) (three modes on one deterministic engine — Vanilla Doctrine, Officer Mode, and later Soldier Mode — progressing chronologically from August 1914 toward modern warfare).
+
+- **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, planned):** Opening WASM baseline and Lebel vs. Gewehr 98 platoon reload study; new stripped-down generic infantry baseline (1914 French style) landed early so later fingerprints build on it; ground/beaten-zone/suspected fire with friendly-fire reticence; 1914 squad formations (`Loose`, `Line`, `Skirmish Line`, `Column`), volley fire, inertia/low initiative, and doctrine presets; objective zones and voice attenuation under fire (fingerprint approval required); **Officer Mode v1** (physical officer, click-move + follow distance, under-the-hood command delay at voice range or soldier running speed, delayed commander reports, tick-stamped order log, automatic 2IC handover, opt-in All-seeing setup toggle), followed by the single schema v6 bump; playback speed (`0.5×–4×`) and on-map visual storytelling; upgraded *Bois-le-Comte* + new 1914 Encounter scenario. Starts with Proposed ADRs 0018–0021 (Phase 20) for human approval.
+- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), draft):** Crew-served heavy MGs on real mounts (German **MG 08** *Schlitten* sled and French **St-Étienne Mle 1907** tripod) with individual crewmen, mid-combat re-facing/re-crewing, malfunctions, and per-soldier training proficiency tags; two-layer **Wound & Combat Fitness** model (unified Condition 0–100 + discrete Injury States + hit zones); **Officer Mode v2** (experience-scaled order queues, Plan B/C conditionals, and early disobedience); wider France vs. Germany 1914 scenarios.
+
 ---
 
 ## Phase order and dependencies
