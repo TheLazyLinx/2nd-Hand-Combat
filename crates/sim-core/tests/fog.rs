@@ -98,6 +98,8 @@ fn viewer_changes_leave_battle_outcomes_bit_identical() {
             unit(10, 1, 20.5, 3.5, Some(3)),
             unit(11, 1, 20.5, 12.5, Some(3)),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(120.0),
     };
 
@@ -158,6 +160,8 @@ fn non_omniscient_snapshots_omit_unseen_enemies_in_json_compact_and_inspection()
         groups: vec![],
         loadouts: vec![],
         units: vec![u1, e10, e11],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -233,6 +237,8 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
         ],
         loadouts: vec![],
         units: vec![u1, u2, u3, e10, e11],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -343,6 +349,8 @@ fn unseen_shooter_omits_impact_origin_while_seen_shooter_preserves_origin() {
         ],
         loadouts: vec![],
         units: vec![u1, u2, e10],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     };
 
@@ -430,6 +438,8 @@ fn viewer_contacts_expose_reported_and_last_known_ghost_contacts_when_enemy_is_u
         groups: vec![group(1, "Alpha", 0, None, Some(1))],
         loadouts: vec![],
         units: vec![observer, enemy],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -490,6 +500,8 @@ fn viewer_changes_leave_1914_morale_outcomes_bit_identical() {
             ww1_unit(10, 1, "de-infantry-1914", 90.5, 12.5, None),
             ww1_unit(11, 1, "de-infantry-1914", 90.5, 18.5, None),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(120.0),
     };
     let viewers = [
@@ -543,6 +555,8 @@ fn hidden_enemy_battle(hidden_x: u32) -> Battle {
             holding_ww1_unit(2, 1, "de-infantry-1914", 210.5, 10.5),
             holding_ww1_unit(3, 1, "de-infantry-1914", hidden_x as f64 + 0.5, 26.5),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     })
     .unwrap()
@@ -602,6 +616,8 @@ fn dead_high_conspicuity_enemy_remains_visible_past_base_spotting_range() {
         groups: vec![group(1, "Observer", 0, None, Some(1))],
         loadouts: vec![],
         units: vec![u1, fr, killer, fr_boxed],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(120.0),
     };
     let mut battle = Battle::new(scenario).unwrap();
@@ -675,6 +691,8 @@ fn hidden_melee_impacts_between_other_factions_are_omitted_from_viewer() {
         groups: vec![],
         loadouts: vec![],
         units: vec![observer, fighter_a, fighter_b],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     })
     .unwrap();
@@ -758,6 +776,8 @@ fn far_sighting_does_not_track_enemy_behind_solid_wall_between_samples() {
         groups: vec![group(1, "Watch", 0, None, Some(1))],
         loadouts: vec![],
         units: vec![observer, teammate, patrol],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     };
     let mut battle = Battle::new(scenario).unwrap();

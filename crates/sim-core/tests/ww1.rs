@@ -37,6 +37,8 @@ fn scenario(map: ArenaMap, units: Vec<UnitPlacement>) -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units,
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     }
 }

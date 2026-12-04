@@ -5,7 +5,7 @@
  * Invariant: consumes snapshots (`Snapshot` or `CompactSnapshotView`) read-only; never changes state.
  */
 
-import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
 import { resolveUnitDoctrineLocal } from '../doctrine';
 import { factionColor, resolvedHeldWeaponRange, unitDefinition } from '../factions';
@@ -21,6 +21,9 @@ import type {
 } from '../types';
 import { ContactsLayer } from './contacts-layer';
 import type { MapView } from './map-view';
+import { OfficerLayer } from './officer-layer';
+import { TacticalLayer } from './tactical-layer';
+import { UnitTextureCache, type UnitRole } from './unit-textures';
 
 const DEAD_COLOR = 0x777368;
 const MAX_ALL_UNIT_LABELS = 64;
@@ -37,7 +40,8 @@ interface UnitView {
   x: number;
   y: number;
   started: number;
-  textureColor: number;
+  textureKey: string;
+  role: UnitRole;
   hp: number;
   maxHp: number;
   hasState: boolean;
@@ -62,15 +66,18 @@ interface ActiveImpact {
 
 export class BattleLayer {
   readonly range = new Graphics();
+  readonly tacticalLayer: TacticalLayer;
   readonly contactsLayer: ContactsLayer;
+  readonly officerLayer: OfficerLayer;
   readonly unitsLayer = new Container();
   readonly hpLayer = new Graphics();
   readonly labelsLayer = new Container();
   readonly effects = new Graphics();
 
-  private unitTextures = new Map<number, Texture>();
+  private readonly unitTextures: UnitTextureCache;
   private units = new Map<number, UnitView>();
   private selectedId: number | null = null;
+  private activeCommanderId: number | null = null;
   private showHp = true;
   private snapshotTick: number | null = null;
   private lastImpactTick = 0;
@@ -79,12 +86,17 @@ export class BattleLayer {
   private activeEffects: ActiveImpact[] = [];
 
   constructor(private readonly mapView: MapView) {
+    this.unitTextures = new UnitTextureCache(mapView);
+    this.tacticalLayer = new TacticalLayer(mapView);
     this.contactsLayer = new ContactsLayer(mapView);
+    this.officerLayer = new OfficerLayer(mapView);
   }
 
   get layers(): Container[] {
     return [
       this.range,
+      ...this.tacticalLayer.layers,
+      ...this.officerLayer.layers,
       ...this.contactsLayer.layers,
       this.unitsLayer,
       this.hpLayer,
@@ -93,23 +105,12 @@ export class BattleLayer {
     ];
   }
 
-  private unitTexture(color: number): Texture {
-    const cached = this.unitTextures.get(color);
-    if (cached) return cached;
-    const g = new Graphics();
-    // Bake in 100x100 px template centered at (50, 50); sprites scale by 0.01 into world units.
-    g.circle(50, 50, 38).fill({ color: 0x20271f, alpha: 0.3 });
-    g.circle(50, 45, 30).fill(color).stroke({ color: 0xf4ead0, width: 7 });
-    g.circle(50, 42, 10).fill(0xe5d6b1);
-    const texture = this.mapView.app.renderer.generateTexture({
-      target: g,
-      frame: new Rectangle(0, 0, 100, 100),
-      resolution: 2,
-      antialias: true,
-    });
-    g.destroy();
-    this.unitTextures.set(color, texture);
-    return texture;
+  private lookupUnitPos = (id: number) => this.units.get(id);
+
+  private activeCommanderPos(): Point | null {
+    if (this.activeCommanderId === null) return null;
+    const view = this.units.get(this.activeCommanderId);
+    return view && !view.hiddenByFog ? { x: view.x, y: view.y } : null;
   }
 
   private createLabel(id: number): Text {
@@ -188,10 +189,15 @@ export class BattleLayer {
       }
     }
     renderedIds.sort((a, b) => a - b);
+    let nonRifleRoles = 0;
+    for (const view of this.units.values()) {
+      if (!view.hiddenByFog && view.role !== 'rifleman') nonRifleRoles++;
+    }
     this.mapView.host.dataset.visibleUnits = String(visibleUnits);
     this.mapView.host.dataset.culledUnits = String(culledUnits);
     this.mapView.host.dataset.renderedUnitIds = renderedIds.join(',');
     this.mapView.host.dataset.unitTextures = String(this.unitTextures.size);
+    this.mapView.host.dataset.unitRoles = String(nonRifleRoles);
   }
 
   applyCulling() {
@@ -200,6 +206,8 @@ export class BattleLayer {
       this.syncUnitVisibility(view, showLabels);
     }
     this.drawUnitOverlays();
+    this.tacticalLayer.redraw();
+    this.officerLayer.redraw(this.activeCommanderPos());
     this.contactsLayer.redraw();
   }
 
@@ -230,6 +238,29 @@ export class BattleLayer {
       snapshot && !isCompactFrame(snapshot)
         ? new Map(snapshot.units.map((unit) => [unit.id, unit]))
         : null;
+    const officer = snapshot?.officer ?? null;
+    this.activeCommanderId = officer?.activeCommanderId ?? null;
+    const snapshotGroups = snapshot?.groups ?? [];
+    const parentGroupIds = new Set<number>();
+    for (const g of scenario.groups) {
+      if (g.parent !== undefined) parentGroupIds.add(g.parent);
+    }
+    const commanderIds = new Set<number>();
+    const leaderIds = new Set<number>();
+    if (this.activeCommanderId !== null) commanderIds.add(this.activeCommanderId);
+    if (snapshotGroups.length > 0) {
+      for (const g of snapshotGroups) {
+        if (g.leaderId === null) continue;
+        if (parentGroupIds.has(g.groupId)) commanderIds.add(g.leaderId);
+        else leaderIds.add(g.leaderId);
+      }
+    } else {
+      for (const g of scenario.groups) {
+        if (g.leader === undefined) continue;
+        if (parentGroupIds.has(g.id)) commanderIds.add(g.leader);
+        else leaderIds.add(g.leader);
+      }
+    }
     const newTick = snapshot !== null && snapshot.tick !== this.snapshotTick;
     const now = performance.now();
     const allocateLabels = scenario.units.length <= MAX_ALL_UNIT_LABELS;
@@ -279,11 +310,18 @@ export class BattleLayer {
       const hiddenByFog = snapshot !== null && !hasState;
       const baseColor = factionColor(scenario.factions, placement.faction);
       const textureColor = stateDead ? DEAD_COLOR : baseColor;
+      const role: UnitRole =
+        commanderIds.has(placement.id) || placement.definitionId.includes('officer')
+          ? 'commander'
+          : leaderIds.has(placement.id)
+            ? 'leader'
+            : 'rifleman';
+      const textureKey = `${textureColor}:${role}`;
       const unitMaxHp = unitDefinition(catalog, placement.definitionId).maxHp;
       let view = this.units.get(placement.id);
       const wasHidden = view?.hiddenByFog ?? false;
       if (!view) {
-        const sprite = new Sprite(this.unitTexture(textureColor));
+        const sprite = new Sprite(this.unitTextures.get(textureColor, role));
         sprite.anchor.set(0.5, 0.5);
         sprite.scale.set(0.01);
         this.unitsLayer.addChild(sprite);
@@ -298,7 +336,8 @@ export class BattleLayer {
           x: stateX,
           y: stateY,
           started: now,
-          textureColor,
+          textureKey,
+          role,
           hp: stateHp,
           maxHp: unitMaxHp,
           hasState,
@@ -315,10 +354,11 @@ export class BattleLayer {
       if (!view.label && (allocateLabels || selected === placement.id)) {
         view.label = this.createLabel(placement.id);
       }
-      if (view.textureColor !== textureColor) {
-        view.textureColor = textureColor;
-        view.sprite.texture = this.unitTexture(textureColor);
+      if (view.textureKey !== textureKey) {
+        view.textureKey = textureKey;
+        view.sprite.texture = this.unitTextures.get(textureColor, role);
       }
+      view.role = role;
       view.sprite.alpha = stateSurrendered ? 0.65 : 1;
       if (stateProne) {
         view.sprite.scale.set(0.011, 0.007);
@@ -378,8 +418,15 @@ export class BattleLayer {
         width: 0.06,
       });
     }
+    this.tacticalLayer.update(
+      scenario,
+      snapshot?.objectives ?? [],
+      snapshotGroups,
+      this.lookupUnitPos,
+    );
     if (!snapshot) {
       this.contactsLayer.clear();
+      this.officerLayer.clear();
       this.lastImpactTick = 0;
       this.renderedImpactCount = 0;
       this.activeEffects = [];
@@ -388,6 +435,7 @@ export class BattleLayer {
       this.mapView.host.dataset.activeTracers = '0';
       return;
     }
+    this.officerLayer.update(officer, snapshot.tick, this.activeCommanderPos());
     this.contactsLayer.update(scenario, snapshot.viewerContacts);
     if (snapshot.tick < this.lastImpactTick) {
       this.lastImpactTick = 0;
@@ -501,11 +549,12 @@ export class BattleLayer {
       this.syncUnitVisibility(view, showLabels);
     }
     this.drawUnitOverlays();
+    this.tacticalLayer.redraw();
+    this.officerLayer.redraw(this.activeCommanderPos());
     this.drawEffects(now);
   };
 
   destroyTextures() {
-    for (const texture of this.unitTextures.values()) texture.destroy(true);
-    this.unitTextures.clear();
+    this.unitTextures.destroy();
   }
 }

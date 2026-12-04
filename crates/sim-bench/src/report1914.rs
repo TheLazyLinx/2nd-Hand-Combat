@@ -1,8 +1,8 @@
-//! Sprint D Phase 17 scenario report: runs *Bois-le-Comte, 22 August 1914* over several seeds
-//! and doctrine variants, and reports outcomes, casualties, time per morale state, charges, and
-//! melee. Separate from the standard doctrine suite so legacy fingerprints never include it.
-//! Runs are spread across the available cores (each battle stays single-threaded and seeded, so
-//! outcomes are unchanged); step timings are therefore measured under load and read high.
+//! Sprint D/E 1914 scenario report: runs the flagship August 1914 presets (*Bois-le-Comte* and
+//! *Vaux-sur-Semois Encounter*) over multiple seeds and doctrine variants, reporting outcomes
+//! (including territorial `Objective` victories), casualties, time per morale state, charges,
+//! melee, and native step timings. Separate from the standard doctrine suite so legacy
+//! fingerprints never include them.
 
 use sim_core::*;
 use std::collections::BTreeMap;
@@ -17,23 +17,50 @@ pub struct Variant {
     pub apply: fn(&mut Scenario),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportTarget {
+    BoisLeComte,
+    Encounter,
+    All,
+}
+
 fn french(s: &mut Scenario) -> &mut DoctrineOverrides {
     &mut s.factions.iter_mut().find(|f| f.id == 0).unwrap().doctrine
 }
 
-pub fn variants() -> Vec<Variant> {
+fn set_loose_skirmish(s: &mut Scenario) {
+    for f in &mut s.factions {
+        f.doctrine.formation = Some(Formation::Loose);
+        f.doctrine.formation_over_cover = Some(false);
+        f.doctrine.fire_discipline = Some(FireDiscipline::AtWill);
+        f.doctrine.initiative = Some(Initiative::High);
+    }
+    for g in &mut s.groups {
+        g.doctrine.formation = None;
+        g.doctrine.formation_over_cover = None;
+        g.doctrine.fire_discipline = None;
+        g.doctrine.initiative = None;
+    }
+}
+
+pub fn bois_le_comte_variants() -> Vec<Variant> {
     vec![
         Variant {
-            name: "as authored (charge 70 m, fastest)",
+            name: "as authored (1914 Fire Base Volley + Skirmish Line assault)",
             apply: |_| {},
         },
         Variant {
-            name: "French charge 80 m",
-            apply: |s| french(s).charge_distance = Some(80.0),
+            name: "Loose Skirmish control (no 1914 formations or volley)",
+            apply: set_loose_skirmish,
         },
         Variant {
-            name: "French charge 30 m",
-            apply: |s| french(s).charge_distance = Some(30.0),
+            name: "French Close Order assault (Line + formation over cover)",
+            apply: |s| {
+                let fr = french(s);
+                fr.formation = Some(Formation::Line);
+                fr.formation_over_cover = Some(true);
+                fr.fire_discipline = Some(FireDiscipline::Volley);
+            },
         },
         Variant {
             name: "no fire spreading (both sides)",
@@ -52,18 +79,49 @@ pub fn variants() -> Vec<Variant> {
                 }
             },
         },
-        // A French `Protected` route variant is left out: on this map each soldier's first
-        // protected search toward the 310 m-distant patrol point costs about 10–20 s natively
-        // (29 November 2026), so one battle takes hours. Re-add it after long-ray cost is fixed.
     ]
 }
 
-pub fn bois_le_comte() -> Scenario {
+pub fn encounter_variants() -> Vec<Variant> {
+    vec![
+        Variant {
+            name: "as authored (Column -> SkirmishLine, Low initiative)",
+            apply: |_| {},
+        },
+        Variant {
+            name: "Loose Skirmish control (High initiative, no inertia)",
+            apply: set_loose_skirmish,
+        },
+        Variant {
+            name: "French Loose vs German 1914 Column/Volley",
+            apply: |s| {
+                let fr = french(s);
+                fr.formation = Some(Formation::Loose);
+                fr.fire_discipline = Some(FireDiscipline::AtWill);
+                fr.initiative = Some(Initiative::High);
+                for g in s.groups.iter_mut().filter(|g| g.faction == 0) {
+                    g.doctrine.formation = None;
+                    g.doctrine.fire_discipline = None;
+                }
+            },
+        },
+        Variant {
+            name: "both sides Synchronized Volley",
+            apply: |s| {
+                for f in &mut s.factions {
+                    f.doctrine.fire_discipline = Some(FireDiscipline::Volley);
+                }
+            },
+        },
+    ]
+}
+
+pub fn preset_scenario(id: &str) -> Scenario {
     catalog()
         .scenarios
         .into_iter()
-        .find(|p| p.id == "bois-le-comte-1914")
-        .expect("Bois-le-Comte preset")
+        .find(|p| p.id == id)
+        .unwrap_or_else(|| panic!("missing built-in scenario preset `{id}`"))
         .scenario
 }
 
@@ -164,13 +222,17 @@ fn faction_name(id: u32) -> &'static str {
     }
 }
 
-/// Runs every (variant, seed) pair across `threads` workers, printing one progress line per
-/// finished run to stderr. Returns the runs grouped by variant, in seed order.
-fn run_all(variants: &[Variant], seeds: &[u32], threads: usize) -> Vec<Vec<RunStats>> {
+fn run_all(
+    scenario_id: &str,
+    variants: &[Variant],
+    seeds: &[u32],
+    threads: usize,
+) -> Vec<Vec<RunStats>> {
+    let base = preset_scenario(scenario_id);
     let jobs: Vec<(usize, usize)> = (0..variants.len())
         .flat_map(|v| (0..seeds.len()).map(move |s| (v, s)))
         .collect();
-    let (next, jobs_ref, started) = (&AtomicUsize::new(0), &jobs, Instant::now());
+    let (next, jobs_ref, base_ref, started) = (&AtomicUsize::new(0), &jobs, &base, Instant::now());
     let mut done: Vec<(usize, RunStats)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
@@ -182,9 +244,9 @@ fn run_all(variants: &[Variant], seeds: &[u32], threads: usize) -> Vec<Vec<RunSt
                             break;
                         };
                         let t0 = Instant::now();
-                        let stats = run(bois_le_comte(), seeds[s], &variants[v]);
+                        let stats = run(base_ref.clone(), seeds[s], &variants[v]);
                         eprintln!(
-                            "[{:>6.0} s] {} / seed {}: {} by {} after {:.0} s ({:.0} s wall)",
+                            "[{:>6.0} s] {scenario_id} / {} / seed {}: {} by {} after {:.0} s ({:.1} s wall)",
                             started.elapsed().as_secs_f64(),
                             variants[v].name,
                             seeds[s],
@@ -204,7 +266,6 @@ fn run_all(variants: &[Variant], seeds: &[u32], threads: usize) -> Vec<Vec<RunSt
             .flat_map(|w| w.join().expect("report worker"))
             .collect()
     });
-    // Jobs are numbered variant-major, so sorting by job restores variant and seed order.
     done.sort_by_key(|(k, _)| *k);
     let mut grouped: Vec<Vec<RunStats>> = (0..variants.len()).map(|_| Vec::new()).collect();
     for (k, stats) in done {
@@ -213,20 +274,27 @@ fn run_all(variants: &[Variant], seeds: &[u32], threads: usize) -> Vec<Vec<RunSt
     grouped
 }
 
-/// `threads`: worker count; `None` uses every available core.
-pub fn format_report(seeds: &[u32], threads: Option<usize>) -> String {
-    let mut out = String::new();
-    let variants = variants();
+fn format_section(
+    out: &mut String,
+    title: &str,
+    scenario_id: &str,
+    variants: &[Variant],
+    seeds: &[u32],
+    threads: Option<usize>,
+) {
     let threads = threads
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .max(1)
         .min((variants.len() * seeds.len()).max(1));
     let _ = writeln!(
         out,
-        "## Bois-le-Comte, 22 August 1914 ({} seeds per variant)\n\nRuns on {threads} thread(s); with more than one, step timings are measured under load and read high.\n",
+        "## {title} ({} seeds per variant)\n\nRuns on {threads} thread(s); with more than one, step timings are measured under load and read high.\n",
         seeds.len()
     );
-    for (variant, runs) in variants.iter().zip(run_all(&variants, seeds, threads)) {
+    for (variant, runs) in variants
+        .iter()
+        .zip(run_all(scenario_id, variants, seeds, threads))
+    {
         let n = runs.len().max(1) as f64;
         let _ = writeln!(out, "### {}\n", variant.name);
         let mut outcomes: BTreeMap<String, u32> = BTreeMap::new();
@@ -277,10 +345,35 @@ pub fn format_report(seeds: &[u32], threads: Option<usize>) -> String {
         }
         let _ = writeln!(
             out,
-            "- Melee strikes {:.1}. Native step mean {:.1} ms, worst {:.1} ms.\n",
+            "- Melee strikes {:.1}. Native step mean {:.2} ms, worst {:.2} ms.\n",
             mean(&|r| r.melee_strikes as f64),
             mean(&|r| r.mean_step_ms),
             runs.iter().map(|r| r.worst_step_ms).fold(0.0, f64::max)
+        );
+    }
+}
+
+/// `threads`: worker count; `None` uses every available core.
+pub fn format_report(seeds: &[u32], threads: Option<usize>, target: ReportTarget) -> String {
+    let mut out = String::new();
+    if matches!(target, ReportTarget::BoisLeComte | ReportTarget::All) {
+        format_section(
+            &mut out,
+            "Bois-le-Comte, 22 August 1914",
+            "bois-le-comte-1914",
+            &bois_le_comte_variants(),
+            seeds,
+            threads,
+        );
+    }
+    if matches!(target, ReportTarget::Encounter | ReportTarget::All) {
+        format_section(
+            &mut out,
+            "Vaux-sur-Semois, 22 August 1914 (Encounter)",
+            "encounter-1914",
+            &encounter_variants(),
+            seeds,
+            threads,
         );
     }
     out

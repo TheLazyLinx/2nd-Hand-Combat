@@ -15,6 +15,7 @@ pub(crate) struct ItemId(pub(crate) usize);
 
 pub(crate) const ITEM_RIFLE: ItemId = ItemId(0);
 pub(crate) const ITEM_RIFLE_AMMO: ItemId = ItemId(1);
+#[cfg(test)]
 pub(crate) const ITEM_FRAG_GRENADE: ItemId = ItemId(2);
 pub(crate) const ITEM_ENTRENCHING_TOOL: ItemId = ItemId(3);
 pub(crate) const ITEM_MEDICAL_SUPPLY: ItemId = ItemId(4);
@@ -55,7 +56,7 @@ const ITEM_SPEC_RIFLE: ItemSpec = ItemSpec {
     volume: 6000,
     hands: 2,
     weapon: Some(WEAPON_RIFLE),
-    length_mm: 1250,
+    length_mm: 1303,
     width_mm: 130,
 };
 const ITEM_SPEC_RIFLE_AMMO: ItemSpec = ItemSpec {
@@ -900,11 +901,11 @@ mod tests {
         let mut inv = Inventory::default_infantry();
         assert_eq!(
             (inv.snapshot().weight_grams, inv.snapshot().stowed_volume_ml),
-            (10140, 7000)
+            (9340, 6200)
         );
         inv.use_item("water").unwrap();
         let after = inv.snapshot();
-        assert_eq!((after.weight_grams, after.stowed_volume_ml), (9640, 6500));
+        assert_eq!((after.weight_grams, after.stowed_volume_ml), (8840, 5700));
         assert_eq!((after.left_hand, after.right_hand), (Some(1), Some(1)));
         assert_eq!(inv.count("water"), 1);
         assert_eq!(after.uses[0].count, 1);

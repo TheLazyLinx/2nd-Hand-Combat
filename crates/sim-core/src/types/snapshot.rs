@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{InventorySnapshot, Point, Surface, Sustainment};
+use super::{Formation, InventorySnapshot, OfficerSnapshot, Point, Surface, Sustainment};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
@@ -105,6 +105,9 @@ pub enum Viewer {
     #[serde(rename_all = "camelCase")]
     #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
     Group { group_id: u32 },
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    Commander { unit_id: u32 },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -196,6 +199,8 @@ pub enum ResultReason {
     Stopped,
     // No hostile pair remains among factions with combat-effective units (ADR 0014).
     Rout,
+    // One faction captured all objective zones or held more at time limit (ADR 0020).
+    Objective,
 }
 
 impl ResultReason {
@@ -206,6 +211,7 @@ impl ResultReason {
             Self::Timeout => "timeout",
             Self::Stopped => "stopped",
             Self::Rout => "rout",
+            Self::Objective => "objective",
         }
     }
 }
@@ -257,6 +263,31 @@ pub struct ImpactEvent {
     pub friendly_fire: bool,
 }
 
+/// Group-level presentation cue for formations, reorganization inertia, and active volleys (ADR 0018 §8).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct GroupSnapshot {
+    pub group_id: u32,
+    pub formation: Formation,
+    pub heading_rad: f64,
+    pub leader_id: Option<u32>,
+    pub reorganizing: bool,
+    pub volley_active: bool,
+}
+
+/// Live or fog-filtered status of one territorial objective zone (ADR 0020 §5).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectiveZoneSnapshot {
+    pub id: u32,
+    pub owner: Option<u32>,
+    pub capturing_faction: Option<u32>,
+    pub progress: f64,
+    pub contested: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -268,6 +299,13 @@ pub struct Snapshot {
     pub impacts: Vec<ImpactEvent>,
     #[serde(default)]
     pub viewer_contacts: Vec<ViewerContact>,
+    #[serde(default)]
+    pub groups: Vec<GroupSnapshot>,
+    #[serde(default)]
+    pub objectives: Vec<ObjectiveZoneSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub officer: Option<OfficerSnapshot>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

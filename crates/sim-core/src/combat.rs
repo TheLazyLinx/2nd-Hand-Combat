@@ -2,9 +2,9 @@
 //! dispersed grenade blasts, impact event recording, and simultaneous damage.
 
 use crate::{
-    ballistics::{self, ShotParams},
+    aim::{self, FireContext, FireRequest},
     battle::StepTimer,
-    consumables, dispersion,
+    consumables,
     item_actions::Action,
     morale::{self, events::SuppressionPads},
     perception,
@@ -53,6 +53,7 @@ pub(crate) fn execute_recording(
         pads,
         None,
         melee_radius,
+        None,
         &mut crate::battle::NoopTimer,
     );
 }
@@ -88,6 +89,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     pads: SuppressionPads,
     morale: Option<&mut crate::morale::MoraleSystem>,
     melee_radius: f64,
+    formations: Option<&mut crate::formations::FormationSystem>,
     timer: &mut T,
 ) {
     let mut near_misses = Vec::new();
@@ -136,7 +138,20 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         }
         crate::melee::update_contacts(units, spatial, terrain, melee_radius, tick, moved);
     }
-    let actions = crate::item_actions::select(units, spatial, terrain, tick, observations);
+    let fire_permissions = if let Some(f) = formations {
+        f.step_pre_combat(units, spatial, terrain, observations, tick);
+        f.fire_permissions()
+    } else {
+        &[]
+    };
+    let actions = crate::item_actions::select(
+        units,
+        spatial,
+        terrain,
+        tick,
+        observations,
+        fire_permissions,
+    );
     timer.mark_item_actions();
     let mut damage = vec![0.0; units.len()];
     // Heal amount per unit this tick (0.0 = none); legacy kits heal exactly `MEDICAL_HEAL`.
@@ -181,153 +196,51 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 target_idx,
                 moving_multiplier,
             }) => {
-                let aim_pos = units[target_idx].nav.position;
-                let shooter_pos = units[i].nav.position;
-                let shooter_id = units[i].placement.id;
-                let shooter_faction = units[i].placement.faction;
-                let marksmanship = units[i].def.marksmanship_moa;
-                let applied = units[i].inventory.use_item_by_id(item);
-                debug_assert!(
-                    applied.is_ok(),
-                    "selected grenade item should remain usable: {applied:?}"
+                consumables::execute_grenade(
+                    units,
+                    i,
+                    item,
+                    target_idx,
+                    moving_multiplier,
+                    spatial,
+                    terrain,
+                    rng,
+                    tick,
+                    pads,
+                    &mut suppression_scratch,
+                    &mut damage,
+                    impacts,
                 );
-                if applied.is_ok() {
-                    units[i].combat.set_attack_cooldown(
-                        (consumables::GRENADE_COOLDOWN_SECONDS / crate::definitions::STEP) as u32,
-                    );
-                    units[i].combat.revealed_until = tick + crate::definitions::REVEAL_TICKS;
-                    let sigma_ang = dispersion::total_sigma_rad(
-                        consumables::GRENADE_THROW_DISPERSION_MOA,
-                        marksmanship,
-                        morale::shooter_modifiers(&units[i], moving_multiplier, tick),
-                    );
-                    let landing = ballistics::grenade_landing(
-                        terrain,
-                        aim_pos,
-                        shooter_pos.distance(aim_pos),
-                        sigma_ang,
-                        rng,
-                    );
-                    let mut friendly_fire = false;
-                    spatial.query_radius(landing, consumables::BLAST_RADIUS, |victim| {
-                        let v_idx = victim.index();
-                        if victim.position.distance(landing) <= consumables::BLAST_RADIUS
-                            && ballistics::blast_reaches(
-                                terrain,
-                                landing,
-                                victim.position,
-                                units[v_idx].def,
-                            )
-                        {
-                            damage[v_idx] += consumables::GRENADE_DAMAGE;
-                            if !is_hostile(shooter_faction, victim.faction) {
-                                friendly_fire = true;
-                            }
-                        }
-                    });
-                    if pads.blast > 0.0 {
-                        morale::events::record_blast(
-                            units,
-                            spatial,
-                            terrain,
-                            landing,
-                            pads.blast,
-                            &mut suppression_scratch,
-                        );
-                    }
-                    impacts.push(ImpactEvent {
-                        tick,
-                        shooter_id,
-                        source: ImpactSource::Blast,
-                        origin: Some(shooter_pos),
-                        impact: landing,
-                        kind: ImpactKind::Blast,
-                        hit_unit_id: None,
-                        friendly_fire,
-                    });
-                }
             }
             Some(Action::Fire {
                 entry_id,
-                target_idx,
-                aim_height,
+                target,
                 moving_multiplier,
                 weapon,
+                degraded_self_defense,
             }) => {
-                let applied = crate::magazine::spend_round(&mut units[i], entry_id, weapon);
-                debug_assert!(
-                    applied.is_ok(),
-                    "selected ammunition should remain available: {applied:?}"
-                );
-                if applied.is_ok() {
-                    if crate::magazine::rounds_available(&units[i]) == 0 {
-                        units[i].needs_decision = true;
-                    }
-                    units[i].combat.shots += 1;
-                    units[i].combat.fire_target = Some((units[target_idx].placement.id, tick));
-                    // `cooldown_multiplier` is exactly 1.0 without morale (legacy-identical ticks).
-                    units[i].combat.set_weapon_cooldown(
+                aim::execute_fire(
+                    FireRequest {
+                        shooter_idx: i,
                         entry_id,
-                        (weapon.cooldown * morale::cooldown_multiplier(&units[i])
-                            / crate::definitions::STEP) as u32,
-                    );
-                    units[i].combat.revealed_until = tick + crate::definitions::REVEAL_TICKS;
-                    let sigma_rad = dispersion::total_sigma_rad(
-                        weapon.dispersion_moa,
-                        units[i].def.marksmanship_moa,
-                        morale::shooter_modifiers(&units[i], moving_multiplier, tick),
-                    );
-                    let trace = ballistics::trace_shot(
+                        target,
+                        moving_multiplier,
+                        weapon,
+                        degraded_self_defense,
+                    },
+                    &mut FireContext {
                         units,
                         spatial,
                         terrain,
-                        ShotParams {
-                            shooter_idx: i,
-                            aim_pos: units[target_idx].nav.position,
-                            aim_height,
-                            max_range: weapon.max_range,
-                            sigma_rad,
-                            suppression_pad: pads.shot,
-                        },
                         rng,
-                        &mut near_misses,
-                    );
-                    if pads.shot > 0.0 {
-                        morale::events::record_shot(
-                            units,
-                            spatial,
-                            terrain,
-                            i,
-                            &trace,
-                            &near_misses,
-                            pads.shot,
-                            &mut suppression_scratch,
-                        );
-                    }
-                    let (hit_unit_id, friendly_fire) = if let Some(victim_idx) = trace.hit_unit_idx
-                    {
-                        damage[victim_idx] += weapon.damage;
-                        (
-                            Some(units[victim_idx].placement.id),
-                            !is_hostile(
-                                units[i].placement.faction,
-                                units[victim_idx].placement.faction,
-                            ),
-                        )
-                    } else {
-                        (None, false)
-                    };
-                    impacts.push(ImpactEvent {
                         tick,
-                        shooter_id: units[i].placement.id,
-                        source: ImpactSource::Shot,
-                        origin: Some(units[i].nav.position),
-                        impact: trace.impact,
-                        kind: trace.kind,
-                        hit_unit_id,
-                        friendly_fire,
-                    });
-                }
+                        pads,
+                        near_misses: &mut near_misses,
+                        suppression_scratch: &mut suppression_scratch,
+                        damage: &mut damage,
+                        impacts,
+                    },
+                );
             }
             Some(Action::DrawBlade(blade)) => {
                 crate::melee::start_drawing(&mut units[i], blade, tick);
@@ -399,6 +312,37 @@ mod tests {
         unit.perception.target = Some(if id == 1 { 2 } else { 1 });
         unit
     }
+    /// Explicit grenade-carrying fixture preserving grenade-action tests after generic infantry
+    /// dropped default grenades (Sprint E Phase 21a, decision E9).
+    fn soldier_with_grenades(id: u32, x: f64) -> Unit {
+        let e = |item_id: &str, quantity: u32| LoadoutEntry {
+            item_id: item_id.into(),
+            quantity,
+        };
+        let mut unit = Unit::new(UnitPlacement {
+            id,
+            faction: id - 1,
+            definition_id: "infantry".into(),
+            position: Point { x, y: 2.5 },
+            doctrine: catalog().default_doctrine.into(),
+            group: None,
+            loadout: Some(UnitLoadout::Inline {
+                entries: vec![
+                    e("rifle", 1),
+                    e("rifle-ammo", 60),
+                    e("bayonet", 1),
+                    e("frag-grenade", 2),
+                    e("entrenching-tool", 1),
+                    e("medical-supply", 2),
+                    e("ration", 2),
+                    e("water", 2),
+                ],
+            }),
+        });
+        unit.combat.behavior = Behavior::Engaging;
+        unit.perception.target = Some(if id == 1 { 2 } else { 1 });
+        unit
+    }
     #[test]
     fn firing_reveal_does_not_change_other_shooters_visibility_in_the_same_tick() {
         let mut map = ArenaMap::flat(120, 6);
@@ -464,15 +408,19 @@ mod tests {
     #[test]
     fn grenade_cluster_damages_visible_enemies_and_spends_one() {
         let map = ArenaMap::flat(16, 6);
-        let mut units = vec![soldier(1, 2.5), soldier(2, 6.5), soldier(3, 7.0)];
+        let mut units = vec![
+            soldier_with_grenades(1, 2.5),
+            soldier(2, 6.5),
+            soldier(3, 7.0),
+        ];
         units[2].placement.faction = 1;
         units[1].combat.set_attack_cooldown(10);
         units[2].combat.set_attack_cooldown(10);
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].inventory.count("frag-grenade"), 1);
         assert_eq!((units[1].vitals.hp, units[2].vitals.hp), (60.0, 60.0));
-        assert_eq!(units[0].inventory.count("rifle-ammo"), 55);
-        assert_eq!(units[0].combat.weapons[0].loaded, 5);
+        assert_eq!(units[0].inventory.count("rifle-ammo"), 52);
+        assert_eq!(units[0].combat.weapons[0].loaded, 8);
     }
     #[test]
     fn dead_soldier_neither_progresses_needs_nor_consumes_supplies() {
@@ -498,7 +446,7 @@ mod tests {
     fn grenade_safety_checks_all_allies_even_when_cluster_exists() {
         let map = ArenaMap::flat(16, 6);
         let mut units = vec![
-            soldier(1, 2.5),
+            soldier_with_grenades(1, 2.5),
             soldier(2, 6.5),
             soldier(3, 7.0),
             soldier(4, 7.5),
@@ -511,8 +459,8 @@ mod tests {
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].inventory.count("frag-grenade"), 2);
         assert_eq!(units[0].combat.shots, 1);
-        assert_eq!(units[0].combat.weapons[0].loaded, 4);
-        assert_eq!(units[0].inventory.count("rifle-ammo"), 55);
+        assert_eq!(units[0].combat.weapons[0].loaded, 7);
+        assert_eq!(units[0].inventory.count("rifle-ammo"), 52);
     }
     #[test]
     fn needs_action_precedes_a_valid_shot() {
@@ -568,7 +516,11 @@ mod tests {
             height: 1,
             height_metres: 2.4,
         });
-        let mut units = vec![soldier(1, 2.5), soldier(2, 6.9), soldier(3, 8.1)];
+        let mut units = vec![
+            soldier_with_grenades(1, 2.5),
+            soldier(2, 6.9),
+            soldier(3, 8.1),
+        ];
         units[2].placement.faction = 1;
         units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
         units[1].combat.set_attack_cooldown(10);
@@ -690,7 +642,7 @@ mod tests {
     #[test]
     fn grenade_and_rifle_resolve_simultaneously() {
         let map = ArenaMap::flat(16, 6);
-        let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
+        let mut units = vec![soldier_with_grenades(1, 2.5), soldier(2, 6.5)];
         units[0].vitals.hp = 20.0;
         units[1].vitals.hp = 40.0;
         units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
@@ -709,7 +661,7 @@ mod tests {
             Behavior::Investigating,
         ] {
             // Default off: neither rifle nor grenade attacks while moving.
-            let mut off = vec![soldier(1, 2.5), soldier(2, 6.5)];
+            let mut off = vec![soldier_with_grenades(1, 2.5), soldier(2, 6.5)];
             off[0].combat.behavior = behavior.clone();
             off[0].doctrine.fire_while_moving = false;
             off[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
@@ -723,7 +675,7 @@ mod tests {
             );
 
             // Enabled: throws grenade when policy matches, or fires rifle when grenades disabled.
-            let mut on_grenade = vec![soldier(1, 2.5), soldier(2, 6.5)];
+            let mut on_grenade = vec![soldier_with_grenades(1, 2.5), soldier(2, 6.5)];
             on_grenade[0].combat.behavior = behavior.clone();
             on_grenade[0].doctrine.fire_while_moving = true;
             on_grenade[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;

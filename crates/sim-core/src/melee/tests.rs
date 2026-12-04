@@ -101,6 +101,8 @@ fn battle(width: u32, seed: u32, groups: Vec<GroupDefinition>, soldiers: Vec<Sol
                 loadout: s.loadout,
             })
             .collect(),
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     })
     .unwrap()
@@ -560,6 +562,8 @@ fn solid_wall_blocks_melee_while_short_wall_and_open_gap_allow_standing_reach() 
                     }),
                 },
             ],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(30.0),
         })
         .unwrap()
@@ -711,6 +715,8 @@ fn broken_soldier_newly_contacted_on_movement_surrenders_without_attacking() {
                 loadout: s.loadout,
             })
             .collect(),
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     })
     .unwrap();

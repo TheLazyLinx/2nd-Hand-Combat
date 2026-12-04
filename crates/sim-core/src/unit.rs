@@ -309,6 +309,8 @@ pub(crate) struct CombatState {
     pub sheathing_blade: Option<(ItemId, u32)>,
     /// Unit ID of the last target fired at and the tick of that shot (`maxShootersPerTarget`).
     pub fire_target: Option<(u32, u32)>,
+    /// Active explicit beaten-zone fire order `(center, radius)` (ADR 0019, ADR 0021).
+    pub beaten_zone_order: Option<(Point, f64)>,
 }
 
 impl CombatState {
@@ -337,6 +339,7 @@ impl CombatState {
             blade: None,
             sheathing_blade: None,
             fire_target: None,
+            beaten_zone_order: None,
         }
     }
 
@@ -404,6 +407,8 @@ pub(crate) struct Unit {
     pub morale: Option<MoraleState>,
     /// Close-combat state (ADR 0015); stays default for units that never strike.
     pub melee: MeleeState,
+    /// Transient local physical combat noise (`0.0..=100.0`) attenuating voice range (ADR 0021).
+    pub local_noise: f64,
 }
 
 impl Unit {
@@ -609,6 +614,7 @@ impl Unit {
             needs_decision: true,
             morale: def.morale.map(MoraleState::new),
             melee: MeleeState::default(),
+            local_noise: 0.0,
         };
         crate::magazine::fill_at_start(&mut unit);
         Ok(unit)

@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 2 December 2026). Phases 0–12, Sprint D Phases 13–19, and the 1 December review remediation (including ADR 0012 §4 coarse height bounds) are complete; 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md), [docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), and [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 4 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation (including ADR 0012 §4 coarse height bounds), and Sprint E Phases 20–24 (Officer Mode v1 + consolidated schema v6 bump, Checkpoint 2 approved 4 December 2026) are complete; Phases 25–26 are next; 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md), [docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), and [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -434,11 +434,111 @@ Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and defe
 
 ---
 
+## Sprint E — 1914 Command & Cohesion (Complete — 4 December 2026)
+
+The full plan and checklists live in [docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md) and [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md).
+
+### Sprint E Phase 20 — Decision records & opening baselines (Complete — 3 December 2026)
+
+- [x] Authored [ADR 0018](docs/decisions/0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0019](docs/decisions/0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0020](docs/decisions/0020-objective-zones-and-territorial-victory.md), and [ADR 0021](docs/decisions/0021-officer-mode-v1-and-voice-attenuation.md), registered as **Accepted** in [docs/decisions/README.md](docs/decisions/README.md).
+- [x] Re-ran native `sim-bench report1914` (`--seeds 10` parallel + `--seeds 3 --threads 1` unloaded) and added a real desktop Chromium WASM `@stress` benchmark for *Bois-le-Comte, 22 August 1914* in `tests/browser/skirmish.spec.ts`.
+- [x] Added the controlled **Lebel Mle 1886 vs. Gewehr 98** platoon study (`sim-bench rifle-study`, `crates/sim-bench/src/rifle_study.rs`) and recorded the pre-volley 100-seed results across 5 range/cover profiles below.
+- [x] **Approved (3 December 2026):** ADRs 0018–0021 and the consolidated schema v6 field set (bumped once at end of Phase 24).
+
+#### Post-Dec 1 *Bois-le-Comte, 22 August 1914* baseline (`sim-bench report1914`, 3 December 2026)
+
+10 seeds per variant (all 50 runs end by `Rout`, zero panics), plus unloaded single-threaded native step latency (`--seeds 3 --threads 1`):
+
+| Variant | France / Germany wins | Mean length | Casualties FR / DE | Fled FR / DE | Charges / melee | Unloaded native step mean / worst (ms) |
+| --- | --- | ---: | --- | --- | --- | --- |
+| As authored (charge 70 m, fastest) | 7 / 3 | 58 s | 18.6 / 13.1 | 10.5 / 0.9 | 0 / 0 | 7.3 / 36.9 |
+| French charge 80 m | 7 / 3 | 58 s | 18.6 / 13.1 | 10.5 / 0.9 | 0 / 0 | 8.3 / 54.1 |
+| French charge 30 m | 7 / 3 | 58 s | 18.6 / 13.1 | 10.5 / 0.9 | 0 / 0 | 8.4 / 54.9 |
+| No fire spreading (both sides) | 3 / 7 | 43 s | 21.5 / 6.7 | 6.3 / 0.2 | 0 / 0 | 9.0 / 68.6 |
+| No fire base (all French advance firing) | 2 / 8 | 33 s | 17.2 / 9.3 | 0.1 / 0.0 | 0 / 0 | 11.8 / 42.0 |
+
+Unloaded native step time improved ~4–5× from the 29 November Phase 17 measurement (37–48 ms mean / 204–264 ms worst → **7.3–11.8 ms mean / 36.9–68.6 ms worst**). Both doctrine contrasts remain sharp (fire base: 7/10 vs 2/10 French wins; fire spreading: 7/10 vs 3/10 French wins).
+
+**Real desktop Chromium WASM (*Bois-le-Comte*, seed 22, 82 units, compact snapshots, 12 s real-time window):** `272` ticks (`13.6 s` sim time, **`19.9` ticks/s** — full 20 Hz real time), step mean **`17.51 ms`**, p95 **`32.80 ms`**, p99 **`38.40 ms`**, worst batch **`64.00 ms`** (`< 250 ms` ADR 0001 hard ceiling), **`0`** behind-real-time events, main-thread frame p95 **`50.0 ms`**, max **`150.0 ms`**.
+
+#### Controlled Platoon Rifle Study (Pre-Volley): Lebel Mle 1886 vs. Gewehr 98 (`sim-bench rifle-study --seeds 100`)
+
+24 v 24 stationary (`Hold`, 3 squads of 8) using identical `de-infantry-1914` specs (identical conspicuity `1.0`, morale, marksmanship, and doctrine) with only rifle/ammo/bayonet loadouts swapped, alternating west/east placement and faction IDs on odd/even seeds (500 battles total):
+
+| Profile | Lebel / G98 / Draw | Mean length (s) | Shots Lebel / G98 | RPM / eff Lebel / G98 | Casualties Lebel / G98 | Pinned-s Lebel / G98 | Reasons |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| `100 m open` | 17 / 83 / 0 | 6.1 | 37.6 / 49.1 | 20.56 / 22.91 | 9.4 / 4.2 | 18 / 17 | Rout:100 |
+| `200 m open` | 27 / 73 / 0 | 17.0 | 79.1 / 99.5 | 15.52 / 17.51 | 8.2 / 4.9 | 87 / 69 | Rout:100 |
+| `275 m open` | 40 / 60 / 0 | 26.0 | 122.0 / 137.4 | 14.93 / 15.76 | 6.6 / 5.4 | 126 / 99 | Rout:100 |
+| `200 m low-wall cover` | 34 / 66 / 0 | 25.7 | 116.1 / 139.3 | 15.24 / 16.42 | 8.6 / 5.6 | 71 / 54 | Rout:100 |
+| `275 m low-wall cover` | 43 / 57 / 0 | 44.5 | 201.5 / 223.3 | 14.21 / 15.47 | 7.3 / 6.4 | 112 / 90 | Rout:100 |
+
+Observations: Gewehr 98 wins across every range (`57%–83%`) with consistently higher effective RPM and fewer casualties/pinned soldier-seconds. At short range (`100 m`, `6.1 s`), its faster `3.0 s` bolt cycle vs. the Lebel's `3.5 s` dominates before any reload occurs (`83%`). At `26–44 s` (`200–275 m`), the Lebel's 8-round tube narrows the margin (`40%–43%`) while Gewehr 98 soldiers pause for their first 5-round clip reload, though Gewehr 98 still leads in sustained fire rate (`15.47` vs `14.21` RPM at `275 m low-wall cover`) once the Lebel empties its tube into single-cartridge reloading.
+
+### Sprint E Phase 21 & Phase 22 — Baseline, beaten-zone fire, and 1914 squad formations (Complete — 3 December 2026)
+
+- [x] **Phase 21a (Checkpoints 3 & 4 approved 3 December 2026):** Replaced generic `infantry` / `rifle` with the Lebel-style baseline (8-round per-round tube, 3.5 s cycle, bayonet, no default grenades; grenades preserved via custom scenario loadouts), refreshed `crates/sim-bench/fingerprints.json`, and fixed survivorship bias in `protected_route_reduces_exposed_advancing_ticks_across_seeds`.
+- [x] **Phase 21b (ADR 0019):** Added `crates/sim-core/src/aim/{mod.rs, safety.rs, tests.rs}` for beaten-zone fire (`AimTarget::BeatenZone`), zero-leak `fire_at_suspected`, strong known-friendly zone/corridor/overhead reticence with fog-of-war blue-on-blue, and the `FireCompliance` seam; Phase 21a fingerprints remained bit-identical.
+- [x] **Phase 22 (ADR 0018):** Added `crates/sim-core/src/formations/{mod.rs, slots.rs, volley.rs, tests.rs}` (`Loose`, single-rank `Line` resolving Open Question 2, `SkirmishLine`, `Column` with `1.10×` road bonus), leader pacing & follower catch-up, `formation_over_cover`, synchronized `Volley` fire (for direct and beaten-zone fire), `Initiative::Low` stalls & 4 s leader succession hesitation, deployment/wheeling inertia (`reorg_until_tick`), `GroupSnapshot` viewer-filtered cues, and 5 curated `Catalog.doctrine_presets` wired into Skirmish (`SquadDoctrineFields.svelte`).
+
+#### Controlled Platoon Rifle Study (Post-Volley): Lebel Mle 1886 vs. Gewehr 98 (`sim-bench rifle-study --seeds 100 --volley`)
+
+Identical 24 v 24 setup (500 battles in `54.1 s` on 16 threads) with `FireDiscipline::Volley` enabled on both platoons:
+
+| Profile | Lebel / G98 / Draw (`AtWill` → `Volley`) | Mean length (s) | Shots Lebel / G98 | RPM / eff Lebel / G98 | Casualties Lebel / G98 | Pinned-s Lebel / G98 | Reasons |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| `100 m open` | 17/83 → **9 / 91 / 0** | 8.2 | 34.5 / 51.8 | 14.56 / 18.41 | 11.2 / 4.6 | 13 / 10 | Rout:100 |
+| `200 m open` | 27/73 → **26 / 74 / 0** | 18.1 | 72.8 / 95.5 | 13.02 / 14.93 | 8.4 / 4.6 | 74 / 54 | Rout:100 |
+| `275 m open` | 40/60 → **54 / 46 / 0** | 29.9 | 131.3 / 134.0 | 13.12 / 13.32 | 6.3 / 6.6 | 108 / 89 | Rout:100 |
+| `200 m low-wall cover` | 34/66 → **34 / 66 / 0** | 28.7 | 110.7 / 133.5 | 13.18 / 14.11 | 8.7 / 6.0 | 56 / 40 | Rout:100 |
+| `275 m low-wall cover` | 43/57 → **39 / 61 / 0** | 52.7 | 205.2 / 222.9 | 12.36 / 13.15 | 7.7 / 6.9 | 96 / 83 | Rout:100 |
+
+Observations: Synchronized `Volley` fire lowers sustained RPM across every range (`20.56 → 14.56` Lebel / `22.91 → 18.41` G98 at `100 m`) and extends engagements. At `100 m open` (`8.2 s`), Gewehr 98's dominance rises (`83% → 91%`) because its `3.0 s` bolt cycle releases Volley #2 `0.5 s` before the Lebel's `3.5 s` cycle. At `275 m open` (`29.9 s`), however, synchronized volleys cause Gewehr 98 squads to hit their 5-round clip reload together while the Lebel's 8-round tube keeps firing rounds 6–8, flipping the matchup from `40/60` to **`54/46`** for the Lebel. In longer `275 m low-wall cover` fights (`52.7 s`), once the Lebel tube runs dry into `2.0 s`/round reloading, Gewehr 98's stripper clip reclaims the lead (`61/39`).
+
+- [x] **Phase 23 (ADR 0020 & ADR 0021 Part A — Checkpoint 3 approved 4 December 2026):** Added territorial objective zones (`crates/sim-core/src/objectives/{mod.rs, validation.rs, tests.rs}`, `ResultReason::Objective`, fog-filtered `ObjectiveZoneSnapshot` on JSON & compact snapshots, `Results.svelte`) and physical combat noise / voice attenuation (`crates/sim-core/src/morale/noise.rs`, `effective_voice_range` shrinking up to 65% under gunfire across `sharing.rs`, `morale/system/inputs.rs`, `formations/{mod,volley}.rs`, and `aim/{mod,safety}.rs`). All 15 ungrouped `doctrine_suite` reference fingerprints remain bit-identical (`0` drift); on grouped *Bois-le-Comte, 22 August 1914* (`report1914 --seeds 10`), `as authored` shifts from France `7` / Germany `3` (58 s, FR Shaken 243 s) to France `4` / Germany `6` (61 s, FR Shaken 374 s) as gunfire narrows voice aura along the wider 12-man French escouades. Extracted `battle_tests.rs` from `battle.rs` (now 878 lines vs. 1,364 start; E13). Native `bench:rust:check`: all 13 scenarios + 384×256 analysis (`42.3 ms` mean / `68.4 ms` worst) PASS (`1914-fr48-vs-de32`: `3.334 ms` mean / `5.22 ms` worst).
+- [x] **Phase 24 (ADR 0021 Part B & schema v6 — Checkpoint 2 approved 4 December 2026):** Added `crates/sim-core/src/orders/{mod.rs, transport.rs, hierarchy.rs, intel.rs, directive.rs, tests.rs}` and `types/orders.rs` (zero-delay commander movement & squad follow, swappable voice/whistle/messenger delivery delay respecting gunfire noise, order injection before `morale::gate`, tick-stamped deterministic `order_log`, delayed Commander POV squad contact & objective reports in `fog.rs` and `objectives/mod.rs`, automatic 2IC handover with 4 s disruption lag), WASM/Worker tick-boundary `issueOrder` + Commander POV lock (`sim-wasm`, `worker.ts`, `client.ts`), `OfficerLayer` map overlay, and `03 Officer Mode` UI (`OfficerMode.svelte`, `OfficerCommandPanel.svelte`, `officer-mode.spec.ts`). Executed the single consolidated `schemaVersion` 5 → 6 bump (`types.ts`, `editor.ts`, `scenario-library.ts` in-memory `v1–v5 → v6` migration without rewriting stored IndexedDB records, `MAP_MAKER.md`), wired Map Maker authoring for doctrine presets, objective zones (`objective` tool & canvas gizmos), and Officer Mode defaults, and verified Rust + IndexedDB/Map Maker round-trips. Vanilla Skirmish has zero cost (`officer_mode: None`), all 15 `fingerprints.json` entries stay bit-identical, and unloaded `bench:rust:check` passes all 13 scenarios + 384×256 analysis (`45.3 ms` mean / `60.8 ms` worst; `1914-fr48-vs-de32`: `3.290 ms` mean / `7.13 ms` worst).
+- [x] **Phase 25 (Playback speed & on-map visual storytelling — 4 December 2026):** Added presentation-only tactical playback multipliers (`0.5×`, `1×`, `2×`, `4×`) with wall-clock pump compute clamping (`32 ms`), honest `behindRealTime` reporting, and optional presentation-only **Pause on first contact** in `apps/web/src/worker.ts`, `lib/client.ts`, `SkirmishActionBar.svelte`, `Skirmish.svelte`, and `OfficerMode.svelte` (never touching `Battle::step()`). Added `WasmBattle::groups_json` and `groups` on `CompactSnapshotView`; added procedural unit-role silhouettes (`apps/web/src/lib/renderer/unit-textures.ts`: rifleman, squad leader NCO chevron, commander star & double rim — zero new art assets), `apps/web/src/lib/renderer/tactical-layer.ts` (objective zone boundaries/tints/contested rings/live capture progress rings & bars, subtle squad cohesion links, formation facing chevrons, reorganization rings, synchronized volley cues), and 60 fps `OfficerLayer` tracking + maneuver/order arrow upgrades. Real-browser Playwright suite (`tests/browser/playback-and-overlays.spec.ts`, 3/3 pass) confirms bit-identical outcomes across `0.5×`, `1×`, and `4×`, clean auto-pause & resume on first contact (`@smoke`), and live canvas storytelling overlays with zero boundary violations.
+- [x] **Phase 26 (Flagship 1914 scenarios, benchmarks & docs — Complete 4 December 2026; Checkpoint 5 `MVP.md` approved & applied):**
+  - Upgraded *Bois-le-Comte, 22 August 1914* (`crates/sim-core/src/definitions/scenarios.rs`) with the `Bois-le-Comte Village Wall` territorial objective zone (`initial_owner: Some(1)`, `hold_seconds: 25`) and authentic August 1914 squad formations/volley fire (`1re`/`2e` French fire base & German Zug in `Line` + `Volley`; `3e`/`4e` French assault in `SkirmishLine`, `Initiative::Low`, `deployment_inertia: 1.0`).
+  - Authored *Vaux-sur-Semois, 22 August 1914 (Encounter)* (`crates/sim-core/src/definitions/encounter1914.rs`, `id: "encounter-1914"`, `384 × 256` m, 31 French vs. 31 German): twin `+2.2 m` hill crests screen both road columns in fog of war at tick 0 before they crest into the valley, pay `Column → SkirmishLine` deployment inertia, and contest the neutral `Vaux Bridge & Crossroads` objective (`hold_seconds: 30`). Playable in both Vanilla Doctrine Skirmish and Officer Mode v1.
+  - Module hygiene (E13): `battle.rs` **945** lines (down from 1,364), `combat.rs` **758** (down from 806), `item_actions.rs` **472** (down from 507); all new modules concise with header comments and zero boundary violations.
+
+#### Sprint E Final 1914 Scenario Reports (`sim-bench report1914 --seeds 10` + unloaded `--seeds 2 --threads 1`, 4 December 2026)
+
+**Upgraded *Bois-le-Comte, 22 August 1914* (49 FR vs. 33 DE, village-wall objective):**
+
+| Variant | France / Germany wins | Mean length | Casualties FR / DE | DE Pinned-s | Unloaded native step mean / worst (ms) |
+| --- | --- | ---: | --- | ---: | --- |
+| As authored (`1914 Fire Base Volley + Skirmish Line assault`) | 8 / 2 (Rout) | 80 s | 14.0 / 19.9 | 427 s | 4.88 / 30.59 |
+| Loose Skirmish control (no 1914 formations or volley) | 4 / 6 (Rout) | 62 s | 20.4 / 9.5 | 67 s | 6.39 / 33.56 |
+| French Close Order assault (`Line` + formation over cover) | 5 / 5 (Rout) | 93 s | 21.0 / 18.1 | 408 s | 3.51 / 28.29 |
+| No fire spreading (both sides) | 10 / 0 (Rout) | 73 s | 11.6 / 20.0 | 405 s | 4.55 / 33.15 |
+| No fire base (all French advance firing) | 8 / 2 (Rout) | 44 s | 10.0 / 18.3 | 229 s | 4.71 / 26.43 |
+
+**New *Vaux-sur-Semois, 22 August 1914 (Encounter)* (31 FR vs. 31 DE, neutral crossroads bridge objective):**
+
+| Variant | Outcomes (10 seeds) | Mean length | Casualties FR / DE | Chargers FR / DE (melee strikes) | Unloaded native step mean / worst (ms) |
+| --- | --- | ---: | --- | --- | --- |
+| As authored (`Column → SkirmishLine`, Low initiative) | FR Rout: 7, DE Rout: 3 | 347 s | 17.5 / 19.3 | 0.0 / 0.0 (0.0) | 8.66 / 92.43 |
+| Loose Skirmish control (High initiative, no inertia) | FR Objective: 4, FR Rout: 1, DE Rout: 3, Timeout: 2 | 500 s | 4.3 / 5.0 | 18.4 / 3.8 (7.1) | 32.23 / 632.18 |
+| French Loose vs. German 1914 Column/Volley | DE Rout: 7, Timeout: 3 | 650 s | 11.0 / 4.2 | 14.6 / 0.5 (0.0) | 15.05 / 497.45 |
+| Both sides Synchronized Volley | FR Rout: 5, DE Rout: 4, Timeout: 1 | 754 s | 18.6 / 19.1 | 0.0 / 0.0 (0.0) | 10.12 / 101.78 |
+
+Contrasts: On *Bois-le-Comte*, enabling 1914 Volley fire base + Skirmish Line flips the engagement from `4/6` (Loose) to `8/2` France and increases German pinned time `6.4×` (`67 → 427 s`), while forcing Close Order (`Line` + formation over cover) in the open costs France 7 extra casualties (`14.0 → 21.0`) and drops French wins to `5/5`. On *Vaux-sur-Semois*, Loose High-initiative troops rush the bridge to win `4` of `10` seeds by territorial `Objective` (with bayonet charges & melee), whereas pitting Loose French chargers against German 1914 Volley fire pins the French (`477` Pinned-s) for a `7–0` German victory (`3` timeouts). (Note: the Loose Skirmish bridge bottleneck spikes individual A* searches around the narrow parapets — noted as a Sprint F pathfinding profiling target; `as authored` stays at `8.66 ms` mean natively.)
+
+**Sprint E Final Unloaded Native Benchmark (`npm run bench:rust:check`, 4 December 2026):** All 13 scenarios and 384×256 Map Maker analysis (`54.4 ms` mean / `99.0 ms` worst, `<= 100 ms` gate) **PASS** (`training-fastest`: `0.217 / 1.54 ms`, `training-protected`: `0.370 / 4.32 ms`, `woodland-protected`: `0.314 / 17.24 ms`, `1914-fr48-vs-de32`: **`3.508 ms` mean / `7.42 ms` p99 / `8.29 ms` worst**, `0` steps > 50 ms, `ACCEPTED EXCEPTION <= 40 ms`). All 15 `crates/sim-bench/fingerprints.json` entries remain bit-identical to the approved Phase 21a baseline.
+
+**Sprint E Final Real Desktop Chromium WASM (`npm run verify`, 69/69 Playwright tests pass, 4 December 2026):**
+- Upgraded *Bois-le-Comte, 22 August 1914* (seed 22, 82 units, compact snapshots, 1914 formations/volley, objective zone, storytelling overlays): `272` ticks (`13.6 s` sim, **`19.9` ticks/s**), step mean **`9.61 ms`**, p95 **`16.90 ms`**, p99 **`19.15 ms`**, worst batch **`26.80 ms`** (`< 250 ms` ADR 0001 ceiling; down from `17.51 / 38.40 / 64.00 ms` in Phase 20), **`0`** behind-real-time events, frame p95 **`50.0 ms`**, max **`100.0 ms`**.
+- 16-unit `128 × 80` presets (`@stress`): `training` `0.90 / 8.10 ms`, `ridge` `1.18 / 12.90 ms`, `woodland` `1.03 / 5.50 ms` (`protected`: `1.14 / 11.50 ms`, `1.50 / 10.70 ms`, `2.02 / 23.00 ms`).
+
+---
+
 ## Upcoming Sprints (Planned — 2 December 2026)
 
 Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) (three modes on one deterministic engine — Vanilla Doctrine, Officer Mode, and later Soldier Mode — progressing chronologically from August 1914 toward modern warfare).
 
-- **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, planned):** Opening WASM baseline and Lebel vs. Gewehr 98 platoon reload study; new stripped-down generic infantry baseline (1914 French style) landed early so later fingerprints build on it; ground/beaten-zone/suspected fire with friendly-fire reticence; 1914 squad formations (`Loose`, `Line`, `Skirmish Line`, `Column`), volley fire, inertia/low initiative, and doctrine presets; objective zones and voice attenuation under fire (fingerprint approval required); **Officer Mode v1** (physical officer, click-move + follow distance, under-the-hood command delay at voice range or soldier running speed, delayed commander reports, tick-stamped order log, automatic 2IC handover, opt-in All-seeing setup toggle), followed by the single schema v6 bump; playback speed (`0.5×–4×`) and on-map visual storytelling; upgraded *Bois-le-Comte* + new 1914 Encounter scenario. Starts with Proposed ADRs 0018–0021 (Phase 20) for human approval.
+- **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, complete — 4 December 2026):** All seven phases implemented, verified, and documented.
 - **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), draft):** Crew-served heavy MGs on real mounts (German **MG 08** *Schlitten* sled and French **St-Étienne Mle 1907** tripod) with individual crewmen, mid-combat re-facing/re-crewing, malfunctions, and per-soldier training proficiency tags; two-layer **Wound & Combat Fitness** model (unified Condition 0–100 + discrete Injury States + hit zones); **Officer Mode v2** (experience-scaled order queues, Plan B/C conditionals, and early disobedience); wider France vs. Germany 1914 scenarios.
 
 ---

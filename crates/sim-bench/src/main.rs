@@ -1,4 +1,4 @@
-//! CLI entry point for `sim-bench` (`bench`, `report`, and `report1914` subcommands).
+//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, and `rifle-study` subcommands).
 
 use sim_bench::{
     bench::{
@@ -100,11 +100,46 @@ fn main() {
                 .find(|w| w[0] == "--threads")
                 .and_then(|w| w[1].parse::<usize>().ok())
                 .filter(|&n| n > 0);
-            print!("{}", sim_bench::report1914::format_report(&seeds, threads));
+            let target = match args
+                .windows(2)
+                .find(|w| w[0] == "--scenario")
+                .map(|w| w[1].as_str())
+            {
+                Some("bois-le-comte") => sim_bench::report1914::ReportTarget::BoisLeComte,
+                Some("encounter") => sim_bench::report1914::ReportTarget::Encounter,
+                _ => sim_bench::report1914::ReportTarget::All,
+            };
+            print!(
+                "{}",
+                sim_bench::report1914::format_report(&seeds, threads, target)
+            );
+        }
+        "rifle-study" => {
+            let seed_count = args
+                .windows(2)
+                .find(|w| w[0] == "--seeds")
+                .and_then(|w| w[1].parse::<u32>().ok())
+                .filter(|&n| n > 0)
+                .unwrap_or(100);
+            let seeds: Vec<u32> = (1..=seed_count).collect();
+            let threads = args
+                .windows(2)
+                .find(|w| w[0] == "--threads")
+                .and_then(|w| w[1].parse::<usize>().ok())
+                .filter(|&n| n > 0);
+            let discipline = if args.iter().any(|a| a == "--volley") {
+                sim_core::FireDiscipline::Volley
+            } else {
+                sim_core::FireDiscipline::AtWill
+            };
+            print!(
+                "{}",
+                sim_bench::rifle_study::format_study(&seeds, threads, discipline)
+            );
         }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N]"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|all]\n  sim-bench rifle-study [--seeds N] [--threads N] [--volley]"
             );
             std::process::exit(2);
         }

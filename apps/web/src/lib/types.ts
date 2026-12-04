@@ -3,7 +3,11 @@
 import type {
   BattleResult,
   Catalog,
+  GroupSnapshot,
   ImpactEvent,
+  ObjectiveZoneSnapshot,
+  OfficerSnapshot,
+  OrderInput,
   Scenario,
   ScenarioAnalysis,
   Snapshot,
@@ -16,9 +20,12 @@ import type {
 
 export type * from '../generated/sim-types';
 
+/** Worker presentation playback multiplier (E10: never alters fixed simulation steps). */
+export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
+
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 5;
+  schemaVersion: 6;
   name: string;
   description: string;
   scenario: Scenario;
@@ -28,8 +35,19 @@ export type WorkerCommand =
   | { type: 'initialize' }
   | { type: 'analyze'; requestId: number; revision: number; scenario: Scenario }
   | { type: 'validate'; requestId: number; scenario: Scenario; forStart: boolean }
-  | { type: 'start'; battleId: number; scenario: Scenario; compact?: boolean; viewer?: Viewer }
+  | {
+      type: 'start';
+      battleId: number;
+      scenario: Scenario;
+      compact?: boolean;
+      viewer?: Viewer;
+      speed?: PlaybackSpeed;
+      pauseOnContact?: boolean;
+    }
   | { type: 'setViewer'; battleId: number; viewer: Viewer }
+  | { type: 'setSpeed'; battleId: number; speed: PlaybackSpeed }
+  | { type: 'setPauseOnContact'; battleId: number; enabled: boolean }
+  | { type: 'issueOrder'; requestId: number; battleId: number; order: OrderInput }
   | { type: 'inspect'; battleId: number; unitId: number | null }
   | { type: 'pause' | 'resume' | 'stop' | 'reset'; battleId: number };
 
@@ -54,13 +72,17 @@ export type WorkerReply =
       result: BattleResult | null;
       impacts: ImpactEvent[];
       viewerContacts: ViewerContact[];
+      groups: GroupSnapshot[];
+      objectives: ObjectiveZoneSnapshot[];
+      officer: OfficerSnapshot | null;
       inspectedInventory: UnitInventoryUpdate | null;
       inspectedContacts: UnitContactsUpdate | null;
       stepTiming?: WorkerStepTiming;
     }
+  | { type: 'orderIssued'; requestId: number; battleId: number; seq: number }
   | { type: 'unitInventory'; battleId: number; update: UnitInventoryUpdate }
   | { type: 'unitContacts'; battleId: number; update: UnitContactsUpdate }
   | { type: 'performance'; battleId: number; behindRealTime: boolean }
-  | { type: 'state'; battleId: number; state: 'running' | 'paused' | 'setup' }
+  | { type: 'state'; battleId: number; state: 'running' | 'paused' | 'setup'; reason?: 'contact' }
   | { type: 'result'; battleId: number; result: BattleResult }
   | { type: 'error'; battleId?: number; requestId?: number; message: string };

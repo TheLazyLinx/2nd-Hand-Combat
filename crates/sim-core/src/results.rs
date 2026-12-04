@@ -2,14 +2,15 @@
 //!
 //! Invariant: a battle ends when no faction has a living unit (`simultaneous_elimination`), when
 //! no two factions with living units remain hostile (`elimination`), when no two factions with
-//! combat-effective units remain hostile (`rout`, ADR 0014), when `time_limit` is met
-//! (`timeout`), or when ended explicitly by the player (`stopped`).
+//! combat-effective units remain hostile (`rout`, ADR 0014), when one faction secures territorial
+//! objectives (`objective`, ADR 0020), when `time_limit` is met (`timeout`), or when ended
+//! explicitly by the player (`stopped`).
 //!
 //! Survivors are alive, present, and not surrendered; casualties are killed plus surrendered;
 //! fled units are counted separately. Without morale every survivor is combat-effective, so
 //! `rout` can never fire for legacy units.
 
-use crate::{types::*, unit::Unit};
+use crate::{objectives::ObjectiveSystem, types::*, unit::Unit};
 
 fn count(units: &[Unit], faction: u32, pred: impl Fn(&Unit) -> bool) -> usize {
     units
@@ -48,7 +49,12 @@ fn hostile_pair(scenario: &Scenario, factions: &[u32]) -> bool {
         .any(|(i, &a)| factions[i + 1..].iter().any(|&b| scenario.is_hostile(a, b)))
 }
 
-pub(crate) fn evaluate(scenario: &Scenario, units: &[Unit], tick: u32) -> Option<BattleResult> {
+pub(crate) fn evaluate(
+    scenario: &Scenario,
+    units: &[Unit],
+    objectives: &ObjectiveSystem,
+    tick: u32,
+) -> Option<BattleResult> {
     let factions = faction_results(scenario, units);
     // Elimination counts every living unit, including fled and surrendered ones, so a side that
     // ran or gave up loses by `rout`, not `elimination`. Without morale, living == effective.
@@ -65,31 +71,40 @@ pub(crate) fn evaluate(scenario: &Scenario, units: &[Unit], tick: u32) -> Option
         .map(|f| f.id)
         .collect();
     let elapsed = tick as f64 * crate::definitions::STEP;
-    let reason = if surviving_factions.is_empty() {
-        Some(ResultReason::SimultaneousElimination)
+    let (reason, explicit_winner) = if surviving_factions.is_empty() {
+        (ResultReason::SimultaneousElimination, None)
     } else if !hostile_pair(scenario, &surviving_factions)
         && surviving_factions
             .iter()
             .any(|f| effective_factions.contains(f))
     {
-        Some(ResultReason::Elimination)
+        (ResultReason::Elimination, None)
     } else if !hostile_pair(scenario, &effective_factions) {
-        Some(ResultReason::Rout)
+        (ResultReason::Rout, None)
+    } else if let Some(winner) = objectives.immediate_winner() {
+        (ResultReason::Objective, Some(winner))
     } else if scenario.time_limit.is_some_and(|limit| elapsed >= limit) {
-        Some(ResultReason::Timeout)
+        if let Some(winner) = objectives.timeout_winner(scenario) {
+            (ResultReason::Objective, Some(winner))
+        } else {
+            (ResultReason::Timeout, None)
+        }
     } else {
-        None
+        return None;
     };
-    let reason = reason?;
-    let deciding = if reason == ResultReason::Rout {
-        &effective_factions
+    let winner = if reason == ResultReason::Objective {
+        explicit_winner
     } else {
-        &surviving_factions
-    };
-    let winner = if deciding.len() == 1 {
-        Some(deciding[0])
-    } else {
-        None
+        let deciding = if reason == ResultReason::Rout {
+            &effective_factions
+        } else {
+            &surviving_factions
+        };
+        if deciding.len() == 1 {
+            Some(deciding[0])
+        } else {
+            None
+        }
     };
     Some(BattleResult {
         winner,

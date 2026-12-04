@@ -14,10 +14,19 @@ import type {
 } from './types';
 
 export type EditorTool =
-  'surface' | 'raise' | 'lower' | 'set' | 'smooth' | 'obstacle' | 'select' | 'patrol' | 'soldier';
+  | 'surface'
+  | 'raise'
+  | 'lower'
+  | 'set'
+  | 'smooth'
+  | 'obstacle'
+  | 'select'
+  | 'patrol'
+  | 'soldier'
+  | 'objective';
 
 export type EditorSelection = {
-  kind: 'unit' | 'obstacle' | 'patrol' | 'group' | 'faction';
+  kind: 'unit' | 'obstacle' | 'patrol' | 'group' | 'faction' | 'objective';
   index: number;
 };
 
@@ -73,7 +82,7 @@ export function presetDocument(
 ): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 5,
+    schemaVersion: 6,
     name: preset.name,
     description: preset.description,
     scenario: copy(scenario),
@@ -83,7 +92,7 @@ export function presetDocument(
 export function blankDocument(catalog: Catalog, width = 128, height = 80): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 5,
+    schemaVersion: 6,
     name: 'Untitled scenario',
     description: '',
     scenario: {
@@ -100,6 +109,7 @@ export function blankDocument(catalog: Catalog, width = 128, height = 80): Scena
       groups: [],
       units: [],
       loadouts: [],
+      objectiveZones: [],
       timeLimit: catalog.defaultTimeLimit,
     },
   };
@@ -141,11 +151,39 @@ export function resizeScenario(scenario: Scenario, width: number, height: number
     delete rest.leader;
     return rest;
   });
+  const objectiveZones = (scenario.objectiveZones ?? []).filter((z) => {
+    if (z.shape.kind === 'circle') {
+      return (
+        z.shape.center.x >= 0 &&
+        z.shape.center.y >= 0 &&
+        z.shape.center.x <= width &&
+        z.shape.center.y <= height
+      );
+    }
+    return (
+      z.shape.x >= 0 &&
+      z.shape.y >= 0 &&
+      z.shape.x + z.shape.width <= width &&
+      z.shape.y + z.shape.height <= height
+    );
+  });
+  let officerMode = scenario.officerMode;
+  if (
+    officerMode &&
+    officerMode.commanderUnitId !== undefined &&
+    !surviving.has(officerMode.commanderUnitId)
+  ) {
+    const rest = { ...officerMode };
+    delete rest.commanderUnitId;
+    officerMode = rest;
+  }
   return {
     ...scenario,
     map: resizeMap(scenario.map, width, height),
     groups,
     units,
+    objectiveZones,
+    ...(officerMode !== undefined ? { officerMode } : {}),
   };
 }
 export function paint(
@@ -245,7 +283,49 @@ export function pickSelection(scenario: Scenario, point: Point): EditorSelection
   const obstacle = scenario.map.obstacles.findIndex(
     (o) => point.x >= o.x && point.x < o.x + o.width && point.y >= o.y && point.y < o.y + o.height,
   );
-  return obstacle >= 0 ? { kind: 'obstacle', index: obstacle } : null;
+  if (obstacle >= 0) return { kind: 'obstacle', index: obstacle };
+  const objective = (scenario.objectiveZones ?? []).find((z) =>
+    z.shape.kind === 'circle'
+      ? Math.hypot(z.shape.center.x - point.x, z.shape.center.y - point.y) <= z.shape.radius
+      : point.x >= z.shape.x &&
+        point.x <= z.shape.x + z.shape.width &&
+        point.y >= z.shape.y &&
+        point.y <= z.shape.y + z.shape.height,
+  );
+  return objective ? { kind: 'objective', index: objective.id } : null;
+}
+
+export function placeObjectiveZone(
+  scenario: Scenario,
+  point: Point,
+  shapeKind: 'circle' | 'rect',
+  radius = 8,
+): number {
+  const zones = scenario.objectiveZones ?? [];
+  const used = new Set(zones.map((z) => z.id));
+  let id = 1;
+  while (used.has(id)) id++;
+  const r = Math.max(1, Math.min(radius, Math.min(scenario.map.width, scenario.map.height) / 2));
+  const cx = Math.max(r, Math.min(scenario.map.width - r, Math.floor(point.x) + 0.5));
+  const cy = Math.max(r, Math.min(scenario.map.height - r, Math.floor(point.y) + 0.5));
+  const shape =
+    shapeKind === 'circle'
+      ? ({ kind: 'circle', center: { x: cx, y: cy }, radius: r } as const)
+      : ({
+          kind: 'rect',
+          x: Math.max(0, Math.min(scenario.map.width - r * 2, Math.floor(cx - r))),
+          y: Math.max(0, Math.min(scenario.map.height - r * 2, Math.floor(cy - r))),
+          width: Math.min(scenario.map.width, Math.round(r * 2)),
+          height: Math.min(scenario.map.height, Math.round(r * 2)),
+        } as const);
+  zones.push({
+    id,
+    name: `Objective ${id}`,
+    shape,
+    holdSeconds: 20,
+  });
+  scenario.objectiveZones = zones;
+  return id;
 }
 
 export function placeSoldier(
@@ -358,6 +438,35 @@ export function dragSelection(scenario: Scenario, selection: EditorSelection, po
         Math.min(scenario.map.height - obstacle.height, Math.floor(point.y)),
       );
     }
+  } else if (selection.kind === 'objective') {
+    const zone = (scenario.objectiveZones ?? []).find((z) => z.id === selection.index);
+    if (zone) {
+      if (zone.shape.kind === 'circle') {
+        zone.shape.center.x = Math.max(
+          zone.shape.radius,
+          Math.min(scenario.map.width - zone.shape.radius, snapped.x),
+        );
+        zone.shape.center.y = Math.max(
+          zone.shape.radius,
+          Math.min(scenario.map.height - zone.shape.radius, snapped.y),
+        );
+      } else {
+        zone.shape.x = Math.max(
+          0,
+          Math.min(
+            scenario.map.width - zone.shape.width,
+            Math.floor(point.x - zone.shape.width / 2),
+          ),
+        );
+        zone.shape.y = Math.max(
+          0,
+          Math.min(
+            scenario.map.height - zone.shape.height,
+            Math.floor(point.y - zone.shape.height / 2),
+          ),
+        );
+      }
+    }
   }
 }
 
@@ -380,6 +489,18 @@ export function moveSelectedAxis(
     const point = scenario.map.patrol[selection.index];
     if (!point) return false;
     point[axis] = value;
+    return true;
+  }
+  if (selection.kind === 'objective') {
+    const zone = (scenario.objectiveZones ?? []).find((z) => z.id === selection.index);
+    if (!zone) return false;
+    if (zone.shape.kind === 'circle') {
+      zone.shape.center[axis] = value;
+    } else {
+      const size = axis === 'x' ? zone.shape.width : zone.shape.height;
+      if (value + size > limit) return false;
+      zone.shape[axis] = value;
+    }
     return true;
   }
   if (selection.kind !== 'obstacle') return false;

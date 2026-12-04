@@ -81,7 +81,13 @@ fn validate_doctrine_overrides(
             .is_some_and(|v| !rule_valid(v, &rules.charge_distance))
         || overrides
             .max_shooters_per_target
-            .is_some_and(|v| !rule_valid(v as f64, &rules.max_shooters_per_target));
+            .is_some_and(|v| !rule_valid(v as f64, &rules.max_shooters_per_target))
+        || overrides
+            .formation_spacing
+            .is_some_and(|v| !rule_valid(v, &rules.formation_spacing))
+        || overrides
+            .deployment_inertia
+            .is_some_and(|v| !rule_valid(v, &rules.deployment_inertia));
     if bad_basic {
         add(
             IssueCode::InvalidDoctrine,
@@ -205,6 +211,9 @@ fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
         ));
     }
     if let Some(problem) = crate::groups::structural_group_problem(s) {
+        return Some(problem);
+    }
+    if let Some(problem) = crate::objectives::structural_objective_problem(s) {
         return Some(problem);
     }
     let mut faction_ids = HashSet::with_capacity(s.factions.len());
@@ -457,6 +466,8 @@ pub fn validate_scenario_with_rules(
         }
     }
     crate::groups::validate_groups(s, &faction_ids, &validate_doctrine_overrides, &mut add);
+    crate::objectives::validate_objectives(s, &faction_ids, &occupied, &mut add);
+    crate::orders::validate_officer_mode(s, &faction_ids, &mut add);
     for faction in &s.factions {
         let count = s.units.iter().filter(|u| u.faction == faction.id).count();
         if let Some(max) = rules.max_per_faction {
@@ -761,6 +772,8 @@ mod tests {
             groups: vec![],
             units: vec![],
             loadouts: vec![],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(180.0),
         }
     }
@@ -1225,6 +1238,8 @@ mod tests {
             groups: vec![],
             loadouts: vec![],
             units: vec![],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(60.0),
         };
         let total = SKIRMISH_MAX_PER_FACTION;

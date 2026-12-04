@@ -1,12 +1,14 @@
 mod doctrine;
 mod inventory;
 mod map;
+mod orders;
 mod scenario;
 mod snapshot;
 
 pub use doctrine::*;
 pub use inventory::*;
 pub use map::*;
+pub use orders::*;
 pub use scenario::*;
 pub use snapshot::*;
 
@@ -43,6 +45,8 @@ pub fn export_typescript_types() -> String {
     collector.visit::<Scenario>();
     collector.visit::<Snapshot>();
     collector.visit::<Viewer>();
+    collector.visit::<OrderInput>();
+    collector.visit::<CommandOrder>();
     collector.visit::<UnitInventoryUpdate>();
     collector.visit::<UnitContactsUpdate>();
     collector.visit::<Validation>();
@@ -167,6 +171,7 @@ mod ts_export_tests {
         assert_json_keys_match_ts(&decls, "WeaponDefinition", &cat.weapons[0], false);
         assert_json_keys_match_ts(&decls, "FactionDefinition", &cat.default_factions[0], false);
         assert_json_keys_match_ts(&decls, "Doctrine", &cat.default_doctrine, false);
+        assert_json_keys_match_ts(&decls, "DoctrinePreset", &cat.doctrine_presets[0], false);
         assert_json_keys_match_ts(
             &decls,
             "GrenadeDoctrine",
@@ -244,6 +249,21 @@ mod ts_export_tests {
                     quantity: 1,
                 }],
             }],
+            objective_zones: vec![ObjectiveZoneDefinition {
+                id: 1,
+                name: "Crossroads".into(),
+                shape: ObjectiveZoneShape::Circle {
+                    center: Point { x: 4.0, y: 4.0 },
+                    radius: 2.0,
+                },
+                hold_seconds: 10.0,
+                initial_owner: Some(0),
+            }],
+            officer_mode: Some(OfficerModeConfig {
+                player_faction: 0,
+                commander_unit_id: Some(1),
+                allow_all_seeing_viewer: false,
+            }),
             units: vec![
                 UnitPlacement {
                     id: 1,
@@ -269,6 +289,40 @@ mod ts_export_tests {
             time_limit: Some(1.0),
         };
         assert_json_keys_match_ts(&decls, "Scenario", &scenario, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "OfficerModeConfig",
+            scenario.officer_mode.as_ref().unwrap(),
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "ObjectiveZoneDefinition",
+            &scenario.objective_zones[0],
+            false,
+        );
+        let obj_shape_decl = decls
+            .get("ObjectiveZoneShape")
+            .expect("missing TS declaration for ObjectiveZoneShape");
+        for shape in [
+            ObjectiveZoneShape::Circle {
+                center: Point { x: 4.0, y: 4.0 },
+                radius: 2.0,
+            },
+            ObjectiveZoneShape::Rect {
+                x: 1.0,
+                y: 1.0,
+                width: 3.0,
+                height: 3.0,
+            },
+        ] {
+            let val = serde_json::to_value(shape).expect("serialize ObjectiveZoneShape");
+            let kind = val.get("kind").and_then(|v| v.as_str()).expect("kind tag");
+            assert!(
+                obj_shape_decl.contains(&format!("\"{kind}\"")),
+                "ObjectiveZoneShape kind {kind} missing from TS union `{obj_shape_decl}`"
+            );
+        }
         assert_json_keys_match_ts(&decls, "GroupDefinition", &scenario.groups[0], true);
         assert_json_keys_match_ts(
             &decls,
@@ -402,6 +456,105 @@ mod ts_export_tests {
         }
         let snap = battle.snapshot();
         assert_json_keys_match_ts(&decls, "Snapshot", &snap, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "GroupSnapshot",
+            &GroupSnapshot {
+                group_id: 1,
+                formation: Formation::Line,
+                heading_rad: 0.0,
+                leader_id: Some(1),
+                reorganizing: false,
+                volley_active: false,
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "ObjectiveZoneSnapshot",
+            &ObjectiveZoneSnapshot {
+                id: 1,
+                owner: Some(0),
+                capturing_faction: Some(1),
+                progress: 0.5,
+                contested: false,
+            },
+            false,
+        );
+        let sample_input = OrderInput {
+            target: OrderTarget::Group { group_id: 1 },
+            payload: OrderPayload::MoveAdvance {
+                destination: Point { x: 4.0, y: 4.0 },
+                route: Some(RoutePreference::Fastest),
+            },
+        };
+        assert_json_keys_match_ts(&decls, "OrderInput", &sample_input, false);
+        assert_json_keys_match_ts(
+            &decls,
+            "CommandOrder",
+            &CommandOrder {
+                seq: 1,
+                issued_tick: 5,
+                issuer_unit_id: 1,
+                target: sample_input.target,
+                payload: sample_input.payload,
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "OfficerSnapshot",
+            snap.officer.as_ref().expect("officer snapshot"),
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "InTransitOrderSnapshot",
+            &InTransitOrderSnapshot {
+                seq: 1,
+                target: OrderTarget::Group { group_id: 1 },
+                payload: OrderPayload::Hold { position: None },
+                issued_tick: 1,
+                deliver_tick: 21,
+                transport: OrderTransport::Voice,
+                origin: Point { x: 2.5, y: 2.5 },
+                destination: Point { x: 4.5, y: 2.5 },
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "ActiveGroupOrderSnapshot",
+            &ActiveGroupOrderSnapshot {
+                group_id: 1,
+                maneuver: Some(OrderPayload::Hold { position: None }),
+                beaten_zone: None,
+                beaten_zone_radius: None,
+                delivered_tick: 21,
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "HandoverEvent",
+            &HandoverEvent {
+                tick: 10,
+                previous_commander_id: 1,
+                new_commander_id: 2,
+                disruption_until_tick: 90,
+            },
+            false,
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "OrderTransport",
+            &[
+                OrderTransport::SelfDirect,
+                OrderTransport::Voice,
+                OrderTransport::Whistle,
+                OrderTransport::Messenger,
+            ],
+        );
         assert_json_keys_match_ts(&decls, "UnitSnapshot", &snap.units[0], false);
         assert_json_keys_match_ts(&decls, "TerrainStatus", &snap.units[0].terrain, false);
         assert_json_keys_match_ts(&decls, "Sustainment", &snap.units[0].sustainment, false);
@@ -483,6 +636,7 @@ mod ts_export_tests {
             Viewer::AllSeeing,
             Viewer::Faction { faction_id: 0 },
             Viewer::Group { group_id: 1 },
+            Viewer::Commander { unit_id: 1 },
         ] {
             let val = serde_json::to_value(&variant).expect("serialize Viewer");
             let kind = val.get("kind").and_then(|v| v.as_str()).expect("kind tag");
@@ -618,6 +772,22 @@ mod ts_export_tests {
                 BayonetPolicy::Fixed,
             ],
         );
+        assert_enum_variants_match_ts(
+            &decls,
+            "Formation",
+            &[
+                Formation::Loose,
+                Formation::Line,
+                Formation::SkirmishLine,
+                Formation::Column,
+            ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "FireDiscipline",
+            &[FireDiscipline::AtWill, FireDiscipline::Volley],
+        );
+        assert_enum_variants_match_ts(&decls, "Initiative", &[Initiative::High, Initiative::Low]);
         assert_eq!(
             serde_json::to_string(&Behavior::FallingBack).expect("serialize Behavior"),
             "\"fallingBack\""
@@ -631,6 +801,7 @@ mod ts_export_tests {
                 ResultReason::Timeout,
                 ResultReason::Stopped,
                 ResultReason::Rout,
+                ResultReason::Objective,
             ],
         );
         assert_enum_variants_match_ts(
@@ -685,6 +856,11 @@ mod ts_export_tests {
                 IssueCode::SteepTransitions,
                 IssueCode::DisconnectedRegions,
                 IssueCode::EngagementDistanceExceedsWeaponRange,
+                IssueCode::DuplicateObjectiveId,
+                IssueCode::InvalidObjectiveZone,
+                IssueCode::UnknownObjectiveFaction,
+                IssueCode::BlockedObjectiveZone,
+                IssueCode::InvalidOfficerMode,
             ],
         );
         assert_enum_variants_match_ts(
@@ -735,5 +911,41 @@ mod ts_export_tests {
                 ImpactKind::Parried,
             ],
         );
+    }
+
+    #[test]
+    fn v5_scenario_json_deserializes_with_v6_defaults() {
+        let v5_json = r#"{
+            "map": {
+                "width": 4, "height": 4,
+                "surfaces": ["open","open","open","open","open","open","open","open","open","open","open","open","open","open","open","open"],
+                "elevations": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                "obstacles": [], "patrol": []
+            },
+            "seed": 7,
+            "factions": [
+                { "id": 0, "name": "North", "color": 3235682, "patrolDirection": "forward", "doctrine": {} },
+                { "id": 1, "name": "South", "color": 10637106, "patrolDirection": "reverse", "doctrine": {} }
+            ],
+            "groups": [],
+            "loadouts": [],
+            "units": [
+                { "id": 1, "faction": 0, "definitionId": "infantry", "position": { "x": 1.5, "y": 1.5 }, "doctrine": { "mission": "hold" } },
+                { "id": 2, "faction": 1, "definitionId": "infantry", "position": { "x": 2.5, "y": 2.5 }, "doctrine": {} }
+            ],
+            "timeLimit": 60
+        }"#;
+        let scenario: Scenario =
+            serde_json::from_str(v5_json).expect("v5 JSON must deserialize cleanly under v6");
+        assert!(scenario.objective_zones.is_empty());
+        assert!(scenario.officer_mode.is_none());
+        let (eff, _) = crate::groups::resolve_unit_doctrine(&scenario, &scenario.units[0]);
+        assert_eq!(eff.mission, Mission::Hold);
+        assert_eq!(eff.formation, Formation::Loose);
+        assert_eq!(eff.fire_discipline, FireDiscipline::AtWill);
+        assert_eq!(eff.initiative, Initiative::High);
+        assert!(!eff.fire_at_suspected);
+        assert!((eff.deployment_inertia - 1.0).abs() < 1e-9);
+        assert!(crate::validate_scenario(&scenario, true).valid);
     }
 }

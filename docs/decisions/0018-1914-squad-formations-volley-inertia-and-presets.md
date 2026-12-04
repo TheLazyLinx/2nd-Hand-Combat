@@ -1,0 +1,154 @@
+# ADR 0018: 1914 Squad Formations, Volley Fire, Inertia, Initiative, and Doctrine Presets
+
+- **Status:** Accepted (approved 2026-12-03)
+- **Target phase:** Sprint E Phase 22 ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
+- **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md)
+
+## Context
+
+Today every soldier evaluates `decisions::decide_with` independently. Grouping exists for hierarchical doctrine inheritance (`groups.rs`), voice-range contact sharing (`sharing.rs`), and the acting-leader morale aura (`morale/system/inputs.rs`), but grouped soldiers do not hold formation, pace themselves to a leader, fire synchronized volleys, wait on officer initiative, or pay deployment inertia when shifting out of march column.
+
+August 1914 infantry combat depended on those exact tactical habits — and the reason 1914 armies evolved away from close-order formations and volley fire is itself the core doctrine experiment of **2nd Hand Combat** (AGENTS rule 10). Putting these behaviors in data-driven doctrine rules rather than era locks lets players compare August 1914 close-order doctrine directly against loose skirmish doctrine on identical units, maps, and seeds, and supplies the squad-level foundation Officer Mode v1 commands (ADR 0021).
+
+Constraints carried forward:
+
+- **Zero change to existing `Loose` / ungrouped behavior.** Every new doctrine field defaults to current independent behavior so Phase 21a reference fingerprints stay bit-identical when no formation/volley/low-initiative rule is active.
+- **No unseen-enemy leaks.** Formation headings, slot anchors, and volley windows read only friendly unit state, patrol/order goals, and the group's own `Seen`/`Reported` memories.
+- **Determinism:** fixed 20 Hz step, unit-ID / group-ID ordering, battle RNG only where needed (zero extra RNG in formation geometry or volley timing).
+- **Module hygiene (E13):** `battle.rs`, `combat.rs`, and `item_actions.rs` do not grow; formation geometry, reorganization inertia, volley coordination, and presets live in a new `crates/sim-core/src/formations/` module (`<= 400` lines per file).
+
+## Decision
+
+### 1. Doctrine fields (staged in Phase 22; portable in schema v6 at end of Phase 24)
+
+Six fields are added to `Doctrine`, `DoctrineOverrides`, and `DoctrineProvenance` (all `#[serde(default)]` with `camelCase` wire names):
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `formation` | `Formation` (`loose` \| `line` \| `skirmishLine` \| `column`) | `loose` | Squad geometric posture. `loose` preserves today's independent soldier movement and cover seeking. |
+| `formation_spacing` | `f64` (metres) | `0.0` | Explicit lateral/file spacing override; `0.0` uses the formation's catalog default. Bounded in `DoctrineRules` (`0.0–15.0`, step `0.5`). |
+| `formation_over_cover` | `bool` | `false` | When `true` and `formation != loose`, Steady/Shaken soldiers hold their formation slot under fire instead of scattering to individual cover cells (`Pinned`, `Broken`, `FallingBack`, and `Melee` still break out). |
+| `fire_discipline` | `FireDiscipline` (`atWill` \| `volley`) | `atWill` | `atWill` fires whenever ready; `volley` holds fire until the group's synchronized volley window opens. |
+| `initiative` | `Initiative` (`high` \| `low`) | `high` | `high` preserves today's autonomous decisions; `low` gates advance/halt/investigation/charge transitions on an active leader within attenuated voice range. |
+| `deployment_inertia` | `f64` (multiplier) | `1.0` | Scales formation-change and sharp-wheel reorganization time (`0.0` = instant; `1.0` = standard 1914 drill; bounded `0.0–3.0`, step `0.25`). Always `0 s` when `formation == loose`. |
+
+Because `DoctrineOverrides` are partial and `#[serde(default)]` provides the defaults above, Phase 22 develops and exercises all six fields natively while portable documents remain schema v5 until the single schema v6 bump at the end of Phase 24 (decision E8).
+
+### 2. Data-driven formation specs (`formations/mod.rs`, `formations/slots.rs`)
+
+Static `FormationSpec` entries keep formation rules extensible for later eras (e.g., wedge, box, fireteam echelon) without refactoring decision code:
+
+| Formation | Layout | Default spacing (`lateral × depth`) | Leader placement | Road/march bonus | Notes |
+| --- | --- | --- | --- | ---: | --- |
+| `Loose` | None (individual) | — | Independent | `1.0` | Identical to pre-Phase-22 behavior; zero formation work. |
+| `Line` | 1 rank (2 ranks if `> 8` combat-effective followers) perpendicular to heading | `1.5 m × 1.5 m` | `2.5 m` behind centre | `1.0` | Maximum frontal firepower and cohesion; vulnerable to enfilade; high cohesion density. |
+| `SkirmishLine` | 1 extended rank perpendicular to heading | `5.0 m × 0.0 m` | `4.0 m` behind centre | `1.0` | Spread frontage reducing multi-man near-miss/blast suppression while retaining line-of-advance control. |
+| `Column` | 2 files parallel to heading | `1.5 m × 1.8 m` | Front of column (`+1.5 m` ahead) | `1.10` on `Road` | Narrow frontage for roads, lanes, and woodland gaps; pays deployment inertia before fighting in `Line`/`SkirmishLine`. |
+
+**Anchor and heading:**
+
+- Only groups with `formation != Loose` and at least two combat-effective direct members compute formation slots. (Higher-echelon parent groups with no direct rifleman members do not distort child squad geometry.)
+- The anchor is the group's current `acting_leader` (alive, on map, not `Surrendered`/`Fled`; if `Broken`, formation control suspends until a combat-effective leader succeeds or the group rallies).
+- Group heading `(hx, hy)` updates deterministically from:
+  1. The leader's active movement vector toward its current waypoint/goal when moving (`distance > 1.0 m`), else
+  2. The bearing from the leader to its primary known threat (`Seen` or `Reported` — never an unseen enemy), else
+  3. The active Officer Mode facing/destination if present (ADR 0021), else
+  4. The vector toward the next patrol waypoint (`PatrolDirection`), falling back to `+x` (`(1, 0)`).
+- Combat-effective followers are sorted by ascending `unit.placement.id` and mapped deterministically to symmetric local offsets `(lateral, depth)` rotated by `(hx, hy)`.
+- **Obstacle flow:** If a computed slot lies on a blocked cell (`map::blocked_t`) or outside map bounds, `slots::project_clear` searches concentric offsets up to `3.0 m` in deterministic angle order for the nearest open cell. Soldiers flow around walls and houses temporarily and resume their nominal slot once clear.
+
+**Leader pacing and cohesion:**
+
+- While the leader is moving in a non-`Loose` formation, `formations::leader_pace_factor` checks the 75th-percentile lag of combat-effective followers behind their assigned slots:
+  - Lag `<= 4.0 m`: leader moves at `1.0×` normal speed.
+  - Lag `> 4.0 m`: linear throttle down to `0.60×` at `12.0 m` lag so the leader waits for stragglers instead of outrunning the squad.
+- Followers lagging `> 2.5 m` behind their slot receive a catch-up multiplier up to `1.15×` walk speed (adding mild extra exertion at `1.3×` walk exertion rate) so the formation reforms smoothly after crossing mud, slopes, or hedgerow gaps.
+
+### 3. Formation over cover (`formation_over_cover`)
+
+- When `formation_over_cover == true` and `formation != Loose`:
+  - `decisions/reposition.rs` constrains candidate firing positions to within `1.5 m` of the soldier's assigned formation slot (instead of `tactics.reposition_radius`), preventing Steady/Shaken soldiers from scattering independently behind distant walls or hedgerows.
+  - `Pinned`, `Broken`, `FallingBack`, `Charging`, and `Melee` override slot-holding normally — once suppression pins a soldier, it drops prone and may still crawl up to `pinned_move_radius` to immediate cover (ADR 0014 §6).
+- When `formation_over_cover == false`, stationary engaged soldiers may adjust up to `min(tactics.reposition_radius, 8.0 m)` around their slot to take cover while staying roughly anchored to their squad.
+
+### 4. Synchronized volley fire (`FireDiscipline::Volley`, `formations/volley.rs`)
+
+- Runs once per tick before `item_actions::select`, only for groups whose resolved or active `fire_discipline == Volley`. Zero work for `AtWill` groups.
+- **Eligibility:** A soldier is *volley-ready* when it is combat-effective, `can_attack` is true, has a loaded round ready (`magazine::can_fire`), is off weapon cooldown, has either a valid direct target or an active group `AimTarget::BeatenZone` (ADR 0019), and is within **attenuated voice range** (ADR 0021) of the group's combat-effective, non-Pinned `acting_leader`.
+- **Volley state machine per group:**
+  1. `Holding`: eligible soldiers withhold `Action::Fire` (they may still reload, fix bayonets, or take medical actions). A volley window opens as soon as either:
+     - `ready_count >= ceil(0.60 * eligible_present_count)` (provisional threshold `0.60`, minimum `2` shooters), OR
+     - at least `1` soldier has been holding with a valid target for `VOLLEY_MAX_HOLD_SECONDS` (provisional `5.0 s`, preventing deadlock when half the squad is mid-reload).
+  2. `WindowOpen { opened_tick, until_tick }`: lasts `VOLLEY_WINDOW_SECONDS` (provisional `0.40 s` = `8` ticks). Each ready soldier fires on `opened_tick + (unit.placement.id % 6)` (a deterministic `0–0.25 s` ripple), producing a concentrated burst that lands within one suppression-decay window and pushes targets over `pinned_above` (`40`).
+  3. `Cooldown`: resets to `Holding` once the window closes.
+- **No leader / out of voice range:**
+  - If the `acting_leader` is dead, `Broken`, `Pinned`, or beyond attenuated voice range of a soldier:
+    - Under `Initiative::High`: the soldier automatically reverts to `AtWill` fire.
+    - Under `Initiative::Low`: the soldier fires independently only at degraded cadence (`1.5×` weapon cooldown) and only in self-defence against seen hostiles within `150 m` (representing uncoordinated individual fire once squad fire control breaks down).
+- **Reload interaction:** Because `Lebel Mle 1886` reloads one cartridge at a time (`2.0 s`/round) while `Gewehr 98` loads 5-round clips (`4.5 s`), holding for a 60% squad volley synchronizes reloads differently between the two rifles — measured directly in Phase 22's post-volley platoon study.
+
+### 5. Wait-on-officer and low initiative (`Initiative::Low`)
+
+- Under `Initiative::Low`, a follower soldier inside a group checks whether its group's `acting_leader` is combat-effective and within attenuated voice range (ADR 0021), **or** whether the group holds an active delivered Officer Mode order (ADR 0021):
+  - **Leader present in voice range:** followers synchronize their major tactical posture (advance, hold, charge) with the leader's current state rather than opportunistically charging or investigating off on their own. Individual `fallback_hp`, `Pinned`, `Broken`, and `Melee` survival behaviors remain active.
+  - **Leader dead, Broken, or out of attenuated voice range:** the follower **stalls in place** (`Behavior::Defending` / holding current ground, continuing self-defence fire if threatened) rather than initiating new advances, patrol movements, investigations, or bayonet charges.
+  - **Acting-leader succession hesitation:** when a group's `acting_leader` changes due to a casualty or break, a `LEADER_SUCCESSION_STALL_SECONDS` delay (provisional `4.0 s`) elapses before the successor restores initiative to a `Low`-initiative squad.
+
+### 6. Deployment and wheeling inertia (`deployment_inertia`)
+
+- Each group tracks `active_formation`, `heading`, and `reorg_until_tick`.
+- A reorganization period starts when:
+  - `formation` changes (either via an Officer Mode `SetFormation` order or when a `Column` squad deploys on first contact into `Line`/`SkirmishLine` if configured), OR
+  - Group heading wheels by more than `WHEEL_INERTIA_DEGREES` (`45°`) while in `Line` or `Column`.
+- Provisional base durations (multiplied by `doctrine.deployment_inertia`; `0 s` when `formation == Loose` or `deployment_inertia == 0.0`):
+
+| Transition | Base duration (`// Provisional`) |
+| --- | ---: |
+| `Column → Line` | `6.0 s` |
+| `Column → SkirmishLine` | `5.0 s` |
+| `Line ↔ SkirmishLine` | `3.0 s` |
+| `Any → Column` | `4.0 s` |
+| Heading wheel `> 45°` in `Line` / `Column` | `3.5 s` |
+
+- **During reorganization (`tick < reorg_until_tick`):**
+  - The leader's advance speed is capped at `REORG_SPEED_FACTOR` (`0.40×`) while followers move into their updated slots.
+  - Synchronized `Volley` fire is paused until reorganization completes (individual self-defence fire remains allowed under `fire_while_moving` or when stationary in slot).
+
+### 7. Catalog doctrine presets (`Catalog.doctrine_presets`)
+
+`Catalog` gains `doctrine_presets: Vec<DoctrinePreset>` (`{ id, name, description, doctrine: DoctrineOverrides }`). Applying a preset in Skirmish (Phase 22) or Map Maker (Phase 24) writes its `DoctrineOverrides` directly into the target faction/group/unit overrides so portable scenarios remain self-contained and never break if presets evolve.
+
+Initial curated presets (all provisional):
+
+1. **1914 Close Order** (`1914-close-order`): `Line`, `formationOverCover: true`, `fireDiscipline: Volley`, `initiative: Low`, `deploymentInertia: 1.0`, `fireWhileMoving: false`, `chargeDistance: 70`, `bayonet: OnCharge`, `maxShootersPerTarget: 3`.
+2. **1914 Skirmish Line** (`1914-skirmish-line`): `SkirmishLine`, `formationOverCover: false`, `fireDiscipline: AtWill`, `initiative: Low`, `deploymentInertia: 1.0`, `positionPreference: Cover`, `chargeDistance: 60`, `bayonet: OnCharge`, `maxShootersPerTarget: 3`.
+3. **1914 Fire Base** (`1914-fire-base`): `Line`, `mission: Hold`, `engagementDistance: 400`, `fireDiscipline: Volley`, `formationOverCover: false`, `positionPreference: Cover`, `chargeDistance: 0`, `maxShootersPerTarget: 3`.
+4. **1914 March Column** (`1914-march-column`): `Column`, `routePreference: Fastest`, `fireWhileMoving: false`, `initiative: Low`, `deploymentInertia: 1.0`, `chargeDistance: 0`.
+5. **Loose Skirmish** (`loose-skirmish`): `Loose`, `formationOverCover: false`, `fireDiscipline: AtWill`, `initiative: High`, `positionPreference: Cover`, `routePreference: Protected`.
+
+### 8. Wire contract and performance
+
+- Compact binary stride stays **`COMPACT_UNIT_BYTES = 72`**. Group-level presentation cues (active formation, heading, leader ID, reorganizing flag, volley active flag) travel as a small optional `groups: Vec<GroupSnapshot>` array on `Snapshot` / compact-snapshot replies (one entry per group, e.g. 10 entries in *Bois-le-Comte*).
+- Performance budget: slot computation is O(members) per group on decision cadence (not per-tick Dijkstra); `formations::step` must keep all ADR 0001 / ADR 0016 release benchmarks within budget (`npm run bench:rust:check`).
+
+## Consequences
+
+- Historical August 1914 tactics emerge from composable doctrine data rather than hardcoded nationality scripts.
+- Players can run controlled comparisons (e.g., *1914 Close Order* vs. *Loose Skirmish*, or *Volley* vs. *At Will*) on the same scenario and seed and observe clear tactical trade-offs.
+- `Loose` / ungrouped battles skip formation and volley work completely, preserving Phase 21a reference fingerprints.
+- Officer Mode v1 (ADR 0021) inherits ready-made squad formations, volley control, and deployment inertia.
+
+## Required tests (Sprint E Phase 22 checklist)
+
+- `Line`, `SkirmishLine`, and `Column` arrange grouped followers into distinct geometric patterns anchored to the `acting_leader`, flow around obstacles, and pace leader speed to lagging followers.
+- `formation_over_cover: true` keeps Steady/Shaken soldiers in formation slots under fire while `false` allows individual cover seeking; Pinned/Broken soldiers still break out.
+- `FireDiscipline::Volley` produces concentrated multi-shooter bursts and sharper peak suppression compared to `AtWill` at lower sustained fire rate (same scenario and seed).
+- `Initiative::Low` stalls followers when the `acting_leader` is killed or out of attenuated voice range, while `Initiative::High` keeps advancing.
+- `Column → Line` deployment incurs `reorg_until_tick` inertia scaled by `deployment_inertia`, visibly delaying combat deployment compared to `deployment_inertia = 0.0`.
+- `Loose` / default doctrine produces zero change against Phase 21a reference fingerprints; no-leak and viewer-invariance checks pass; `npm run bench:rust:check` passes.
+- Post-volley Lebel vs. Gewehr 98 study recorded in `IMPROVEMENT_PLAN.md`.
+
+## Open Questions
+
+- Whether a `Column` marching under Vanilla Doctrine (`Patrol`) should automatically trigger a one-shot deployment into `SkirmishLine` or `Line` upon first enemy contact (with full `Column → Line` inertia), or hold `Column` unless switched by an Officer Mode order / Sprint F Plan B conditional. Proposed Phase 22 default: auto-deploy `Column → SkirmishLine` on direct sighting within engagement distance when under autonomous `Patrol` (paying full `5.0 s` inertia), while Officer Mode orders control formation explicitly.
+- **Resolved (Phase 22):** Native 3D `trace_shot` testing showed that a two-rank `Line` (`> 8` followers) produced rear-into-front friendly-fire hits even with checkerboard half-step lateral staggering due to oblique target bearings and 20 MOA dispersion. Per the fallback above, `Line` defaults to a single firing rank (`1.5 m` lateral spacing).

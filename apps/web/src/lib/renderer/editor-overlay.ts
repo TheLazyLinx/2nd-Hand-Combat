@@ -4,6 +4,7 @@
  */
 
 import { Container, Graphics } from 'pixi.js';
+import { factionColor } from '../factions';
 import type { AnalysisIssue, Point, Scenario } from '../types';
 import type { Camera, MapView } from './map-view';
 
@@ -18,7 +19,7 @@ export interface EditorOptions {
   brushRadius?: number;
   brushAtVertices?: boolean;
   resizePreview?: { width: number; height: number };
-  selection?: { kind: 'unit' | 'obstacle' | 'patrol'; index: number } | null;
+  selection?: { kind: 'unit' | 'obstacle' | 'patrol' | 'objective'; index: number } | null;
 }
 
 export class EditorOverlay {
@@ -68,6 +69,26 @@ export class EditorOverlay {
     if (map && selection?.kind === 'patrol') {
       const p = map.patrol[selection.index];
       if (p) this.editorFeedback.circle(p.x, p.y, 0.4).stroke({ color: 0xffffff, width: 0.12 });
+    }
+    for (const zone of scenario?.objectiveZones ?? []) {
+      const color =
+        zone.initialOwner !== undefined && scenario
+          ? factionColor(scenario.factions, zone.initialOwner)
+          : 0xe6c15a;
+      const isSelected = selection?.kind === 'objective' && selection.index === zone.id;
+      const strokeColor = isSelected ? 0xffffff : color;
+      const strokeWidth = isSelected ? 0.18 : 0.11;
+      if (zone.shape.kind === 'circle') {
+        this.editorFeedback
+          .circle(zone.shape.center.x, zone.shape.center.y, zone.shape.radius)
+          .fill({ color, alpha: isSelected ? 0.22 : 0.12 })
+          .stroke({ color: strokeColor, width: strokeWidth, alpha: 0.9 });
+      } else {
+        this.editorFeedback
+          .rect(zone.shape.x, zone.shape.y, zone.shape.width, zone.shape.height)
+          .fill({ color, alpha: isSelected ? 0.22 : 0.12 })
+          .stroke({ color: strokeColor, width: strokeWidth, alpha: 0.9 });
+      }
     }
     this.patrol.clear();
     const points = scenario?.map.patrol ?? [];

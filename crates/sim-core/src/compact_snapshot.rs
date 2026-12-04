@@ -223,6 +223,8 @@ mod tests {
             factions: default_factions(),
             groups: vec![],
             loadouts: vec![],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(60.0),
             units: vec![
                 UnitPlacement {
@@ -247,8 +249,8 @@ mod tests {
         };
         let mut battle = Battle::new(scenario).unwrap();
         let initial_inv = battle.unit_inventory_if_changed(1, 0).expect("initial inv");
-        // Inventory starts at version 1 and loads 5 rifle rounds into the clip at battle start.
-        assert_eq!(initial_inv.0, 6);
+        // Inventory starts at version 1 and loads 8 rifle rounds into the tube magazine at start.
+        assert_eq!(initial_inv.0, 9);
         assert!(battle.unit_inventory_if_changed(1, initial_inv.0).is_none());
 
         for _ in 0..25 {
@@ -330,6 +332,8 @@ mod tests {
             factions: default_factions(),
             groups: vec![],
             loadouts: vec![],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(60.0),
             units: vec![
                 UnitPlacement {
@@ -388,6 +392,8 @@ mod tests {
                 factions: default_factions(),
                 groups: vec![],
                 loadouts: vec![],
+                objective_zones: vec![],
+                officer_mode: None,
                 time_limit: Some(60.0),
                 units: vec![
                     UnitPlacement {

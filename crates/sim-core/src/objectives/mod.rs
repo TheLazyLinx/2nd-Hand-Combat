@@ -1,0 +1,400 @@
+//! Territorial objective zones, capture/contest progress, and fog-of-war filtering (ADR 0020).
+//!
+//! Invariants:
+//! - Scenarios with `objective_zones.is_empty()` skip all work and allocate nothing.
+//! - Only combat-effective units (`Unit::is_combat_effective()`) capture, hold, or contest a zone;
+//!   dead, `Broken`, `Surrendered`, and `Fled` soldiers never influence objectives.
+//! - Objective evaluation consumes zero RNG and never mutates unit state.
+//! - Non-omniscient viewers (`Faction` / `Group`) never learn live enemy capture/contest state in
+//!   an unobserved zone; viewer queries are strictly read-only (`&self`).
+
+mod validation;
+
+#[cfg(test)]
+mod tests;
+
+pub use validation::ENGINE_MAX_OBJECTIVE_ZONES;
+pub(crate) use validation::{structural_objective_problem, validate_objectives};
+
+use crate::{
+    definitions::STEP, fog::ViewerVisibility, map, perception::Sighting, terrain::Terrain,
+    types::*, unit::Unit,
+};
+use std::collections::HashSet;
+
+pub(crate) const OBJECTIVE_DECAY_FACTOR: f64 = 0.5;
+const PROGRESS_EPS: f64 = 1e-9;
+
+#[derive(Clone, Debug)]
+struct ObjectiveZoneRuntime {
+    id: u32,
+    shape: ObjectiveZoneShape,
+    hold_seconds: f64,
+    initial_owner: Option<u32>,
+    owner: Option<u32>,
+    capturing_faction: Option<u32>,
+    progress: f64,
+    contested: bool,
+    /// Last owner observed by each faction `(faction_id, known_owner)` for fog-of-war privacy.
+    known_owner_by_faction: Vec<(u32, Option<u32>)>,
+    /// Last owner observed by each group subtree `(group_id, known_owner)`.
+    known_owner_by_group: Vec<(u32, Option<u32>)>,
+}
+
+pub(crate) struct ObjectiveSystem {
+    zones: Vec<ObjectiveZoneRuntime>,
+    group_subtrees: Vec<(u32, HashSet<u32>)>,
+    present_scratch: Vec<u32>,
+}
+
+impl ObjectiveSystem {
+    pub(crate) fn new(scenario: &Scenario) -> Self {
+        if scenario.objective_zones.is_empty() {
+            return Self {
+                zones: Vec::new(),
+                group_subtrees: Vec::new(),
+                present_scratch: Vec::new(),
+            };
+        }
+        let group_subtrees: Vec<(u32, HashSet<u32>)> = scenario
+            .groups
+            .iter()
+            .map(|g| (g.id, crate::fog::group_subtree_ids(&scenario.groups, g.id)))
+            .collect();
+        let zones = scenario
+            .objective_zones
+            .iter()
+            .map(|def| ObjectiveZoneRuntime {
+                id: def.id,
+                shape: def.shape,
+                hold_seconds: def.hold_seconds,
+                initial_owner: def.initial_owner,
+                owner: def.initial_owner,
+                capturing_faction: None,
+                progress: 0.0,
+                contested: false,
+                known_owner_by_faction: scenario
+                    .factions
+                    .iter()
+                    .map(|f| (f.id, def.initial_owner))
+                    .collect(),
+                known_owner_by_group: scenario
+                    .groups
+                    .iter()
+                    .map(|g| (g.id, def.initial_owner))
+                    .collect(),
+            })
+            .collect();
+        Self {
+            zones,
+            group_subtrees,
+            present_scratch: Vec::new(),
+        }
+    }
+
+    /// Advances capture/contest state for all objective zones and updates observed owners.
+    pub(crate) fn step(
+        &mut self,
+        scenario: &Scenario,
+        units: &[Unit],
+        terrain: Terrain<'_>,
+        post_observations: &[Vec<Sighting>],
+    ) {
+        if self.zones.is_empty() {
+            return;
+        }
+        for z in &mut self.zones {
+            self.present_scratch.clear();
+            for u in units {
+                if u.is_combat_effective()
+                    && z.shape.contains(u.nav.position)
+                    && !self.present_scratch.contains(&u.placement.faction)
+                {
+                    self.present_scratch.push(u.placement.faction);
+                }
+            }
+            let rate = STEP / z.hold_seconds;
+            if self.present_scratch.is_empty() {
+                z.contested = false;
+                if z.progress > 0.0 {
+                    z.progress = (z.progress - OBJECTIVE_DECAY_FACTOR * rate).max(0.0);
+                    if z.progress <= PROGRESS_EPS {
+                        z.progress = 0.0;
+                        z.capturing_faction = None;
+                    }
+                }
+            } else if has_hostile_pair(scenario, &self.present_scratch) {
+                z.contested = true;
+            } else {
+                z.contested = false;
+                let f = self.present_scratch[0];
+                if z.owner == Some(f) {
+                    if z.progress > 0.0 {
+                        z.progress = (z.progress - rate).max(0.0);
+                        if z.progress <= PROGRESS_EPS {
+                            z.progress = 0.0;
+                            z.capturing_faction = None;
+                        }
+                    }
+                } else if z.capturing_faction.is_some_and(|other| other != f) && z.progress > 0.0 {
+                    z.progress = (z.progress - rate).max(0.0);
+                    if z.progress <= PROGRESS_EPS {
+                        z.progress = 0.0;
+                        z.capturing_faction = Some(f);
+                    }
+                } else {
+                    z.capturing_faction = Some(f);
+                    z.progress = (z.progress + rate).min(1.0);
+                    if z.progress >= 1.0 - PROGRESS_EPS {
+                        z.owner = Some(f);
+                        z.progress = 0.0;
+                        z.capturing_faction = None;
+                    }
+                }
+            }
+
+            // Update fog-of-war last-known owners only when actual ownership differs (zero raycasts
+            // while ownership matches last observation).
+            for (fid, known) in &mut z.known_owner_by_faction {
+                if *known == z.owner {
+                    continue;
+                }
+                let observed = z.owner == Some(*fid)
+                    || units.iter().enumerate().any(|(idx, u)| {
+                        u.placement.faction == *fid
+                            && unit_observes_zone_or_occupant(
+                                u,
+                                z.shape,
+                                terrain,
+                                units,
+                                post_observations.get(idx),
+                            )
+                    });
+                if observed {
+                    *known = z.owner;
+                }
+            }
+            for ((_gid, known), (_, subtree)) in z
+                .known_owner_by_group
+                .iter_mut()
+                .zip(self.group_subtrees.iter())
+            {
+                if *known == z.owner {
+                    continue;
+                }
+                let observed = units.iter().enumerate().any(|(idx, u)| {
+                    u.placement.group.is_some_and(|gid| subtree.contains(&gid))
+                        && unit_observes_zone_or_occupant(
+                            u,
+                            z.shape,
+                            terrain,
+                            units,
+                            post_observations.get(idx),
+                        )
+                });
+                if observed {
+                    *known = z.owner;
+                }
+            }
+        }
+    }
+
+    /// Immediate territorial victory (ADR 0020 §3): one faction owns every zone and did not
+    /// already own every zone at tick 0.
+    pub(crate) fn immediate_winner(&self) -> Option<u32> {
+        let first_owner = self.zones.first()?.owner?;
+        let owns_all = self.zones.iter().all(|z| z.owner == Some(first_owner));
+        let owned_all_at_start = self
+            .zones
+            .iter()
+            .all(|z| z.initial_owner == Some(first_owner));
+        (owns_all && !owned_all_at_start).then_some(first_owner)
+    }
+
+    /// Time-limit territorial victory (ADR 0020 §3): one faction strictly owns more zones than
+    /// every hostile faction (and at least one zone).
+    pub(crate) fn timeout_winner(&self, scenario: &Scenario) -> Option<u32> {
+        if self.zones.is_empty() {
+            return None;
+        }
+        let owned_count = |fid: u32| self.zones.iter().filter(|z| z.owner == Some(fid)).count();
+        for f in &scenario.factions {
+            let mine = owned_count(f.id);
+            if mine == 0 {
+                continue;
+            }
+            let strictly_ahead = scenario
+                .factions
+                .iter()
+                .filter(|o| scenario.is_hostile(f.id, o.id))
+                .all(|o| mine > owned_count(o.id));
+            if strictly_ahead {
+                return Some(f.id);
+            }
+        }
+        None
+    }
+
+    /// Last-observed objective owners for `group_id` (used by Officer Mode squad report pipeline).
+    pub(crate) fn group_known_owners(&self, group_id: u32) -> Vec<(u32, Option<u32>)> {
+        if self.zones.is_empty() {
+            return Vec::new();
+        }
+        self.zones
+            .iter()
+            .filter_map(|z| {
+                z.known_owner_by_group
+                    .iter()
+                    .find(|(gid, _)| *gid == group_id)
+                    .map(|&(_, owner)| (z.id, owner))
+            })
+            .collect()
+    }
+
+    /// Updates `CommanderIntel` directly when the active commander personally observes an
+    /// objective zone or an occupant inside it.
+    pub(crate) fn record_commander_sight(
+        &self,
+        commander: &Unit,
+        terrain: Terrain<'_>,
+        units: &[Unit],
+        sightings: Option<&Vec<Sighting>>,
+        intel: &mut crate::orders::CommanderIntel,
+    ) {
+        if self.zones.is_empty() || !commander.can_act() {
+            return;
+        }
+        for z in &self.zones {
+            if intel.known_objective_owner(z.id) == Some(z.owner) {
+                continue;
+            }
+            if unit_observes_zone_or_occupant(commander, z.shape, terrain, units, sightings) {
+                intel.record_commander_objective_sight(z.id, z.owner);
+            }
+        }
+    }
+
+    /// Viewer-filtered presentation snapshots (ADR 0020 §5); strictly read-only (`&self`).
+    pub(crate) fn snapshots_for_viewer(
+        &self,
+        viewer: &Viewer,
+        vis: &ViewerVisibility,
+        units: &[Unit],
+        terrain: Terrain<'_>,
+        commander_intel: Option<&crate::orders::CommanderIntel>,
+    ) -> Vec<ObjectiveZoneSnapshot> {
+        if self.zones.is_empty() {
+            return Vec::new();
+        }
+        self.zones
+            .iter()
+            .map(|z| {
+                if matches!(viewer, Viewer::AllSeeing) {
+                    return ObjectiveZoneSnapshot {
+                        id: z.id,
+                        owner: z.owner,
+                        capturing_faction: z.capturing_faction,
+                        progress: z.progress,
+                        contested: z.contested,
+                    };
+                }
+                let observed_now = vis
+                    .viewer_unit_indices()
+                    .iter()
+                    .any(|&idx| unit_observes_zone(&units[idx], z.shape, terrain))
+                    || units.iter().enumerate().any(|(idx, u)| {
+                        vis.is_currently_seen_enemy(idx) && z.shape.contains(u.nav.position)
+                    });
+                if observed_now {
+                    ObjectiveZoneSnapshot {
+                        id: z.id,
+                        owner: z.owner,
+                        capturing_faction: z.capturing_faction,
+                        progress: z.progress,
+                        contested: z.contested,
+                    }
+                } else {
+                    let known_owner = match viewer {
+                        Viewer::AllSeeing => z.owner,
+                        Viewer::Faction { faction_id } => z
+                            .known_owner_by_faction
+                            .iter()
+                            .find(|(fid, _)| fid == faction_id)
+                            .map_or(z.initial_owner, |&(_, owner)| owner),
+                        Viewer::Group { group_id } => z
+                            .known_owner_by_group
+                            .iter()
+                            .find(|(gid, _)| gid == group_id)
+                            .map_or(z.initial_owner, |&(_, owner)| owner),
+                        Viewer::Commander { .. } => commander_intel
+                            .and_then(|ci| ci.known_objective_owner(z.id))
+                            .unwrap_or(z.initial_owner),
+                    };
+                    ObjectiveZoneSnapshot {
+                        id: z.id,
+                        owner: known_owner,
+                        capturing_faction: None,
+                        progress: 0.0,
+                        contested: false,
+                    }
+                }
+            })
+            .collect()
+    }
+}
+
+fn has_hostile_pair(scenario: &Scenario, factions: &[u32]) -> bool {
+    factions
+        .iter()
+        .enumerate()
+        .any(|(i, &a)| factions[i + 1..].iter().any(|&b| scenario.is_hostile(a, b)))
+}
+
+fn unit_observes_zone(observer: &Unit, shape: ObjectiveZoneShape, terrain: Terrain<'_>) -> bool {
+    if !observer.can_act() {
+        return false;
+    }
+    if shape.contains(observer.nav.position) {
+        return true;
+    }
+    let center = shape.center();
+    let dist = observer.nav.position.distance(center);
+    if dist > observer.def.spotting_range + 1e-6 {
+        return false;
+    }
+    map::visible_t(
+        terrain,
+        observer.nav.position,
+        center,
+        observer.def.eye_height,
+        1.0,
+    ) && map::spotting_cost_t(
+        terrain,
+        observer.nav.position,
+        center,
+        observer.def,
+        observer.standing_def,
+    ) <= observer.def.spotting_range + 1e-6
+}
+
+fn unit_observes_zone_or_occupant(
+    observer: &Unit,
+    shape: ObjectiveZoneShape,
+    terrain: Terrain<'_>,
+    units: &[Unit],
+    sightings: Option<&Vec<Sighting>>,
+) -> bool {
+    if !observer.can_act() {
+        return false;
+    }
+    if unit_observes_zone(observer, shape, terrain) {
+        return true;
+    }
+    sightings.is_some_and(|list| {
+        list.iter().any(|s| {
+            units
+                .get(s.index)
+                .is_some_and(|t| t.can_act() && shape.contains(t.nav.position))
+        })
+    })
+}

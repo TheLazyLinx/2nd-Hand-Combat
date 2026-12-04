@@ -27,6 +27,13 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         charge_distance: 0.0,
         bayonet: BayonetPolicy::OnCharge,
         max_shooters_per_target: 0,
+        fire_at_suspected: false,
+        formation: Formation::Loose,
+        formation_spacing: 0.0,
+        formation_over_cover: false,
+        fire_discipline: FireDiscipline::AtWill,
+        initiative: Initiative::High,
+        deployment_inertia: 1.0,
     }
 }
 
@@ -39,6 +46,29 @@ fn armed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> Uni
         doctrine: doctrine.into(),
         group: None,
         loadout: None,
+    }
+}
+
+fn grenadier_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> UnitPlacement {
+    let e = |item_id: &str, quantity: u32| LoadoutEntry {
+        item_id: item_id.into(),
+        quantity,
+    };
+    UnitPlacement {
+        id,
+        faction,
+        definition_id: "infantry".into(),
+        position,
+        doctrine: doctrine.into(),
+        group: None,
+        loadout: Some(UnitLoadout::Inline {
+            entries: vec![
+                e("rifle", 1),
+                e("rifle-ammo", 60),
+                e("bayonet", 1),
+                e("frag-grenade", 2),
+            ],
+        }),
     }
 }
 
@@ -66,6 +96,8 @@ fn single_shot_outcome(
         groups: vec![],
         loadouts: vec![],
         units,
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     })
     .unwrap();
@@ -286,7 +318,7 @@ fn wall_shields_soldier_from_dispersed_grenade_blast() {
             safety_margin: 0.25,
         };
         let units = vec![
-            armed_unit(1, 0, pt(2.5, 4.5), thrower_doc),
+            grenadier_unit(1, 0, pt(2.5, 4.5), thrower_doc),
             unarmed_unit(2, 1, pt(6.74, 4.5), static_doctrine(8.0)),
             unarmed_unit(3, 1, shielded_pos, static_doctrine(8.0)),
         ];
@@ -348,7 +380,7 @@ fn dispersed_grenade_can_cause_friendly_fire_near_safety_margin() {
             safety_margin: 0.0,
         };
         let units = vec![
-            armed_unit(1, 0, pt(2.5, 4.5), thrower_doc),
+            grenadier_unit(1, 0, pt(2.5, 4.5), thrower_doc),
             unarmed_unit(2, 1, pt(7.5, 4.5), static_doctrine(8.0)),
             unarmed_unit(3, 0, pt(7.5, 6.15), static_doctrine(8.0)),
         ];
@@ -386,6 +418,8 @@ fn same_seed_produces_identical_impacts_and_incremental_cursor_streams_cleanly()
             armed_unit(1, 0, pt(4.5, 4.5), static_doctrine(12.0)),
             armed_unit(2, 1, pt(11.5, 4.5), static_doctrine(12.0)),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     };
     let mut a = Battle::new(s.clone()).unwrap();

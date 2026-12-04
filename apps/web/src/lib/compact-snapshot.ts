@@ -10,10 +10,13 @@ import type {
   BattleResult,
   Behavior,
   ContactSnapshot,
+  GroupSnapshot,
   ImpactEvent,
   InventorySnapshot,
   MoraleSnapshot,
   MoraleStateKind,
+  ObjectiveZoneSnapshot,
+  OfficerSnapshot,
   Snapshot,
   Surface,
   UnitSnapshot,
@@ -70,6 +73,9 @@ export class CompactSnapshotView {
     readonly result: BattleResult | null,
     readonly impacts: readonly ImpactEvent[] = [],
     readonly viewerContacts: readonly ViewerContact[] = [],
+    readonly objectives: readonly ObjectiveZoneSnapshot[] = [],
+    readonly officer: OfficerSnapshot | null = null,
+    readonly groups: readonly GroupSnapshot[] = [],
   ) {
     if (buffer.byteLength < unitCount * COMPACT_UNIT_BYTES) {
       throw new Error('Compact snapshot buffer is smaller than unitCount * COMPACT_UNIT_BYTES.');

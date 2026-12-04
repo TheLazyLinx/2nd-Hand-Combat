@@ -10,6 +10,7 @@
 
 mod casualties;
 mod invariants;
+mod noise;
 mod routing;
 mod states;
 mod suppression;
@@ -94,6 +95,8 @@ fn scenario(
         groups,
         loadouts: vec![],
         units,
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     }
 }

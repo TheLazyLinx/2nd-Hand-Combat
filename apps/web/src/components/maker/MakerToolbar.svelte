@@ -13,6 +13,7 @@
     'select',
     'patrol',
     'soldier',
+    'objective',
   ];
 
   interface Props {
@@ -26,6 +27,8 @@
     obstacleHeight: number;
     faction: number;
     unitDefinitionId: string;
+    objectiveShape: 'circle' | 'rect';
+    objectiveRadius: number;
     x: number;
     y: number;
     terrainOverlay: boolean;
@@ -47,6 +50,8 @@
     obstacleHeight = $bindable(),
     faction = $bindable(),
     unitDefinitionId = $bindable(),
+    objectiveShape = $bindable(),
+    objectiveRadius = $bindable(),
     x = $bindable(),
     y = $bindable(),
     terrainOverlay = $bindable(),
@@ -110,6 +115,20 @@
             {def.name}
           </option>{/each}
       </select>
+    </label>{/if}
+  {#if tool === 'objective'}<label>
+      Zone shape <select aria-label="Objective zone shape" bind:value={objectiveShape}>
+        <option value="circle">Circle</option><option value="rect">Rectangle</option>
+      </select>
+    </label><label>
+      Radius (m) <input
+        aria-label="Objective radius"
+        type="number"
+        min="1"
+        max="128"
+        step="1"
+        bind:value={objectiveRadius}
+      />
     </label>{/if}
   <label>
     Column <input

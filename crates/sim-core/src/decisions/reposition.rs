@@ -22,10 +22,14 @@ impl PositionCandidate {
     }
 }
 
-/// Candidate cell centres within `radius`: every free cell (legacy), or a ring sample spaced
-/// `spacing` apart radially and about `2 * spacing` along each ring (option Q).
-fn candidate_cells(ctx: &DecisionContext<'_>, radius: f64, spacing: f64) -> Vec<Point> {
-    let me = ctx.input.unit;
+/// Candidate cell centres within `radius` of `anchor`: every free cell (legacy or tiny radius),
+/// or a ring sample spaced `spacing` apart radially and about `2 * spacing` along each ring (option Q).
+fn candidate_cells(
+    ctx: &DecisionContext<'_>,
+    anchor: Point,
+    radius: f64,
+    spacing: f64,
+) -> Vec<Point> {
     let map = ctx.terrain.map;
     let width = ctx.terrain.cache.width;
     let free = |p: Point| {
@@ -38,14 +42,14 @@ fn candidate_cells(ctx: &DecisionContext<'_>, radius: f64, spacing: f64) -> Vec<
     };
     let mut cells = Vec::new();
     if spacing <= 0.0 {
-        let (x0, x1, y0, y1) = grid_window(map, me.nav.position, radius);
+        let (x0, x1, y0, y1) = grid_window(map, anchor, radius);
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let p = Point {
                     x: x as f64 + 0.5,
                     y: y as f64 + 0.5,
                 };
-                if free(p) && me.nav.position.distance(p) <= radius {
+                if free(p) && anchor.distance(p) <= radius {
                     cells.push(p);
                 }
             }
@@ -62,15 +66,15 @@ fn candidate_cells(ctx: &DecisionContext<'_>, radius: f64, spacing: f64) -> Vec<
         for k in 0..points {
             let angle = std::f64::consts::TAU * k as f64 / points as f64;
             let raw = Point {
-                x: me.nav.position.x + r * angle.cos(),
-                y: me.nav.position.y + r * angle.sin(),
+                x: anchor.x + r * angle.cos(),
+                y: anchor.y + r * angle.sin(),
             };
             let key = (raw.x.floor() as i64, raw.y.floor() as i64);
             let p = Point {
                 x: key.0 as f64 + 0.5,
                 y: key.1 as f64 + 0.5,
             };
-            if seen.contains(&key) || !free(p) || me.nav.position.distance(p) > radius {
+            if seen.contains(&key) || !free(p) || anchor.distance(p) > radius {
                 continue;
             }
             seen.push(key);
@@ -117,12 +121,27 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         return None;
     }
 
+    let (anchor, radius) = match ctx.input.formation {
+        Some(f) if f.formation_over_cover => (
+            f.slot.unwrap_or(me.nav.position),
+            crate::formations::FORMATION_OVER_COVER_RADIUS_M,
+        ),
+        Some(f) if f.slot.is_some() => (
+            f.slot.unwrap(),
+            me.def
+                .tactics
+                .reposition_radius
+                .min(crate::formations::FORMATION_LOCAL_COVER_RADIUS_M),
+        ),
+        _ => (me.nav.position, me.def.tactics.reposition_radius),
+    };
     let tol = TUNING.score_tolerance;
     let threats = scored_threats(ctx);
     let current = position_score(ctx, &threats, me.nav.position);
     if let Some(goal) = me.nav.goal {
         if me.combat.behavior == Behavior::Advancing
             && me.nav.position.distance(goal) > TUNING.advance_arrive_distance
+            && goal.distance(anchor) <= radius + 1e-9
             && goal.distance(enemy.position) <= engagement_distance
             && map::exposure_t(
                 ctx.terrain,
@@ -144,9 +163,13 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         }
     }
 
-    let radius = me.def.tactics.reposition_radius;
+    let sample_spacing = if radius <= crate::formations::FORMATION_OVER_COVER_RADIUS_M {
+        0.0
+    } else {
+        me.def.tactics.reposition_sample_spacing
+    };
     let mut candidates = Vec::new();
-    for p in candidate_cells(ctx, radius, me.def.tactics.reposition_sample_spacing) {
+    for p in candidate_cells(ctx, anchor, radius, sample_spacing) {
         if p.distance(enemy.position) > engagement_distance
             || map::exposure_t(
                 ctx.terrain,

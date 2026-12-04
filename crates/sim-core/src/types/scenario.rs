@@ -2,10 +2,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use super::{
-    ArenaMap, Doctrine, DoctrineOverrides, DoctrineRules, EditorRules, InventorySnapshot,
-    ItemDefinition, ItemUseProperties, MapPreset, NamedLoadout, Point, ResolvedGroupDoctrine,
-    ResolvedUnitDoctrine, SurfaceDefinition, TerrainCellInfo, UnitDefinition, UnitLoadout,
-    WeaponDefinition,
+    ArenaMap, Doctrine, DoctrineOverrides, DoctrinePreset, DoctrineRules, EditorRules,
+    InventorySnapshot, ItemDefinition, ItemUseProperties, MapPreset, NamedLoadout,
+    OfficerModeConfig, Point, ResolvedGroupDoctrine, ResolvedUnitDoctrine, SurfaceDefinition,
+    TerrainCellInfo, UnitDefinition, UnitLoadout, WeaponDefinition,
 };
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -85,6 +85,80 @@ pub struct ScenarioPreset {
     pub scenario: Scenario,
 }
 
+/// Geometric shape for a territorial objective zone (ADR 0020 §1).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(
+    feature = "ts-export",
+    derive(ts_rs::TS),
+    ts(tag = "kind", rename_all = "camelCase")
+)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ObjectiveZoneShape {
+    Circle {
+        center: Point,
+        radius: f64,
+    },
+    Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
+}
+
+impl ObjectiveZoneShape {
+    /// True when `p` lies inside or on the boundary of this objective zone.
+    #[inline]
+    pub fn contains(&self, p: Point) -> bool {
+        match *self {
+            Self::Circle { center, radius } => p.distance(center) <= radius + 1e-9,
+            Self::Rect {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                p.x >= x - 1e-9
+                    && p.x <= x + width + 1e-9
+                    && p.y >= y - 1e-9
+                    && p.y <= y + height + 1e-9
+            }
+        }
+    }
+
+    /// Geometric centre of the objective zone in world coordinates.
+    #[inline]
+    pub fn center(&self) -> Point {
+        match *self {
+            Self::Circle { center, .. } => center,
+            Self::Rect {
+                x,
+                y,
+                width,
+                height,
+            } => Point {
+                x: x + width * 0.5,
+                y: y + height * 0.5,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectiveZoneDefinition {
+    pub id: u32,
+    pub name: String,
+    pub shape: ObjectiveZoneShape,
+    // Uncontested occupancy duration (seconds) required to capture the zone.
+    pub hold_seconds: f64,
+    // Optional faction ID owning the zone at tick 0 (`None` = neutral).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub initial_owner: Option<u32>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +171,11 @@ pub struct Scenario {
     pub units: Vec<UnitPlacement>,
     #[serde(default)]
     pub loadouts: Vec<NamedLoadout>,
+    #[serde(default)]
+    pub objective_zones: Vec<ObjectiveZoneDefinition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub officer_mode: Option<OfficerModeConfig>,
     pub time_limit: Option<f64>,
 }
 
@@ -170,6 +249,11 @@ pub enum IssueCode {
     SteepTransitions,
     DisconnectedRegions,
     EngagementDistanceExceedsWeaponRange,
+    DuplicateObjectiveId,
+    InvalidObjectiveZone,
+    UnknownObjectiveFaction,
+    BlockedObjectiveZone,
+    InvalidOfficerMode,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -239,6 +323,7 @@ pub struct Catalog {
     pub weapons: Vec<WeaponDefinition>,
     pub default_factions: Vec<FactionDefinition>,
     pub default_doctrine: Doctrine,
+    pub doctrine_presets: Vec<DoctrinePreset>,
     pub items: Vec<ItemDefinition>,
     pub item_use_properties: BTreeMap<String, ItemUseProperties>,
     pub default_inventory: InventorySnapshot,

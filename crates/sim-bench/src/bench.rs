@@ -361,6 +361,8 @@ pub(crate) fn run_one_with_groups(
         factions: default_factions(),
         groups,
         loadouts: vec![],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
     let mut battle = Battle::new(scenario).expect("valid benchmark scenario");

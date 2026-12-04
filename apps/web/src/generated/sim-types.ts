@@ -1,5 +1,12 @@
 // Generated from crates/sim-core by `npm run gen:types`. Do not edit by hand.
 
+export type ActiveGroupOrderSnapshot = {
+  groupId: number;
+  maneuver: OrderPayload | null;
+  beatenZone: Point | null;
+  beatenZoneRadius: number | null;
+  deliveredTick: number;
+};
 export type AnalysisIssue = {
   code: IssueCode;
   severity: IssueSeverity;
@@ -47,6 +54,7 @@ export type Catalog = {
   weapons: Array<WeaponDefinition>;
   defaultFactions: Array<FactionDefinition>;
   defaultDoctrine: Doctrine;
+  doctrinePresets: Array<DoctrinePreset>;
   items: Array<ItemDefinition>;
   itemUseProperties: { [key in string]: ItemUseProperties };
   defaultInventory: InventorySnapshot;
@@ -54,6 +62,13 @@ export type Catalog = {
   maxPerFaction: number;
   defaultTimeLimit: number;
   defaultSeed: number;
+};
+export type CommandOrder = {
+  seq: number;
+  issuedTick: number;
+  issuerUnitId: number;
+  target: OrderTarget;
+  payload: OrderPayload;
 };
 export type ContactSnapshot = {
   enemyId: number;
@@ -78,6 +93,13 @@ export type Doctrine = {
   chargeDistance: number;
   bayonet: BayonetPolicy;
   maxShootersPerTarget: number;
+  fireAtSuspected: boolean;
+  formation: Formation;
+  formationSpacing: number;
+  formationOverCover: boolean;
+  fireDiscipline: FireDiscipline;
+  initiative: Initiative;
+  deploymentInertia: number;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -92,6 +114,19 @@ export type DoctrineOverrides = {
   chargeDistance?: number;
   bayonet?: BayonetPolicy;
   maxShootersPerTarget?: number;
+  fireAtSuspected?: boolean;
+  formation?: Formation;
+  formationSpacing?: number;
+  formationOverCover?: boolean;
+  fireDiscipline?: FireDiscipline;
+  initiative?: Initiative;
+  deploymentInertia?: number;
+};
+export type DoctrinePreset = {
+  id: string;
+  name: string;
+  description: string;
+  doctrine: DoctrineOverrides;
 };
 export type DoctrineProvenance = {
   engagementDistance: DoctrineSource;
@@ -106,6 +141,13 @@ export type DoctrineProvenance = {
   chargeDistance: DoctrineSource;
   bayonet: DoctrineSource;
   maxShootersPerTarget: DoctrineSource;
+  fireAtSuspected: DoctrineSource;
+  formation: DoctrineSource;
+  formationSpacing: DoctrineSource;
+  formationOverCover: DoctrineSource;
+  fireDiscipline: DoctrineSource;
+  initiative: DoctrineSource;
+  deploymentInertia: DoctrineSource;
 };
 export type DoctrineRules = {
   engagementDistance: Rule;
@@ -117,6 +159,8 @@ export type DoctrineRules = {
   medicalCooldownSeconds: Rule;
   chargeDistance: Rule;
   maxShootersPerTarget: Rule;
+  formationSpacing: Rule;
+  deploymentInertia: Rule;
 };
 export type DoctrineSource =
   | { kind: 'gameDefault' }
@@ -145,6 +189,8 @@ export type FactionResult = {
   surrendered: number;
   fled: number;
 };
+export type FireDiscipline = 'atWill' | 'volley';
+export type Formation = 'loose' | 'line' | 'skirmishLine' | 'column';
 export type GrenadeDoctrine = {
   policy: GrenadePolicy;
   maxDistance: number;
@@ -160,6 +206,20 @@ export type GroupDefinition = {
   leader?: number;
   doctrine: DoctrineOverrides;
 };
+export type GroupSnapshot = {
+  groupId: number;
+  formation: Formation;
+  headingRad: number;
+  leaderId: number | null;
+  reorganizing: boolean;
+  volleyActive: boolean;
+};
+export type HandoverEvent = {
+  tick: number;
+  previousCommanderId: number;
+  newCommanderId: number;
+  disruptionUntilTick: number;
+};
 export type ImpactEvent = {
   tick: number;
   shooterId: number;
@@ -173,6 +233,17 @@ export type ImpactEvent = {
 export type ImpactKind =
   'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast' | 'parried';
 export type ImpactSource = 'shot' | 'blast' | 'melee';
+export type InTransitOrderSnapshot = {
+  seq: number;
+  target: OrderTarget;
+  payload: OrderPayload;
+  issuedTick: number;
+  deliverTick: number;
+  transport: OrderTransport;
+  origin: Point;
+  destination: Point;
+};
+export type Initiative = 'high' | 'low';
 export type InventoryEntry = { id: number; itemId: string; quantity: number };
 export type InventorySnapshot = {
   entries: Array<InventoryEntry>;
@@ -228,7 +299,12 @@ export type IssueCode =
   | 'noPatrolPoints'
   | 'steepTransitions'
   | 'disconnectedRegions'
-  | 'engagementDistanceExceedsWeaponRange';
+  | 'engagementDistanceExceedsWeaponRange'
+  | 'duplicateObjectiveId'
+  | 'invalidObjectiveZone'
+  | 'unknownObjectiveFaction'
+  | 'blockedObjectiveZone'
+  | 'invalidOfficerMode';
 export type IssueSeverity = 'error' | 'warning';
 export type ItemCategory =
   'weapon' | 'ammo' | 'grenade' | 'tool' | 'medical' | 'ration' | 'water' | 'bayonet' | 'blade';
@@ -274,6 +350,23 @@ export type MoraleSnapshot = {
 };
 export type MoraleStateKind = 'steady' | 'shaken' | 'pinned' | 'broken' | 'surrendered';
 export type NamedLoadout = { name: string; entries: Array<LoadoutEntry> };
+export type ObjectiveZoneDefinition = {
+  id: number;
+  name: string;
+  shape: ObjectiveZoneShape;
+  holdSeconds: number;
+  initialOwner?: number;
+};
+export type ObjectiveZoneShape =
+  | { kind: 'circle'; center: Point; radius: number }
+  | { kind: 'rect'; x: number; y: number; width: number; height: number };
+export type ObjectiveZoneSnapshot = {
+  id: number;
+  owner: number | null;
+  capturingFaction: number | null;
+  progress: number;
+  contested: boolean;
+};
 export type Obstacle = {
   x: number;
   y: number;
@@ -281,6 +374,42 @@ export type Obstacle = {
   height: number;
   heightMetres: number;
 };
+export type OfficerModeConfig = {
+  playerFaction: number;
+  commanderUnitId?: number;
+  allowAllSeeingViewer: boolean;
+};
+export type OfficerSnapshot = {
+  playerFaction: number;
+  activeCommanderId: number | null;
+  allowAllSeeingViewer: boolean;
+  effectiveVoiceRange: number;
+  effectiveWhistleRange: number;
+  handoverUntilTick: number;
+  lastHandover: HandoverEvent | null;
+  commanderMove: Point | null;
+  followGroupId: number | null;
+  followDistanceM: number | null;
+  inTransitOrders: Array<InTransitOrderSnapshot>;
+  activeGroupOrders: Array<ActiveGroupOrderSnapshot>;
+};
+export type OrderInput = { target: OrderTarget; payload: OrderPayload };
+export type OrderPayload =
+  | { kind: 'commanderMove'; destination: Point; route?: RoutePreference }
+  | { kind: 'commanderFollow'; groupId: number; distanceM: number }
+  | { kind: 'moveAdvance'; destination: Point; route?: RoutePreference }
+  | { kind: 'hold'; position?: Point }
+  | { kind: 'assaultCharge'; targetPoint: Point }
+  | { kind: 'fallBackRally'; destination: Point }
+  | { kind: 'fireOnBeatenZone'; center: Point; radius: number }
+  | { kind: 'setFormation'; formation: Formation }
+  | { kind: 'setFireDiscipline'; discipline: FireDiscipline }
+  | { kind: 'cancelOrder' };
+export type OrderTarget =
+  | { kind: 'commanderSelf' }
+  | { kind: 'group'; groupId: number }
+  | { kind: 'nearbyVoice'; radiusM: number };
+export type OrderTransport = 'selfDirect' | 'voice' | 'whistle' | 'messenger';
 export type OutOfAmmoBehavior = 'withdraw' | 'continueDoctrine';
 export type PatrolDirection = 'forward' | 'reverse';
 export type Point = { x: number; y: number };
@@ -301,7 +430,7 @@ export type ResolvedUnitInventory = {
   heldWeaponRange: number | null;
 };
 export type ResultReason =
-  'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped' | 'rout';
+  'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped' | 'rout' | 'objective';
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };
 export type Scenario = {
@@ -311,6 +440,8 @@ export type Scenario = {
   groups: Array<GroupDefinition>;
   units: Array<UnitPlacement>;
   loadouts: Array<NamedLoadout>;
+  objectiveZones: Array<ObjectiveZoneDefinition>;
+  officerMode?: OfficerModeConfig;
   timeLimit: number | null;
 };
 export type ScenarioAnalysis = {
@@ -331,6 +462,9 @@ export type Snapshot = {
   result: BattleResult | null;
   impacts: Array<ImpactEvent>;
   viewerContacts: Array<ViewerContact>;
+  groups: Array<GroupSnapshot>;
+  objectives: Array<ObjectiveZoneSnapshot>;
+  officer?: OfficerSnapshot;
 };
 export type Stance = 'standing' | 'prone';
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
@@ -421,7 +555,8 @@ export type ValidationIssue = { code: IssueCode; message: string; unitId: number
 export type Viewer =
   | { kind: 'allSeeing' }
   | { kind: 'faction'; factionId: number }
-  | { kind: 'group'; groupId: number };
+  | { kind: 'group'; groupId: number }
+  | { kind: 'commander'; unitId: number };
 export type ViewerContact = {
   enemyId: number;
   faction: number;

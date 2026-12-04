@@ -95,6 +95,8 @@ fn group_mate_without_los_learns_of_enemy_within_voice_range_and_investigates_wi
             unit(2, 0, 6.5, 10.5, Some(1)), // behind wall: no LOS to enemy 10
             unit(10, 1, 19.5, 4.5, None),   // enemy: visible to 1, hidden from 2 by wall
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -158,6 +160,8 @@ fn out_of_voice_range_group_mate_receives_no_report() {
             unit(2, 0, 6.5, 8.5, Some(1)),  // 36 m from unit 1 (> 30 m voice range)
             unit(10, 1, 50.5, 8.5, None),   // 8 m east of unit 1
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -222,6 +226,8 @@ fn reports_arrive_only_after_delay_and_expire_from_original_observed_tick() {
         groups: vec![group(1, "Alpha", 0, None, Some(1))],
         loadouts: vec![],
         units: vec![observer, receiver, enemy],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -305,6 +311,8 @@ fn report_relays_from_section_to_platoon_leader_only_when_leaders_are_in_range()
             ],
             loadouts: vec![],
             units: vec![u1, u2, u3, enemy],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(180.0),
         }
     };
@@ -423,6 +431,8 @@ fn reported_position_tracks_original_observed_position_never_later_unseen_true_p
         groups: vec![group(1, "Alpha", 0, None, Some(1))],
         loadouts: vec![],
         units: vec![observer, receiver, enemy, enemy_ally],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 
@@ -497,6 +507,8 @@ fn same_seed_produces_identical_grouped_snapshots_and_contacts() {
             unit(10, 1, 22.5, 3.5, Some(3)),
             unit(11, 1, 25.5, 10.5, Some(3)),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(120.0),
     };
 
@@ -541,6 +553,8 @@ fn reported_contact_drives_protected_routing_around_unseen_threat() {
             },
             loadouts: vec![],
             units: vec![u1, u2, enemy],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(180.0),
         }
     };
@@ -619,6 +633,8 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
         ],
         loadouts: vec![],
         units: vec![plt_leader, scout_member, designated_leader, e1, e2, e3],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     };
 

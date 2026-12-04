@@ -1,11 +1,12 @@
 /**
- * Portable scenario JSON parsing, v1/v2/v3/v4 -> v5 in-memory migration, and IndexedDB persistence.
+ * Portable scenario JSON parsing, v1-v5 -> v6 in-memory migration, and IndexedDB persistence.
  *
- * Invariant: opening legacy v1-v4 records from IndexedDB upgrades only the in-memory copy;
+ * Invariant: opening legacy v1-v5 records from IndexedDB upgrades only the in-memory copy;
  * stored records are never rewritten automatically until an explicit Save or Rename.
- * v4 -> v5 needs no field rewrite: overrides are partial, so the v5 doctrine fields
- * (`mission`, `chargeDistance`, `bayonet`, `maxShootersPerTarget`) inherit catalog defaults
- * (pre-v5 behaviour).
+ * v4/v5 -> v6 needs no doctrine field rewrite: overrides are partial, so the v6 fields
+ * (1914 squad doctrine overrides, `objectiveZones`, optional `officerMode`) inherit catalog
+ * defaults (`loose`, `atWill`, `high`, `1.0`, `fireAtSuspected: false`, `objectiveZones: []`)
+ * preserving pre-v6 behaviour cleanly.
  */
 
 import { defaultLegacyFaction } from './factions';
@@ -25,7 +26,7 @@ export interface SavedScenario {
 }
 
 export type MigrationDefaults = Pick<Catalog, 'defaultDoctrine' | 'defaultFactions'>;
-type SchemaVersion = 1 | 2 | 3 | 4 | 5;
+type SchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
 
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const DATABASE = '2nd-hand-combat';
@@ -89,6 +90,23 @@ function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
     typeof overrides.maxShootersPerTarget !== 'number'
   )
     throw new Error('Shooters per target doctrine must be a number.');
+  if (overrides.fireAtSuspected !== undefined && typeof overrides.fireAtSuspected !== 'boolean')
+    throw new Error('Fire at suspected doctrine must be a boolean.');
+  if (overrides.formation !== undefined && typeof overrides.formation !== 'string')
+    throw new Error('Unknown formation doctrine.');
+  if (overrides.formationSpacing !== undefined && typeof overrides.formationSpacing !== 'number')
+    throw new Error('Formation spacing doctrine must be a number.');
+  if (
+    overrides.formationOverCover !== undefined &&
+    typeof overrides.formationOverCover !== 'boolean'
+  )
+    throw new Error('Formation over cover doctrine must be a boolean.');
+  if (overrides.fireDiscipline !== undefined && typeof overrides.fireDiscipline !== 'string')
+    throw new Error('Unknown fire discipline doctrine.');
+  if (overrides.initiative !== undefined && typeof overrides.initiative !== 'string')
+    throw new Error('Unknown initiative doctrine.');
+  if (overrides.deploymentInertia !== undefined && typeof overrides.deploymentInertia !== 'number')
+    throw new Error('Deployment inertia doctrine must be a number.');
   return out as DoctrineOverrides;
 }
 
@@ -182,7 +200,7 @@ function migrateGroups(raw: unknown, schemaVersion: SchemaVersion): GroupDefinit
   });
 }
 
-/** Checks portable envelope and upgrades v1-v4 in memory to v5; Rust owns gameplay validation. */
+/** Checks portable envelope and upgrades v1-v5 in memory to v6; Rust owns gameplay validation. */
 export function parseScenarioDocument(
   json: string,
   defaults?: MigrationDefaults,
@@ -203,7 +221,8 @@ export function parseScenarioDocument(
     doc.schemaVersion !== 2 &&
     doc.schemaVersion !== 3 &&
     doc.schemaVersion !== 4 &&
-    doc.schemaVersion !== 5
+    doc.schemaVersion !== 5 &&
+    doc.schemaVersion !== 6
   )
     throw new Error('This scenario version is not supported.');
   const version = doc.schemaVersion;
@@ -214,6 +233,11 @@ export function parseScenarioDocument(
   const factions = migrateFactions(scenario.factions, version, defaults?.defaultFactions);
   const groups = migrateGroups(scenario.groups, version);
   const loadouts = scenario.loadouts === undefined ? [] : list(scenario.loadouts, 'Loadouts');
+  const objectiveZones =
+    scenario.objectiveZones === undefined ? [] : list(scenario.objectiveZones, 'Objective zones');
+  if (scenario.officerMode !== undefined) {
+    record(scenario.officerMode, 'Officer Mode');
+  }
   const units = list(scenario.units, 'Units').map((value) => {
     const unit = record(value, 'Soldier');
     return {
@@ -224,7 +248,7 @@ export function parseScenarioDocument(
   // Parsing makes a detached plain-data document. Unknown metadata has no executable behavior.
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 5,
+    schemaVersion: 6,
     name: doc.name,
     description,
     scenario: {
@@ -232,6 +256,7 @@ export function parseScenarioDocument(
       factions,
       groups,
       loadouts,
+      objectiveZones,
       units,
     } as unknown as ScenarioDocument['scenario'],
   };

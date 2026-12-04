@@ -53,6 +53,13 @@ export function defaultProvenance(): DoctrineProvenance {
     chargeDistance: src,
     bayonet: src,
     maxShootersPerTarget: src,
+    fireAtSuspected: src,
+    formation: src,
+    formationSpacing: src,
+    formationOverCover: src,
+    fireDiscipline: src,
+    initiative: src,
+    deploymentInertia: src,
   };
 }
 
@@ -110,6 +117,34 @@ function applyOverrides(
   if (overrides.maxShootersPerTarget !== undefined) {
     effective.maxShootersPerTarget = overrides.maxShootersPerTarget;
     provenance.maxShootersPerTarget = source;
+  }
+  if (overrides.fireAtSuspected !== undefined) {
+    effective.fireAtSuspected = overrides.fireAtSuspected;
+    provenance.fireAtSuspected = source;
+  }
+  if (overrides.formation !== undefined) {
+    effective.formation = overrides.formation;
+    provenance.formation = source;
+  }
+  if (overrides.formationSpacing !== undefined) {
+    effective.formationSpacing = overrides.formationSpacing;
+    provenance.formationSpacing = source;
+  }
+  if (overrides.formationOverCover !== undefined) {
+    effective.formationOverCover = overrides.formationOverCover;
+    provenance.formationOverCover = source;
+  }
+  if (overrides.fireDiscipline !== undefined) {
+    effective.fireDiscipline = overrides.fireDiscipline;
+    provenance.fireDiscipline = source;
+  }
+  if (overrides.initiative !== undefined) {
+    effective.initiative = overrides.initiative;
+    provenance.initiative = source;
+  }
+  if (overrides.deploymentInertia !== undefined) {
+    effective.deploymentInertia = overrides.deploymentInertia;
+    provenance.deploymentInertia = source;
   }
 }
 

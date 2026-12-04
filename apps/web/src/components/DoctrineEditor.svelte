@@ -7,6 +7,7 @@
   import { formatDoctrineSource } from '../lib/doctrine';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
   import MissionDoctrineFields from './doctrine/MissionDoctrineFields.svelte';
+  import SquadDoctrineFields from './doctrine/SquadDoctrineFields.svelte';
 
   interface Props {
     eyebrow?: string;
@@ -22,6 +23,7 @@
     onClose?: () => void;
     onChange: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
     onReset?: (field: keyof Doctrine) => void;
+    onApplyPreset?: (presetOverrides: DoctrineOverrides) => void;
     onRemove?: () => void;
     removeLabel?: string;
     /** Engagement-distance slider maximum (weapon range); defaults to the doctrine rule. */
@@ -42,6 +44,7 @@
     onClose,
     onChange,
     onReset,
+    onApplyPreset,
     onRemove,
     removeLabel = 'Remove soldier',
     engagementMax,
@@ -408,6 +411,18 @@
     {tid}
     {onChange}
     {onReset}
+  />
+
+  <SquadDoctrineFields
+    {effective}
+    {overrides}
+    {provenance}
+    {busy}
+    {catalog}
+    {tid}
+    {onChange}
+    {onReset}
+    {onApplyPreset}
   />
 
   <div class="doctrine-field-head">

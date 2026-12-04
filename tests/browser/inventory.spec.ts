@@ -9,8 +9,8 @@ test(
   async ({ page }, info) => {
     await openSkirmish(page);
     await place(page, 0, 3.5, 2.5);
-    await expect(page.getByTestId('inventory-load')).toContainText('10.14 / 20.00 kg');
-    await expect(page.getByTestId('inventory-load')).toContainText('7.00 / 15.00 L');
+    await expect(page.getByTestId('inventory-load')).toContainText('9.34 / 20.00 kg');
+    await expect(page.getByTestId('inventory-load')).toContainText('6.20 / 15.00 L');
     await expect(page.getByTestId('inventory-hands')).toContainText('Left hand: Rifle');
     await expect(page.getByTestId('inventory-hands')).toContainText('Right hand: Rifle');
     await page.getByTestId('fallback-hp').fill('0');
@@ -37,8 +37,8 @@ test(
     expect(unit.inventory.uses.find((use) => use.itemId === 'rifle-ammo')?.count).toBe(
       unit.shotsFired,
     );
-    expect(unit.inventory.weightGrams).toBe(10140 - 12 * (60 - carriedAmmo));
-    expect(unit.inventory.stowedVolumeMl).toBe(7000 - 15 * (60 - carriedAmmo));
+    expect(unit.inventory.weightGrams).toBe(9340 - 12 * (60 - carriedAmmo));
+    expect(unit.inventory.stowedVolumeMl).toBe(6200 - 15 * (60 - carriedAmmo));
     expect(unit.inventory.leftHand).toBe(unit.inventory.rightHand);
     expect(
       unit.inventory.entries.find((entry) => entry.id === unit.inventory.leftHand),
@@ -47,7 +47,7 @@ test(
     expect(unit.sustainment.hydration).toBeCloseTo(100 - paused!.elapsed, 6);
     await expect(page.getByTestId('inventory-items')).toContainText(`Rifle rounds: ${carriedAmmo}`);
     await expect(page.getByTestId('unit-weapon-status')).toContainText(
-      `Magazine: ${loadedAmmo} / 5`,
+      `Magazine: ${loadedAmmo} / 8`,
     );
     await expect(page.getByTestId('inventory-needs')).toContainText('Combined mobility');
     for (const width of [1440, 900]) {
@@ -64,7 +64,7 @@ test(
       .getByTestId('faction-0')
       .getByRole('button', { name: /Infantry #1/ })
       .click();
-    await expect(page.getByTestId('inventory-load')).toContainText('10.14 / 20.00 kg');
+    await expect(page.getByTestId('inventory-load')).toContainText('9.34 / 20.00 kg');
     await expect(page.getByTestId('inventory-items')).toContainText('Rifle rounds: 60');
     await page.getByTestId('start-battle').click();
     await expect
@@ -90,32 +90,110 @@ test(
         );
       return message?.type === 'snapshot' ? message.snapshot.units[0] : null;
     });
-    // Battle start fills the 5-round clip from carried ammunition (10,140 - 60 g, 7,000 - 75 mL).
-    expect(reset!.inventory).toMatchObject({ weightGrams: 10080, stowedVolumeMl: 6925 });
-    expect(reset!.weapon).toMatchObject({ magazineLoaded: 5, magazineCapacity: 5 });
+    // Battle start fills the 8-round tube from carried ammunition (9,340 - 96 g, 6,200 - 120 mL).
+    expect(reset!.inventory).toMatchObject({ weightGrams: 9244, stowedVolumeMl: 6080 });
+    expect(reset!.weapon).toMatchObject({ magazineLoaded: 8, magazineCapacity: 8 });
     expect(reset!.inventory.uses.every((use) => use.count === 0)).toBe(true);
     expect(reset!.sustainment).toMatchObject({ nutrition: 100, hydration: 100, needsFactor: 1 });
   },
 );
 
-test('grenade doctrine and cluster threshold change the first real Worker attack', async ({
+test('grenade doctrine and cluster threshold change the first real Worker attack via custom Map Maker loadout', async ({
   page,
 }) => {
-  await openSkirmish(page);
-  // Place thrower as #2 (stagger tick 6) between targets #1 (tick 13) and #3 (tick 19)
-  // so the thrower always resolves the opening attack first; keep a distant North reserve #4
-  // behind the central wall so #2 dying at 1.0 s does not finish the battle before pause.
-  await place(page, 1, 7.5, 2.5);
-  await place(page, 0, 3.5, 2.5);
-  await place(page, 1, 7.5, 3.5);
-  await place(page, 0, 110.5, 50.5);
+  // Generic infantry carries no grenades by default (Sprint E Phase 21a, decision E9); verify
+  // grenade doctrine remains fully usable through Map Maker custom loadouts and real Worker runs.
+  await page.goto('/');
+  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
+
+  const doc = await page.evaluate(() => {
+    const ready = window.observedWorkers.at(-1)!.received.find((m) => m.type === 'ready');
+    if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
+    const training = ready.catalog.maps.find((m) => m.id === 'training')!;
+    const grenadierLoadout = {
+      name: 'Grenadier',
+      entries: [
+        { itemId: 'rifle', quantity: 1 },
+        { itemId: 'rifle-ammo', quantity: 60 },
+        { itemId: 'bayonet', quantity: 1 },
+        { itemId: 'frag-grenade', quantity: 2 },
+        { itemId: 'entrenching-tool', quantity: 1 },
+        { itemId: 'medical-supply', quantity: 2 },
+        { itemId: 'ration', quantity: 2 },
+        { itemId: 'water', quantity: 2 },
+      ],
+    };
+    return {
+      format: '2nd-hand-combat-scenario',
+      schemaVersion: 5,
+      name: 'Grenade custom loadout E2E',
+      description: 'Verifies grenade doctrine and cluster threshold via custom scenario loadout',
+      scenario: {
+        seed: 1,
+        timeLimit: 600,
+        factions: ready.catalog.defaultFactions,
+        groups: [],
+        loadouts: [grenadierLoadout],
+        map: training.map,
+        // Place thrower as #2 (stagger tick 6) between targets #1 (tick 13) and #3 (tick 19)
+        // so the thrower always resolves the opening attack first; keep a distant North reserve #4
+        // behind the central wall so #2 dying at 1.0 s does not finish the battle before pause.
+        units: [
+          {
+            id: 1,
+            faction: 1,
+            definitionId: 'infantry',
+            position: { x: 7.5, y: 2.5 },
+            doctrine: {},
+          },
+          {
+            id: 2,
+            faction: 0,
+            definitionId: 'infantry',
+            position: { x: 3.5, y: 2.5 },
+            doctrine: { fallbackHp: 0 },
+            loadout: { kind: 'named', name: 'Grenadier' },
+          },
+          {
+            id: 3,
+            faction: 1,
+            definitionId: 'infantry',
+            position: { x: 7.5, y: 3.5 },
+            doctrine: {},
+          },
+          {
+            id: 4,
+            faction: 0,
+            definitionId: 'infantry',
+            position: { x: 110.5, y: 50.5 },
+            doctrine: {},
+          },
+        ],
+      },
+    };
+  });
+
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'grenade-custom-loadout.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(doc)),
+  });
+  await expect(async () => {
+    const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
+    if (await guard.isVisible())
+      await guard.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(doc.name);
+  }).toPass({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Test battle', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Test battle', exact: true }).click();
+
   const selectThrower = () =>
     page
       .getByTestId('faction-0')
       .getByRole('button', { name: /Infantry #2/ })
       .click();
   await selectThrower();
-  await page.getByTestId('fallback-hp').fill('0');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-policy').selectOption('never');
 

@@ -29,7 +29,9 @@
     BattleResult,
     Catalog,
     Doctrine,
+    DoctrineOverrides,
     InventorySnapshot,
+    PlaybackSpeed,
     Scenario,
     ScenarioAnalysis,
     ScenarioDocument,
@@ -83,6 +85,9 @@
   let inspectY = $state(0);
   let viewer = $state.raw<Viewer>({ kind: 'allSeeing' });
   let terrainOverlay = $state(true);
+  let playbackSpeed = $state<PlaybackSpeed>(1);
+  let pauseOnContact = $state(false);
+  let autoPausedReason = $state<'contact' | null>(null);
   let lastNumericTimeLimit = 600;
 
   let host: HTMLElement | undefined;
@@ -218,6 +223,7 @@
             groups: [],
             units: [],
             loadouts: [],
+            objectiveZones: [],
             timeLimit: catalog.defaultTimeLimit,
           };
       lastNumericTimeLimit = scenario.timeLimit ?? catalog.defaultTimeLimit;
@@ -249,6 +255,9 @@
         message.result,
         message.impacts,
         message.viewerContacts,
+        message.objectives,
+        message.officer,
+        message.groups,
       );
       snapshot = compact;
       if (selected !== null && compact.indexOf(selected) === undefined) {
@@ -266,6 +275,7 @@
       if (message.result) {
         result = message.result;
         behindRealTime = false;
+        autoPausedReason = null;
         phase = 'finished';
       }
     } else if (message.type === 'unitInventory') {
@@ -279,13 +289,24 @@
       behindRealTime = message.behindRealTime;
     } else if (message.type === 'state') {
       if (message.state !== 'running') behindRealTime = false;
-      if (message.state === 'running' && document.hidden) {
-        client?.pause();
+      if (message.state === 'running') {
+        autoPausedReason = null;
+        if (document.hidden) {
+          client?.pause();
+          phase = 'paused';
+        } else {
+          phase = 'running';
+        }
+      } else if (message.state === 'paused') {
+        autoPausedReason = message.reason ?? null;
         phase = 'paused';
-      } else if (message.state === 'running' || message.state === 'paused') phase = message.state;
+      } else {
+        autoPausedReason = null;
+      }
     } else if (message.type === 'result') {
       result = message.result;
       behindRealTime = false;
+      autoPausedReason = null;
       phase = 'finished';
     } else if (message.type === 'error') {
       error = message.message;
@@ -431,6 +452,13 @@
     editUnit(selectedUnit.id, { doctrine: next });
   }
 
+  function applyDoctrinePreset(presetOverrides: DoctrineOverrides) {
+    if (!selectedUnit) return;
+    editUnit(selectedUnit.id, {
+      doctrine: { ...selectedUnit.doctrine, ...copy(presetOverrides) },
+    });
+  }
+
   function changeTimeLimitMinutes(input: HTMLInputElement) {
     if (!scenario || !catalog || phase !== 'setup' || busy) return;
     const minutes = Number(input.value);
@@ -478,6 +506,7 @@
         groups: [],
         units: [],
         loadouts: [],
+        objectiveZones: [],
         timeLimit: catalog.defaultTimeLimit,
       };
     } else if (entry) {
@@ -552,10 +581,11 @@
       inspectedInventory = null;
       inspectedContacts = null;
       behindRealTime = false;
+      autoPausedReason = null;
       result = null;
       selected = null;
       placement = null;
-      client.start(candidate, { viewer });
+      client.start(candidate, { viewer, speed: playbackSpeed, pauseOnContact });
       if (document.hidden) {
         client.pause();
         phase = 'paused';
@@ -576,6 +606,7 @@
     inspectedInventory = null;
     inspectedContacts = null;
     behindRealTime = false;
+    autoPausedReason = null;
     result = null;
     selected = null;
     placement = null;
@@ -585,6 +616,7 @@
 
   function pause() {
     if (phase === 'running') {
+      autoPausedReason = null;
       client?.pause();
       phase = 'paused';
     }
@@ -592,8 +624,23 @@
 
   function resume() {
     if (phase === 'paused') {
+      autoPausedReason = null;
       client?.resume();
       phase = 'running';
+    }
+  }
+
+  function changeSpeed(next: PlaybackSpeed) {
+    playbackSpeed = next;
+    if (client && (phase === 'running' || phase === 'paused')) {
+      client.setSpeed(next);
+    }
+  }
+
+  function togglePauseOnContact(enabled: boolean) {
+    pauseOnContact = enabled;
+    if (client && (phase === 'running' || phase === 'paused')) {
+      client.setPauseOnContact(enabled);
     }
   }
 
@@ -672,7 +719,9 @@
               role="status"
               data-testid="behind-realtime"
             >
-              Simulation behind real time
+              {playbackSpeed > 1
+                ? `Behind ${playbackSpeed}× target`
+                : 'Simulation behind real time'}
             </span>{/if}<span data-testid="battle-clock">
             {phase === 'setup' ? 'DEPLOYMENT' : 'LIVE VIEW'} / {snapshot
               ? `${snapshot.elapsed.toFixed(1)}s`
@@ -747,11 +796,16 @@
         canStart={!!analysis?.canStart}
         blockingIssue={setupBlockingIssue}
         hasStarting={!!starting}
+        speed={playbackSpeed}
+        {pauseOnContact}
+        {autoPausedReason}
         onStart={start}
         onPause={pause}
         onResume={resume}
         onEndBattle={endBattle}
         onReset={reset}
+        onChangeSpeed={changeSpeed}
+        onTogglePauseOnContact={togglePauseOnContact}
       />
       {#if result}<Results {result} factions={scenario?.factions ?? []} />{/if}
     </section>
@@ -805,6 +859,7 @@
           onClose={() => (selected = null)}
           onChange={doctrine}
           onReset={resetDoctrine}
+          onApplyPreset={applyDoctrinePreset}
           onRemove={removeUnit}
         />
         {#if unitInventory.inventory}

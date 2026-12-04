@@ -114,6 +114,16 @@ impl ViewerVisibility {
                     .collect();
                 (vf, indices)
             }
+            Viewer::Commander { unit_id } => {
+                let cmd_idx = units
+                    .binary_search_by_key(unit_id, |u| u.placement.id)
+                    .ok()
+                    .or_else(|| units.iter().position(|u| u.placement.id == *unit_id));
+                match cmd_idx {
+                    Some(idx) => (Some(units[idx].placement.faction), vec![idx]),
+                    None => (None, Vec::new()),
+                }
+            }
         };
 
         let mut viewer_unit_mask = vec![false; units.len()];
@@ -215,6 +225,16 @@ impl ViewerVisibility {
         (!self.is_all_seeing).then_some(self.viewer_unit_mask.as_slice())
     }
 
+    #[inline]
+    pub(crate) fn viewer_unit_indices(&self) -> &[usize] {
+        &self.viewer_units
+    }
+
+    #[inline]
+    pub(crate) fn is_currently_seen_enemy(&self, idx: usize) -> bool {
+        self.currently_seen_enemy.get(idx).copied().unwrap_or(false)
+    }
+
     pub(crate) fn is_id_visible(&self, units: &[Unit], unit_id: u32) -> bool {
         if self.is_all_seeing {
             return true;
@@ -226,9 +246,15 @@ impl ViewerVisibility {
         idx.is_some_and(|i| self.is_index_visible(i))
     }
 
-    /// Computes the deduplicated union of living viewer units' current sightings and unexpired
-    /// memories (`Seen` and `Reported`), keeping the freshest entry per enemy ID.
-    pub(crate) fn viewer_contacts(&self, units: &[Unit], tick: u32) -> Vec<ViewerContact> {
+    /// Computes the deduplicated union of living viewer units' current sightings, unexpired
+    /// memories (`Seen` and `Reported`), and optional delayed commander reports, keeping the
+    /// freshest entry per enemy ID.
+    pub(crate) fn viewer_contacts_with_extra(
+        &self,
+        units: &[Unit],
+        tick: u32,
+        extra: &[ViewerContact],
+    ) -> Vec<ViewerContact> {
         if self.is_all_seeing {
             return Vec::new();
         }
@@ -276,6 +302,9 @@ impl ViewerVisibility {
                 };
                 merge_contact(&mut by_enemy, candidate);
             }
+        }
+        for candidate in extra {
+            merge_contact(&mut by_enemy, candidate.clone());
         }
         by_enemy.into_values().collect()
     }
@@ -341,7 +370,7 @@ fn is_fresher(candidate: &ViewerContact, existing: &ViewerContact) -> bool {
 }
 
 /// Collects `root_group_id` and every descendant group ID in `groups`.
-fn group_subtree_ids(groups: &[GroupDefinition], root_group_id: u32) -> HashSet<u32> {
+pub(crate) fn group_subtree_ids(groups: &[GroupDefinition], root_group_id: u32) -> HashSet<u32> {
     let mut ids = HashSet::new();
     ids.insert(root_group_id);
     for g in groups {

@@ -64,6 +64,8 @@ fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
         groups: vec![],
         loadouts: vec![],
         units,
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     })
     .unwrap();
@@ -114,6 +116,8 @@ fn shooter_limit_must_be_within_its_rule() {
             place(1, 0, pt(4.5, 5.5), doctrine(17), true),
             place(2, 1, pt(12.5, 6.5), doctrine(0), true),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     };
     assert!(

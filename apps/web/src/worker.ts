@@ -8,7 +8,11 @@ import wasmUrl from './generated/wasm/sim_wasm_bg.wasm?url';
 import type {
   BattleResult,
   Catalog,
+  GroupSnapshot,
   ImpactEvent,
+  ObjectiveZoneSnapshot,
+  OfficerSnapshot,
+  PlaybackSpeed,
   ScenarioAnalysis,
   Snapshot,
   UnitContactsUpdate,
@@ -22,27 +26,50 @@ import type {
 
 const STEP_MS = 50;
 const MAX_CATCHUP_STEPS = 5;
+const MAX_PUMP_COMPUTE_MS = 32;
 const COMPACT_SNAPSHOT_THRESHOLD = 32;
 const COMPACT_UNIT_BYTES = 72;
+const COMPACT_FLAG_HAS_TARGET = 1 << 4;
 const CAUGHT_UP_PUMPS_TO_CLEAR = 10;
+const VALID_SPEEDS = new Set<number>([0.5, 1, 2, 4]);
 
 let initialized = false;
 let battle: WasmBattle | undefined;
 let battleId = 0;
 let running = false;
 let useCompact = false;
+let playbackSpeed: PlaybackSpeed = 1;
+let pauseOnContact = false;
+let contactAutoPaused = false;
+let viewerIsAllSeeing = true;
 let inspectedUnitId: number | null = null;
 let inspectedInventoryVersion = 0;
 let previousTime = 0;
 let accumulator = 0;
 let emittedResult = false;
 let lastPublishedTick = 0;
+let lastPublishWallMs = 0;
 let behindRealTime = false;
 let caughtUpPumps = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 let stepsSincePublish = 0;
 let stepTotalMsSincePublish = 0;
 let worstBatchMsSincePublish = 0;
+
+function compactHasAnyTarget(bytes: Uint8Array, unitCount: number): boolean {
+  for (let i = 0; i < unitCount; i++) {
+    if ((bytes[i * COMPACT_UNIT_BYTES + 70] & COMPACT_FLAG_HAS_TARGET) !== 0) return true;
+  }
+  return false;
+}
+
+function autoPauseIfContact(hasContact: boolean, tick: number) {
+  if (!running || emittedResult || !pauseOnContact || contactAutoPaused || tick === 0) return;
+  if (!hasContact) return;
+  contactAutoPaused = true;
+  stop();
+  send({ type: 'state', battleId, state: 'paused', reason: 'contact' });
+}
 
 function resetStepTiming() {
   stepsSincePublish = 0;
@@ -114,6 +141,15 @@ function publishCompact() {
   const result = resultJson ? (JSON.parse(resultJson) as BattleResult) : null;
   const impacts = JSON.parse(battle.impacts_since_json(lastPublishedTick)) as ImpactEvent[];
   const viewerContacts = JSON.parse(battle.viewer_contacts_json()) as ViewerContact[];
+  const groups = JSON.parse(battle.groups_json()) as GroupSnapshot[];
+  const objectives = JSON.parse(battle.objectives_json()) as ObjectiveZoneSnapshot[];
+  const officerJson = battle.officer_json();
+  const officer = officerJson ? (JSON.parse(officerJson) as OfficerSnapshot) : null;
+  // Inspect compact bytes before transferring the backing buffer.
+  const hasContact =
+    impacts.length > 0 ||
+    viewerContacts.length > 0 ||
+    (viewerIsAllSeeing && compactHasAnyTarget(bytes, unitCount));
   let inspectedInventory: UnitInventoryUpdate | null = null;
   let inspectedContacts: UnitContactsUpdate | null = null;
   if (inspectedUnitId !== null) {
@@ -135,6 +171,7 @@ function publishCompact() {
       ? (bytes.buffer as ArrayBuffer)
       : bytes.slice().buffer;
   lastPublishedTick = tick;
+  lastPublishWallMs = performance.now();
   const stepTiming = consumeStepTiming();
   const reply: WorkerReply = {
     type: 'compactSnapshot',
@@ -146,12 +183,16 @@ function publishCompact() {
     result,
     impacts,
     viewerContacts,
+    groups,
+    objectives,
+    officer,
     inspectedInventory,
     inspectedContacts,
     ...(stepTiming ? { stepTiming } : {}),
   };
   self.postMessage(reply, [buffer]);
   finishIfResult(result);
+  autoPauseIfContact(hasContact, tick);
 }
 
 function publish() {
@@ -160,7 +201,12 @@ function publish() {
     return;
   }
   const value = fullSnapshot();
+  const hasContact =
+    value.impacts.length > 0 ||
+    value.viewerContacts.length > 0 ||
+    (viewerIsAllSeeing && value.units.some((u) => u.targetId !== null));
   lastPublishedTick = value.tick;
+  lastPublishWallMs = performance.now();
   const stepTiming = consumeStepTiming();
   send({
     type: 'snapshot',
@@ -169,29 +215,50 @@ function publish() {
     ...(stepTiming ? { stepTiming } : {}),
   });
   finishIfResult(value.result);
+  autoPauseIfContact(hasContact, value.tick);
 }
 
 function pump() {
   if (!running || !battle) return;
   try {
     const now = performance.now();
-    const rawAccumulator = accumulator + (now - previousTime);
-    const clamped = rawAccumulator > STEP_MS * MAX_CATCHUP_STEPS;
-    accumulator = clamped ? STEP_MS * MAX_CATCHUP_STEPS : rawAccumulator;
+    const rawAccumulator = accumulator + (now - previousTime) * playbackSpeed;
+    const maxAccumulator = STEP_MS * MAX_CATCHUP_STEPS;
+    const accClamped = rawAccumulator > maxAccumulator;
+    accumulator = accClamped ? maxAccumulator : rawAccumulator;
     previousTime = now;
     const steps = Math.floor(accumulator / STEP_MS);
     if (steps === 0) return;
     const stepStart = performance.now();
-    battle.advance(steps);
+    let executed = 0;
+    while (executed < steps && !battle.is_finished()) {
+      battle.advance(1);
+      executed++;
+      if (executed < steps && performance.now() - stepStart >= MAX_PUMP_COMPUTE_MS) {
+        break;
+      }
+    }
     const batchMs = performance.now() - stepStart;
-    stepsSincePublish += steps;
-    stepTotalMsSincePublish += batchMs;
-    if (batchMs > worstBatchMsSincePublish) worstBatchMsSincePublish = batchMs;
-    accumulator -= steps * STEP_MS;
-    updateLagState(clamped);
-    // Build and serialize snapshots only when publishing (10 Hz) or when the battle finishes.
+    const computeClamped = executed < steps && !battle.is_finished();
+    if (executed > 0) {
+      stepsSincePublish += executed;
+      stepTotalMsSincePublish += batchMs;
+      if (batchMs > worstBatchMsSincePublish) worstBatchMsSincePublish = batchMs;
+      accumulator = computeClamped ? 0 : Math.max(0, accumulator - executed * STEP_MS);
+    }
+    updateLagState(accClamped || computeClamped);
+    // Build and serialize snapshots at ~10 Hz wall clock (preserving exact 2-tick cadence at 1x)
+    // or immediately when the battle finishes.
     const tick = battle.tick();
-    if (battle.is_finished() || Math.floor(tick / 2) !== Math.floor(lastPublishedTick / 2)) {
+    const shouldPublish =
+      battle.is_finished() ||
+      (playbackSpeed < 1
+        ? tick !== lastPublishedTick
+        : playbackSpeed === 1 || (pauseOnContact && !contactAutoPaused)
+          ? Math.floor(tick / 2) !== Math.floor(lastPublishedTick / 2)
+          : performance.now() - lastPublishWallMs >= 90 ||
+            tick - lastPublishedTick >= Math.round(2 * playbackSpeed));
+    if (shouldPublish) {
       publish();
     }
   } catch (error) {
@@ -235,6 +302,9 @@ async function command(message: WorkerCommand) {
   }
   if (message.type === 'start') {
     if (message.battleId <= battleId) throw new Error('Cannot start a stale battle.');
+    if (message.speed !== undefined && !VALID_SPEEDS.has(message.speed)) {
+      throw new Error(`Unsupported playback speed: ${String(message.speed)}.`);
+    }
     const next = new WasmBattle(JSON.stringify(message.scenario));
     if (message.viewer) {
       next.set_viewer_json(JSON.stringify(message.viewer));
@@ -244,9 +314,16 @@ async function command(message: WorkerCommand) {
     battle = next;
     battleId = message.battleId;
     useCompact = message.compact ?? message.scenario.units.length >= COMPACT_SNAPSHOT_THRESHOLD;
+    playbackSpeed = message.speed ?? 1;
+    pauseOnContact = message.pauseOnContact ?? false;
+    contactAutoPaused = false;
+    viewerIsAllSeeing = message.viewer
+      ? message.viewer.kind === 'allSeeing'
+      : message.scenario.officerMode === undefined;
     inspectedUnitId = null;
     inspectedInventoryVersion = 0;
     lastPublishedTick = 0;
+    lastPublishWallMs = performance.now();
     emittedResult = false;
     resetStepTiming();
     publish();
@@ -260,9 +337,12 @@ async function command(message: WorkerCommand) {
     battle = undefined;
     battleId = message.battleId;
     useCompact = false;
+    contactAutoPaused = false;
+    viewerIsAllSeeing = true;
     inspectedUnitId = null;
     inspectedInventoryVersion = 0;
     lastPublishedTick = 0;
+    lastPublishWallMs = 0;
     emittedResult = false;
     resetStepTiming();
     send({ type: 'state', battleId, state: 'setup' });
@@ -272,8 +352,28 @@ async function command(message: WorkerCommand) {
   if (!battle) throw new Error('No battle has been started.');
   if (message.type === 'setViewer') {
     battle.set_viewer_json(JSON.stringify(message.viewer));
+    viewerIsAllSeeing = message.viewer.kind === 'allSeeing';
     inspectedInventoryVersion = 0;
     publish();
+    return;
+  }
+  if (message.type === 'setSpeed') {
+    if (!VALID_SPEEDS.has(message.speed)) {
+      throw new Error(`Unsupported playback speed: ${String(message.speed)}.`);
+    }
+    playbackSpeed = message.speed;
+    accumulator = 0;
+    previousTime = performance.now();
+    return;
+  }
+  if (message.type === 'setPauseOnContact') {
+    pauseOnContact = message.enabled;
+    return;
+  }
+  if (message.type === 'issueOrder') {
+    const seq = battle.issue_order_json(JSON.stringify(message.order));
+    publish();
+    send({ type: 'orderIssued', requestId: message.requestId, battleId, seq });
     return;
   }
   if (message.type === 'inspect') {

@@ -22,6 +22,7 @@ pub(crate) fn execute(units: &mut [Unit], map: &ArenaMap, tick: u32) {
         &mut scratch,
         &mut threats,
         tick,
+        &[],
         &mut moved,
     );
 }
@@ -32,9 +33,10 @@ pub(crate) fn execute_with(
     scratch: &mut SearchScratch,
     threats: &mut Vec<ThreatInfo>,
     tick: u32,
+    speed_multipliers: &[f64],
     moved: &mut [bool],
 ) {
-    for (u, has_moved) in units.iter_mut().zip(moved.iter_mut()) {
+    for (idx, (u, has_moved)) in units.iter_mut().zip(moved.iter_mut()).enumerate() {
         *has_moved = false;
         u.nav.movement_multiplier = 0.0;
         if !u.can_act() {
@@ -75,16 +77,26 @@ pub(crate) fn execute_with(
                     },
                 );
             }
-            u.nav.position = u.nav.route.advance_t(
-                terrain,
-                u.nav.position,
-                // `movement_factor` is exactly 1.0 without morale (legacy-identical budget).
-                crate::definitions::STEP
-                    * u.inventory.load_factor()
-                    * u.needs_factor()
-                    * crate::morale::movement_factor(u, tick),
-                u.def.speed,
-            );
+            let mut budget = crate::definitions::STEP
+                * u.inventory.load_factor()
+                * u.needs_factor()
+                * crate::morale::movement_factor(u, tick);
+            let form_mult = speed_multipliers.get(idx).copied().unwrap_or(1.0);
+            if form_mult != 1.0 {
+                budget *= form_mult;
+            }
+            u.nav.position = u
+                .nav
+                .route
+                .advance_t(terrain, u.nav.position, budget, u.def.speed);
+            // Catch-up pace adds mild extra exertion (0.3x walk rate on top of base 1.0x -> 1.3x).
+            if form_mult > 1.0 && u.nav.position != start {
+                if let Some(m) = u.morale.as_mut() {
+                    m.exertion = (m.exertion
+                        + 0.3 * m.spec.exertion_walk_per_second * crate::definitions::STEP)
+                        .min(100.0);
+                }
+            }
             if u.combat.behavior == Behavior::Investigating
                 && u.nav.position.distance(goal)
                     < crate::definitions::TUNING.advance_arrive_distance
@@ -144,8 +156,8 @@ mod tests {
         unit.nav.goal = Some(Point { x: 6.5, y: 2.5 });
         let start = unit.nav.position;
         execute(std::slice::from_mut(&mut unit), &map, 1);
-        // After filling the 5-round clip at start: 10,080 g / 20,000 g and 6,925 mL / 15,000 mL -> load_factor = 0.80475.
-        let expected = unit.def.speed * crate::definitions::STEP * 0.6 * 0.80475;
+        // After filling the 8-round tube at start: 9,244 g / 20,000 g and 6,080 mL / 15,000 mL -> load_factor = 0.82365.
+        let expected = unit.def.speed * crate::definitions::STEP * 0.6 * 0.82365;
         assert!((unit.nav.position.distance(start) - expected).abs() < 1e-8);
 
         let mut deprived = unit.clone();
