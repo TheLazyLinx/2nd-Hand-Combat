@@ -319,7 +319,7 @@ impl SharingState {
 
 #[inline]
 fn in_voice_range(a: &Unit, b: &Unit) -> bool {
-    let range = a.def.voice_range.min(b.def.voice_range);
+    let range = crate::morale::noise::effective_voice_range(a, b);
     a.nav.position.distance(b.nav.position) <= range + 1e-9
 }
 
@@ -439,6 +439,8 @@ mod tests {
                     loadout: None,
                 },
             ],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(180.0),
         };
 
@@ -503,6 +505,8 @@ mod tests {
             }],
             loadouts: vec![],
             units: vec![u1, u2, enemy],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(60.0),
         };
         let mut battle = Battle::new(scenario).unwrap();

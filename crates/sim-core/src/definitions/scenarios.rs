@@ -11,10 +11,10 @@
 use super::{FULL_OBSTACLE_HEIGHT, LOW_OBSTACLE_HEIGHT};
 use crate::types::*;
 
-const W: u32 = 384;
-const H: u32 = 256;
+pub(super) const W: u32 = 384;
+pub(super) const H: u32 = 256;
 
-fn paint(m: &mut ArenaMap, x0: u32, y0: u32, x1: u32, y1: u32, s: Surface) {
+pub(super) fn paint(m: &mut ArenaMap, x0: u32, y0: u32, x1: u32, y1: u32, s: Surface) {
     for y in y0..y1.min(H) {
         for x in x0..x1.min(W) {
             m.surfaces[(y * W + x) as usize] = s;
@@ -22,7 +22,7 @@ fn paint(m: &mut ArenaMap, x0: u32, y0: u32, x1: u32, y1: u32, s: Surface) {
     }
 }
 
-fn block(m: &mut ArenaMap, x: u32, y: u32, width: u32, height: u32, height_metres: f64) {
+pub(super) fn block(m: &mut ArenaMap, x: u32, y: u32, width: u32, height: u32, height_metres: f64) {
     m.obstacles.push(Obstacle {
         x,
         y,
@@ -118,7 +118,7 @@ fn doctrine_overrides(
 #[allow(clippy::too_many_arguments)]
 /// A leader group with child sections. `files` lists each section's soldier positions; the
 /// first soldier of each section leads it. Returns (groups, units) with IDs from `first_id`.
-fn command(
+pub(super) fn command(
     faction: u32,
     first_group: u32,
     first_id: u32,
@@ -191,16 +191,33 @@ fn bois_le_comte() -> ScenarioPreset {
             name: "Republic of France".into(),
             color: 0x3b5ba5,
             patrol_direction: PatrolDirection::Forward,
-            // Assault doctrine: advance without stopping to fire, charge from 70 m. The fire base
-            // escouades override this below.
-            doctrine: doctrine_overrides(Mission::Patrol, 60.0, 70.0, false),
+            // Assault doctrine (1914 Skirmish Line): advance under leader control without stopping
+            // to fire, charge from 70 m with bayonets. The fire base escouades override below.
+            doctrine: DoctrineOverrides {
+                formation: Some(Formation::SkirmishLine),
+                formation_over_cover: Some(false),
+                fire_discipline: Some(FireDiscipline::AtWill),
+                initiative: Some(Initiative::Low),
+                deployment_inertia: Some(1.0),
+                bayonet: Some(BayonetPolicy::OnCharge),
+                ..doctrine_overrides(Mission::Patrol, 60.0, 70.0, false)
+            },
         },
         FactionDefinition {
             id: 1,
             name: "German Empire".into(),
             color: 0x6b6f5a,
             patrol_direction: PatrolDirection::Forward,
-            doctrine: doctrine_overrides(Mission::Hold, 400.0, 0.0, false),
+            // 1914 Fire Base behind the village wall: synchronized Mauser volleys in Line.
+            doctrine: DoctrineOverrides {
+                formation: Some(Formation::Line),
+                formation_over_cover: Some(false),
+                fire_discipline: Some(FireDiscipline::Volley),
+                initiative: Some(Initiative::Low),
+                deployment_inertia: Some(1.0),
+                position_preference: Some(PositionPreference::Cover),
+                ..doctrine_overrides(Mission::Hold, 400.0, 0.0, false)
+            },
         },
     ];
     // France: a lieutenant and four escouades of 12 in line, 3 m apart, west of the fields.
@@ -218,13 +235,17 @@ fn bois_le_comte() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_files,
     );
-    // Fire and movement: the 1re and 2e escouades (north) hold their start line as a fire base,
-    // engaging out to the Lebel's 400 m; the 3e and 4e escouades and the lieutenant assault.
+    // Fire and movement: the 1re and 2e escouades (north) hold their start line as a 1914 Fire Base
+    // delivering synchronized Lebel volleys out to 400 m; 3e and 4e escouades and the lieutenant assault.
     for g in groups.iter_mut().filter(|g| g.id == 2 || g.id == 3) {
         g.doctrine = DoctrineOverrides {
             mission: Some(Mission::Hold),
             engagement_distance: Some(400.0),
             charge_distance: Some(0.0),
+            formation: Some(Formation::Line),
+            formation_over_cover: Some(false),
+            fire_discipline: Some(FireDiscipline::Volley),
+            position_preference: Some(PositionPreference::Cover),
             ..DoctrineOverrides::default()
         };
     }
@@ -267,9 +288,9 @@ fn bois_le_comte() -> ScenarioPreset {
         id: "bois-le-comte-1914".into(),
         name: "Bois-le-Comte, 22 August 1914".into(),
         description: "A French section attacks east across open fields, hedgerows, and a sunken \
-                      lane against a German Zug holding the village wall: two escouades give \
-                      covering fire from the start line while two assault. Fictional; inspired \
-                      by the Ardennes fighting."
+                      lane to seize the Bois-le-Comte village wall from a German Zug: two \
+                      escouades deliver synchronized Lebel volleys from the start line while two \
+                      assault in skirmish lines. Fictional; playable in Skirmish or Officer Mode."
             .into(),
         scenario: Scenario {
             map,
@@ -288,6 +309,19 @@ fn bois_le_comte() -> ScenarioPreset {
                 ],
             }],
             units,
+            objective_zones: vec![ObjectiveZoneDefinition {
+                id: 1,
+                name: "Bois-le-Comte Village Wall".into(),
+                shape: ObjectiveZoneShape::Rect {
+                    x: 304.0,
+                    y: 108.0,
+                    width: 14.0,
+                    height: 40.0,
+                },
+                hold_seconds: 25.0,
+                initial_owner: Some(1),
+            }],
+            officer_mode: None,
             time_limit: Some(1800.0),
         },
     }
@@ -295,7 +329,7 @@ fn bois_le_comte() -> ScenarioPreset {
 
 /// Built-in scenario presets for `catalog().scenarios`.
 pub(crate) fn scenario_presets() -> Vec<ScenarioPreset> {
-    vec![bois_le_comte()]
+    vec![bois_le_comte(), super::encounter1914::encounter_1914()]
 }
 
 #[cfg(test)]

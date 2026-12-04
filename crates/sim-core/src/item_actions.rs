@@ -5,8 +5,10 @@
 //! without mutating unit or world state, using typed `ItemId` / `WeaponSpec` lookups.
 
 use crate::{
+    aim::{self, AimContext, AimTarget},
     ballistics, consumables,
     definitions::{weapon_spec, BayonetSpec, WeaponSpec, STEP},
+    formations::FirePermission,
     inventory::ItemId,
     map,
     perception::Sighting,
@@ -28,10 +30,10 @@ pub(crate) enum Action {
     },
     Fire {
         entry_id: u32,
-        target_idx: usize,
-        aim_height: f64,
+        target: AimTarget,
         moving_multiplier: f64,
         weapon: &'static WeaponSpec,
+        degraded_self_defense: bool,
     },
     /// Close-combat strike at an adjacent enemy (ADR 0015 §4); `free` = disengagement strike.
     Strike {
@@ -82,6 +84,16 @@ fn can_attack(unit: &Unit) -> bool {
     }
 }
 
+#[inline]
+fn can_fire_order(unit: &Unit) -> bool {
+    if unit.is_broken() || crate::melee::blade_out(unit) {
+        return false;
+    }
+    can_attack(unit)
+        || (unit.combat.behavior == Behavior::Searching
+            && (unit.nav.goal.is_none() || unit.doctrine.fire_while_moving))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ActionPriority {
     ReloadTopUp = 1,
@@ -100,12 +112,14 @@ struct ActionProposal {
 }
 
 struct ActionContext<'a> {
+    unit_idx: usize,
     unit: &'a Unit,
     units: &'a [Unit],
     spatial: &'a SpatialGrid,
     terrain: Terrain<'a>,
     tick: u32,
     observed: &'a [Sighting],
+    fire_permission: FirePermission,
 }
 
 fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
@@ -226,8 +240,12 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
 }
 
 fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    if ctx.fire_permission == FirePermission::HoldVolley {
+        return None;
+    }
     let u = ctx.unit;
-    if !can_attack(u) {
+    let can_direct = can_attack(u);
+    if !can_direct && (u.combat.beaten_zone_order.is_none() || !can_fire_order(u)) {
         return None;
     }
     let (entry_id, weapon_id) = u.inventory.held_weapon_entry()?;
@@ -244,86 +262,27 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     } else {
         1.0
     };
-    // `maxShootersPerTarget`: skip targets already engaged by enough friends; if every valid
-    // target is, fire at the first anyway. `0` keeps the pre-existing first-valid choice.
-    let limit = u.doctrine.max_shooters_per_target;
-    let mut saturated: Option<ActionProposal> = None;
-    for &s in ctx.observed {
-        let j = s.index;
-        let target = &ctx.units[j];
-        if u.nav.position.distance(s.position) > weapon.range {
-            // `ctx.observed` is sorted by ascending observed distance (then unit ID).
-            break;
-        }
-        let revealed = ctx.tick < target.combat.revealed_until;
-        if !s.fresh {
-            let spot = u.def.spotting_range * target.def.conspicuity;
-            let live_dist = u.nav.position.distance(target.nav.position);
-            if live_dist > weapon.range
-                || live_dist > spot + 1e-6
-                || !map::detectable_t(
-                    ctx.terrain,
-                    u.nav.position,
-                    target.nav.position,
-                    u.def,
-                    target.def,
-                    revealed,
-                )
-            {
-                continue;
-            }
-        }
-        if let Some(aim_height) = map::shot_aim_height_t(
-            ctx.terrain,
-            u.nav.position,
-            target.nav.position,
-            u.def,
-            target.def,
-            revealed,
-        ) {
-            let proposal = ActionProposal {
-                priority: ActionPriority::Fire,
-                action: Action::Fire {
-                    entry_id,
-                    target_idx: j,
-                    aim_height,
-                    moving_multiplier,
-                    weapon,
-                },
-            };
-            if limit == 0 || shooters_on(ctx, j) < limit {
-                return Some(proposal);
-            }
-            saturated.get_or_insert(proposal);
-        }
-    }
-    saturated
-}
-
-/// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, read
-/// from friendly state before this tick's fire (simultaneous resolution is kept).
-fn shooters_on(ctx: &ActionContext<'_>, j: usize) -> u32 {
-    let u = ctx.unit;
-    let target_id = ctx.units[j].placement.id;
-    let window = (crate::definitions::TUNING.fire_target_memory_seconds / STEP).round() as u32;
-    let (pos, faction, radius) = (u.nav.position, u.placement.faction, u.def.voice_range);
-    let mut n = 0;
-    ctx.spatial
-        .query_ally_radius(pos, radius, faction, |entry| {
-            let friend = &ctx.units[entry.index()];
-            if entry.faction == faction
-                && friend.placement.id != u.placement.id
-                && entry.position.distance(pos) <= radius
-                && friend.can_act()
-                && friend
-                    .combat
-                    .fire_target
-                    .is_some_and(|(id, t)| id == target_id && ctx.tick.saturating_sub(t) <= window)
-            {
-                n += 1;
-            }
-        });
-    n
+    let aim_ctx = AimContext {
+        unit_idx: ctx.unit_idx,
+        unit: u,
+        units: ctx.units,
+        spatial: ctx.spatial,
+        terrain: ctx.terrain,
+        tick: ctx.tick,
+        observed: ctx.observed,
+    };
+    let degraded = ctx.fire_permission == FirePermission::DegradedSelfDefense;
+    let target = aim::select_fire(&aim_ctx, weapon, moving_multiplier, can_direct, degraded)?;
+    Some(ActionProposal {
+        priority: ActionPriority::Fire,
+        action: Action::Fire {
+            entry_id,
+            target,
+            moving_multiplier,
+            weapon,
+            degraded_self_defense: degraded,
+        },
+    })
 }
 
 /// In melee contact: point-blank fire at the opponent through normal ballistics when a round is
@@ -351,10 +310,13 @@ fn propose_melee(ctx: &ActionContext<'_>) -> Option<Action> {
             ) {
                 return Some(Action::Fire {
                     entry_id,
-                    target_idx: j,
-                    aim_height,
+                    target: AimTarget::Unit {
+                        target_idx: j,
+                        aim_height,
+                    },
                     moving_multiplier: 1.0,
                     weapon,
+                    degraded_self_defense: false,
                 });
             }
         }
@@ -488,18 +450,21 @@ pub(crate) fn select(
     terrain: Terrain<'_>,
     tick: u32,
     observations: &[Vec<Sighting>],
+    fire_permissions: &[FirePermission],
 ) -> Vec<Option<Action>> {
     units
         .iter()
         .enumerate()
         .map(|(i, unit)| {
             let ctx = ActionContext {
+                unit_idx: i,
                 unit,
                 units,
                 spatial,
                 terrain,
                 tick,
                 observed: &observations[i],
+                fire_permission: fire_permissions.get(i).copied().unwrap_or_default(),
             };
             select_for_unit(&ctx)
         })

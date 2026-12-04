@@ -107,7 +107,7 @@ async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
     const defaultFactions = ready.catalog.defaultFactions;
     return {
       ...document,
-      schemaVersion: 5 as const,
+      schemaVersion: 6 as const,
       scenario: {
         ...document.scenario,
         factions: document.scenario.factions.map((id, index) => ({
@@ -117,6 +117,7 @@ async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
         })),
         groups: [],
         loadouts: [],
+        objectiveZones: [],
         units: document.scenario.units.map((unit) => ({
           ...unit,
           doctrine: {
@@ -491,7 +492,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await openMaker(page);
   await importFile(page, fixture('Inventory doctrine document'));
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
-  await expect(page.getByTestId('inventory-load')).toContainText('10.14 / 20.00 kg');
+  await expect(page.getByTestId('inventory-load')).toContainText('9.34 / 20.00 kg');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-distance').fill('5.5');
   await page.getByTestId('grenade-enemies').fill('3');
@@ -516,7 +517,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   const document = await exported(page, info.outputPath('inventory-doctrine-v4.json'));
-  expect(document.schemaVersion).toBe(5);
+  expect(document.schemaVersion).toBe(6);
   expect(document.scenario.timeLimit).toBeNull();
   expect(document.scenario.units[0].doctrine).toMatchObject({
     grenades: { policy: 'clusters', maxDistance: 5.5, minEnemies: 3, safetyMargin: 0.75 },
@@ -555,7 +556,7 @@ test('v4 documents open as v5 with inherited mission defaults and v5 doctrine ro
   const v4 = { ...(await upgraded(page, fixture('Mission doctrine document'))), schemaVersion: 4 };
   await importFile(page, v4);
   const opened = await exported(page, info.outputPath('mission-v4-opened.json'));
-  expect(opened).toEqual({ ...v4, schemaVersion: 5 });
+  expect(opened).toEqual({ ...v4, schemaVersion: 6 });
   expect(opened.scenario.units[0].doctrine).not.toHaveProperty('mission');
 
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
@@ -569,7 +570,7 @@ test('v4 documents open as v5 with inherited mission defaults and v5 doctrine ro
   await expect(page.getByTestId('source-mission')).toHaveText('Soldier override');
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   const document = await exported(page, info.outputPath('mission-v5.json'));
-  expect(document.schemaVersion).toBe(5);
+  expect(document.schemaVersion).toBe(6);
   expect(document.scenario.units[0].doctrine).toMatchObject({
     mission: 'hold',
     chargeDistance: 60,
@@ -727,7 +728,7 @@ test(
             }),
         ),
       )
-      .toBe(5);
+      .toBe(6);
   },
 );
 
@@ -782,7 +783,7 @@ test('opening and importing v2 scenarios upgrades in memory to v5 without mutati
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v2.name);
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   const exportedDoc = await exported(page, info.outputPath('legacy-v2-upgraded-v4.json'));
-  expect(exportedDoc.schemaVersion).toBe(5);
+  expect(exportedDoc.schemaVersion).toBe(6);
   expect(exportedDoc.scenario.factions).toHaveLength(2);
   expect(exportedDoc.scenario.factions[0]).toMatchObject({ id: 0, name: 'North', doctrine: {} });
   expect(exportedDoc.scenario.groups).toEqual([]);
@@ -819,7 +820,7 @@ test('opening and importing v2 scenarios upgrades in memory to v5 without mutati
   importedV2.name = 'Imported v2 JSON';
   await importFile(page, importedV2);
   const importedExport = await exported(page, info.outputPath('imported-v2-upgraded-v4.json'));
-  expect(importedExport.schemaVersion).toBe(5);
+  expect(importedExport.schemaVersion).toBe(6);
   expect(importedExport.scenario.groups).toEqual([]);
   expect(importedExport.scenario.units[0].doctrine.grenades).toEqual(
     v2.scenario.units[0].doctrine.grenades,
@@ -874,7 +875,7 @@ test('opening and importing v3 scenarios upgrades in memory to v5 without mutati
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v3.name);
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   const exportedDoc = await exported(page, info.outputPath('legacy-v3-upgraded-v4.json'));
-  expect(exportedDoc.schemaVersion).toBe(5);
+  expect(exportedDoc.schemaVersion).toBe(6);
   expect(exportedDoc.scenario.groups).toEqual([]);
   expect(exportedDoc.scenario.factions[0]).toMatchObject({
     id: 0,
@@ -910,7 +911,7 @@ test('opening and importing v3 scenarios upgrades in memory to v5 without mutati
   importedV3.name = 'Imported v3 JSON';
   await importFile(page, importedV3);
   const importedExport = await exported(page, info.outputPath('imported-v3-upgraded-v4.json'));
-  expect(importedExport.schemaVersion).toBe(5);
+  expect(importedExport.schemaVersion).toBe(6);
   expect(importedExport.scenario.groups).toEqual([]);
   expect(importedExport.scenario.units[0].doctrine).toEqual(v3.scenario.units[0].doctrine);
 });
@@ -925,7 +926,7 @@ test('legacy upgrades preserve supplied valid inventory doctrine and fill only a
   await importFile(page, legacy);
   const document = await exported(page, info.outputPath('partly-extended-legacy.json'));
   const defaults = await upgraded(page, fixture());
-  expect(document.schemaVersion).toBe(5);
+  expect(document.schemaVersion).toBe(6);
   expect(document.scenario.units[0].doctrine.grenades).toEqual(grenades);
   expect(document.scenario.units[0].doctrine.medical).toEqual(
     defaults.scenario.units[0].doctrine.medical,
@@ -950,7 +951,7 @@ test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const savedDoc = await exported(page, info.outputPath('max-shooters-v5.json'));
-  expect(savedDoc.schemaVersion).toBe(5);
+  expect(savedDoc.schemaVersion).toBe(6);
   expect(savedDoc.scenario.units[0].doctrine.maxShootersPerTarget).toBe(3);
 
   await page.getByTestId('reset-maxShootersPerTarget').click();
@@ -1027,7 +1028,7 @@ test('opening a stored v4 library record upgrades in memory to v5 without mutati
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
 
   const exportedDoc = await exported(page, info.outputPath('legacy-v4-upgraded-v5.json'));
-  expect(exportedDoc).toEqual({ ...v4, schemaVersion: 5 });
+  expect(exportedDoc).toEqual({ ...v4, schemaVersion: 6 });
 
   const stored = await page.evaluate(
     () =>
@@ -1213,4 +1214,110 @@ test('importing a scenario with duplicate unit, group, or faction IDs preserves 
   });
   await expect(page.getByRole('alert')).toContainText('Unit IDs must be unique');
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Keep this clean draft');
+});
+
+test('v5 library record upgrades in memory to v6 without mutating IndexedDB, and v6 objectives/officerMode round trip', async ({
+  page,
+}, info) => {
+  await openMaker(page);
+  const baseV6 = await upgraded(page, fixture('Legacy v5 scenario'));
+  const rawScenario = structuredClone(baseV6.scenario) as Record<string, unknown>;
+  delete rawScenario.objectiveZones;
+  const v5Record = {
+    format: baseV6.format,
+    schemaVersion: 5,
+    name: baseV6.name,
+    description: baseV6.description,
+    scenario: rawScenario,
+  };
+  await page.evaluate(
+    (document) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('2nd-hand-combat', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result,
+            tx = db.transaction('scenarios', 'readwrite');
+          tx.objectStore('scenarios').put({
+            id: 'legacy-v5-record',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            document,
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    v5Record,
+  );
+  await page.reload();
+  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await page
+    .locator('.library-item')
+    .filter({ hasText: 'Legacy v5 scenario' })
+    .getByRole('button', { name: 'Open', exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Unsaved changes' })
+    .getByRole('button', { name: 'Discard', exact: true })
+    .click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Legacy v5 scenario');
+  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+
+  // In-memory upgraded document is schema v6 with objectiveZones: [] and no officerMode injected.
+  const upgradedExport = await exported(page, info.outputPath('legacy-v5-upgraded-v6.json'));
+  expect(upgradedExport.schemaVersion).toBe(6);
+  expect(upgradedExport.scenario.objectiveZones).toEqual([]);
+  expect(upgradedExport.scenario).not.toHaveProperty('officerMode');
+
+  // Stored IndexedDB record must stay untouched at schemaVersion 5.
+  const storedVersion = await page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const request = indexedDB.open('2nd-hand-combat', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result,
+            tx = db.transaction('scenarios', 'readonly');
+          const entry = tx.objectStore('scenarios').get('legacy-v5-record');
+          tx.oncomplete = () => {
+            db.close();
+            resolve(entry.result.document.schemaVersion);
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+  );
+  expect(storedVersion).toBe(5);
+
+  // Import a full v6 document carrying 1914 squad doctrine, objectiveZones, and officerMode.
+  const fullV6 = structuredClone(baseV6) as Record<string, unknown>;
+  const sc = fullV6.scenario as Record<string, unknown>;
+  fullV6.name = 'Full v6 round trip';
+  sc.objectiveZones = [
+    {
+      id: 1,
+      name: 'Village Square',
+      shape: { kind: 'circle', center: { x: 4.5, y: 4.5 }, radius: 2 },
+      holdSeconds: 15,
+      initialOwner: 1,
+    },
+  ];
+  sc.officerMode = {
+    playerFaction: 0,
+    commanderUnitId: 1,
+    allowAllSeeingViewer: false,
+  };
+  await importFile(page, fullV6);
+  await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
+  const rt = await exported(page, info.outputPath('full-v6-roundtrip.json'));
+  expect(rt).toEqual(fullV6);
 });

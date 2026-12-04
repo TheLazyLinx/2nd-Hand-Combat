@@ -1111,7 +1111,7 @@ test('compact binary snapshot transport streams transferable buffers and on-dema
   expect(summary.compactMessages[0].firstHp).toBe(100);
   expect(summary.compactMessages[0].hasInspected).toBe(false);
   expect(summary.directInventoryCount).toBe(1);
-  expect(summary.inspectedInitialWeight).toBe(10080);
+  expect(summary.inspectedInitialWeight).toBe(9244);
   expect(summary.compactMessages.at(-1)!.tick).toBeGreaterThanOrEqual(12);
 });
 
@@ -1772,3 +1772,167 @@ test('compact binary frames preserve high unsigned 32-bit target IDs matching JS
   expect(comparison.json[comparison.maxId]).toBe(0);
   expect(compactTargets[comparison.maxId]).toBe(0);
 });
+
+test('applying a catalog doctrine preset updates squad controls and starts in real WASM', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await place(page, 0, 20.5, 40.5);
+  await place(page, 1, 100.5, 40.5);
+  await page.getByTestId('faction-0').locator('.roster-unit').first().click();
+  await expect(page.getByTestId('doctrine-preset')).toBeVisible();
+  await page.getByTestId('doctrine-preset').selectOption('1914-close-order');
+  await page.getByTestId('apply-doctrine-preset').click();
+
+  await page.getByTestId('squad-doctrine-section').locator('summary').click();
+  await expect(page.getByTestId('formation')).toHaveValue('line');
+  await expect(page.getByTestId('formation-over-cover')).toBeChecked();
+  await expect(page.getByTestId('fire-discipline')).toHaveValue('volley');
+  await expect(page.getByTestId('initiative')).toHaveValue('low');
+  await expect(page.getByTestId('charge-distance')).toHaveValue('70');
+
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-clock')).toContainText('LIVE VIEW');
+  await expect.poll(async () => (await latestSnapshot(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
+});
+
+test(
+  'Bois-le-Comte 1914 runs in real Chromium WASM with measurable step latency and responsive frames',
+  { tag: '@stress' },
+  async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openSkirmish(page);
+    await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
+    await expect(page.getByTestId('start-battle')).toBeEnabled();
+
+    await page.evaluate(() => {
+      const state = { previous: performance.now(), gaps: [] as number[], active: true };
+      (window as unknown as { frameProbe: typeof state }).frameProbe = state;
+      const frame = (now: number) => {
+        state.gaps.push(now - state.previous);
+        state.previous = now;
+        if (state.active) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+
+    await page.getByTestId('start-battle').click();
+    const samples: { wallMs: number; tick: number }[] = [];
+    const started = Date.now();
+    for (let second = 0; second < 12; second++) {
+      await page.waitForTimeout(1000);
+      const progress = await page.evaluate(() => {
+        const worker = window.observedWorkers.at(-1)!;
+        const start = worker.sent.findLast((m) => m.type === 'start');
+        const activeBattleId = start && start.type === 'start' ? start.battleId : -1;
+        const snaps = worker.received.filter(
+          (m) =>
+            (m.type === 'compactSnapshot' || m.type === 'snapshot') &&
+            m.battleId === activeBattleId,
+        );
+        const last = snaps.at(-1);
+        if (!last) return { tick: 0, finished: false };
+        return last.type === 'compactSnapshot'
+          ? { tick: last.tick, finished: last.result !== null }
+          : { tick: last.snapshot.tick, finished: last.snapshot.result !== null };
+      });
+      samples.push({ wallMs: Date.now() - started, tick: progress.tick });
+      if (progress.finished) break;
+    }
+
+    const frames = await page.evaluate(() => {
+      const probe = (window as unknown as { frameProbe: { active: boolean; gaps: number[] } })
+        .frameProbe;
+      probe.active = false;
+      const sorted = probe.gaps.sort((a, b) => a - b);
+      return {
+        max: sorted.at(-1) ?? Infinity,
+        p95: sorted[Math.floor(sorted.length * 0.95)] ?? Infinity,
+      };
+    });
+
+    const stats = await page.evaluate(() => {
+      const worker = window.observedWorkers.at(-1)!;
+      const start = worker.sent.findLast((m) => m.type === 'start');
+      const activeBattleId = start && start.type === 'start' ? start.battleId : -1;
+      const errors = worker.received.filter(
+        (m) => m.type === 'error' && (m.battleId === undefined || m.battleId === activeBattleId),
+      );
+      const behindEvents = worker.received.filter(
+        (m) => m.type === 'performance' && m.battleId === activeBattleId && m.behindRealTime,
+      ).length;
+      let totalSteps = 0;
+      let totalMs = 0;
+      let worstBatchMs = 0;
+      let samplesCount = 0;
+      const perStepMeans: number[] = [];
+      let firstSnapTime: number | null = null;
+      let lastSnapTime: number | null = null;
+      let finalTick = 0;
+      let finishedReason: string | null = null;
+      for (let i = 0; i < worker.received.length; i++) {
+        const m = worker.received[i];
+        if (
+          (m.type === 'snapshot' || m.type === 'compactSnapshot') &&
+          m.battleId === activeBattleId
+        ) {
+          if (firstSnapTime === null) firstSnapTime = worker.times[i];
+          lastSnapTime = worker.times[i];
+          finalTick = m.type === 'compactSnapshot' ? m.tick : m.snapshot.tick;
+          const res = m.type === 'compactSnapshot' ? m.result : m.snapshot.result;
+          if (res) finishedReason = res.reason;
+          if (m.stepTiming && m.stepTiming.steps > 0) {
+            totalSteps += m.stepTiming.steps;
+            totalMs += m.stepTiming.totalMs;
+            perStepMeans.push(m.stepTiming.totalMs / m.stepTiming.steps);
+            if (m.stepTiming.worstBatchMs > worstBatchMs) {
+              worstBatchMs = m.stepTiming.worstBatchMs;
+            }
+            samplesCount++;
+          }
+        }
+      }
+      perStepMeans.sort((a, b) => a - b);
+      const pct = (p: number) =>
+        perStepMeans.length > 0
+          ? perStepMeans[Math.min(perStepMeans.length - 1, Math.floor(perStepMeans.length * p))]
+          : 0;
+      const activeWallMs =
+        firstSnapTime !== null && lastSnapTime !== null ? lastSnapTime - firstSnapTime : 0;
+      return {
+        errors,
+        behindEvents,
+        activeWallMs,
+        finalTick,
+        finishedReason,
+        samplesCount,
+        totalSteps,
+        meanStepMs: totalSteps > 0 ? totalMs / totalSteps : 0,
+        p95StepMs: pct(0.95),
+        p99StepMs: pct(0.99),
+        worstBatchMs,
+        ticksPerSec: activeWallMs > 0 ? (finalTick * 1000) / activeWallMs : 0,
+      };
+    });
+
+    await testInfo.attach('bois-le-comte-wasm-performance', {
+      body: JSON.stringify({ samples, frames, stats }, null, 2),
+      contentType: 'application/json',
+    });
+    console.log(
+      `bois-le-comte-1914 (WASM): tick ${stats.finalTick} (${(stats.finalTick * 0.05).toFixed(1)} s sim, ${stats.ticksPerSec.toFixed(1)} ticks/s, reason=${stats.finishedReason ?? 'running'}), step mean ${stats.meanStepMs.toFixed(2)} ms, p95 ${stats.p95StepMs.toFixed(2)} ms, p99 ${stats.p99StepMs.toFixed(2)} ms, worst batch ${stats.worstBatchMs.toFixed(2)} ms, behind=${stats.behindEvents}, frame p95 ${frames.p95.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`,
+    );
+
+    expect(stats.errors, 'Bois-le-Comte worker errors').toEqual([]);
+    expect(stats.samplesCount, 'Bois-le-Comte step timing samples').toBeGreaterThan(10);
+    expect(stats.totalSteps, 'Bois-le-Comte simulated ticks').toBeGreaterThan(50);
+    expect(
+      stats.worstBatchMs,
+      'Bois-le-Comte ADR 0001 hard worker stall ceiling (<250 ms)',
+    ).toBeLessThan(250);
+    expect(frames.p95, 'Bois-le-Comte CI p95 frame gap responsiveness guard').toBeLessThan(100);
+    expect(frames.max, 'Bois-le-Comte CI maximum frame gap stall guard').toBeLessThan(750);
+  },
+);

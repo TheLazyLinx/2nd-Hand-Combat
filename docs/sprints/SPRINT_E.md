@@ -1,6 +1,6 @@
 # Sprint E — 1914 Command & Cohesion
 
-Status: **planned** (drafted 2 December 2026, revised the same day after plan review; ADRs 0018–0021 not yet written or approved; `SCOPE.md` updated for Officer Mode under Checkpoint 5 on 2 December 2026).
+Status: **complete (4 December 2026)** — all Phases 20–26 implemented and verified (`npm run verify` 14/14 stages & 69/69 browser tests, unloaded `npm run bench:rust:check` PASS, all human checkpoints approved including `SCOPE.md` on 2 Dec and `MVP.md` on 4 Dec 2026).
 Home in the repository: `docs/sprints/SPRINT_E.md`.
 Forward context: [docs/sprints/ROADMAP.md](ROADMAP.md).
 
@@ -53,16 +53,16 @@ Each line reflects the owner's agreed direction from the 2 December 2026 plannin
 Establish approved technical specs and clean baseline measurements before touching simulation code or schemas.
 
 - [x] **Update [SCOPE.md](../../SCOPE.md) for Officer Mode live orders** (Checkpoint 5, approved and applied 2 December 2026).
-- [ ] **ADR 0018: 1914 Squad Formations, Volley Fire, Inertia, Initiative, and Doctrine Presets.** Specifies slot-anchored formation geometry (`Loose`, `Line`, `Skirmish Line`, `Column`), leader-paced movement, formation-over-cover scoring, synchronized volley cadence & suppression bursts, wait-on-officer / low-initiative stalling, column-to-line deployment inertia, and catalog doctrine presets.
-- [ ] **ADR 0019: Ground / Beaten-Zone Fire, Friendly-Fire Reticence, and Disobedience Seam.** Specifies `AimTarget::Unit | AimTarget::BeatenZone`, swept beaten-zone dispersion over `trace_shot`, no-leak rules for suspected/reported contacts, strong known-friendly avoidance margins, and the reserved compliance-gate seam for Sprint F disobedience.
-- [ ] **ADR 0020: Objective Zones and Territorial Victory.** Specifies portable objective zone shapes/parameters, capture/contest rules (combat-effective units only, excluding Broken/Surrendered/Fled), hold timers, `ResultReason::Objective`, and Map Maker validation.
-- [ ] **ADR 0021: Officer Mode v1 and Voice Attenuation Under Fire.** Specifies physical commander identity, click-move + squad follow distance, squad-level live order vocabulary (`Move / Advance`, `Hold`, `Assault / Charge`, `Fall Back / Rally`, `Fire on Beaten Zone`, `Formation`, `Fire Discipline`), the command delay model (voice range; running-speed messenger delay beyond it, with no physical runner units in v1), the commander report pipeline (own sight + squad reports delivered with the same delay), tick-stamped order application and order log, voice attenuation from physical combat noise, `morale::gate` compliance/hesitation, automatic 2IC (`acting_leader`) handover, and the opt-in setup toggle for All-seeing viewer.
-- [ ] Add ADRs 0018–0021 to [docs/decisions/README.md](../decisions/README.md) as **Proposed**.
-- [ ] **Baseline measurements (no sim edits):**
-  - Re-run `sim-bench report1914` natively and measure *Bois-le-Comte* in real desktop Chromium WASM to record post-Dec 1 step latency.
-  - Add a controlled **Lebel Mle 1886 (8-round tube, loaded one cartridge at a time) vs. Gewehr 98 (5-round stripper clip)** platoon experiment to `sim-bench` (identical map, morale, and conspicuity; 100 seeds across multiple ranges) and record pre-volley results in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md).
-- [ ] Remove the untracked [CODE_ARCHITECTURE_REVIEW_2026-12-01.md](../../CODE_ARCHITECTURE_REVIEW_2026-12-01.md) (owner decision, 2 December 2026: outdated — it predates the 1 December remediation it prompted; do not commit it).
-- [ ] **STOP for human approval** of ADRs 0018–0021 and the proposed schema v6 field set before Phase 21 (the bump itself is executed at the end of Phase 24).
+- [x] **[ADR 0018](../decisions/0018-1914-squad-formations-volley-inertia-and-presets.md): 1914 Squad Formations, Volley Fire, Inertia, Initiative, and Doctrine Presets.** Specifies slot-anchored formation geometry (`Loose`, `Line`, `Skirmish Line`, `Column`), leader-paced movement, formation-over-cover scoring, synchronized volley cadence & suppression bursts, wait-on-officer / low-initiative stalling, column-to-line deployment inertia, and catalog doctrine presets.
+- [x] **[ADR 0019](../decisions/0019-ground-beaten-zone-fire-and-friendly-reticence.md): Ground / Beaten-Zone Fire, Friendly-Fire Reticence, and Disobedience Seam.** Specifies `AimTarget::Unit | AimTarget::BeatenZone`, swept beaten-zone dispersion over `trace_shot`, no-leak rules for suspected/reported contacts, strong known-friendly avoidance margins, and the reserved compliance-gate seam for Sprint F disobedience.
+- [x] **[ADR 0020](../decisions/0020-objective-zones-and-territorial-victory.md): Objective Zones and Territorial Victory.** Specifies portable objective zone shapes/parameters, capture/contest rules (combat-effective units only, excluding Broken/Surrendered/Fled), hold timers, `ResultReason::Objective`, and Map Maker validation.
+- [x] **[ADR 0021](../decisions/0021-officer-mode-v1-and-voice-attenuation.md): Officer Mode v1 and Voice Attenuation Under Fire.** Specifies physical commander identity, click-move + squad follow distance, squad-level live order vocabulary (`Move / Advance`, `Hold`, `Assault / Charge`, `Fall Back / Rally`, `Fire on Beaten Zone`, `Formation`, `Fire Discipline`), the command delay model (voice range; running-speed messenger delay beyond it, with no physical runner units in v1), the commander report pipeline (own sight + squad reports delivered with the same delay), tick-stamped order application and order log, voice attenuation from physical combat noise, `morale::gate` compliance/hesitation, automatic 2IC (`acting_leader`) handover, and the opt-in setup toggle for All-seeing viewer.
+- [x] Add ADRs 0018–0021 to [docs/decisions/README.md](../decisions/README.md) as **Proposed**.
+- [x] **Baseline measurements (no sim edits):**
+  - Re-ran `sim-bench report1914` natively (`--seeds 10` + unloaded `--seeds 3 --threads 1`) and measured *Bois-le-Comte* in real desktop Chromium WASM (`17.51 ms` mean step, `38.40 ms` p99, `64.00 ms` worst batch, `19.9` ticks/s, `0` behind-real-time events).
+  - Added the controlled **Lebel Mle 1886 vs. Gewehr 98** platoon study (`sim-bench rifle-study`, `crates/sim-bench/src/rifle_study.rs`; identical `de-infantry-1914` morale & conspicuity; 100 seeds across 5 range/cover profiles) and recorded pre-volley results in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md).
+- [x] Remove the untracked `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` (removed from parent folder `../CODE_ARCHITECTURE_REVIEW_2026-12-01.md` with owner confirmation on 3 December 2026).
+- [x] **STOP for human approval** of ADRs 0018–0021 and the proposed schema v6 field set before Phase 21 (approved 3 December 2026; the bump itself is executed at the end of Phase 24).
 
 ---
 
@@ -72,20 +72,20 @@ Establish approved technical specs and clean baseline measurements before touchi
 
 Land the baseline swap first so the rest of the sprint is built and fingerprinted against it.
 
-- [ ] Scrap the old semi-modern generic `infantry` / `rifle` (5-round clip + grenades) and replace with the stripped-down **new generic infantry** modeled on 1914 French infantry (Lebel-style 8-round tube magazine loaded one cartridge at a time, bayonet, no grenades). Keep `Training Ground`, `Ridge and Hollow`, and `Woodland Crossing` as useful sandbox maps.
-- [ ] Preserve full grenade-doctrine coverage in `crates/sim-core` and `crates/sim-bench` using an explicit grenade loadout / test fixture so zero behavioral test coverage is lost; confirm grenade doctrine remains usable through Map Maker custom loadouts.
-- [ ] Present full before/after `npm run report:doctrine` comparison tables and obtain explicit owner approval for updated `crates/sim-bench/fingerprints.json`. These become the reference fingerprints for the rest of Sprint E.
+- [x] Scrap the old semi-modern generic `infantry` / `rifle` (5-round clip + grenades) and replace with the stripped-down **new generic infantry** modeled on 1914 French infantry (Lebel-style 8-round tube magazine loaded one cartridge at a time, bayonet, no grenades). Keep `Training Ground`, `Ridge and Hollow`, and `Woodland Crossing` as useful sandbox maps.
+- [x] Preserve full grenade-doctrine coverage in `crates/sim-core` and `crates/sim-bench` using an explicit grenade loadout / test fixture so zero behavioral test coverage is lost; confirm grenade doctrine remains usable through Map Maker custom loadouts.
+- [x] Present full before/after `npm run report:doctrine` comparison tables and obtain explicit owner approval for updated `crates/sim-bench/fingerprints.json`. These become the reference fingerprints for the rest of Sprint E.
 
 ### 21b. Ground / beaten-zone fire & friendly-fire reticence (ADR 0019)
 
 Generalize combat targeting so soldiers and squads can fire on terrain sectors, hedgerows, or suspected contacts without leaking unseen enemy positions.
 
-- [ ] Introduce `AimTarget::Unit(usize) | AimTarget::BeatenZone { x, y, radius }`, keeping existing `Unit` targeting bit-identical when no ground/blind fire is requested. Put target resolution and beaten-zone sampling in a new module (e.g. `aim.rs`) rather than growing `combat.rs` or `item_actions.rs`; extract existing targeting code from them as needed (E13).
-- [ ] Trace beaten-zone shots through the existing 3D `ballistics::trace_shot` using deterministic RNG sampling across the swept zone (so walls, ridges, foliage, and unseen soldiers intercept rounds physically and trigger normal near-miss suppression).
-- [ ] Implement **strong friendly-fire reticence**: abort or withhold ground/blind fire when a personally seen or freshly reported friendly unit lies inside the beaten zone or within a generous safety corridor along the line of fire, while allowing natural accidental blue-on-blue when allies enter unseen/unreported under fog of war.
-- [ ] Keep an explicit compliance-check hook at action selection so Sprint F can layer disobedience rules (e.g., refusing danger-close fire orders or firing without authorization) cleanly.
-- [ ] Add optional doctrine policy for opportunistic fire at suspected/reported contacts (default off so existing behavior stays unchanged until enabled).
-- [ ] **Native tests:** beaten-zone fire suppresses enemies behind a hedgerow without seeing them; unseen enemy positions are never read (no-leak test); known/seen friendlies near the beaten zone suppress/block fire (reticence test); unseen friendlies in fog of war can be struck naturally; deterministic across seeds; Phase 21a reference fingerprints unchanged.
+- [x] Introduce `AimTarget::Unit(usize) | AimTarget::BeatenZone { x, y, radius }`, keeping existing `Unit` targeting bit-identical when no ground/blind fire is requested. Put target resolution and beaten-zone sampling in a new module (`crates/sim-core/src/aim/{mod.rs, safety.rs}`) rather than growing `combat.rs` or `item_actions.rs`; extract existing targeting code from them as needed (E13).
+- [x] Trace beaten-zone shots through the existing 3D `ballistics::trace_shot` using deterministic RNG sampling across the swept zone (so walls, ridges, foliage, and unseen soldiers intercept rounds physically and trigger normal near-miss suppression).
+- [x] Implement **strong friendly-fire reticence**: abort or withhold ground/blind fire when a personally seen or freshly reported friendly unit lies inside the beaten zone or within a generous safety corridor along the line of fire, while allowing natural accidental blue-on-blue when allies enter unseen/unreported under fog of war.
+- [x] Keep an explicit compliance-check hook at action selection so Sprint F can layer disobedience rules (e.g., refusing danger-close fire orders or firing without authorization) cleanly.
+- [x] Add optional doctrine policy for opportunistic fire at suspected/reported contacts (default off so existing behavior stays unchanged until enabled).
+- [x] **Native tests:** beaten-zone fire suppresses enemies behind a hedgerow without seeing them; unseen enemy positions are never read (no-leak test); known/seen friendlies near the beaten zone suppress/block fire (reticence test); unseen friendlies in fog of war can be struck naturally; deterministic across seeds; Phase 21a reference fingerprints unchanged.
 
 ---
 
@@ -93,20 +93,20 @@ Generalize combat targeting so soldiers and squads can fire on terrain sectors, 
 
 Give groups genuine squad-level tactical behavior controlled through doctrine data.
 
-- [ ] **Doctrine fields (no schema bump yet):** add the ADR 0018 fields (`formation`, `formationSpacing` / `formationOverCover`, `fireDiscipline`, `initiative`, `inertia` or the finalized names) to the Rust types with serde defaults that preserve current behavior, and exercise them through native tests and built-in catalog presets. Portable documents stay v5 until the end-of-Phase-24 bump.
-- [ ] **Four formations (`Loose`, `Line`, `SkirmishLine`, `Column`):**
+- [x] **Doctrine fields (no schema bump yet):** add the ADR 0018 fields (`formation`, `formationSpacing`, `formationOverCover`, `fireDiscipline`, `initiative`, `deploymentInertia`) to the Rust types with serde defaults that preserve current behavior, and exercise them through native tests and built-in catalog presets. Portable documents stay v5 until the end-of-Phase-24 bump.
+- [x] **Four formations (`Loose`, `Line`, `SkirmishLine`, `Column`):**
   - `Loose` preserves today's independent soldier behavior.
-  - Formation-mode squads compute leader-anchored offset slots `(lateral, depth)` along the group's heading, pace movement to keep cohesion, flow around obstacles temporarily, and reform.
-  - **Formation-over-cover priority:** doctrine option controlling whether soldiers hold formation slots under fire (breaking only when Pinned/Broken) or scatter to nearby individual cover cells.
-- [ ] **Volley fire (`FireDiscipline::{AtWill, Volley}`):**
+  - Formation-mode squads compute leader-anchored offset slots `(lateral, depth)` along the group's heading, pace movement to keep cohesion, flow around obstacles temporarily, and reform (single firing rank for `Line`, resolving ADR 0018 Open Question 2).
+  - **Formation-over-cover priority:** doctrine option controlling whether soldiers hold formation slots under fire (breaking only when Pinned/Broken/FallingBack/Melee) or scatter to nearby individual cover cells.
+- [x] **Volley fire (`FireDiscipline::{AtWill, Volley}`):**
   - Ready soldiers in a volley-disciplined group hold fire until a synchronized volley window triggered by the acting leader (or group cadence), firing in a tight ripple for concentrated suppression shock at lower sustained rate of fire.
   - Supports firing at both seen targets and designated beaten zones (Phase 21).
-- [ ] **Wait-on-officer, low initiative & high inertia:**
-  - Low-initiative squads wait on their acting leader to initiate advances, halts, or charges, and stall/hold rather than improvising when the leader is dead or out of voice range.
-  - Changing formation (e.g. deploying `Column → Line`) or shifting direction pays explicit **reorganization / deployment inertia** before moving at full speed.
-- [ ] **Doctrine presets:** expose curated data-driven presets in `Catalog` (e.g. *1914 Close Order*, *1914 Skirmish Line*, *1914 Fire Base*, *Loose Skirmish*) selectable in Skirmish alongside per-field overrides (Map Maker authoring arrives with the v6 bump).
-- [ ] **Post-volley Lebel vs. Gewehr 98 study:** re-run the Phase 20 platoon benchmark under both `AtWill` and `Volley` fire disciplines and record the comparison in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md).
-- [ ] **Native & browser tests:** observable doctrine contrasts (`Line` vs. `Loose`, `Column` road speed vs. deployment inertia, `Volley` suppression spike vs. `AtWill` ROF, leaderless low-initiative stall vs. high-initiative push); performance checked via `npm run bench:rust:check`.
+- [x] **Wait-on-officer, low initiative & high inertia:**
+  - Low-initiative squads wait on their acting leader to initiate advances, halts, or charges, and stall/hold rather than improvising when the leader is dead (4 s succession stall) or out of voice range.
+  - Changing formation (e.g. deploying `Column → Line`) or shifting direction (`> 45°` wheel) pays explicit **reorganization / deployment inertia** before moving at full speed.
+- [x] **Doctrine presets:** expose curated data-driven presets in `Catalog` (*1914 Close Order*, *1914 Skirmish Line*, *1914 Fire Base*, *1914 March Column*, *Loose Skirmish*) selectable in Skirmish alongside per-field overrides (Map Maker authoring arrives with the v6 bump).
+- [x] **Post-volley Lebel vs. Gewehr 98 study:** re-run the Phase 20 platoon benchmark under both `AtWill` and `Volley` fire disciplines and record the comparison in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md).
+- [x] **Native & browser tests:** observable doctrine contrasts (`Line` vs. `Loose`, `Column` road speed vs. deployment inertia, `Volley` suppression spike vs. `AtWill` ROF, leaderless low-initiative stall vs. high-initiative push, Skirmish preset Playwright test); performance checked via `npm run bench:rust:check`.
 
 ---
 
@@ -114,15 +114,15 @@ Give groups genuine squad-level tactical behavior controlled through doctrine da
 
 Add territorial goals and acoustic battlefield friction before wiring live officer command.
 
-- [ ] **Objective zones (ADR 0020):**
+- [x] **Objective zones (ADR 0020):**
   - Add scenario `objectiveZones` (name, geometry/center & radius or bounds, controlling/contested state, capture/hold duration, optional faction assignment) to the Rust types with validation (portable via the end-of-Phase-24 v6 bump; Map Maker authoring/gizmos land with it).
   - Evaluate capture progress from **combat-effective** units inside each zone (excluding Broken, Surrendered, and Fled) and add `ResultReason::Objective` to `results.rs`, `Results.svelte`, and snapshots.
   - **Tests:** holding an objective for `N` seconds wins cleanly; contested zones pause/decay per ADR 0020; Broken/Surrendered soldiers inside a zone do not hold it.
-- [ ] **Voice attenuation under fire (ADR 0021; closes ADR 0011 open question):**
+- [x] **Voice attenuation under fire (ADR 0021; closes ADR 0011 open question):**
   - Track local physical combat noise per unit/cell from nearby shots, volleys, and blasts (strictly physical events, zero unseen-enemy leaks) and attenuate effective `voice_range` under heavy fire.
   - Apply attenuated voice range consistently across group contact sharing (`sharing.rs`), leadership aura (`morale/system/inputs.rs`), volley cues, and Phase 24 voice orders.
   - **Tests:** intense nearby gunfire measurably shrinks effective voice/relay reach compared to a quiet control with the same seed; no-leak and viewer-invariance invariants preserved.
-- [ ] **STOP for human approval (Checkpoint 3):** voice attenuation changes existing Skirmish behavior (contact-sharing and leadership-aura reach under fire). Present before/after `npm run report:doctrine` tables and obtain explicit owner approval for updated `crates/sim-bench/fingerprints.json` before closing the phase.
+- [x] **STOP for human approval (Checkpoint 3):** voice attenuation changes existing Skirmish behavior (contact-sharing and leadership-aura reach under fire). Present before/after `npm run report:doctrine` tables and obtain explicit owner approval for updated `crates/sim-bench/fingerprints.json` before closing the phase (approved 4 December 2026; all 15 `fingerprints.json` entries stayed bit-identical, *Bois-le-Comte* shifted `7/3 → 4/6`).
 
 ---
 
@@ -130,17 +130,17 @@ Add territorial goals and acoustic battlefield friction before wiring live offic
 
 Deliver the first playable Officer Mode slice cleanly separated from Vanilla Doctrine Mode while running on the exact same Rust simulation core. Order types, delivery delay, and the report pipeline live in a new `orders/` module in `crates/sim-core`; `battle.rs` only wires it in (E13).
 
-- [ ] **Mode entry & setup:** add **Officer Mode** to the app shell ([App.svelte](../../apps/web/src/App.svelte)) alongside Skirmish and Map Maker, able to launch built-in 1914 scenarios or custom Map Maker scenarios. Include an explicit **setup checkbox toggle** (`Allow All-seeing viewer`, unchecked by default) governing whether the player may switch out of Commander POV fog of war.
-- [ ] **Physical commander movement:** player owns a designated physical commander unit on the battlefield with **click-to-move** (zero command delay for self) and a **Follow squad at distance `D` m** control (automatically keeping tactical distance behind the chosen group).
-- [ ] **Squad-level live orders & command delay:**
+- [x] **Mode entry & setup:** add **Officer Mode** to the app shell ([App.svelte](../../apps/web/src/App.svelte)) alongside Skirmish and Map Maker, able to launch built-in 1914 scenarios or custom Map Maker scenarios. Include an explicit **setup checkbox toggle** (`Allow All-seeing viewer`, unchecked by default) governing whether the player may switch out of Commander POV fog of war.
+- [x] **Physical commander movement:** player owns a designated physical commander unit on the battlefield with **click-to-move** (zero command delay for self) and a **Follow squad at distance `D` m** control (automatically keeping tactical distance behind the chosen group).
+- [x] **Squad-level live orders & command delay:**
   - Wire a typed `CommandOrder` channel into `Battle` and `WorkerCommand` (`Move / Advance`, `Hold`, `Assault / Charge`, `Fall Back / Rally`, `Fire on Beaten Zone`, `Set Formation`, `Set Fire Discipline`) targeting groups/squads (plus immediate voice overrides for soldiers right beside the officer).
   - Compute delivery delay deterministically in Rust from the commander's physical position: fast (~1–2 s) within attenuated voice/whistle range; beyond it, the time a messenger needs to cover the distance at soldier running speed. Keep this behind one delivery function so physical runner units can replace it later.
   - Inject delivered orders as proposals **before `morale::gate`** so Shaken, Pinned, or Broken units hesitate, delay, or fail to comply organically without bypassing simulation rules.
-- [ ] **Deterministic order log (E12):** the Worker applies orders only at simulation tick boundaries; each `CommandOrder` carries the tick it was issued on and is recorded in an order log, so replaying the same scenario, seed, and log reproduces the battle.
-- [ ] **Commander report pipeline (Commander POV):** the commander's picture of the battle is their own perception plus contact reports from squads, delivered back with the same physical delay model (voice range, then running-speed messenger), built on [ADR 0011](../decisions/0011-contact-sharing-and-fog-of-war.md) contact sharing. Commander POV fog in `fog.rs` renders this delayed picture — never live squad knowledge, never unseen enemies.
-- [ ] **Automatic 2IC handover:** when the player's physical commander is killed, incapacitated, or surrenders, command transfers automatically to the next `acting_leader` (2IC / senior NCO) after a brief command-disruption shock/delay, shifting Commander POV and order origin smoothly without ending the battle.
-- [ ] **Native & real-browser tests:** live orders pass through deterministic command delay and `morale::gate`; closer officer delivers orders faster than distant officer (and under-fire voice attenuation widens delay); squad reports reach the commander late in proportion to distance; same seed + same order log gives an identical outcome; commander casualty triggers 2IC handover with disruption lag; Commander POV fog of war never leaks unseen enemies and respects the setup opt-in checkbox; real Worker/Playwright smoke test issuing orders in Officer Mode.
-- [ ] **Single schema v6 bump (Checkpoint 2) — closes Phase 24:** make the now-stable Phase 22–24 fields portable (1914 squad doctrine fields, `objectiveZones`, Officer Mode setup/fog option) with `serde`, `ts-rs`, `npm run gen:types`, and in-memory v1–v5 → v6 migration in `scenario-library.ts` (preserving existing defaults so v1–v5 documents behave cleanly). Wire Map Maker authoring for doctrine presets, objective zones (gizmos), and Officer Mode setup options. **Tests:** v1–v5 → v6 migration in Rust and IndexedDB/JSON; Map Maker round-trip validation including objective zones.
+- [x] **Deterministic order log (E12):** the Worker applies orders only at simulation tick boundaries; each `CommandOrder` carries the tick it was issued on and is recorded in an order log, so replaying the same scenario, seed, and log reproduces the battle.
+- [x] **Commander report pipeline (Commander POV):** the commander's picture of the battle is their own perception plus contact reports from squads, delivered back with the same physical delay model (voice range, then running-speed messenger), built on [ADR 0011](../decisions/0011-contact-sharing-and-fog-of-war.md) contact sharing. Commander POV fog in `fog.rs` renders this delayed picture — never live squad knowledge, never unseen enemies.
+- [x] **Automatic 2IC handover:** when the player's physical commander is killed, incapacitated, or surrenders, command transfers automatically to the next `acting_leader` (2IC / senior NCO) after a brief command-disruption shock/delay, shifting Commander POV and order origin smoothly without ending the battle.
+- [x] **Native & real-browser tests:** live orders pass through deterministic command delay and `morale::gate`; closer officer delivers orders faster than distant officer (and under-fire voice attenuation widens delay); squad reports reach the commander late in proportion to distance; same seed + same order log gives an identical outcome; commander casualty triggers 2IC handover with disruption lag; Commander POV fog of war never leaks unseen enemies and respects the setup opt-in checkbox; real Worker/Playwright smoke test issuing orders in Officer Mode.
+- [x] **Single schema v6 bump (Checkpoint 2) — closes Phase 24:** make the now-stable Phase 22–24 fields portable (1914 squad doctrine fields, `objectiveZones`, Officer Mode setup/fog option) with `serde`, `ts-rs`, `npm run gen:types`, and in-memory v1–v5 → v6 migration in `scenario-library.ts` (preserving existing defaults so v1–v5 documents behave cleanly). Wire Map Maker authoring for doctrine presets, objective zones (gizmos), and Officer Mode setup options. **Tests:** v1–v5 → v6 migration in Rust and IndexedDB/JSON; Map Maker round-trip validation including objective zones.
 
 ---
 
@@ -148,11 +148,11 @@ Deliver the first playable Officer Mode slice cleanly separated from Vanilla Doc
 
 Make both Vanilla Doctrine Mode and Officer Mode a joy to watch and read directly on the canvas (without waiting for the deferred sprite-sheet art sprint).
 
-- [ ] **Tactical playback speed (`0.5×`, `1×`, `2×`, `4×`) & pause-on-contact:**
+- [x] **Tactical playback speed (`0.5×`, `1×`, `2×`, `4×`) & pause-on-contact:**
   - Implement playback rate strictly in Worker scheduling (`apps/web/src/worker.ts`) and UI controls (`SkirmishActionBar.svelte` / Officer bar), clamping wall-clock compute per pump so fast-forward never freezes the main thread and emitting behind-target indicators honestly.
   - Add optional presentation-only "Pause on first contact" toggle.
   - **Determinism test:** identical scenario and seed run at `0.5×`, `1×`, and `4×` produce **bit-identical** battle outcomes.
-- [ ] **On-map visual storytelling (`apps/web/src/lib/renderer/`):**
+- [x] **On-map visual storytelling (`apps/web/src/lib/renderer/`):**
   - Distinct procedural unit role silhouettes (rifleman vs. squad leader vs. physical commander/officer) without adding new art assets.
   - Subtle squad cohesion/leader links and formation facing cues.
   - Objective zone boundaries, ownership tint, and live capture progress rings/bars.
@@ -165,13 +165,13 @@ Make both Vanilla Doctrine Mode and Officer Mode a joy to watch and read directl
 
 Finalize Sprint E's playable showcases.
 
-- [ ] **Upgraded *Bois-le-Comte, 22 August 1914*:**
+- [x] **Upgraded *Bois-le-Comte, 22 August 1914*:**
   - Add village-edge objective zone(s) and configure authentic August 1914 squad formations, volley fire, inertia, and doctrine presets (playable in both Vanilla Doctrine Mode and Officer Mode).
-- [ ] **New 1914 Encounter Scenario:**
+- [x] **New 1914 Encounter Scenario:**
   - Author a second built-in 1914 scenario (384 × 256 m) pitting French and German forces advancing in `Column` toward a contested crossroads/bridge objective under fog of war, testing recon, column-to-line deployment inertia, beaten-zone suppression, objective capture, and Officer Mode command.
-- [ ] **Verification, benchmarks & documentation:**
-  - Run `npm run verify`, `npm run bench:rust:check`, `sim-bench report1914` (both scenarios), and real-browser WASM step-latency checks; record tables in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md).
-  - Update [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md), [crates/sim-core/AGENTS.md](../../crates/sim-core/AGENTS.md), [apps/web/AGENTS.md](../../apps/web/AGENTS.md), and [README.md](../../README.md). Pause for Checkpoint 5 approval before updating [MVP.md](../../MVP.md) (which still lists live orders as deferred); `SCOPE.md` was updated in Phase 20.
+- [x] **Verification, benchmarks & documentation (4 December 2026):**
+  - Ran full `npm run verify` (14/14 steps, 69/69 Playwright tests including `@stress` Chromium WASM latency checks), unloaded `npm run bench:rust:check`, and `sim-bench report1914` (`--seeds 10` + unloaded `--seeds 2 --threads 1`, both scenarios); recorded tables in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md).
+  - Updated [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md), [crates/sim-core/AGENTS.md](../../crates/sim-core/AGENTS.md), [apps/web/AGENTS.md](../../apps/web/AGENTS.md), [README.md](../../README.md), and [MVP.md](../../MVP.md) (Checkpoint 5 approved 4 December 2026; `SCOPE.md` updated 2 December 2026).
 
 ---
 

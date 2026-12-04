@@ -77,6 +77,8 @@ fn engagement_scenario(seed: u32, engagement_distance: f64) -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units: vec![place(1, 0, 10.5, 6.5, d0), place(2, 1, 230.5, 6.5, d1)],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }
@@ -122,6 +124,8 @@ fn position_scenario(seed: u32, pref: PositionPreference) -> Scenario {
             place(3, 1, 165.5, 14.5, d1.clone()),
             place(4, 1, 165.5, 16.5, d1),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }
@@ -164,6 +168,8 @@ fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
             place(3, 1, 46.5, 14.5, d1.clone()),
             place(4, 1, 46.5, 15.5, d1),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }
@@ -176,6 +182,18 @@ fn route_fastest(seed: u32) -> Scenario {
 }
 
 fn grenade_scenario(seed: u32, policy: GrenadePolicy) -> Scenario {
+    let e = |item_id: &str, quantity: u32| LoadoutEntry {
+        item_id: item_id.into(),
+        quantity,
+    };
+    let grenadier_name = "Grenadier";
+    let place_grenadier = |id: u32, faction: u32, x: f64, y: f64, doctrine: Doctrine| {
+        let mut u = place(id, faction, x, y, doctrine);
+        u.loadout = Some(UnitLoadout::Named {
+            name: grenadier_name.into(),
+        });
+        u
+    };
     let mut d0 = base_doctrine();
     d0.engagement_distance = 6.0;
     d0.grenades.policy = policy;
@@ -188,14 +206,28 @@ fn grenade_scenario(seed: u32, policy: GrenadePolicy) -> Scenario {
         seed,
         factions: default_factions(),
         groups: vec![],
-        loadouts: vec![],
+        loadouts: vec![NamedLoadout {
+            name: grenadier_name.into(),
+            entries: vec![
+                e("rifle", 1),
+                e("rifle-ammo", 60),
+                e("bayonet", 1),
+                e("frag-grenade", 2),
+                e("entrenching-tool", 1),
+                e("medical-supply", 2),
+                e("ration", 2),
+                e("water", 2),
+            ],
+        }],
         units: vec![
-            place(1, 0, 4.5, 4.5, d0.clone()),
-            place(2, 0, 4.5, 5.5, d0),
-            place(3, 1, 9.5, 4.5, d1.clone()),
-            place(4, 1, 9.5, 5.5, d1.clone()),
-            place(5, 1, 10.2, 5.0, d1),
+            place_grenadier(1, 0, 4.5, 4.5, d0.clone()),
+            place_grenadier(2, 0, 4.5, 5.5, d0),
+            place_grenadier(3, 1, 9.5, 4.5, d1.clone()),
+            place_grenadier(4, 1, 9.5, 5.5, d1.clone()),
+            place_grenadier(5, 1, 10.2, 5.0, d1),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }
@@ -244,6 +276,8 @@ fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
             place(3, 1, 64.5, 7.5, d1.clone()),
             place(4, 1, 64.5, 12.5, d1),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }
@@ -283,6 +317,8 @@ fn fallback_scenario(seed: u32, fallback_hp: f64) -> Scenario {
             place(3, 1, 76.5, 7.5, d1.clone()),
             place(4, 1, 76.5, 12.5, d1),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }
@@ -312,6 +348,8 @@ fn fire_on_move_scenario(seed: u32, fire_while_moving: bool) -> Scenario {
             place(3, 1, 80.5, 9.5, d1.clone()),
             place(4, 1, 80.5, 10.5, d1),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     }
 }

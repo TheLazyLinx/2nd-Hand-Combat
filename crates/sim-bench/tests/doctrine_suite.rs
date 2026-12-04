@@ -79,20 +79,40 @@ fn position_preference_separates_cover_and_concealment_across_seeds() {
 fn protected_route_reduces_exposed_advancing_ticks_across_seeds() {
     let protected = run_scenario(&scenario("route_protected"), DEFAULT_SEEDS);
     let fastest = run_scenario(&scenario("route_fastest"), DEFAULT_SEEDS);
-    let less_exposed = protected
+    let exposed_advancing_share = |r: &sim_bench::metrics::RunMetrics| {
+        let f = r.faction(0);
+        let adv = *f.behavior_ticks.get("advancing").unwrap_or(&0);
+        if adv == 0 {
+            0.0
+        } else {
+            f.exposed_advancing_ticks as f64 / adv as f64
+        }
+    };
+    let lower_exposed_share = protected
         .runs
         .iter()
         .zip(&fastest.runs)
-        .filter(|(p, f)| {
-            p.faction(0).exposed_advancing_ticks < f.faction(0).exposed_advancing_ticks
-        })
+        .filter(|(p, f)| exposed_advancing_share(p) < exposed_advancing_share(f))
+        .count();
+    let higher_cover = protected
+        .runs
+        .iter()
+        .zip(&fastest.runs)
+        .filter(|(p, f)| p.faction(0).cover_share() > f.faction(0).cover_share())
         .count();
     assert!(
-        less_exposed * 10 >= DEFAULT_SEEDS.len() * 8,
-        "expected Protected to have fewer exposed advancing ticks than Fastest in >= 80% of seeds, got {less_exposed}/{} (protected mean {:.1} vs fastest {:.1})",
+        lower_exposed_share * 10 >= DEFAULT_SEEDS.len() * 8,
+        "expected Protected to have a lower exposed advancing share than Fastest in >= 80% of seeds, got {lower_exposed_share}/{} (protected mean exposed {:.1} vs fastest {:.1})",
         DEFAULT_SEEDS.len(),
         protected.mean_exposed_advancing_f0,
         fastest.mean_exposed_advancing_f0,
+    );
+    assert!(
+        higher_cover * 10 >= DEFAULT_SEEDS.len() * 8,
+        "expected Protected to have a higher cover share than Fastest in >= 80% of seeds, got {higher_cover}/{} (protected mean cover {:.1}% vs fastest {:.1}%)",
+        DEFAULT_SEEDS.len(),
+        protected.mean_cover_share_f0 * 100.0,
+        fastest.mean_cover_share_f0 * 100.0,
     );
 }
 
@@ -334,6 +354,8 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             loadout: None,
                         },
                     ],
+                    objective_zones: vec![],
+                    officer_mode: None,
                     time_limit: Some(180.0),
                 }
             };

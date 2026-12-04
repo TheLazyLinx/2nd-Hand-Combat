@@ -12,6 +12,7 @@
 
 pub(crate) mod events;
 mod gate;
+pub(crate) mod noise;
 mod system;
 #[cfg(test)]
 mod tests;

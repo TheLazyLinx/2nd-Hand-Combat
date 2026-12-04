@@ -1,8 +1,8 @@
 # 2nd Hand Combat
 
-**Configure doctrine, terrain, and command structure — then watch autonomous soldiers fight without live micromanagement.**
+**Configure doctrine, terrain, and command structure — then watch autonomous soldiers fight, or step onto the field as a physical commander in Officer Mode.**
 
-In **2nd Hand Combat**, you never click to move or shoot during a battle. Before the first shot, you shape *how* your soldiers think: when to open fire, whether to favour hard cover or concealment, when to fall back or treat wounds, how to spend limited grenades, and how squads inherit orders along a chain of command. Once the battle starts, every soldier acts on what they can personally see, remember, and hear from nearby teammates.
+In **2nd Hand Combat**, **Skirmish** lets you shape *how* your soldiers think before the first shot: when to open fire, whether to hold formation or scatter to cover, when to fire volleys or fall back, and how squads inherit doctrine along a chain of command. Once a Skirmish starts, every soldier acts autonomously on what they can personally see, remember, and hear through gunfire. Prefer live command? **Officer Mode** puts you inside a single physical officer on the battlefield, issuing squad-level orders that travel at real voice, whistle, and runner speeds with automatic 2IC handover if you go down.
 
 > **Play in your browser (no installation or account):**  
 > **[https://thelazylinx.github.io/2nd-Hand-Combat/](https://thelazylinx.github.io/2nd-Hand-Combat/)**  
@@ -16,13 +16,15 @@ In **2nd Hand Combat**, you never click to move or shoot during a battle. Before
 
 ## What makes it tick
 
-- **Doctrine over micromanagement** — Configure engagement distance, withdrawal threshold, positioning preference (**Balanced**, **Cover**, **Concealment**), route preference (**Fastest**, **Protected**), **Fire while moving**, **Mission** (**Patrol** / **Hold position**), **Charge distance**, **Bayonet / sabre** policy, **Fire spreading** (`maxShootersPerTarget`), grenade rules, medical care, and out-of-ammo behavior. Resetting preserves placements, equipment, and seed so changing a single rule becomes a repeatable tactical experiment.
+- **Doctrine & 1914 squad cohesion** — Configure engagement distance, withdrawal threshold, positioning (**Balanced**, **Cover**, **Concealment**), routing (**Fastest**, **Protected**), **Fire while moving**, **Mission** (**Patrol** / **Hold**), **Charge distance**, **Bayonet / sabre** policy, **Fire spreading** (`maxShootersPerTarget`), **Formations** (`Loose`, `Line`, `Skirmish Line`, `Column`), **Formation over cover**, **Volley fire**, **Initiative**, **Deployment inertia**, **Ground / beaten-zone fire** with strong friendly-fire reticence, and curated **Doctrine presets** (*1914 Close Order*, *1914 Skirmish Line*, *1914 Fire Base*, *1914 March Column*, *Loose Skirmish*).
+- **Officer Mode v1** — Command a physical lieutenant or Zugführer directly from locked Commander POV fog of war (own sight + delayed squad reports; All-seeing viewer is an explicit pre-battle opt-in). Click-move the officer with zero delay, follow a squad at distance `D` m, and dispatch squad orders (`Move / Advance`, `Hold`, `Assault / Charge`, `Fall Back / Rally`, `Fire on Beaten Zone`, `Set Formation`, `Set Fire Discipline`) that travel by gunfire-attenuated voice/whistle or running-speed messenger, pass through `morale::gate`, and record into a deterministic tick-stamped order log.
+- **Territorial objectives, tactical playback & storytelling** — Scenarios define capture/hold objective zones (`ResultReason::Objective`) rendered with ownership tints, contested rings, and live capture progress. Tactical playback speed (`0.5×`, `1×`, `2×`, `4×`) and optional **Pause on first contact** run purely in Worker scheduling without altering deterministic simulation steps.
 - **3D terrain, sightlines, and ray-traced ballistics** — Maps combine triangulated elevation, directional slopes, roads, mud, brush, woodland, and low/full obstacles. Every rifle shot combines weapon spread and shooter marksmanship and is traced in 3D: range widens dispersion, walls and ridges physically intercept rounds, foliage stops some fire, higher ground looks over low cover, and friendly units on the line of fire can be hit.
 - **Recursive unit groups and inherited doctrine** — Author fireteams, sections, platoons, or larger trees in Map Maker with designated acting leaders. Doctrine resolves hierarchically (`game default → faction → ancestor groups → soldier`) so you can set platoon-wide rules and override a single specialist.
-- **Chain-of-command contact sharing** — Grouped soldiers relay delayed, error-bounded enemy sightings to squadmates and across acting-leader links while within voice range. Reported contacts drive flanking, investigation, and protected routing — never direct fire, and never leaking an unseen enemy's live position.
-- **Live fog of war** — Switch the **Viewer** mid-battle between **All-seeing**, any **Faction**, or any **Group** (including its subordinates). Unspotted enemies disappear from both the battlefield and the simulation snapshot, leaving hollow reported markers with uncertainty rings, fading last-known ghosts, and origin-free impacts when fired from concealment.
-- **Morale and close combat** — Every soldier carries a morale model: near misses suppress, nearby losses shake, sustained fire pins soldiers prone, and broken units rout or surrender while leaders and cohesion hold lines together. Bayonet charges, butt strokes, officer sabres, and magazine reloads apply across both the base Skirmish infantry and the August 1914 catalog (including the built-in **Bois-le-Comte, 22 August 1914** scenario: 384 × 256 m, 48 French vs. 32 German); combat and morale calibration remains provisional.
-- **Carried load, ammunition, and sustainment** — Every soldier carries finite rifle ammo (with live clip/magazine loading and reloads), bayonets or blades, grenades, medical kits, rations, water, and gear inside strict weight and volume limits. Carried load and unmet needs slow movement; pausing lets you inspect live health, morale, ready weapon/magazine state, directional protection, inventory, and known contacts.
+- **Chain-of-command contact sharing & voice attenuation** — Grouped soldiers relay delayed, error-bounded enemy sightings to squadmates and across acting-leader links while within effective voice range, which shrinks under nearby gunfire and blasts. Reported contacts drive flanking, investigation, and protected routing without leaking unseen enemies.
+- **Live fog of war** — Switch the **Viewer** mid-battle in Skirmish between **All-seeing**, any **Faction**, or any **Group** (including its subordinates). Unspotted enemies disappear from both the battlefield and the simulation snapshot, leaving hollow reported markers with uncertainty rings, fading last-known ghosts, and origin-free impacts when fired from concealment.
+- **Morale and close combat** — Every soldier carries a morale model: near misses suppress, nearby losses shake, sustained fire pins soldiers prone, and broken units rout or surrender while leaders and cohesion hold lines together. Bayonet charges, butt strokes, officer sabres, and magazine reloads apply across both the stripped-down generic infantry baseline (Lebel-style 8-round tube rifle, bayonet) and the August 1914 catalog; combat and morale calibration remains provisional.
+- **Carried load, ammunition, and sustainment** — Every soldier carries finite rifle ammo (with live clip/magazine loading and reloads), bayonets or blades, optional custom-loadout grenades, medical kits, rations, water, and gear inside strict weight and volume limits. Carried load and unmet needs slow movement; pausing lets you inspect live health, morale, ready weapon/magazine state, directional protection, inventory, and known contacts.
 
 ---
 
@@ -52,7 +54,8 @@ As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), comp
 | **Training Ground** *(128 × 80 m)* | A road crossing a central wall with openings and low cover — ideal for testing sightlines, partial cover, and engagement distances. |
 | **Ridge and Hollow** *(128 × 80 m)* | A central 6.0 m ridge and a 4.5 m depression where elevation opens sightlines over low obstacles and grades alter movement speed. |
 | **Woodland Crossing** *(128 × 80 m)* | Roads speed travel, mud slows it, and brush/woodland conceal soldiers and intercept rounds until gunfire briefly reveals the shooter. |
-| **Bois-le-Comte, 22 August 1914** *(384 × 256 m scenario)* | A built-in 1914 engagement pitting a French section (fire base + assault) against a German Zug behind village walls, with morale, magazines, bayonets, and officer blades. |
+| **Bois-le-Comte, 22 August 1914** *(384 × 256 m scenario)* | A built-in 1914 engagement pitting a French section (Line/Volley fire base + Skirmish Line assault) against a German Zug defending the village-wall objective zone, playable in Skirmish or Officer Mode. |
+| **Vaux-sur-Semois, 22 August 1914 (Encounter)** *(384 × 256 m scenario)* | French and German vanguards march in road columns from opposite sides of twin crests in fog of war, deploying under inertia to seize the neutral crossroads stone bridge, playable in Skirmish or Officer Mode. |
 
 ---
 
@@ -60,10 +63,10 @@ As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), comp
 
 **Map Maker** lets you build complete scenarios up to **384 × 256** cells (one cell is one metre) directly in the browser:
 
-- Paint surfaces, sculpt vertex elevations, place low and full-height obstacles, and order patrol routes with undo/redo and live Rust connectivity and slope validation.
-- Configure arbitrary factions, organize soldiers into recursive groups with acting leaders, inspect inherited doctrine provenance, and set custom battle time limits (or unlimited battles with **End battle**).
+- Paint surfaces, sculpt vertex elevations, place low and full-height obstacles, place territorial objective zones (circle or rectangle), and order patrol routes with undo/redo and live Rust connectivity and slope validation.
+- Configure arbitrary factions, organize soldiers into recursive groups with acting leaders, apply curated doctrine presets or per-field overrides with provenance, set Officer Mode defaults, and set custom battle time limits (or unlimited battles with **End battle**).
 - Click **Test battle** to launch a detached Skirmish copy; returning to Map Maker restores your draft, history, selection, and camera.
-- Save drafts in your browser's local IndexedDB scenario library, or export/import versioned JSON files to back up or share scenarios (schema v1–v4 files upgrade in memory to v5 automatically).
+- Save drafts in your browser's local IndexedDB scenario library, or export/import versioned JSON files to back up or share scenarios (schema v1–v5 files upgrade in memory to v6 automatically).
 
 ![In Map Maker, a woodland brush paints a strip of trees on Ridge and Hollow, then a narrow road branches from the main crossing through the new woodland.](docs/screenshots/map-maker.gif)
 
@@ -84,7 +87,7 @@ Guides: [Map Maker guide](MAP_MAKER.md) · [Terrain and sightlines](TERRAIN.md) 
 
 Project documentation: [Architecture](ARCHITECTURE.md) · [Playable scope](MVP.md) · [Decision records (ADRs)](docs/decisions/README.md) · [Product direction](SCOPE.md)
 
-*Current status: **Skirmish** and **Map Maker** are playable now; **Campaign** and **Puzzles** are planned future modes.*
+*Current status: **Skirmish**, **Officer Mode v1**, and **Map Maker** are playable now; **Campaign**, **Soldier Mode**, and **Puzzles** are planned future modes.*
 
 ---
 

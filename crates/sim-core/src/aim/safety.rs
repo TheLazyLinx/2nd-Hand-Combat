@@ -1,0 +1,198 @@
+//! Immediate-muzzle obstruction, known-friendly safety reticence (beaten-zone margin, corridor,
+//! and overhead clearance), and the fire-compliance seam (ADR 0019 §2.4, §4–§5).
+//!
+//! Invariant: `is_known_friendly` relies solely on direct sight (`map::detectable_t`) and voice
+//! proximity (`min(voice_range)`), preserving fog-of-war blue-on-blue risk for unseen,
+//! out-of-voice allies.
+
+use super::AimTarget;
+use crate::{
+    definitions::UnitSpec, map, spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit,
+};
+
+// Provisional constants (ADR 0019 §2, §4).
+pub(crate) const BEATEN_ZONE_AIM_HEIGHT_M: f64 = 0.75;
+pub(crate) const MIN_CLEAR_MUZZLE_M: f64 = 3.0;
+pub(crate) const FRIENDLY_ZONE_MARGIN_M: f64 = 5.0;
+pub(crate) const FRIENDLY_CORRIDOR_MIN_M: f64 = 2.5;
+pub(crate) const FRIENDLY_OVERHEAD_CLEARANCE_M: f64 = 1.5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FriendlySafety {
+    Clear,
+    FriendlyInZone,
+    FriendlyInCorridor,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WithholdReason {
+    FriendlyInZone,
+    FriendlyInCorridor,
+    MuzzleObstructed,
+    #[allow(dead_code)] // Sprint F disobedience seam (ADR 0019 §5).
+    MoraleRefusal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FireCompliance {
+    Allow,
+    Withhold(WithholdReason),
+}
+
+/// Checks that the nominal 3D ray from `shooter_pos` toward `(center, BEATEN_ZONE_AIM_HEIGHT_M)`
+/// clears solid obstacles and terrain for the first `MIN_CLEAR_MUZZLE_M` (or full distance).
+pub(crate) fn muzzle_clear(
+    terrain: Terrain<'_>,
+    shooter_pos: Point,
+    shooter_def: &UnitSpec,
+    center: Point,
+) -> bool {
+    let dist = shooter_pos.distance(center);
+    if dist <= map::EPS {
+        return false;
+    }
+    let z0 = terrain.cache.ground_height(terrain.map, shooter_pos) + shooter_def.muzzle_height;
+    let z_target = terrain.cache.ground_height(terrain.map, center) + BEATEN_ZONE_AIM_HEIGHT_M;
+    let frac = dist.min(MIN_CLEAR_MUZZLE_M) / dist;
+    let probe = map::point(shooter_pos, center, frac);
+    let z_probe = z0 + (z_target - z0) * frac;
+    let probe_height = z_probe - terrain.cache.ground_height(terrain.map, probe);
+    map::visible_t(
+        terrain,
+        shooter_pos,
+        probe,
+        shooter_def.muzzle_height,
+        probe_height,
+    )
+}
+
+/// True when `shooter` knows `ally`'s presence by voice proximity or direct sight (ADR 0019 §4).
+#[inline]
+pub(crate) fn is_known_friendly(terrain: Terrain<'_>, shooter: &Unit, ally: &Unit) -> bool {
+    let dist = shooter.nav.position.distance(ally.nav.position);
+    let voice_range = crate::morale::noise::effective_voice_range(shooter, ally);
+    if dist <= voice_range + 1e-9 {
+        return true;
+    }
+    map::detectable_t(
+        terrain,
+        shooter.nav.position,
+        ally.nav.position,
+        shooter.def,
+        ally.def,
+        false,
+    )
+}
+
+/// Checks whether any known living friendly unit lies inside the beaten-zone safety margin or the
+/// firing corridor (respecting overhead clearance for elevated fire bases; ADR 0019 §4).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn assess_friendly_safety(
+    shooter: &Unit,
+    shooter_idx: usize,
+    units: &[Unit],
+    spatial: &SpatialGrid,
+    terrain: Terrain<'_>,
+    center: Point,
+    radius: f64,
+    sigma_rad: f64,
+) -> FriendlySafety {
+    let a = shooter.nav.position;
+    let faction = shooter.placement.faction;
+    let zone_radius = radius + FRIENDLY_ZONE_MARGIN_M;
+
+    if spatial.any_ally_in_radius(center, zone_radius, faction, |entry| {
+        let idx = entry.index();
+        idx != shooter_idx
+            && !is_hostile(faction, entry.faction)
+            && entry.position.distance(center) <= zone_radius + 1e-9
+            && is_known_friendly(terrain, shooter, &units[idx])
+    }) {
+        return FriendlySafety::FriendlyInZone;
+    }
+
+    let dx = center.x - a.x;
+    let dy = center.y - a.y;
+    let dist = dx.hypot(dy);
+    if dist <= map::EPS {
+        return FriendlySafety::Clear;
+    }
+    let (ux, uy) = (dx / dist, dy / dist);
+    let s_end = dist + zone_radius;
+    let b_ext = Point {
+        x: a.x + ux * s_end,
+        y: a.y + uy * s_end,
+    };
+    let max_half_width = FRIENDLY_CORRIDOR_MIN_M.max(s_end * 3.0 * sigma_rad);
+    let z0 = terrain.cache.ground_height(terrain.map, a) + shooter.def.muzzle_height;
+    let z_target = terrain.cache.ground_height(terrain.map, center) + BEATEN_ZONE_AIM_HEIGHT_M;
+    let dz_per_m = (z_target - z0) / dist;
+
+    let mut in_corridor = false;
+    spatial.query_segment(a, b_ext, max_half_width, |entry| {
+        if in_corridor {
+            return;
+        }
+        let idx = entry.index();
+        if idx == shooter_idx || is_hostile(faction, entry.faction) {
+            return;
+        }
+        let vx = entry.position.x - a.x;
+        let vy = entry.position.y - a.y;
+        let s = vx * ux + vy * uy;
+        if s <= 1e-6 || s > s_end + 1e-9 {
+            return;
+        }
+        let perp = (vx * uy - vy * ux).abs();
+        // Ramp from muzzle width (0.5 m) to full 2.5 m corridor by s = 2.0 m so elbow-to-elbow
+        // neighbours in a 1.5 m firing line do not block beaten-zone volleys at s ≈ 0.
+        let half_width = (0.5 + s)
+            .min(FRIENDLY_CORRIDOR_MIN_M)
+            .max(s * 3.0 * sigma_rad);
+        if perp >= half_width {
+            return;
+        }
+        let ally = &units[idx];
+        let ray_z = z0 + dz_per_m * s;
+        let ally_top =
+            terrain.cache.ground_height(terrain.map, entry.position) + ally.def.body_height;
+        if ray_z > ally_top + FRIENDLY_OVERHEAD_CLEARANCE_M {
+            return;
+        }
+        if is_known_friendly(terrain, shooter, ally) {
+            in_corridor = true;
+        }
+    });
+    if in_corridor {
+        FriendlySafety::FriendlyInCorridor
+    } else {
+        FriendlySafety::Clear
+    }
+}
+
+/// Pure compliance gate shared with future Officer Mode / Sprint F disobedience (ADR 0019 §5).
+pub(crate) fn evaluate_fire_compliance(
+    unit: &Unit,
+    target: AimTarget,
+    muzzle_ok: bool,
+    safety: FriendlySafety,
+) -> FireCompliance {
+    let _ = unit;
+    match target {
+        AimTarget::Unit { .. } => FireCompliance::Allow,
+        AimTarget::BeatenZone { .. } => {
+            if !muzzle_ok {
+                return FireCompliance::Withhold(WithholdReason::MuzzleObstructed);
+            }
+            match safety {
+                FriendlySafety::Clear => FireCompliance::Allow,
+                FriendlySafety::FriendlyInZone => {
+                    FireCompliance::Withhold(WithholdReason::FriendlyInZone)
+                }
+                FriendlySafety::FriendlyInCorridor => {
+                    FireCompliance::Withhold(WithholdReason::FriendlyInCorridor)
+                }
+            }
+        }
+    }
+}

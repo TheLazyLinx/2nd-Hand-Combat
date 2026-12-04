@@ -38,6 +38,13 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     charge_distance: 0.0,
                     bayonet: BayonetPolicy::OnCharge,
                     max_shooters_per_target: 0,
+                    fire_at_suspected: false,
+                    formation: Formation::Loose,
+                    formation_spacing: 0.0,
+                    formation_over_cover: false,
+                    fire_discipline: FireDiscipline::AtWill,
+                    initiative: Initiative::High,
+                    deployment_inertia: 1.0,
                 }
                 .into(),
                 group: None,
@@ -61,12 +68,21 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     charge_distance: 0.0,
                     bayonet: BayonetPolicy::OnCharge,
                     max_shooters_per_target: 0,
+                    fire_at_suspected: false,
+                    formation: Formation::Loose,
+                    formation_spacing: 0.0,
+                    formation_over_cover: false,
+                    fire_discipline: FireDiscipline::AtWill,
+                    initiative: Initiative::High,
+                    deployment_inertia: 1.0,
                 }
                 .into(),
                 group: None,
                 loadout: None,
             },
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     }
 }
@@ -714,16 +730,18 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         groups: vec![],
         loadouts: vec![],
         units: vec![shooter, covered, exposed],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(60.0),
     })
     .unwrap();
 
-    run(&mut battle, 80);
+    run(&mut battle, 90);
     let snap = battle.snapshot();
     assert_eq!(snap.units[0].behavior, Behavior::Engaging);
     assert_eq!(
         snap.units[0].shots_fired, 2,
-        "engaging soldier should fire 2 rifle shots in 80 ticks (stagger + 3.0 s cycle) at the exposed enemy"
+        "engaging soldier should fire 2 rifle shots in 90 ticks (stagger + 3.5 s cycle) at the exposed enemy"
     );
     assert_eq!(
         snap.units[1].hp, 100.0,

@@ -82,6 +82,8 @@ fn battle(width: u32, units: Vec<UnitPlacement>) -> Battle {
         groups: vec![],
         loadouts: vec![],
         units,
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     })
     .unwrap()
@@ -562,6 +564,8 @@ fn broken_rifleman_does_not_reload_empty_magazine() {
             ),
             dummy(3, pt(29.5, 2.5)),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     })
     .unwrap();

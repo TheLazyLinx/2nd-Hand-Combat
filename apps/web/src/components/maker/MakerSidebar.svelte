@@ -1,8 +1,14 @@
 <script lang="ts">
   /** MapMaker sidebar: scenario metadata, factions, groups, map resize, entity lists, and saved library. */
-  import { factionColorHex, factionName } from '../../lib/factions';
+  import { factionColorHex, factionName, unitDefinition } from '../../lib/factions';
   import type { SavedScenario } from '../../lib/scenario-library';
-  import type { Catalog, PatrolDirection, Scenario, ScenarioDocument } from '../../lib/types';
+  import type {
+    Catalog,
+    OfficerModeConfig,
+    PatrolDirection,
+    Scenario,
+    ScenarioDocument,
+  } from '../../lib/types';
   import MakerGroupsPanel from './MakerGroupsPanel.svelte';
 
   interface Props {
@@ -12,6 +18,7 @@
     saved: SavedScenario[];
     selectedGroupId: number | null;
     selectedFactionId: number | null;
+    selectedObjectiveId: number | null;
     width: number;
     height: number;
     newWidth: number;
@@ -29,6 +36,8 @@
     onAddFaction: () => void;
     onAddGroup: (factionId: number) => void;
     onSelectGroup: (groupId: number) => void;
+    onSelectObjective: (id: number) => void;
+    onUpdateOfficerMode: (cfg: OfficerModeConfig | undefined) => void;
     onApplyResize: () => void;
     onSelectUnit: (unitId: number) => void;
     onSelectPatrol: (index: number) => void;
@@ -48,6 +57,7 @@
     saved,
     selectedGroupId,
     selectedFactionId,
+    selectedObjectiveId,
     width = $bindable(),
     height = $bindable(),
     newWidth = $bindable(),
@@ -65,6 +75,8 @@
     onAddFaction,
     onAddGroup,
     onSelectGroup,
+    onSelectObjective,
+    onUpdateOfficerMode,
     onApplyResize,
     onSelectUnit,
     onSelectPatrol,
@@ -209,6 +221,87 @@
       >
         Point {index + 1}: {point.x}, {point.y}
       </button>{/each}
+    <h2>Objectives</h2>
+    {#each scenario.objectiveZones ?? [] as zone (zone.id)}<button
+        class:active={selectedObjectiveId === zone.id}
+        data-testid={`sidebar-objective-${zone.id}`}
+        onclick={() => onSelectObjective(zone.id)}
+      >
+        #{zone.id}
+        {zone.name} ({zone.holdSeconds}s)
+      </button>{/each}
+  </section>
+  <section aria-label="Officer Mode" data-testid="maker-officer-mode">
+    <h2>Officer Mode</h2>
+    <label class="checkbox-row">
+      <input
+        type="checkbox"
+        data-testid="maker-officer-enabled"
+        checked={scenario.officerMode !== undefined}
+        onchange={(e) => {
+          if (e.currentTarget.checked) {
+            const fid = scenario.factions[0]?.id ?? 0;
+            onUpdateOfficerMode({ playerFaction: fid, allowAllSeeingViewer: false });
+          } else {
+            onUpdateOfficerMode(undefined);
+          }
+        }}
+      /> Include Officer Mode defaults
+    </label>
+    {#if scenario.officerMode}
+      {@const cfg = scenario.officerMode}
+      <label>
+        Player faction <select
+          data-testid="maker-officer-faction"
+          value={String(cfg.playerFaction)}
+          onchange={(e) => {
+            const nextFaction = Number(e.currentTarget.value);
+            onUpdateOfficerMode({
+              playerFaction: nextFaction,
+              allowAllSeeingViewer: cfg.allowAllSeeingViewer,
+            });
+          }}
+        >
+          {#each scenario.factions as side (side.id)}
+            <option value={String(side.id)}>{side.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Starting commander <select
+          data-testid="maker-officer-commander"
+          value={cfg.commanderUnitId === undefined ? '' : String(cfg.commanderUnitId)}
+          onchange={(e) => {
+            const val = e.currentTarget.value;
+            onUpdateOfficerMode({
+              playerFaction: cfg.playerFaction,
+              ...(val !== '' ? { commanderUnitId: Number(val) } : {}),
+              allowAllSeeingViewer: cfg.allowAllSeeingViewer,
+            });
+          }}
+        >
+          <option value="">Auto (root commander)</option>
+          {#each scenario.units.filter((u) => u.faction === cfg.playerFaction) as u (u.id)}
+            <option value={String(u.id)}>
+              #{u.id}
+              {unitDefinition(catalog, u.definitionId).name}
+            </option>
+          {/each}
+        </select>
+      </label>
+      <label class="checkbox-row">
+        <input
+          type="checkbox"
+          data-testid="maker-officer-allow-all-seeing"
+          checked={cfg.allowAllSeeingViewer}
+          onchange={(e) =>
+            onUpdateOfficerMode({
+              ...cfg,
+              allowAllSeeingViewer: e.currentTarget.checked,
+            })}
+        /> Allow All-seeing viewer
+      </label>
+    {/if}
   </section>
   <section>
     <h2>Library</h2>

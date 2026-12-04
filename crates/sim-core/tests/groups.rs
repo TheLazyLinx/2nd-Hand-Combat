@@ -44,6 +44,8 @@ fn base_scenario() -> Scenario {
         groups: vec![],
         loadouts: vec![],
         units: vec![unit(1, 0, 4.5, 10.5, None), unit(2, 1, 24.5, 10.5, None)],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(180.0),
     }
 }
@@ -638,6 +640,8 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                     loadout: Some(UnitLoadout::Inline { entries: vec![] }),
                 },
             ],
+            objective_zones: vec![],
+            officer_mode: None,
             time_limit: Some(60.0),
         };
         // Also ensure weapon range warning reads effective engagement distance.
@@ -731,6 +735,8 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
             unit(11, 1, 13.5, 7.5, None),
             unit(12, 1, 13.5, 8.5, None),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(120.0),
     };
     // Full-height wall isolating units 3 and 7 from the southern firing line.
@@ -797,6 +803,8 @@ fn acting_leader_returns_none_when_all_direct_members_are_dead() {
             unit(3, 1, 10.5, 5.5, None),
             unit(4, 1, 10.5, 6.5, None),
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(120.0),
     };
     for u in &mut s.units {

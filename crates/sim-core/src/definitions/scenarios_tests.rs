@@ -72,6 +72,8 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         (base.engagement_distance, base.charge_distance),
         (400.0, 0.0)
     );
+    assert_eq!(base.formation, Formation::Line);
+    assert_eq!(base.fire_discipline, FireDiscipline::Volley);
     let assault = doctrine(30);
     assert_eq!(assault.mission, Mission::Patrol);
     assert_eq!(
@@ -79,6 +81,8 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         (60.0, 70.0)
     );
     assert!(!assault.fire_while_moving);
+    assert_eq!(assault.formation, Formation::SkirmishLine);
+    assert_eq!(assault.initiative, Initiative::Low);
     assert_eq!(
         doctrine(1).mission,
         Mission::Patrol,
@@ -94,6 +98,9 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         "officers should not trigger weapon-range warnings: {:?}",
         analysis.issues
     );
+    // Village-edge territorial objective owned initially by Germany.
+    assert_eq!(s.objective_zones.len(), 1);
+    assert_eq!(s.objective_zones[0].initial_owner, Some(1));
     // No village house overlaps the painted village street (rows 127..131).
     assert!(
         s.map
@@ -105,6 +112,8 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
     let de = doctrine(205);
     assert_eq!(de.mission, Mission::Hold);
     assert_eq!((de.engagement_distance, de.charge_distance), (400.0, 0.0));
+    assert_eq!(de.formation, Formation::Line);
+    assert_eq!(de.fire_discipline, FireDiscipline::Volley);
 
     let battle = Battle::new(s).unwrap();
     let leader = battle
@@ -116,4 +125,88 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         leader.inventory.held_weapon_spec().map(|w| w.id),
         Some("c96-red9")
     );
+}
+
+#[test]
+fn encounter_1914_starts_in_fog_and_columns_deploy_to_contest_bridge() {
+    let preset = scenario_presets()
+        .into_iter()
+        .find(|p| p.id == "encounter-1914")
+        .expect("encounter-1914 preset");
+    let s = preset.scenario;
+    let count = |faction: u32| s.units.iter().filter(|u| u.faction == faction).count();
+    assert_eq!((count(0), count(1)), (31, 31));
+    assert_eq!((s.map.width, s.map.height), (384, 256));
+    assert_eq!(s.objective_zones.len(), 1);
+    assert_eq!(s.objective_zones[0].initial_owner, None);
+
+    let analysis = analyze_skirmish_scenario(&s);
+    assert!(
+        analysis.issues.is_empty(),
+        "encounter-1914 should have zero errors or warnings: {:?}",
+        analysis.issues
+    );
+
+    // At tick 0, twin hill crests screen both columns: zero enemy sightings in either Faction POV.
+    let mut battle = Battle::new(s.clone()).unwrap();
+    assert!(
+        battle
+            .viewer_contacts(&Viewer::Faction { faction_id: 0 })
+            .is_empty(),
+        "French column should start in fog of war"
+    );
+    assert!(
+        battle
+            .viewer_contacts(&Viewer::Faction { faction_id: 1 })
+            .is_empty(),
+        "German column should start in fog of war"
+    );
+    assert!(
+        battle
+            .group_snapshots_for_viewer(&Viewer::AllSeeing)
+            .iter()
+            .filter(|g| g.group_id != 1 && g.group_id != 100)
+            .all(|g| g.formation == Formation::Column),
+        "all vanguard squads should start in march Column"
+    );
+
+    // Marching forward crests the hills, triggers contact, and deploys columns into SkirmishLine.
+    let mut saw_deploy = false;
+    let mut saw_contact = false;
+    for _ in 0..1600 {
+        battle.step();
+        if !battle
+            .viewer_contacts(&Viewer::Faction { faction_id: 0 })
+            .is_empty()
+        {
+            saw_contact = true;
+        }
+        if battle
+            .group_snapshots_for_viewer(&Viewer::AllSeeing)
+            .iter()
+            .any(|g| g.formation == Formation::SkirmishLine)
+        {
+            saw_deploy = true;
+        }
+        if (saw_contact && saw_deploy) || battle.is_finished() {
+            break;
+        }
+    }
+    assert!(saw_contact, "vanguard columns should establish contact");
+    assert!(
+        saw_deploy,
+        "contact should trigger Column -> SkirmishLine deployment"
+    );
+
+    // Also validates cleanly in Officer Mode for both factions.
+    for fid in [0, 1] {
+        let mut officer_s = s.clone();
+        officer_s.officer_mode = Some(OfficerModeConfig {
+            player_faction: fid,
+            commander_unit_id: None,
+            allow_all_seeing_viewer: false,
+        });
+        let b = Battle::new(officer_s).expect("Officer Mode starts on encounter-1914");
+        assert!(b.active_commander_id().is_some());
+    }
 }

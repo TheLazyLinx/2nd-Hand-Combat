@@ -130,6 +130,8 @@ pub fn analysis_timing(runs: usize) -> (f64, f64) {
         groups,
         loadouts: vec![],
         units,
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: Some(1800.0),
     };
     let mut total = 0.0;

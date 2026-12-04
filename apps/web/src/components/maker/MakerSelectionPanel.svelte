@@ -15,8 +15,10 @@
   import type {
     Catalog,
     Doctrine,
+    DoctrineOverrides,
     FactionDefinition,
     GroupDefinition,
+    ObjectiveZoneDefinition,
     Obstacle,
     Point,
     Scenario,
@@ -35,6 +37,7 @@
     selectedObstacle: Obstacle | null;
     selectedPatrol: Point | null;
     selectedPatrolIndex: number | null;
+    selectedObjective: ObjectiveZoneDefinition | null;
     analysis: ScenarioAnalysis | null;
     checking: boolean;
     onMoveSelected: (axis: 'x' | 'y', value: number) => void;
@@ -42,6 +45,7 @@
     onAssignUnitGroup: (groupId: number | undefined) => void;
     onChangeDoctrine: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
     onResetUnitDoctrine: (field: keyof Doctrine) => void;
+    onApplyUnitPreset: (overrides: DoctrineOverrides) => void;
     onRenameGroup: (groupId: number, input: HTMLInputElement) => void;
     onSetGroupParent: (groupId: number, parentId: number | undefined) => void;
     onSetGroupLeader: (groupId: number, leaderId: number | undefined) => void;
@@ -51,6 +55,7 @@
       value: Doctrine[keyof Doctrine],
     ) => void;
     onResetGroupDoctrine: (groupId: number, field: keyof Doctrine) => void;
+    onApplyGroupPreset: (groupId: number, overrides: DoctrineOverrides) => void;
     onDeleteGroup: (groupId: number) => void;
     onChangeFactionDoctrine: (
       factionId: number,
@@ -58,6 +63,8 @@
       value: Doctrine[keyof Doctrine],
     ) => void;
     onResetFactionDoctrine: (factionId: number, field: keyof Doctrine) => void;
+    onApplyFactionPreset: (factionId: number, overrides: DoctrineOverrides) => void;
+    onUpdateObjective: (id: number, patch: Partial<ObjectiveZoneDefinition>) => void;
     onClearSelection: () => void;
     onRemoveSelected: () => void;
     onSizeObstacle: (axis: 'width' | 'height', value: number) => void;
@@ -74,6 +81,7 @@
     selectedObstacle,
     selectedPatrol,
     selectedPatrolIndex,
+    selectedObjective,
     analysis,
     checking,
     onMoveSelected,
@@ -81,14 +89,18 @@
     onAssignUnitGroup,
     onChangeDoctrine,
     onResetUnitDoctrine,
+    onApplyUnitPreset,
     onRenameGroup,
     onSetGroupParent,
     onSetGroupLeader,
     onChangeGroupDoctrine,
     onResetGroupDoctrine,
+    onApplyGroupPreset,
     onDeleteGroup,
     onChangeFactionDoctrine,
     onResetFactionDoctrine,
+    onApplyFactionPreset,
+    onUpdateObjective,
     onClearSelection,
     onRemoveSelected,
     onSizeObstacle,
@@ -195,6 +207,7 @@
     onClose={onClearSelection}
     onChange={onChangeDoctrine}
     onReset={onResetUnitDoctrine}
+    onApplyPreset={onApplyUnitPreset}
     onRemove={onRemoveSelected}
   />{#if unitInventory.inventory}<InventoryDisplay
       {catalog}
@@ -273,6 +286,7 @@
     onClose={onClearSelection}
     onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
     onReset={(field) => onResetGroupDoctrine(selectedGroup.id, field)}
+    onApplyPreset={(overrides) => onApplyGroupPreset(selectedGroup.id, overrides)}
     onRemove={() => onDeleteGroup(selectedGroup.id)}
     removeLabel="Delete group"
   />
@@ -292,6 +306,7 @@
     onClose={onClearSelection}
     onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}
     onReset={(field) => onResetFactionDoctrine(selectedFaction.id, field)}
+    onApplyPreset={(overrides) => onApplyFactionPreset(selectedFaction.id, overrides)}
   />
 {/if}
 {#if selectedObstacle}
@@ -337,6 +352,112 @@
     >
       Delete patrol point
     </button>
+  </div>
+{/if}
+{#if selectedObjective}
+  <div class="controls" data-testid="selected-objective-controls">
+    <strong>Objective #{selectedObjective.id}</strong>
+    <label>
+      Name <input
+        aria-label="Objective name"
+        data-testid="objective-name"
+        maxlength="64"
+        value={selectedObjective.name}
+        onchange={(e) => onUpdateObjective(selectedObjective.id, { name: e.currentTarget.value })}
+      />
+    </label>
+    <label>
+      Hold (s) <input
+        aria-label="Objective hold seconds"
+        data-testid="objective-hold-seconds"
+        type="number"
+        min="1"
+        max="600"
+        step="1"
+        value={selectedObjective.holdSeconds}
+        onchange={(e) =>
+          onUpdateObjective(selectedObjective.id, { holdSeconds: Number(e.currentTarget.value) })}
+      />
+    </label>
+    <label>
+      Initial owner <select
+        aria-label="Objective initial owner"
+        data-testid="objective-owner"
+        value={selectedObjective.initialOwner === undefined
+          ? ''
+          : String(selectedObjective.initialOwner)}
+        onchange={(e) => {
+          const val = e.currentTarget.value;
+          onUpdateObjective(selectedObjective.id, {
+            initialOwner: val === '' ? undefined : Number(val),
+          });
+        }}
+      >
+        <option value="">Neutral</option>
+        {#each scenario.factions as side (side.id)}
+          <option value={String(side.id)}>{side.name}</option>
+        {/each}
+      </select>
+    </label>
+    {#if selectedObjective.shape.kind === 'circle'}
+      <label>
+        Radius (m) <input
+          aria-label="Objective radius"
+          data-testid="objective-radius"
+          type="number"
+          min="1"
+          max="128"
+          step="0.5"
+          value={selectedObjective.shape.radius}
+          onchange={(e) => {
+            if (selectedObjective.shape.kind === 'circle') {
+              onUpdateObjective(selectedObjective.id, {
+                shape: {
+                  ...selectedObjective.shape,
+                  radius: Number(e.currentTarget.value),
+                },
+              });
+            }
+          }}
+        />
+      </label>
+    {:else}
+      <label>
+        Width (m) <input
+          aria-label="Objective width"
+          type="number"
+          min="1"
+          max={scenario.map.width}
+          step="1"
+          value={selectedObjective.shape.width}
+          onchange={(e) => {
+            if (selectedObjective.shape.kind === 'rect') {
+              onUpdateObjective(selectedObjective.id, {
+                shape: { ...selectedObjective.shape, width: Number(e.currentTarget.value) },
+              });
+            }
+          }}
+        />
+      </label>
+      <label>
+        Height (m) <input
+          aria-label="Objective height"
+          type="number"
+          min="1"
+          max={scenario.map.height}
+          step="1"
+          value={selectedObjective.shape.height}
+          onchange={(e) => {
+            if (selectedObjective.shape.kind === 'rect') {
+              onUpdateObjective(selectedObjective.id, {
+                shape: { ...selectedObjective.shape, height: Number(e.currentTarget.value) },
+              });
+            }
+          }}
+        />
+      </label>
+    {/if}
+    <button data-testid="delete-objective" onclick={onRemoveSelected}>Delete objective</button>
   </div>
 {/if}
 <section aria-label="Validation">

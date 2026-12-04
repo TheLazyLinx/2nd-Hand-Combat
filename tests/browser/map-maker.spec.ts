@@ -250,13 +250,13 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   await page.getByTestId('fallback-hp').fill('55');
   await expect(page.getByTestId('source-fallbackHp')).toHaveText('Soldier override');
 
-  // Export JSON (schema v5) and verify partial overrides and group hierarchy.
+  // Export JSON (schema v6) and verify partial overrides and group hierarchy.
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const path = info.outputPath('grouped-v4.json');
   await (await downloaded).saveAs(path);
   const exportedDoc = JSON.parse(await readFile(path, 'utf8'));
-  expect(exportedDoc.schemaVersion).toBe(5);
+  expect(exportedDoc.schemaVersion).toBe(6);
   expect(exportedDoc.scenario.factions[0].doctrine).toEqual({ routePreference: 'protected' });
   expect(exportedDoc.scenario.groups).toEqual([
     { id: 1, name: '1st Platoon', faction: 0, doctrine: { engagementDistance: 4 } },
@@ -284,4 +284,71 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
 
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
+});
+
+test('Map Maker authors doctrine presets, objective zones, and Officer Mode defaults in schema v6', async ({
+  page,
+}, info) => {
+  // Place one soldier on each side.
+  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByLabel('Faction', { exact: true }).selectOption('0');
+  await page.getByLabel('Edit column', { exact: true }).fill('10');
+  await page.getByLabel('Edit row', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
+
+  await page.getByLabel('Faction', { exact: true }).selectOption('1');
+  await page.getByLabel('Edit column', { exact: true }).fill('30');
+  await page.getByLabel('Edit row', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
+
+  // Apply a 1914 doctrine preset to Faction 0.
+  await page.getByTestId('edit-faction-doctrine-0').click();
+  await page.getByTestId('faction-doctrine-preset').selectOption('1914-close-order');
+  await page.getByTestId('faction-apply-doctrine-preset').click();
+  await page.getByTestId('faction-squad-doctrine-section').locator('summary').click();
+  await expect(page.getByTestId('faction-formation')).toHaveValue('line');
+  await expect(page.getByTestId('faction-fire-discipline')).toHaveValue('volley');
+
+  // Place and configure an objective zone using the objective tool.
+  await page.getByRole('button', { name: 'objective', exact: true }).click();
+  await page.getByLabel('Edit column', { exact: true }).fill('20');
+  await page.getByLabel('Edit row', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
+  await expect(page.getByTestId('selected-objective-controls')).toBeVisible();
+  await page.getByTestId('objective-name').fill('Bridgehead');
+  await page.getByTestId('objective-name').blur();
+  await page.getByTestId('objective-hold-seconds').fill('25');
+  await page.getByTestId('objective-hold-seconds').blur();
+  await page.getByTestId('objective-owner').selectOption('1');
+
+  // Enable Officer Mode defaults in the sidebar (Allow All-seeing defaults unchecked).
+  await page.getByTestId('maker-officer-enabled').check();
+  await expect(page.getByTestId('maker-officer-allow-all-seeing')).not.toBeChecked();
+  await page.getByTestId('maker-officer-commander').selectOption('1');
+
+  await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const path = info.outputPath('v6-authored.json');
+  await (await downloaded).saveAs(path);
+  const doc = JSON.parse(await readFile(path, 'utf8'));
+  expect(doc.schemaVersion).toBe(6);
+  expect(doc.scenario.factions[0].doctrine).toMatchObject({
+    formation: 'line',
+    fireDiscipline: 'volley',
+    initiative: 'low',
+  });
+  expect(doc.scenario.objectiveZones).toEqual([
+    expect.objectContaining({
+      id: 1,
+      name: 'Bridgehead',
+      holdSeconds: 25,
+      initialOwner: 1,
+    }),
+  ]);
+  expect(doc.scenario.officerMode).toEqual({
+    playerFaction: 0,
+    commanderUnitId: 1,
+    allowAllSeeingViewer: false,
+  });
 });

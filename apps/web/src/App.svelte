@@ -2,11 +2,12 @@
   /** Top-level application shell managing screen navigation, options, and retained MapMaker session. */
   import { onMount } from 'svelte';
   import MapMaker from './components/MapMaker.svelte';
+  import OfficerMode from './components/OfficerMode.svelte';
   import Skirmish from './components/Skirmish.svelte';
   import { createSession, type EditorSession } from './lib/editor';
   import type { ScenarioDocument } from './lib/types';
 
-  let screen = $state<'home' | 'options' | 'maker' | 'skirmish'>('home');
+  let screen = $state<'home' | 'options' | 'maker' | 'skirmish' | 'officer'>('home');
   let editorSession = $state.raw<EditorSession | null>(null);
   let initialDocument = $state.raw<ScenarioDocument | null>(null);
   let showHp = $state(true);
@@ -55,17 +56,19 @@
           <span>01</span><strong>Skirmish</strong><b>&rarr;</b>
         </button><button onclick={() => (screen = 'maker')}>
           <span>02</span><strong>MapMaker</strong><b>&rarr;</b>
+        </button><button data-testid="open-officer-mode" onclick={() => (screen = 'officer')}>
+          <span>03</span><strong>Officer Mode</strong><b>&rarr;</b>
         </button><button disabled>
-          <span>03</span><strong>Campaign</strong><small>COMING LATER</small>
+          <span>04</span><strong>Campaign</strong><small>COMING LATER</small>
         </button><button disabled>
-          <span>04</span><strong>Puzzles</strong><small>COMING LATER</small>
+          <span>05</span><strong>Puzzles</strong><small>COMING LATER</small>
         </button><button
           onclick={() => {
             error = '';
             screen = 'options';
           }}
         >
-          <span>05</span><strong>Options</strong><b>&rarr;</b>
+          <span>06</span><strong>Options</strong><b>&rarr;</b>
         </button>
       </div>
     </div>
@@ -110,6 +113,8 @@
       screen = 'home';
     }}
   />
+{:else if screen === 'officer'}
+  <OfficerMode {showHp} onBack={() => (screen = 'home')} />
 {:else}
   <Skirmish
     {showHp}

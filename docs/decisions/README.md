@@ -21,6 +21,10 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0015](0015-melee-and-the-bayonet-charge.md) | Melee and the bayonet charge | Accepted | Sprint D 15 |
 | [0016](0016-the-1914-setting-and-realistic-calibration.md) | The 1914 setting and realistic calibration | Accepted | Sprint D 16–17 |
 | [0017](0017-officer-sidearms-blades-and-weapon-switching.md) | Officer sidearms, blades, and weapon switching | Accepted | Sprint D 16 |
+| [0018](0018-1914-squad-formations-volley-inertia-and-presets.md) | 1914 squad formations, volley fire, inertia, initiative, and doctrine presets | Accepted | Sprint E 22 |
+| [0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md) | Ground / beaten-zone fire, friendly-fire reticence, and disobedience seam | Accepted | Sprint E 21b |
+| [0020](0020-objective-zones-and-territorial-victory.md) | Objective zones and territorial victory | Accepted | Sprint E 23–24 |
+| [0021](0021-officer-mode-v1-and-voice-attenuation.md) | Officer Mode v1 and voice attenuation under fire | Accepted | Sprint E 23–24 |
 
 ## Adding or updating records
 

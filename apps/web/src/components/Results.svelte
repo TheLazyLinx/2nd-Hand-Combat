@@ -23,11 +23,13 @@
         ? 'Battle ended early'
         : result.reason === 'simultaneous_elimination'
           ? 'All sides eliminated'
-          : result.reason === 'rout'
-            ? result.winner === null
-              ? 'All sides routed'
-              : 'Opposing forces routed'
-            : 'Opposing forces eliminated'} &middot; {result.elapsed.toFixed(1)} seconds
+          : result.reason === 'objective'
+            ? 'Objectives secured'
+            : result.reason === 'rout'
+              ? result.winner === null
+                ? 'All sides routed'
+                : 'Opposing forces routed'
+              : 'Opposing forces eliminated'} &middot; {result.elapsed.toFixed(1)} seconds
   </p>
   <div class="result-grid">
     {#each result.factions as entry (entry.faction)}

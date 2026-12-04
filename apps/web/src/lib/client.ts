@@ -1,4 +1,6 @@
 import type {
+  OrderInput,
+  PlaybackSpeed,
   Scenario,
   ScenarioAnalysis,
   Validation,
@@ -36,6 +38,8 @@ export class BattleClient {
         pending?.resolve(message.validation as never);
       } else if (message.type === 'analysis') {
         this.take(message.requestId)?.resolve(message.analysis as never);
+      } else if (message.type === 'orderIssued') {
+        this.take(message.requestId)?.resolve(message.seq as never);
       } else if (message.type === 'error' && message.requestId !== undefined) {
         this.take(message.requestId)?.reject(new Error(message.message));
       } else {
@@ -98,13 +102,23 @@ export class BattleClient {
     });
   }
 
-  start(scenario: Scenario, options?: { compact?: boolean; viewer?: Viewer }) {
+  start(
+    scenario: Scenario,
+    options?: {
+      compact?: boolean;
+      viewer?: Viewer;
+      speed?: PlaybackSpeed;
+      pauseOnContact?: boolean;
+    },
+  ) {
     this.send({
       type: 'start',
       battleId: ++this.battleId,
       scenario,
       ...(options?.compact !== undefined ? { compact: options.compact } : {}),
       ...(options?.viewer !== undefined ? { viewer: options.viewer } : {}),
+      ...(options?.speed !== undefined ? { speed: options.speed } : {}),
+      ...(options?.pauseOnContact !== undefined ? { pauseOnContact: options.pauseOnContact } : {}),
     });
     return this.battleId;
   }
@@ -112,6 +126,29 @@ export class BattleClient {
   setViewer(viewer: Viewer) {
     if (this.battleId === 0) return;
     this.send({ type: 'setViewer', battleId: this.battleId, viewer });
+  }
+
+  setSpeed(speed: PlaybackSpeed) {
+    if (this.battleId === 0) return;
+    this.send({ type: 'setSpeed', battleId: this.battleId, speed });
+  }
+
+  setPauseOnContact(enabled: boolean) {
+    if (this.battleId === 0) return;
+    this.send({ type: 'setPauseOnContact', battleId: this.battleId, enabled });
+  }
+
+  issueOrder(order: OrderInput): Promise<number> {
+    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
+    if (this.battleId === 0) return Promise.reject(new Error('No battle has been started.'));
+    const requestId = ++this.requestId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.take(requestId)?.reject(new Error('The simulation did not acknowledge the order.'));
+      }, 10_000);
+      this.pending.set(requestId, { resolve, reject, timer });
+      this.send({ type: 'issueOrder', requestId, battleId: this.battleId, order });
+    });
   }
 
   inspect(unitId: number | null) {

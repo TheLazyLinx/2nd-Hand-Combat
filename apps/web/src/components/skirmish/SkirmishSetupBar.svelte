@@ -68,7 +68,9 @@
       ? 'all'
       : viewer.kind === 'faction'
         ? `faction:${viewer.factionId}`
-        : `group:${viewer.groupId}`,
+        : viewer.kind === 'group'
+          ? `group:${viewer.groupId}`
+          : 'all',
   );
 
   function parseViewer(raw: string): Viewer {

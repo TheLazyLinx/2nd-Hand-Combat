@@ -1,6 +1,15 @@
+//! Consumable item tuning, catalog properties, and grenade blast execution.
+
 use crate::{
-    definitions::TUNING,
-    types::{ItemUseKind, ItemUseProperties},
+    ballistics,
+    definitions::{REVEAL_TICKS, STEP, TUNING},
+    dispersion,
+    inventory::ItemId,
+    morale::{self, events::SuppressionPads},
+    spatial::SpatialGrid,
+    terrain::Terrain,
+    types::*,
+    unit::Unit,
 };
 use std::collections::BTreeMap;
 pub(crate) const BLAST_RADIUS: f64 = TUNING.blast_radius;
@@ -60,4 +69,86 @@ pub(crate) fn catalog() -> BTreeMap<String, ItemUseProperties> {
         );
     }
     result
+}
+
+/// Executes a thrown grenade: consumes the item, applies cooldown & reveal, samples dispersed
+/// landing, accumulates blast damage and suppression, and records a `Blast` impact event.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn execute_grenade(
+    units: &mut [Unit],
+    shooter_idx: usize,
+    item: ItemId,
+    target_idx: usize,
+    moving_multiplier: f64,
+    spatial: &SpatialGrid,
+    terrain: Terrain<'_>,
+    rng: &mut u64,
+    tick: u32,
+    pads: SuppressionPads,
+    suppression_scratch: &mut Vec<(usize, f64)>,
+    damage: &mut [f64],
+    impacts: &mut Vec<ImpactEvent>,
+) {
+    let aim_pos = units[target_idx].nav.position;
+    let shooter_pos = units[shooter_idx].nav.position;
+    let shooter_id = units[shooter_idx].placement.id;
+    let shooter_faction = units[shooter_idx].placement.faction;
+    let marksmanship = units[shooter_idx].def.marksmanship_moa;
+    let applied = units[shooter_idx].inventory.use_item_by_id(item);
+    debug_assert!(
+        applied.is_ok(),
+        "selected grenade item should remain usable: {applied:?}"
+    );
+    if applied.is_err() {
+        return;
+    }
+    units[shooter_idx]
+        .combat
+        .set_attack_cooldown((GRENADE_COOLDOWN_SECONDS / STEP) as u32);
+    units[shooter_idx].combat.revealed_until = tick + REVEAL_TICKS;
+    let sigma_ang = dispersion::total_sigma_rad(
+        GRENADE_THROW_DISPERSION_MOA,
+        marksmanship,
+        morale::shooter_modifiers(&units[shooter_idx], moving_multiplier, tick),
+    );
+    let landing = ballistics::grenade_landing(
+        terrain,
+        aim_pos,
+        shooter_pos.distance(aim_pos),
+        sigma_ang,
+        rng,
+    );
+    let mut friendly_fire = false;
+    spatial.query_radius(landing, BLAST_RADIUS, |victim| {
+        let v_idx = victim.index();
+        if victim.position.distance(landing) <= BLAST_RADIUS
+            && ballistics::blast_reaches(terrain, landing, victim.position, units[v_idx].def)
+        {
+            damage[v_idx] += GRENADE_DAMAGE;
+            if !is_hostile(shooter_faction, victim.faction) {
+                friendly_fire = true;
+            }
+        }
+    });
+    if pads.blast > 0.0 {
+        morale::events::record_blast(
+            units,
+            spatial,
+            terrain,
+            landing,
+            pads.blast,
+            suppression_scratch,
+        );
+    }
+    morale::noise::record_blast(units, spatial, landing, suppression_scratch);
+    impacts.push(ImpactEvent {
+        tick,
+        shooter_id,
+        source: ImpactSource::Blast,
+        origin: Some(shooter_pos),
+        impact: landing,
+        kind: ImpactKind::Blast,
+        hit_unit_id: None,
+        friendly_fire,
+    });
 }

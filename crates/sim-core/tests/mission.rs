@@ -58,6 +58,8 @@ fn duel(mission: Mission, enemy_at: Point, engagement_distance: f64) -> Scenario
             soldier(1, 0, pt(4.5, 10.5), doctrine(mission, engagement_distance)),
             enemy,
         ],
+        objective_zones: vec![],
+        officer_mode: None,
         time_limit: None,
     }
 }

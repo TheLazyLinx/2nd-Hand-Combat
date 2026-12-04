@@ -1,7 +1,7 @@
 //! WebAssembly adapter for `sim-core`. Keeps browser bindings out of the native core.
 
 use sim_core::{
-    analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, Scenario,
+    analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, OrderInput, Scenario,
     UnitContactsUpdate, UnitInventoryUpdate, Viewer, COMPACT_UNIT_BYTES,
 };
 use wasm_bindgen::prelude::*;
@@ -39,15 +39,34 @@ impl WasmBattle {
     #[wasm_bindgen(constructor)]
     pub fn new(json: &str) -> Result<WasmBattle, JsValue> {
         let scenario: Scenario = serde_json::from_str(json).map_err(js_error)?;
-        Ok(Self {
-            battle: Battle::new(scenario).map_err(js_error)?,
-            viewer: Viewer::AllSeeing,
-        })
+        let battle = Battle::new(scenario).map_err(js_error)?;
+        let viewer = if battle.officer_mode_config().is_some() {
+            battle
+                .active_commander_id()
+                .map(|unit_id| Viewer::Commander { unit_id })
+                .unwrap_or(Viewer::AllSeeing)
+        } else {
+            Viewer::AllSeeing
+        };
+        Ok(Self { battle, viewer })
     }
 
     pub fn set_viewer_json(&mut self, json: &str) -> Result<(), JsValue> {
-        self.viewer = serde_json::from_str(json).map_err(js_error)?;
+        let requested: Viewer = serde_json::from_str(json).map_err(js_error)?;
+        if let Some(cfg) = self.battle.officer_mode_config() {
+            if !cfg.allow_all_seeing_viewer && !matches!(requested, Viewer::Commander { .. }) {
+                return Err(js_error(
+                    "Officer Mode locks viewer to Commander POV unless All-seeing viewer was enabled before start.",
+                ));
+            }
+        }
+        self.viewer = requested;
         Ok(())
+    }
+
+    pub fn issue_order_json(&mut self, json: &str) -> Result<u32, JsValue> {
+        let input: OrderInput = serde_json::from_str(json).map_err(js_error)?;
+        self.battle.queue_order(input).map_err(js_error)
     }
 
     pub fn advance(&mut self, steps: u32) -> Result<(), JsValue> {
@@ -58,6 +77,11 @@ impl WasmBattle {
         }
         for _ in 0..steps {
             self.battle.step();
+        }
+        if matches!(self.viewer, Viewer::Commander { .. }) {
+            if let Some(cmd_id) = self.battle.active_commander_id() {
+                self.viewer = Viewer::Commander { unit_id: cmd_id };
+            }
         }
         Ok(())
     }
@@ -93,6 +117,26 @@ impl WasmBattle {
 
     pub fn viewer_contacts_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.battle.viewer_contacts(&self.viewer)).map_err(js_error)
+    }
+
+    pub fn objectives_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.battle.objectives_for_viewer(&self.viewer)).map_err(js_error)
+    }
+
+    pub fn groups_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.battle.group_snapshots_for_viewer(&self.viewer))
+            .map_err(js_error)
+    }
+
+    pub fn officer_json(&self) -> Result<Option<String>, JsValue> {
+        match self.battle.officer_snapshot() {
+            Some(officer) => serde_json::to_string(&officer).map(Some).map_err(js_error),
+            None => Ok(None),
+        }
+    }
+
+    pub fn order_log_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(self.battle.order_log()).map_err(js_error)
     }
 
     pub fn compact_units_bytes(&self) -> Vec<u8> {

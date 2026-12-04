@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+fn default_deployment_inertia() -> f64 {
+    1.0
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +33,28 @@ pub struct Doctrine {
     // 0 = no limit (pre-existing behaviour). Schema v5, Sprint D Phase 17.
     #[serde(default)]
     pub max_shooters_per_target: u32,
+    // Allow opportunistic beaten-zone fire at unexpired Seen/Reported threat memories when no
+    // direct target is visible; default off (ADR 0019, portable in schema v6).
+    #[serde(default)]
+    pub fire_at_suspected: bool,
+    // Squad geometric posture; `loose` preserves individual movement (ADR 0018, portable in v6).
+    #[serde(default)]
+    pub formation: Formation,
+    // Explicit lateral/file spacing override in metres; 0 = formation catalog default (ADR 0018).
+    #[serde(default)]
+    pub formation_spacing: f64,
+    // Hold formation slot under fire while Steady/Shaken instead of scattering to cover (ADR 0018).
+    #[serde(default)]
+    pub formation_over_cover: bool,
+    // Individual `atWill` fire vs. synchronized squad `volley` cadence (ADR 0018).
+    #[serde(default)]
+    pub fire_discipline: FireDiscipline,
+    // `high` = autonomous decisions; `low` = wait on acting leader within voice range (ADR 0018).
+    #[serde(default)]
+    pub initiative: Initiative,
+    // Multiplier scaling formation-change and wheeling reorganization time; 1.0 = standard 1914 drill.
+    #[serde(default = "default_deployment_inertia")]
+    pub deployment_inertia: f64,
 }
 
 impl Doctrine {
@@ -69,6 +95,27 @@ impl Doctrine {
         }
         if let Some(v) = overrides.max_shooters_per_target {
             self.max_shooters_per_target = v;
+        }
+        if let Some(v) = overrides.fire_at_suspected {
+            self.fire_at_suspected = v;
+        }
+        if let Some(v) = overrides.formation {
+            self.formation = v;
+        }
+        if let Some(v) = overrides.formation_spacing {
+            self.formation_spacing = v;
+        }
+        if let Some(v) = overrides.formation_over_cover {
+            self.formation_over_cover = v;
+        }
+        if let Some(v) = overrides.fire_discipline {
+            self.fire_discipline = v;
+        }
+        if let Some(v) = overrides.initiative {
+            self.initiative = v;
+        }
+        if let Some(v) = overrides.deployment_inertia {
+            self.deployment_inertia = v;
         }
     }
 }
@@ -115,6 +162,27 @@ pub struct DoctrineOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub max_shooters_per_target: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fire_at_suspected: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub formation: Option<Formation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub formation_spacing: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub formation_over_cover: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fire_discipline: Option<FireDiscipline>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub initiative: Option<Initiative>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub deployment_inertia: Option<f64>,
 }
 
 impl DoctrineOverrides {
@@ -132,6 +200,13 @@ impl DoctrineOverrides {
             charge_distance: Some(doctrine.charge_distance),
             bayonet: Some(doctrine.bayonet),
             max_shooters_per_target: Some(doctrine.max_shooters_per_target),
+            fire_at_suspected: Some(doctrine.fire_at_suspected),
+            formation: Some(doctrine.formation),
+            formation_spacing: Some(doctrine.formation_spacing),
+            formation_over_cover: Some(doctrine.formation_over_cover),
+            fire_discipline: Some(doctrine.fire_discipline),
+            initiative: Some(doctrine.initiative),
+            deployment_inertia: Some(doctrine.deployment_inertia),
         }
     }
 
@@ -148,6 +223,13 @@ impl DoctrineOverrides {
             && self.charge_distance.is_none()
             && self.bayonet.is_none()
             && self.max_shooters_per_target.is_none()
+            && self.fire_at_suspected.is_none()
+            && self.formation.is_none()
+            && self.formation_spacing.is_none()
+            && self.formation_over_cover.is_none()
+            && self.fire_discipline.is_none()
+            && self.initiative.is_none()
+            && self.deployment_inertia.is_none()
     }
 }
 
@@ -207,6 +289,13 @@ pub struct DoctrineProvenance {
     pub charge_distance: DoctrineSource,
     pub bayonet: DoctrineSource,
     pub max_shooters_per_target: DoctrineSource,
+    pub fire_at_suspected: DoctrineSource,
+    pub formation: DoctrineSource,
+    pub formation_spacing: DoctrineSource,
+    pub formation_over_cover: DoctrineSource,
+    pub fire_discipline: DoctrineSource,
+    pub initiative: DoctrineSource,
+    pub deployment_inertia: DoctrineSource,
 }
 
 impl DoctrineProvenance {
@@ -224,6 +313,13 @@ impl DoctrineProvenance {
             charge_distance: DoctrineSource::GameDefault,
             bayonet: DoctrineSource::GameDefault,
             max_shooters_per_target: DoctrineSource::GameDefault,
+            fire_at_suspected: DoctrineSource::GameDefault,
+            formation: DoctrineSource::GameDefault,
+            formation_spacing: DoctrineSource::GameDefault,
+            formation_over_cover: DoctrineSource::GameDefault,
+            fire_discipline: DoctrineSource::GameDefault,
+            initiative: DoctrineSource::GameDefault,
+            deployment_inertia: DoctrineSource::GameDefault,
         }
     }
 }
@@ -336,6 +432,49 @@ pub enum BayonetPolicy {
     Fixed,
 }
 
+/// Squad formation posture (ADR 0018).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum Formation {
+    #[default]
+    Loose,
+    Line,
+    SkirmishLine,
+    Column,
+}
+
+/// Squad fire discipline (ADR 0018).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum FireDiscipline {
+    #[default]
+    AtWill,
+    Volley,
+}
+
+/// Squad tactical initiative (ADR 0018).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum Initiative {
+    #[default]
+    High,
+    Low,
+}
+
+/// Curated data-driven doctrine preset exposed by `Catalog` (ADR 0018 §7).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct DoctrinePreset {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub doctrine: DoctrineOverrides,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -375,6 +514,8 @@ pub struct DoctrineRules {
     pub medical_cooldown_seconds: Rule,
     pub charge_distance: Rule,
     pub max_shooters_per_target: Rule,
+    pub formation_spacing: Rule,
+    pub deployment_inertia: Rule,
 }
 
 #[cfg(test)]
@@ -392,6 +533,13 @@ mod doctrine_serde_tests {
         assert_eq!(d.charge_distance, 0.0);
         assert_eq!(d.bayonet, BayonetPolicy::OnCharge);
         assert_eq!(d.max_shooters_per_target, 0);
+        assert!(!d.fire_at_suspected);
+        assert_eq!(d.formation, Formation::Loose);
+        assert_eq!(d.formation_spacing, 0.0);
+        assert!(!d.formation_over_cover);
+        assert_eq!(d.fire_discipline, FireDiscipline::AtWill);
+        assert_eq!(d.initiative, Initiative::High);
+        assert_eq!(d.deployment_inertia, 1.0);
         let partial = r#"{"engagementDistance":8,"fallbackHp":30,"positionPreference":"balanced","routePreference":"fastest","medical":{"policy":"never"}}"#;
         assert!(serde_json::from_str::<Doctrine>(partial).is_err());
     }

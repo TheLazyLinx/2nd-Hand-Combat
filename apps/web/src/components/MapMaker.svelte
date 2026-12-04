@@ -20,6 +20,7 @@
     isBrushTool,
     moveSelectedAxis,
     pickSelection,
+    placeObjectiveZone,
     placeObstacle,
     placeSoldier,
     presetDocument,
@@ -42,6 +43,9 @@
   import type {
     Catalog,
     Doctrine,
+    DoctrineOverrides,
+    ObjectiveZoneDefinition,
+    OfficerModeConfig,
     PatrolDirection,
     Point,
     ScenarioAnalysis,
@@ -83,6 +87,8 @@
   let obstacleHeight = $state(0.9);
   let faction = $state(0);
   let unitDefinitionId = $state('');
+  let objectiveShape = $state<'circle' | 'rect'>('circle');
+  let objectiveRadius = $state(8);
   let brushRadius = $state(0);
   let terrainOverlay = $state(true);
   let inspectX = $state(0);
@@ -148,6 +154,11 @@
   const selectedPatrol = $derived(
     selectedPatrolIndex !== null ? (scenario?.map.patrol[selectedPatrolIndex] ?? null) : null,
   );
+  const selectedObjective = $derived(
+    session?.selection?.kind === 'objective'
+      ? ((scenario?.objectiveZones ?? []).find((z) => z.id === session?.selection?.index) ?? null)
+      : null,
+  );
 
   $effect(() => {
     if (scenario && !scenario.factions.some((f) => f.id === faction)) {
@@ -169,7 +180,11 @@
     );
     const sel = session.selection;
     const spatialSelection =
-      sel && (sel.kind === 'unit' || sel.kind === 'obstacle' || sel.kind === 'patrol')
+      sel &&
+      (sel.kind === 'unit' ||
+        sel.kind === 'obstacle' ||
+        sel.kind === 'patrol' ||
+        sel.kind === 'objective')
         ? { kind: sel.kind, index: sel.index }
         : null;
     battlefield.setEditor({
@@ -613,6 +628,9 @@
         unitDefinitionId || catalog.units[0].id,
       );
       if (id !== null) session.selection = { kind: 'unit', index: id };
+    } else if (session.tool === 'objective') {
+      const id = placeObjectiveZone(current, point, objectiveShape, objectiveRadius);
+      session.selection = { kind: 'objective', index: id };
     }
     session = { ...session };
   }
@@ -676,6 +694,11 @@
         }
       } else if (s.kind === 'obstacle') d.scenario.map.obstacles.splice(s.index, 1);
       else if (s.kind === 'patrol') d.scenario.map.patrol.splice(s.index, 1);
+      else if (s.kind === 'objective') {
+        d.scenario.objectiveZones = (d.scenario.objectiveZones ?? []).filter(
+          (z) => z.id !== s.index,
+        );
+      }
     });
     session = { ...session, selection: null };
     publish();
@@ -885,6 +908,47 @@
     });
   }
 
+  function applyUnitPreset(overrides: DoctrineOverrides) {
+    if (!selectedUnit) return;
+    const id = selectedUnit.id;
+    edit((d) => {
+      const u = d.scenario.units.find((unit) => unit.id === id);
+      if (u) u.doctrine = { ...u.doctrine, ...copy(overrides) };
+    });
+  }
+
+  function applyGroupPreset(groupId: number, overrides: DoctrineOverrides) {
+    edit((d) => {
+      const g = d.scenario.groups.find((entry) => entry.id === groupId);
+      if (g) g.doctrine = { ...g.doctrine, ...copy(overrides) };
+    });
+  }
+
+  function applyFactionPreset(factionId: number, overrides: DoctrineOverrides) {
+    edit((d) => {
+      const f = d.scenario.factions.find((entry) => entry.id === factionId);
+      if (f) f.doctrine = { ...f.doctrine, ...copy(overrides) };
+    });
+  }
+
+  function updateObjective(id: number, patch: Partial<ObjectiveZoneDefinition>) {
+    edit((d) => {
+      const target = (d.scenario.objectiveZones ?? []).find((z) => z.id === id);
+      if (!target) return;
+      Object.assign(target, patch);
+      if ('initialOwner' in patch && patch.initialOwner === undefined) {
+        delete target.initialOwner;
+      }
+    });
+  }
+
+  function updateOfficerMode(cfg: OfficerModeConfig | undefined) {
+    edit((d) => {
+      if (cfg === undefined) delete d.scenario.officerMode;
+      else d.scenario.officerMode = copy(cfg);
+    });
+  }
+
   function changeFaction(value: number) {
     if (
       !selectedUnit ||
@@ -914,6 +978,12 @@
       d.scenario.factions = d.scenario.factions.filter((f) => f.id !== id);
       d.scenario.groups = d.scenario.groups.filter((g) => g.faction !== id);
       d.scenario.units = d.scenario.units.filter((u) => u.faction !== id);
+      for (const z of d.scenario.objectiveZones ?? []) {
+        if (z.initialOwner === id) delete z.initialOwner;
+      }
+      if (d.scenario.officerMode?.playerFaction === id) {
+        delete d.scenario.officerMode;
+      }
     });
     if (
       (selectedUnit?.faction === id ||
@@ -1050,6 +1120,8 @@
           bind:obstacleHeight
           bind:faction
           bind:unitDefinitionId
+          bind:objectiveShape
+          bind:objectiveRadius
           bind:x
           bind:y
           bind:terrainOverlay
@@ -1068,6 +1140,7 @@
           {selectedObstacle}
           {selectedPatrol}
           {selectedPatrolIndex}
+          {selectedObjective}
           {analysis}
           checking={pending || analyzedRevision !== revision}
           onMoveSelected={moveSelected}
@@ -1075,14 +1148,18 @@
           onAssignUnitGroup={changeUnitGroup}
           onChangeDoctrine={changeDoctrine}
           onResetUnitDoctrine={resetUnitDoctrine}
+          onApplyUnitPreset={applyUnitPreset}
           onRenameGroup={renameGroup}
           onSetGroupParent={setGroupParent}
           onSetGroupLeader={setGroupLeader}
           onChangeGroupDoctrine={changeGroupDoctrine}
           onResetGroupDoctrine={resetGroupDoctrine}
+          onApplyGroupPreset={applyGroupPreset}
           onDeleteGroup={removeGroup}
           onChangeFactionDoctrine={changeFactionDoctrine}
           onResetFactionDoctrine={resetFactionDoctrine}
+          onApplyFactionPreset={applyFactionPreset}
+          onUpdateObjective={updateObjective}
           onClearSelection={() => {
             if (session) session = { ...session, selection: null };
           }}
@@ -1101,6 +1178,7 @@
         {saved}
         selectedGroupId={selectedGroup?.id ?? null}
         selectedFactionId={selectedFaction?.id ?? null}
+        selectedObjectiveId={selectedObjective?.id ?? null}
         bind:width
         bind:height
         bind:newWidth
@@ -1143,6 +1221,12 @@
           session = { ...session, selection: { kind: 'group', index: groupId } };
           publish();
         }}
+        onSelectObjective={(id) => {
+          if (!session) return;
+          session = { ...session, tool: 'select', selection: { kind: 'objective', index: id } };
+          publish();
+        }}
+        onUpdateOfficerMode={updateOfficerMode}
         onApplyResize={applyResize}
         onSelectUnit={(id) => {
           if (!session) return;

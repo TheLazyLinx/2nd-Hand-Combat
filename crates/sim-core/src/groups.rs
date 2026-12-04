@@ -16,6 +16,8 @@ pub(crate) fn overrides_finite(o: &DoctrineOverrides) -> bool {
     o.engagement_distance.is_none_or(f64::is_finite)
         && o.fallback_hp.is_none_or(f64::is_finite)
         && o.charge_distance.is_none_or(f64::is_finite)
+        && o.formation_spacing.is_none_or(f64::is_finite)
+        && o.deployment_inertia.is_none_or(f64::is_finite)
         && o.grenades
             .as_ref()
             .is_none_or(|g| g.max_distance.is_finite() && g.safety_margin.is_finite())
@@ -132,6 +134,34 @@ fn apply_with_provenance(
     if let Some(v) = overrides.max_shooters_per_target {
         effective.max_shooters_per_target = v;
         provenance.max_shooters_per_target = source.clone();
+    }
+    if let Some(v) = overrides.fire_at_suspected {
+        effective.fire_at_suspected = v;
+        provenance.fire_at_suspected = source.clone();
+    }
+    if let Some(v) = overrides.formation {
+        effective.formation = v;
+        provenance.formation = source.clone();
+    }
+    if let Some(v) = overrides.formation_spacing {
+        effective.formation_spacing = v;
+        provenance.formation_spacing = source.clone();
+    }
+    if let Some(v) = overrides.formation_over_cover {
+        effective.formation_over_cover = v;
+        provenance.formation_over_cover = source.clone();
+    }
+    if let Some(v) = overrides.fire_discipline {
+        effective.fire_discipline = v;
+        provenance.fire_discipline = source.clone();
+    }
+    if let Some(v) = overrides.initiative {
+        effective.initiative = v;
+        provenance.initiative = source.clone();
+    }
+    if let Some(v) = overrides.deployment_inertia {
+        effective.deployment_inertia = v;
+        provenance.deployment_inertia = source.clone();
     }
 }
 

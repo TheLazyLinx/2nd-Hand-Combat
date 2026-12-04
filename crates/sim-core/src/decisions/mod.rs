@@ -28,6 +28,10 @@ pub(crate) struct DecisionInput<'a> {
     pub allies: &'a [Point],
     pub tick: u32,
     pub visible_enemy_revealed: bool,
+    /// Optional 1914 squad formation / initiative directive (ADR 0018); `None` for `Loose`/ungrouped.
+    pub formation: Option<crate::formations::FormationDirective>,
+    /// Optional delivered Officer Mode order directive (ADR 0021 Part B); `None` outside Officer Mode.
+    pub order: Option<crate::orders::OrderDirective>,
 }
 
 pub(crate) struct Decision {
@@ -178,6 +182,22 @@ pub(crate) fn decide_with(
         revealed: input.tick < me.combat.revealed_until,
     };
 
+    // Explicit FallBackRally order overrides doctrine fallback and disengages cleanly (ADR 0021 §4).
+    if let Some(order) = input.order {
+        if matches!(order.payload, OrderPayload::FallBackRally { .. }) {
+            if let Some(decision) = crate::orders::propose_order_decision(&ctx, order, scratch) {
+                return decision;
+            }
+        }
+    }
+    // Direct CommanderSelf movement overrides wounded auto-fallback unless locked in melee.
+    if let Some(order) = input.order {
+        if order.is_commander_self && !me.melee.contact {
+            if let Some(decision) = crate::orders::propose_order_decision(&ctx, order, scratch) {
+                return decision;
+            }
+        }
+    }
     if let Some(decision) = fallback::propose(&ctx, scratch) {
         return decision;
     }
@@ -185,7 +205,100 @@ pub(crate) fn decide_with(
     if me.melee.contact {
         return Decision::hold(Behavior::Melee, None, me.nav.patrol_index);
     }
-    if let Some(decision) = charge::propose(&ctx) {
+    // Delivered squad/voice maneuver orders inject before formation/doctrine proposals and before
+    // `morale::gate` in `battle.rs` (ADR 0021 §7).
+    if let Some(order) = input.order {
+        if !order.is_commander_self && !matches!(order.payload, OrderPayload::FallBackRally { .. })
+        {
+            if let Some(decision) = crate::orders::propose_order_decision(&ctx, order, scratch) {
+                return decision;
+            }
+        }
+    }
+    if let Some(form) = input.formation {
+        // Low-initiative leaderless/out-of-voice/succession stall: hold ground, self-defence only (ADR 0018 §5).
+        if form.hold_in_place {
+            let behavior = if input.visible_enemy.is_some_and(|e| {
+                me.nav.position.distance(e.position) <= me.effective_engagement_distance()
+            }) {
+                Behavior::Engaging
+            } else if ctx.threat.is_some() {
+                Behavior::Defending
+            } else {
+                Behavior::Searching
+            };
+            return Decision::hold(behavior, None, me.nav.patrol_index);
+        }
+        // Low-initiative followers only initiate a charge when their leader is charging/in melee.
+        if !form.wait_on_leader || form.leader_charging {
+            if let Some(decision) = charge::propose(&ctx) {
+                return decision;
+            }
+        }
+        // Non-Loose follower anchored to its leader's formation slot (ADR 0018 §2–§3).
+        if let Some(slot) = form.slot {
+            let slot_dist = me.nav.position.distance(slot);
+            if form.leader_moving {
+                if slot_dist > 0.6 {
+                    let beh = if ctx.threat.is_some() {
+                        Behavior::Advancing
+                    } else {
+                        Behavior::Searching
+                    };
+                    return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
+                }
+                let beh = if input.visible_enemy.is_some_and(|e| {
+                    me.nav.position.distance(e.position) <= me.effective_engagement_distance()
+                }) {
+                    Behavior::Engaging
+                } else if ctx.threat.is_some() {
+                    Behavior::Defending
+                } else {
+                    Behavior::Searching
+                };
+                return Decision::hold(beh, None, me.nav.patrol_index);
+            }
+            let stationary_tol = if form.formation_over_cover {
+                crate::formations::FORMATION_OVER_COVER_RADIUS_M
+            } else {
+                me.def
+                    .tactics
+                    .reposition_radius
+                    .min(crate::formations::FORMATION_LOCAL_COVER_RADIUS_M)
+            };
+            if slot_dist > stationary_tol {
+                let beh = if ctx.threat.is_some() {
+                    Behavior::Advancing
+                } else {
+                    Behavior::Searching
+                };
+                return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
+            }
+            if let Some(decision) = reposition::propose(&ctx, scratch) {
+                if mission::allows(&ctx, &decision) {
+                    return decision;
+                }
+            }
+            if slot_dist > 0.6 && input.visible_enemy.is_none() {
+                let beh = if ctx.threat.is_some() {
+                    Behavior::Advancing
+                } else {
+                    Behavior::Searching
+                };
+                return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
+            }
+            let beh = if input.visible_enemy.is_some_and(|e| {
+                me.nav.position.distance(e.position) <= me.effective_engagement_distance()
+            }) {
+                Behavior::Engaging
+            } else if ctx.threat.is_some() {
+                Behavior::Defending
+            } else {
+                Behavior::Searching
+            };
+            return Decision::hold(beh, None, me.nav.patrol_index);
+        }
+    } else if let Some(decision) = charge::propose(&ctx) {
         return decision;
     }
     // Mission filter (schema v5): `patrol` accepts everything; `hold` rejects goals that leave
@@ -256,6 +369,8 @@ mod acceptance_tests {
                 allies: &[],
                 tick: 1,
                 visible_enemy_revealed: false,
+                formation: None,
+                order: None,
             },
             map,
             PatrolDirection::Forward,
@@ -445,6 +560,8 @@ mod acceptance_tests {
             allies: &[],
             tick: 1,
             visible_enemy_revealed: false,
+            formation: None,
+            order: None,
         };
         let forward = decide(&input, &map, PatrolDirection::Forward);
         let reverse = decide(&input, &map, PatrolDirection::Reverse);

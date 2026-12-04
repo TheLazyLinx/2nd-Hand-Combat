@@ -6,19 +6,22 @@
 
 #[cfg(test)]
 use crate::inventory::{
-    ITEM_TEST_BAYONET, ITEM_TEST_BAYONET_RIFLE, ITEM_TEST_CARBINE, ITEM_TEST_RIFLE,
+    ITEM_FRAG_GRENADE, ITEM_TEST_BAYONET, ITEM_TEST_BAYONET_RIFLE, ITEM_TEST_CARBINE,
+    ITEM_TEST_RIFLE,
 };
 use crate::{
     inventory::{
-        item_spec, ItemId, ITEM_BAYONET, ITEM_ENTRENCHING_TOOL, ITEM_FRAG_GRENADE,
-        ITEM_MEDICAL_SUPPLY, ITEM_RATION, ITEM_RIFLE, ITEM_RIFLE_AMMO, ITEM_WATER,
+        item_spec, ItemId, ITEM_BAYONET, ITEM_ENTRENCHING_TOOL, ITEM_MEDICAL_SUPPLY, ITEM_RATION,
+        ITEM_RIFLE, ITEM_RIFLE_AMMO, ITEM_WATER,
     },
     types::*,
 };
 
+mod encounter1914;
 mod firearms;
 mod melee;
 mod morale;
+mod presets;
 mod scenarios;
 pub(crate) mod ww1;
 #[cfg(test)]
@@ -70,7 +73,8 @@ pub(crate) struct WeaponSpec {
     pub magazine: Option<MagazineSpec>,
 }
 
-/// Base service rifle normalized to realistic scale (Phase 19): 5-round clip magazine,
+/// Stripped-down generic service rifle (Sprint E Phase 21a, decision E9): modeled on the 1914
+/// French Lebel — 8-round tube magazine reloaded one cartridge at a time, 3.5 s bolt cycle,
 /// butt stroke, and compatible standard bayonet.
 const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     id: "rifle",
@@ -79,15 +83,15 @@ const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     damage: 55.0,
     dispersion_moa: 4.0,
     ammo_item: ITEM_RIFLE_AMMO,
-    cooldown: 3.0,
+    cooldown: 3.5,
     moving_fire_multiplier: 1.0,
     melee: Some(melee::STANDARD_BUTT_STROKE),
     compatible_bayonets: &[ITEM_BAYONET],
     magazine: Some(MagazineSpec {
-        capacity: 5,
-        reload: Reload::Clip {
-            rounds: 5,
-            seconds: 4.5,
+        capacity: 8,
+        reload: Reload::PerRound {
+            seconds: 2.0,
+            setup_seconds: 0.0,
         },
     }),
 };
@@ -269,11 +273,12 @@ pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {
     investigate_within_hold_radius: false,
 };
 
+/// Stripped-down generic infantry default loadout (Sprint E Phase 21a, decision E9): rifle,
+/// 60 rounds, bayonet, entrenching tool, medical supplies, rations, and water — no grenades.
 const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_RIFLE, 1),
     (ITEM_RIFLE_AMMO, 60),
     (ITEM_BAYONET, 1),
-    (ITEM_FRAG_GRENADE, 2),
     (ITEM_ENTRENCHING_TOOL, 1),
     (ITEM_MEDICAL_SUPPLY, 2),
     (ITEM_RATION, 2),
@@ -754,6 +759,10 @@ pub(crate) fn doctrine_rules() -> DoctrineRules {
         charge_distance: rule(0.0, 200.0, 1.0),
         // Friends already firing at a target before a soldier spreads fire; 0 = no limit.
         max_shooters_per_target: rule(0.0, 16.0, 1.0),
+        // Metres; 0 = formation catalog default (ADR 0018).
+        formation_spacing: rule(0.0, 15.0, 0.5),
+        // Multiplier scaling formation-change / wheeling reorganization time (ADR 0018).
+        deployment_inertia: rule(0.0, 3.0, 0.25),
     }
 }
 
@@ -791,7 +800,15 @@ pub fn catalog() -> Catalog {
             charge_distance: 0.0,
             bayonet: BayonetPolicy::OnCharge,
             max_shooters_per_target: 0,
+            fire_at_suspected: false,
+            formation: Formation::Loose,
+            formation_spacing: 0.0,
+            formation_over_cover: false,
+            fire_discipline: FireDiscipline::AtWill,
+            initiative: Initiative::High,
+            deployment_inertia: 1.0,
         },
+        doctrine_presets: presets::doctrine_presets(),
         items: crate::inventory::items(),
         item_use_properties: crate::consumables::catalog(),
         default_inventory: crate::inventory::Inventory::default_infantry().snapshot(),

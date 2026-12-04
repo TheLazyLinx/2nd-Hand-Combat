@@ -1,0 +1,138 @@
+# ADR 0019: Ground / Beaten-Zone Fire, Friendly-Fire Reticence, and Disobedience Seam
+
+- **Status:** Accepted (approved 2026-12-03)
+- **Target phase:** Sprint E Phase 21b ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
+- **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md)
+
+## Context
+
+Today `Action::Fire` requires a `target_idx: usize` pointing to a currently seen enemy unit (`propose_fire` in `item_actions.rs`). Soldiers cannot fire into a hedgerow where an enemy just disappeared, suppress a reported treeline, execute an Officer Mode "Fire on Ground / Sector" order (ADR 0021), or later fire emplaced heavy machine guns down a grazing lane (Sprint F).
+
+Generalizing targeting to support a ground **beaten zone** unlocks all of those behaviors on top of the existing 3D `ballistics::trace_shot` engine — without special-casing suppression or hits, because traced rounds already interact physically with obstacles, vegetation, ground, near-miss suppression, and soldier bodies of every faction.
+
+Two strict invariants govern the design:
+
+- **Zero unseen-enemy leaks:** Suspected/blind fire reads only the shooter's own `PerceptionMemory` (`Seen` memories or `Reported` contacts) or an explicit order coordinate — never live positions of unseen enemies.
+- **Realistic friendly-fire reticence:** Real soldiers are strongly reluctant to fire into or across areas where they know friendly troops are located, while remaining vulnerable to accidental blue-on-blue when allies enter a beaten zone unseen and unreported under fog of war.
+- **Module hygiene (E13):** `combat.rs` (806 lines) and `item_actions.rs` (507 lines) must not grow. Target resolution, beaten-zone sampling, friendly-fire safety checks, and the compliance hook live in a new `crates/sim-core/src/aim.rs` module (extracting existing fire-target selection helpers out of `item_actions.rs` and shot-setup helpers out of `combat.rs`).
+
+## Decision
+
+### 1. Generalized `AimTarget` (`crates/sim-core/src/aim.rs`)
+
+Replace direct target fields on `Action::Fire` with a typed `AimTarget`:
+
+```rust
+pub(crate) enum BeatenZoneSource {
+    /// Explicit Officer Mode "Fire on Beaten Zone" order (ADR 0021) or group volley sector.
+    Order,
+    /// Opportunistic fire at a shooter's own unexpired Seen/Reported ThreatMemory.
+    SuspectedContact,
+}
+
+pub(crate) enum AimTarget {
+    /// Existing direct aimed fire at a currently observed hostile unit.
+    Unit { target_idx: usize, aim_height: f64 },
+    /// Area/ground/hedgerow fire swept across a world-space disk.
+    BeatenZone {
+        center: Point,
+        radius: f64,
+        source: BeatenZoneSource,
+    },
+}
+```
+
+- When `AimTarget::Unit` is chosen, `aim.rs` executes the exact existing `shot_aim_height_t` and `ShotParams` path with the exact same RNG draws, keeping Phase 21a reference fingerprints bit-identical.
+- `AimTarget::BeatenZone` is selected only when:
+  1. No higher-priority `AimTarget::Unit` shot is taken (unless an explicit `FireOnBeatenZone` order locks the squad onto the sector), AND
+  2. Either the unit/group has an active `FireOnBeatenZone` order (Phase 24), OR `doctrine.fire_at_suspected == true` and the unit has a qualifying unexpired `ThreatMemory`.
+
+### 2. Swept beaten-zone sampling and 3D `ballistics::trace_shot`
+
+When executing `AimTarget::BeatenZone { center, radius, source }`:
+
+1. Clamp `radius` to `[MIN_BEATEN_RADIUS_M, MAX_BEATEN_RADIUS_M]` (`0.5–25.0 m`, provisional).
+2. Draw a deterministic sample point inside the disk from the battle RNG (`angle = 2π · u₁`, `r = radius · √u₂`), clamped inside map bounds: `aim_pos = (center.x + r cos θ, center.y + r sin θ)`.
+3. Compute `aim_height = ground_height(map, aim_pos) + BEATEN_ZONE_AIM_HEIGHT_M` (provisional `0.75 m` above local ground — torso/prone-to-standing height so rounds sweep horizontally through hedgerows, brush, and low walls rather than pitching straight into the soil at the disk edge).
+4. **Immediate-muzzle obstruction check:** Verify that the ray from the shooter's muzzle to `center` at `BEATEN_ZONE_AIM_HEIGHT_M` clears at least the first `MIN_CLEAR_MUZZLE_M` (`3.0 m`, or full distance if closer) against solid obstacles and terrain so soldiers hugging a stone wall do not shoot blindly into their own wall. (Distant walls, hedgerows, and ridges *between* shooter and beaten zone are intentionally allowed to intercept rounds naturally inside `trace_shot`.)
+5. **Dispersion & trace:** Pass `ShotParams { shooter_idx, aim_pos, aim_height, max_range: weapon.max_range, sigma_rad, suppression_pad }` into `ballistics::trace_shot`. `sigma_rad` uses the unit's normal `ShooterModifiers` (stance, suppression, morale, fatigue, equipment).
+6. **Physical effects:** Hits, vegetation stops, obstacle impacts, near-miss suppression (`morale/events.rs`), and `ImpactEvent` emission (`ImpactSource::Shot`) flow automatically from `trace_shot`. Soldiers concealed behind a hedgerow or inside woodland are suppressed — and occasionally wounded — purely from physical bullets passing through their space.
+
+### 3. Opportunistic suspected-contact fire (`Doctrine.fire_at_suspected`)
+
+- New doctrine field (staged in Phase 21b, portable in schema v6): `fire_at_suspected: bool`, default **`false`**.
+- When `true`, a unit that `can_attack`, has no directly visible valid `AimTarget::Unit`, and has a primary non-expired `ThreatMemory` within `min(doctrine.engagement_distance, weapon.range)` may fire at a `BeatenZone` centered on `mem.position`:
+  - **Radius:** `max(SUSPECTED_BASE_RADIUS_M, mem.error_radius)` (provisional `SUSPECTED_BASE_RADIUS_M = 2.0 m`; multi-hop `Reported` contacts automatically sweep a wider zone proportional to their uncertainty!).
+  - **Recency cap:** only fires while `age_seconds <= SUSPECTED_FIRE_MAX_AGE_SECONDS` (provisional `6.0 s`, strictly within `TUNING.memory_expiry_ticks = 10 s`).
+  - **Ammo conservation:** pauses suspected fire once `rounds_available(unit) <= SUSPECTED_AMMO_RESERVE` (provisional `20` rounds) so soldiers keep ammunition for seen enemies.
+  - **Cadence:** suspected fire applies `SUSPECTED_COOLDOWN_MULTIPLIER` (provisional `1.5×`) to weapon cooldown so suppressive blind fire consumes ammo at a sustainable pace.
+- **No-leak guarantee:** `ThreatMemory` stores only the position at `observed_tick` (plus sharing jitter for `Reported`). Teleporting an unseen enemy after sight is lost never alters aim coordinates, RNG draws, or shot trajectories.
+
+### 4. Strong friendly-fire reticence (known allies vs. fog-of-war allies)
+
+Before selecting or firing `AimTarget::BeatenZone`, `aim::assess_friendly_safety(...)` checks every **known friendly unit** against both the beaten zone and the firing corridor.
+
+**Who is a *known friendly* unit (no omniscient leak)?**
+A living non-hostile unit `F` (`F != shooter`) is known to `shooter` iff at least one of the following holds:
+
+1. **Direct sight:** `dist(shooter, F) <= shooter.def.spotting_range * F.def.conspicuity` and `map::detectable_t(terrain, shooter, F, false)` is true.
+2. **Voice proximity:** `dist(shooter, F) <= effective_voice_range(shooter, F)` (the shooter hears allies right next to or immediately ahead of them).
+3. **Recent friendly sight memory:** `shooter` directly saw `F` within the last `FRIENDLY_MEMORY_SECONDS` (provisional `5.0 s`), checked against `F`'s last-seen position (optional compact per-unit cache or exact sight + voice check; if deferred to a lightweight check, known allies are evaluated using `spatial.query_segment` + `spatial.query_radius` so cost is bounded to the handful of allies near the line of fire).
+
+Allies who enter the beaten zone from behind a ridge, building, or dense woods out of sight and out of voice range are **unknown** to the shooter and are intentionally *not* excluded — allowing genuine accidental blue-on-blue in fog of war.
+
+**Safety margins (all `// Provisional`):**
+
+- **Beaten-zone exclusion:** Withhold fire if any known friendly lies within `radius + FRIENDLY_ZONE_MARGIN_M` (`+ 5.0 m`) of `center`.
+- **Line-of-fire corridor exclusion:** Along the 2D segment from `shooter` to `center` (extended by `radius + FRIENDLY_ZONE_MARGIN_M`), compute each known friendly's longitudinal projection `s` (`0 < s <= dist + radius + 5.0 m`) and lateral distance `perp`. Withhold fire if:
+  - `perp < max(FRIENDLY_CORRIDOR_MIN_M, s * 3.0 * sigma_rad)` (`FRIENDLY_CORRIDOR_MIN_M = 2.5 m`), AND
+  - the nominal muzzle-to-aim ray height at `s` is within `FRIENDLY_OVERHEAD_CLEARANCE_M` (`1.5 m`) above `F`'s standing/prone body top (`ground_height(F) + F.def.body_height + 1.5 m`). (This lets an elevated ridge fire base safely fire *over* known friendly troops in a sunken lane below, while withholding flat-ground fire across allies!)
+
+Direct `AimTarget::Unit` fire keeps existing behavior in Sprint E so Phase 21a reference fingerprints stay unchanged; the same corridor geometry is reusable for Sprint F.
+
+### 5. Compliance-gate seam for Sprint F disobedience
+
+Introduce a pure decision/action compliance check in `aim.rs` (later shared with `orders/` in Phase 24):
+
+```rust
+pub(crate) enum WithholdReason {
+    FriendlyInZone,
+    FriendlyInCorridor,
+    MuzzleObstructed,
+    MoraleRefusal,
+}
+
+pub(crate) enum FireCompliance {
+    Allow,
+    Withhold(WithholdReason),
+}
+```
+
+- In Sprint E, `evaluate_fire_compliance(unit, target, safety)` returns `Withhold(FriendlyInZone | FriendlyInCorridor)` whenever `assess_friendly_safety` flags a known friendly on a `BeatenZone` shot, cleanly withholding fire even on an Officer Mode `FireOnBeatenZone` order (surfacing a `Withheld — friendlies near target` status cue in Phase 24/25).
+- In Sprint F, this exact seam expands to active disobedience (e.g., refusing danger-close orders under `Shaken` morale, firing without authorization, or overriding reticence under ruthless doctrine) without changing `item_actions.rs`, `combat.rs`, or `ballistics.rs`.
+
+### 6. Wire contract and snapshots
+
+- `Doctrine`, `DoctrineOverrides`, and `DoctrineProvenance` gain `fire_at_suspected: bool` (default `false`; portable in schema v6 at end of Phase 24).
+- Beaten-zone shots emit ordinary `ImpactEvent { source: ImpactSource::Shot, ... }` entries, so tracers, impacts, friendly-fire flags, and fog-of-war origin hiding work automatically with zero compact-snapshot stride changes (`COMPACT_UNIT_BYTES = 72`).
+
+## Consequences
+
+- Squads can lay suppressive fire into hedgerows, orchards, and suspected positions using the real 3D ballistics and suppression pipeline.
+- Known friendlies enjoy strong safety margins, while poor coordination under fog of war carries authentic blue-on-blue risk.
+- Phase 22 (`Volley` at beaten zones), Phase 24 (Officer Mode `FireOnBeatenZone`), and Sprint F (heavy MG beaten zones + disobedience) all plug directly into `aim.rs`.
+- Extracting target selection out of `item_actions.rs` and shot setup out of `combat.rs` shrinks both oversized files (E13).
+
+## Required tests (Sprint E Phase 21b checklist)
+
+- Beaten-zone fire into a hedgerow suppresses an unseen enemy behind it via `trace_shot` near-misses without adding the enemy to the shooter's perception memory.
+- **No-leak:** teleporting an unseen, non-firing enemy behind a hedgerow leaves suspected-contact beaten-zone aim points and RNG draws bit-identical.
+- **Friendly-fire reticence:** placing a seen or voice-range friendly unit inside the beaten zone or firing corridor withholds fire (`0` shots fired); moving that friendly out of the corridor resumes fire.
+- **Fog-of-war blue-on-blue:** a friendly unit hidden behind a hedgerow/wall out of sight and voice range inside the beaten zone does *not* block fire and can be struck naturally (statistical across seeds).
+- Elevated fire base safely fires over a known friendly unit in a sunken lane when overhead clearance exceeds `1.5 m`.
+- Determinism across seeds; Phase 21a reference fingerprints remain bit-identical (`fire_at_suspected` defaults to `false`).
+
+## Open Questions
+
+- Whether `Direct` (`AimTarget::Unit`) shots should also gain an optional friendly-corridor check in a future sprint (off in Sprint E to avoid altering direct-fire fingerprints and point-blank melee friendly fire tested in ADR 0015).
+- Whether beaten-zone suppression radius or `BEATEN_ZONE_AIM_HEIGHT_M` (`0.75 m`) should adjust automatically for prone vs. standing suspected targets; keep constant `0.75 m` in Sprint E so beaten-zone fire never inspects unseen target stance.

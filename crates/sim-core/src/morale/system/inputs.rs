@@ -46,7 +46,8 @@ impl MoraleSystem {
         let l = &units[idx];
         l.can_act()
             && !l.is_broken()
-            && l.nav.position.distance(u.nav.position) <= u.def.voice_range.min(l.def.voice_range)
+            && l.nav.position.distance(u.nav.position)
+                <= crate::morale::noise::effective_voice_range(u, l)
     }
 
     #[allow(clippy::too_many_arguments)]
