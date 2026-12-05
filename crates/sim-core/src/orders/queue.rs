@@ -1,0 +1,321 @@
+//! Stacked multi-step order queue runtime for groups (ADR 0024 §2–§3).
+//!
+//! Shared identically between live Officer Mode orders and Vanilla Doctrine pre-battle
+//! `GroupDefinition.standing_plan` queues. Evaluates `StepCompletion` conditions strictly from
+//! local/perceived squad state (zero unseen-enemy leaks) and applies each step's `OrderPayload`.
+
+use crate::{
+    definitions::STEP, formations::FormationSystem, mounts::MountSystem,
+    objectives::ObjectiveSystem, terrain::Terrain, types::*, unit::Unit,
+};
+use std::collections::HashSet;
+
+/// Active maneuver, beaten-zone, stacked step queue, and Plan B/C contingency state for one group.
+#[derive(Clone, Debug)]
+pub(crate) struct GroupPlanRuntime {
+    pub group_id: u32,
+    pub maneuver: Option<OrderPayload>,
+    pub beaten_zone: Option<(Point, f64)>,
+    pub delivered_tick: u32,
+    pub steps: Vec<OrderStep>,
+    pub step_index: usize,
+    pub step_started_tick: u32,
+    pub contingencies: Vec<ContingencyBranch>,
+    pub active_branch: Option<String>,
+    pub contingency_fired: bool,
+    pub initial_member_count: usize,
+    pub initial_ammo_total: u32,
+    pub initial_member_ammo: Vec<(u32, u32)>,
+    pub pinned_streak_ticks: u32,
+    pub last_officer_contact_tick: u32,
+    pub cancelled: bool,
+}
+
+impl GroupPlanRuntime {
+    pub(crate) fn new(
+        group_id: u32,
+        scenario: &Scenario,
+        units: &[Unit],
+        delivered_tick: u32,
+    ) -> Self {
+        let subtree = crate::fog::group_subtree_ids(&scenario.groups, group_id);
+        let mut initial_member_ammo = Vec::new();
+        let mut initial_ammo_total = 0u32;
+        let mut initial_member_count = 0usize;
+        for u in units {
+            if u.placement.group.is_some_and(|gid| subtree.contains(&gid))
+                && u.is_combat_effective()
+            {
+                initial_member_count += 1;
+                let rounds = crate::magazine::rounds_available(u);
+                initial_ammo_total = initial_ammo_total.saturating_add(rounds);
+                initial_member_ammo.push((u.placement.id, rounds));
+            }
+        }
+        Self {
+            group_id,
+            maneuver: None,
+            beaten_zone: None,
+            delivered_tick,
+            steps: Vec::new(),
+            step_index: 0,
+            step_started_tick: delivered_tick,
+            contingencies: Vec::new(),
+            active_branch: None,
+            contingency_fired: false,
+            initial_member_count,
+            initial_ammo_total,
+            initial_member_ammo,
+            pinned_streak_ticks: 0,
+            last_officer_contact_tick: delivered_tick,
+            cancelled: false,
+        }
+    }
+
+    pub(crate) fn to_snapshot(&self) -> ActiveGroupOrderSnapshot {
+        let remaining_steps = if self.step_index < self.steps.len() {
+            self.steps[self.step_index..].to_vec()
+        } else {
+            Vec::new()
+        };
+        ActiveGroupOrderSnapshot {
+            group_id: self.group_id,
+            maneuver: self.maneuver,
+            beaten_zone: self.beaten_zone.map(|(p, _)| p),
+            beaten_zone_radius: self.beaten_zone.map(|(_, r)| r),
+            delivered_tick: self.delivered_tick,
+            active_step_index: self.step_index as u32,
+            total_steps: self.steps.len() as u32,
+            active_branch: self.active_branch.clone(),
+            remaining_steps,
+        }
+    }
+}
+
+/// Applies one squad `OrderPayload` to all combat-effective members in `subtree` and updates
+/// `plan`'s active maneuver / beaten-zone state.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_payload_to_group(
+    plan: &mut GroupPlanRuntime,
+    subtree: &HashSet<u32>,
+    group_faction: u32,
+    payload: OrderPayload,
+    units: &mut [Unit],
+    unit_overrides: &mut [Option<super::UnitOrderOverride>],
+    formations: &mut FormationSystem,
+    mounts: &mut MountSystem,
+    tick: u32,
+) {
+    for &gid in subtree {
+        mounts.apply_order(Some(gid), group_faction, payload);
+    }
+    let member_indices: Vec<usize> = units
+        .iter()
+        .enumerate()
+        .filter(|(_, u)| {
+            u.placement.group.is_some_and(|gid| subtree.contains(&gid)) && u.is_combat_effective()
+        })
+        .map(|(idx, _)| idx)
+        .collect();
+    if member_indices.is_empty() {
+        return;
+    }
+    match payload {
+        OrderPayload::SetFormation { formation } => {
+            for &gid in subtree {
+                formations.set_group_formation(gid, formation, units, tick);
+            }
+        }
+        OrderPayload::SetFireDiscipline { discipline } => {
+            for &gid in subtree {
+                formations.set_group_fire_discipline(gid, discipline, units);
+            }
+        }
+        OrderPayload::FireOnBeatenZone { center, radius } => {
+            for &idx in &member_indices {
+                units[idx].combat.beaten_zone_order = Some((center, radius));
+            }
+            plan.beaten_zone = Some((center, radius));
+        }
+        OrderPayload::CancelOrder => {
+            for &idx in &member_indices {
+                units[idx].combat.beaten_zone_order = None;
+                units[idx].needs_decision = true;
+                if let Some(slot) = unit_overrides.get_mut(idx) {
+                    *slot = None;
+                }
+            }
+            plan.maneuver = None;
+            plan.beaten_zone = None;
+            plan.steps.clear();
+            plan.contingencies.clear();
+            plan.cancelled = true;
+        }
+        OrderPayload::MoveAdvance { .. }
+        | OrderPayload::Hold { .. }
+        | OrderPayload::AssaultCharge { .. }
+        | OrderPayload::FallBackRally { .. } => {
+            plan.maneuver = Some(payload);
+            plan.delivered_tick = tick;
+            for &idx in &member_indices {
+                if let Some(slot) = unit_overrides.get_mut(idx) {
+                    *slot = None;
+                }
+                units[idx].needs_decision = true;
+            }
+        }
+        OrderPayload::OrientEmplaced { .. } | OrderPayload::RelocateEmplaced { .. } => {
+            for &idx in &member_indices {
+                units[idx].needs_decision = true;
+            }
+        }
+        OrderPayload::CommanderMove { .. } | OrderPayload::CommanderFollow { .. } => {}
+    }
+}
+
+/// Replaces `plan`'s active step sequence and immediately activates step 0 (chained through any
+/// leading `Immediate` steps).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn install_steps(
+    plan: &mut GroupPlanRuntime,
+    steps: Vec<OrderStep>,
+    scenario: &Scenario,
+    subtree: &HashSet<u32>,
+    units: &mut [Unit],
+    unit_overrides: &mut [Option<super::UnitOrderOverride>],
+    formations: &mut FormationSystem,
+    mounts: &mut MountSystem,
+    tick: u32,
+) {
+    let Some(group_faction) = scenario.group(plan.group_id).map(|g| g.faction) else {
+        return;
+    };
+    plan.steps = steps;
+    plan.step_index = 0;
+    plan.step_started_tick = tick;
+    plan.delivered_tick = tick;
+    plan.cancelled = false;
+    activate_current_step(
+        plan,
+        subtree,
+        group_faction,
+        units,
+        unit_overrides,
+        formations,
+        mounts,
+        tick,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn activate_current_step(
+    plan: &mut GroupPlanRuntime,
+    subtree: &HashSet<u32>,
+    group_faction: u32,
+    units: &mut [Unit],
+    unit_overrides: &mut [Option<super::UnitOrderOverride>],
+    formations: &mut FormationSystem,
+    mounts: &mut MountSystem,
+    tick: u32,
+) {
+    // Chain through consecutive `Immediate` steps when more steps follow.
+    for _ in 0..super::experience::ENGINE_MAX_PLAN_STEPS {
+        let Some(step) = plan.steps.get(plan.step_index).copied() else {
+            return;
+        };
+        plan.step_started_tick = tick;
+        apply_payload_to_group(
+            plan,
+            subtree,
+            group_faction,
+            step.payload,
+            units,
+            unit_overrides,
+            formations,
+            mounts,
+            tick,
+        );
+        if plan.cancelled {
+            return;
+        }
+        if matches!(step.advance_when, StepCompletion::Immediate)
+            && plan.step_index + 1 < plan.steps.len()
+        {
+            plan.step_index += 1;
+        } else {
+            break;
+        }
+    }
+}
+
+/// Checks whether `plan`'s active `OrderStep` has completed and advances to the next step if any.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn step_progression(
+    plan: &mut GroupPlanRuntime,
+    scenario: &Scenario,
+    subtree: &HashSet<u32>,
+    units: &mut [Unit],
+    unit_overrides: &mut [Option<super::UnitOrderOverride>],
+    terrain: Terrain<'_>,
+    formations: &mut FormationSystem,
+    mounts: &mut MountSystem,
+    objectives: &ObjectiveSystem,
+    tick: u32,
+) {
+    if plan.cancelled || plan.step_index + 1 >= plan.steps.len() {
+        return;
+    }
+    let Some(step) = plan.steps.get(plan.step_index).copied() else {
+        return;
+    };
+    let Some(group_faction) = scenario.group(plan.group_id).map(|g| g.faction) else {
+        return;
+    };
+    let done = match step.advance_when {
+        StepCompletion::Immediate => true,
+        StepCompletion::OnArrival { radius_m } => {
+            let target = match step.payload {
+                OrderPayload::MoveAdvance { destination, .. }
+                | OrderPayload::FallBackRally { destination }
+                | OrderPayload::RelocateEmplaced { destination, .. } => {
+                    Some(crate::formations::project_clear(terrain, destination))
+                }
+                OrderPayload::Hold { position } => {
+                    position.map(|p| crate::formations::project_clear(terrain, p))
+                }
+                OrderPayload::AssaultCharge { target_point } => {
+                    Some(crate::formations::project_clear(terrain, target_point))
+                }
+                _ => None,
+            };
+            target.is_some_and(|dest| {
+                super::hierarchy::combat_effective_group_leader(scenario, units, plan.group_id)
+                    .and_then(|id| units.binary_search_by_key(&id, |u| u.placement.id).ok())
+                    .is_some_and(|lidx| units[lidx].nav.position.distance(dest) <= radius_m + 1e-9)
+            })
+        }
+        StepCompletion::OnFormationReady => {
+            tick > plan.step_started_tick && !formations.is_reorganizing(plan.group_id, tick)
+        }
+        StepCompletion::AfterSeconds { seconds } => {
+            tick.saturating_sub(plan.step_started_tick) as f64 * STEP >= seconds - 1e-9
+        }
+        StepCompletion::OnObjectiveCaptured { objective_id } => objectives
+            .group_known_owners(plan.group_id)
+            .into_iter()
+            .any(|(zid, owner)| zid == objective_id && owner == Some(group_faction)),
+    };
+    if done {
+        plan.step_index += 1;
+        activate_current_step(
+            plan,
+            subtree,
+            group_faction,
+            units,
+            unit_overrides,
+            formations,
+            mounts,
+            tick,
+        );
+    }
+}

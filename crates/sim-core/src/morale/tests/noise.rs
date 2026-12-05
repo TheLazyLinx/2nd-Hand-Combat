@@ -80,7 +80,7 @@ fn effective_voice_range_attenuates_with_noise_and_decays_to_quiet() {
 #[test]
 fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_control() {
     // Observer 1 at (15.5, 10.5) sees enemy 10 at (35.5, 10.5).
-    // Teammate 2 sits behind a solid wall at (15.5, 36.5) — 26.0 m south of observer 1
+    // Teammate 2 sits behind a solid wall at (15.5, 36.5) â€” 26.0 m south of observer 1
     // (inside quiet 30.0 m voice_range, outside attenuated range whenever local_noise > 21).
     let run = |with_gunfire: bool| -> (bool, f64) {
         let mut map = ArenaMap::flat(200, 44);
@@ -115,6 +115,7 @@ fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_co
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             units,
         ))
@@ -211,6 +212,7 @@ fn intense_gunfire_attenuates_leadership_aura_at_borderline_distance() {
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             units,
         ))
@@ -261,6 +263,7 @@ fn combat_noise_never_reads_unseen_enemies_and_preserves_viewer_invariance() {
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             vec![
                 hold_unit(1, 0, "fr-infantry-1914", pt(10.5, 10.5), Some(1), true),

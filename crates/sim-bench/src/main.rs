@@ -137,9 +137,24 @@ fn main() {
                 sim_bench::rifle_study::format_study(&seeds, threads, discipline)
             );
         }
+        "mg-study" => {
+            let seed_count = args
+                .windows(2)
+                .find(|w| w[0] == "--seeds")
+                .and_then(|w| w[1].parse::<u32>().ok())
+                .filter(|&n| n > 0)
+                .unwrap_or(20);
+            let seeds: Vec<u32> = (1..=seed_count).collect();
+            let threads = args
+                .windows(2)
+                .find(|w| w[0] == "--threads")
+                .and_then(|w| w[1].parse::<usize>().ok())
+                .filter(|&n| n > 0);
+            print!("{}", sim_bench::mg_study::format_study(&seeds, threads));
+        }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|all]\n  sim-bench rifle-study [--seeds N] [--threads N] [--volley]"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|all]\n  sim-bench rifle-study [--seeds N] [--threads N] [--volley]\n  sim-bench mg-study [--seeds N] [--threads N]"
             );
             std::process::exit(2);
         }

@@ -1,4 +1,4 @@
-//! Built-in scenario presets (ADR 0016 §8, Sprint D Phase 17): complete scenarios with map,
+//! Built-in scenario presets (ADR 0016 Â§8, Sprint D Phase 17): complete scenarios with map,
 //! factions, groups, loadouts, soldiers, and doctrine, listed in `catalog().scenarios`.
 //!
 //! *Bois-le-Comte, 22 August 1914* is a fictional village inspired by the Ardennes fighting:
@@ -8,8 +8,12 @@
 //!
 //! Invariant: every preset validates and can start (tested in `scenarios_tests`).
 
-use super::{FULL_OBSTACLE_HEIGHT, LOW_OBSTACLE_HEIGHT};
+use super::FULL_OBSTACLE_HEIGHT;
 use crate::types::*;
+
+/// Chest-high village stone wall / prepared firing breastwork: blocks 0.4 m and 0.9 m target
+/// samples while remaining clear of standing muzzle (1.4 m) and eye (1.6 m) height.
+const BREASTWORK_WALL_HEIGHT: f64 = 1.15;
 
 pub(super) const W: u32 = 384;
 pub(super) const H: u32 = 256;
@@ -49,7 +53,7 @@ fn bois_le_comte_map() -> ArenaMap {
     // Woodland edge on the north flank, with a brush fringe.
     paint(&mut m, 70, 0, 300, 44, Surface::Woodland);
     paint(&mut m, 70, 44, 300, 50, Surface::Brush);
-    // Two north–south hedgerows with gates.
+    // Two northâ€“south hedgerows with gates.
     for x0 in [140, 220] {
         for (y0, y1) in [(56, 100), (106, 150), (156, 200), (206, 250)] {
             paint(&mut m, x0, y0, x0 + 2, y1, Surface::Brush);
@@ -72,9 +76,9 @@ fn bois_le_comte_map() -> ArenaMap {
         3,
     );
     paint(&mut m, 20, 176, 296, 178, Surface::Road);
-    // Village edge: a stone wall with gaps, houses behind it, an orchard to the south.
+    // Village edge: a chest-high stone wall with gaps, houses behind it, an orchard to the south.
     for (y0, y1) in [(70, 96), (102, 126), (132, 156), (162, 186), (192, 214)] {
-        block(&mut m, 303, y0, 1, y1 - y0, LOW_OBSTACLE_HEIGHT);
+        block(&mut m, 303, y0, 1, y1 - y0, BREASTWORK_WALL_HEIGHT);
     }
     for (x, y) in [
         (318, 72),
@@ -140,6 +144,7 @@ pub(super) fn command(
                 doctrine: DoctrineOverrides::default(),
                 group: Some(group),
                 loadout,
+                ..Default::default()
             });
             id += 1;
             id - 1
@@ -152,6 +157,7 @@ pub(super) fn command(
         parent: None,
         leader: Some(leader_id),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     for (k, file) in files.iter().enumerate() {
         let gid = first_group + 1 + k as u32;
@@ -167,18 +173,35 @@ pub(super) fn command(
             parent: Some(first_group),
             leader: section_leader,
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         });
     }
     (groups, units)
 }
 
-fn file(x: f64, y0: f64, count: u32, spacing: f64) -> Vec<Point> {
-    (0..count)
-        .map(|k| Point {
-            x,
-            y: y0 + k as f64 * spacing,
-        })
-        .collect()
+/// Builds a deployed squad rank: the leader stands centered behind the line at
+/// `(leader_x, center_y)` (first element, picked as section leader by `command`) with `followers`
+/// spaced evenly along `rank_x`.
+fn deployed_line(
+    leader_x: f64,
+    rank_x: f64,
+    center_y: f64,
+    followers: u32,
+    spacing: f64,
+) -> Vec<Point> {
+    let mut pts = Vec::with_capacity(followers as usize + 1);
+    pts.push(Point {
+        x: leader_x,
+        y: center_y,
+    });
+    let half = (followers.saturating_sub(1) as f64) * 0.5;
+    for k in 0..followers {
+        pts.push(Point {
+            x: rank_x,
+            y: center_y + (k as f64 - half) * spacing,
+        });
+    }
+    pts
 }
 
 pub(crate) const BOIS_LE_COMTE_RED9: &str = "German leader (C96 Red 9)";
@@ -208,9 +231,11 @@ fn bois_le_comte() -> ScenarioPreset {
             name: "German Empire".into(),
             color: 0x6b6f5a,
             patrol_direction: PatrolDirection::Forward,
-            // 1914 Fire Base behind the village wall: synchronized Mauser volleys in Line.
+            // 1914 Fire Base behind the village wall: synchronized Mauser volleys in Line spaced
+            // along the prepared stone breastworks.
             doctrine: DoctrineOverrides {
                 formation: Some(Formation::Line),
+                formation_spacing: Some(2.5),
                 formation_over_cover: Some(false),
                 fire_discipline: Some(FireDiscipline::Volley),
                 initiative: Some(Initiative::Low),
@@ -220,11 +245,15 @@ fn bois_le_comte() -> ScenarioPreset {
             },
         },
     ];
-    // France: a lieutenant and four escouades of 12 in line, 3 m apart, west of the fields.
-    let fr_files: Vec<Vec<Point>> = [62.5, 102.5, 142.5, 182.5]
-        .iter()
-        .map(|&y0| file(40.5, y0, 12, 3.0))
-        .collect();
+    // France: a lieutenant and four escouades of 12 (leader centered behind 11 riflemen) west of
+    // the fields. Fire-base escouades (1re, 2e) align to 2.5 m Line spacing; assault escouades
+    // (3e, 4e) straddle the sunken lane ready to advance.
+    let fr_files: Vec<Vec<Point>> = vec![
+        deployed_line(38.0, 40.5, 75.0, 11, 2.5),
+        deployed_line(38.0, 40.5, 112.5, 11, 2.5),
+        deployed_line(36.5, 40.5, 152.5, 11, 3.5),
+        deployed_line(36.5, 40.5, 202.5, 11, 3.5),
+    ];
     let (mut groups, mut units) = command(
         0,
         1,
@@ -243,6 +272,7 @@ fn bois_le_comte() -> ScenarioPreset {
             engagement_distance: Some(400.0),
             charge_distance: Some(0.0),
             formation: Some(Formation::Line),
+            formation_spacing: Some(2.5),
             formation_over_cover: Some(false),
             fire_discipline: Some(FireDiscipline::Volley),
             position_preference: Some(PositionPreference::Cover),
@@ -254,10 +284,11 @@ fn bois_le_comte() -> ScenarioPreset {
     if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
         lt.doctrine.engagement_distance = Some(25.0);
     }
-    // Germany: a leader and four Gruppen of 8 lining the wall.
-    let de_files: Vec<Vec<Point>> = [72.5, 104.5, 134.5, 164.5]
+    // Germany: a leader and four Gruppen of 8 (NCO centered behind 7 riflemen lining the 1.15 m
+    // stone walls at x = 304.5, matching Line's 2.5 m forward rank offset).
+    let de_files: Vec<Vec<Point>> = [83.0, 114.0, 144.0, 174.0]
         .iter()
-        .map(|&y0| file(305.5, y0, 8, 2.75))
+        .map(|&mid_y| deployed_line(307.0, 304.5, mid_y, 7, 2.5))
         .collect();
     let (de_groups, mut de_units) = command(
         1,
@@ -321,6 +352,7 @@ fn bois_le_comte() -> ScenarioPreset {
                 hold_seconds: 25.0,
                 initial_owner: Some(1),
             }],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(1800.0),
         },

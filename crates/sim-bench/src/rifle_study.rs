@@ -3,7 +3,7 @@
 //!
 //! Invariants:
 //! - Both platoons use `de-infantry-1914` (identical conspicuity `1.0`, morale, marksmanship,
-//!   doctrine, squad structure, and terrain) — only rifle, ammo, and bayonet loadouts differ.
+//!   doctrine, squad structure, and terrain) â€” only rifle, ammo, and bayonet loadouts differ.
 //! - Odd and even seeds alternate west/east placement and faction IDs to eliminate directional bias.
 //! - Each battle runs single-threaded on its own seed, preserving deterministic outcomes.
 
@@ -197,6 +197,7 @@ fn build_scenario(
                     loadout: Some(UnitLoadout::Named {
                         name: loadout_name.into(),
                     }),
+                    ..Default::default()
                 });
             }
             groups.push(GroupDefinition {
@@ -206,6 +207,7 @@ fn build_scenario(
                 parent: None,
                 leader,
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             });
         }
     }
@@ -218,6 +220,7 @@ fn build_scenario(
         loadouts,
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(300.0),
     };

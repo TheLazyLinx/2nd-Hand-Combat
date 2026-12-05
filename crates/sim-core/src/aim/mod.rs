@@ -15,7 +15,7 @@ mod tests;
 
 pub(crate) use safety::{
     assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, FireCompliance, FriendlySafety,
-    BEATEN_ZONE_AIM_HEIGHT_M,
+    WithholdReason, BEATEN_ZONE_AIM_HEIGHT_M,
 };
 
 use crate::{
@@ -89,7 +89,7 @@ pub(crate) struct FireContext<'a> {
     pub pads: SuppressionPads,
     pub near_misses: &'a mut Vec<NearMiss>,
     pub suppression_scratch: &'a mut Vec<(usize, f64)>,
-    pub damage: &'a mut [f64],
+    pub hits: &'a mut Vec<crate::wounds::IncomingHit>,
     pub impacts: &'a mut Vec<ImpactEvent>,
 }
 
@@ -102,11 +102,28 @@ pub(crate) fn select_fire(
     can_attack_direct: bool,
     degraded_self_defense: bool,
 ) -> Option<AimTarget> {
+    select_fire_with_compliance(
+        ctx,
+        weapon,
+        moving_multiplier,
+        can_attack_direct,
+        degraded_self_defense,
+    )
+    .0
+}
+
+pub(crate) fn select_fire_with_compliance(
+    ctx: &AimContext<'_>,
+    weapon: &'static WeaponSpec,
+    moving_multiplier: f64,
+    can_attack_direct: bool,
+    degraded_self_defense: bool,
+) -> (Option<AimTarget>, Option<WithholdReason>) {
     if !degraded_self_defense {
         if let Some((center, raw_radius)) = ctx.unit.combat.beaten_zone_order {
             let dist = ctx.unit.nav.position.distance(center);
             if dist <= map::EPS || dist > weapon.range {
-                return None;
+                return (None, None);
             }
             let target = AimTarget::BeatenZone {
                 center,
@@ -114,13 +131,13 @@ pub(crate) fn select_fire(
                 source: BeatenZoneSource::Order,
             };
             return match check_beaten_zone(ctx, weapon, moving_multiplier, target) {
-                FireCompliance::Allow => Some(target),
-                FireCompliance::Withhold(_) => None,
+                FireCompliance::Allow => (Some(target), None),
+                FireCompliance::Withhold(reason) => (None, Some(reason)),
             };
         }
     }
     if !can_attack_direct {
-        return None;
+        return (None, None);
     }
     let range_cap = if degraded_self_defense {
         weapon
@@ -130,12 +147,15 @@ pub(crate) fn select_fire(
         weapon.range
     };
     if let Some(direct) = select_direct_target(ctx, range_cap) {
-        return Some(direct);
+        return (Some(direct), None);
     }
     if !degraded_self_defense && ctx.unit.doctrine.fire_at_suspected {
-        return select_suspected_target(ctx, weapon, moving_multiplier);
+        return (
+            select_suspected_target(ctx, weapon, moving_multiplier),
+            None,
+        );
     }
-    None
+    (None, None)
 }
 
 /// Direct-fire target selection across `ctx.observed` with `maxShootersPerTarget` spread.
@@ -405,7 +425,12 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
         ctx.suppression_scratch,
     );
     let (hit_unit_id, friendly_fire) = if let Some(victim_idx) = trace.hit_unit_idx {
-        ctx.damage[victim_idx] += req.weapon.damage;
+        ctx.hits.push(crate::wounds::IncomingHit {
+            target_idx: victim_idx,
+            damage: req.weapon.damage,
+            source: crate::wounds::HitSource::Shot,
+            hit_height_above_ground: trace.hit_height_above_ground,
+        });
         (
             Some(ctx.units[victim_idx].placement.id),
             !is_hostile(

@@ -39,6 +39,7 @@ fn soldier(id: u32, faction: u32, at: Point, doctrine: DoctrineOverrides) -> Uni
         doctrine,
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -59,6 +60,7 @@ fn duel(mission: Mission, enemy_at: Point, engagement_distance: f64) -> Scenario
             enemy,
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     }

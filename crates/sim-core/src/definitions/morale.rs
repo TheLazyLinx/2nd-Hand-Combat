@@ -67,6 +67,9 @@ pub(crate) struct MoraleSpec {
     pub cohesion_cap: f64,
     pub cover_protection_threshold: f64,
     pub cover_loss_multiplier: f64,
+    /// Shooter-term dispersion multiplier for a stationary, unpinned soldier firing from solid
+    /// cover (rested weapon on a wall/parapet; `< 1.0` steadies aim, `1.0` disables).
+    pub rested_cover_aim_multiplier: f64,
     pub morale_recovery_per_second: f64,
     pub recovery_suppression_max: f64,
     pub recovery_quiet_seconds: f64,
@@ -140,8 +143,9 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     cohesion_radius: 10.0,
     cohesion_per_ally: 0.05,
     cohesion_cap: 0.30,
-    cover_protection_threshold: 0.5,
+    cover_protection_threshold: 0.30,
     cover_loss_multiplier: 0.5,
+    rested_cover_aim_multiplier: 0.75,
     morale_recovery_per_second: 1.0,
     recovery_suppression_max: 20.0,
     recovery_quiet_seconds: 5.0,
@@ -225,6 +229,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     cohesion_cap: 0.30,
     cover_protection_threshold: 0.5,
     cover_loss_multiplier: 0.75,
+    rested_cover_aim_multiplier: 1.0,
     morale_recovery_per_second: 1.0,
     recovery_suppression_max: 20.0,
     recovery_quiet_seconds: 5.0,

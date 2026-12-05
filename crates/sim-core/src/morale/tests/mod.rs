@@ -60,6 +60,7 @@ fn soldier(id: u32, faction: u32, def: &str, p: Point, group: Option<u32>) -> Un
         doctrine: quiet_doctrine(),
         group,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -96,6 +97,7 @@ fn scenario(
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     }

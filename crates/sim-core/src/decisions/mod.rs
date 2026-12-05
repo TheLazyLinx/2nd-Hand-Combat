@@ -6,7 +6,7 @@
 
 mod charge;
 mod engage;
-mod fallback;
+pub(crate) mod fallback;
 mod investigate;
 mod mission;
 mod patrol;
@@ -32,6 +32,8 @@ pub(crate) struct DecisionInput<'a> {
     pub formation: Option<crate::formations::FormationDirective>,
     /// Optional delivered Officer Mode order directive (ADR 0021 Part B); `None` outside Officer Mode.
     pub order: Option<crate::orders::OrderDirective>,
+    /// Optional crew-served emplaced weapon directive (ADR 0022); `None` when not crewing a mount.
+    pub mount: Option<crate::mounts::MountDirective>,
 }
 
 pub(crate) struct Decision {
@@ -151,6 +153,7 @@ pub(crate) fn decide(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn decide_with(
     input: &DecisionInput<'_>,
     terrain: Terrain<'_>,
@@ -158,6 +161,16 @@ pub(crate) fn decide_with(
     threats_buf: &mut Vec<ThreatInfo>,
     patrol_direction: PatrolDirection,
 ) -> Decision {
+    decide_with_compliance(input, terrain, scratch, threats_buf, patrol_direction).0
+}
+
+pub(crate) fn decide_with_compliance(
+    input: &DecisionInput<'_>,
+    terrain: Terrain<'_>,
+    scratch: &mut SearchScratch,
+    threats_buf: &mut Vec<ThreatInfo>,
+    patrol_direction: PatrolDirection,
+) -> (Decision, Option<ComplianceEventKind>) {
     let me = input.unit;
     let threat = input.visible_enemy.or_else(|| {
         me.perception.primary().map(|m| ThreatInfo {
@@ -185,36 +198,65 @@ pub(crate) fn decide_with(
     // Explicit FallBackRally order overrides doctrine fallback and disengages cleanly (ADR 0021 §4).
     if let Some(order) = input.order {
         if matches!(order.payload, OrderPayload::FallBackRally { .. }) {
-            if let Some(decision) = crate::orders::propose_order_decision(&ctx, order, scratch) {
-                return decision;
+            let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
+            if let Some(decision) = prop.decision {
+                return (decision, prop.disobedience);
             }
         }
     }
     // Direct CommanderSelf movement overrides wounded auto-fallback unless locked in melee.
     if let Some(order) = input.order {
         if order.is_commander_self && !me.melee.contact {
-            if let Some(decision) = crate::orders::propose_order_decision(&ctx, order, scratch) {
-                return decision;
+            let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
+            if let Some(decision) = prop.decision {
+                return (decision, prop.disobedience);
             }
         }
     }
     if let Some(decision) = fallback::propose(&ctx, scratch) {
-        return decision;
+        return (decision, None);
     }
     // Soldiers in close-combat contact stand and fight unless withdrawing (ADR 0015 §3).
     if me.melee.contact {
-        return Decision::hold(Behavior::Melee, None, me.nav.patrol_index);
+        return (
+            Decision::hold(Behavior::Melee, None, me.nav.patrol_index),
+            None,
+        );
+    }
+    // Crewmen assigned to an emplaced heavy MG stay on their mount or drag it when relocating (ADR 0022).
+    if let Some(md) = input.mount {
+        if let Some(dest) = md.move_to {
+            return (
+                Decision::move_to(Behavior::Advancing, dest, None, me.nav.patrol_index, None),
+                None,
+            );
+        }
+        if md.hold {
+            let beh = if input.visible_enemy.is_some() {
+                Behavior::Engaging
+            } else {
+                Behavior::Defending
+            };
+            return (Decision::hold(beh, None, me.nav.patrol_index), None);
+        }
     }
     // Delivered squad/voice maneuver orders inject before formation/doctrine proposals and before
-    // `morale::gate` in `battle.rs` (ADR 0021 §7).
+    // `morale::gate` in `battle.rs` (ADR 0021 §7, ADR 0024 §4).
     if let Some(order) = input.order {
         if !order.is_commander_self && !matches!(order.payload, OrderPayload::FallBackRally { .. })
         {
-            if let Some(decision) = crate::orders::propose_order_decision(&ctx, order, scratch) {
-                return decision;
+            let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
+            if let Some(decision) = prop.decision {
+                return (decision, prop.disobedience);
             }
         }
     }
+    (decide_doctrine(&ctx, scratch), None)
+}
+
+fn decide_doctrine(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) -> Decision {
+    let input = ctx.input;
+    let me = input.unit;
     if let Some(form) = input.formation {
         // Low-initiative leaderless/out-of-voice/succession stall: hold ground, self-defence only (ADR 0018 §5).
         if form.hold_in_place {
@@ -231,7 +273,7 @@ pub(crate) fn decide_with(
         }
         // Low-initiative followers only initiate a charge when their leader is charging/in melee.
         if !form.wait_on_leader || form.leader_charging {
-            if let Some(decision) = charge::propose(&ctx) {
+            if let Some(decision) = charge::propose(ctx) {
                 return decision;
             }
         }
@@ -274,8 +316,8 @@ pub(crate) fn decide_with(
                 };
                 return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
             }
-            if let Some(decision) = reposition::propose(&ctx, scratch) {
-                if mission::allows(&ctx, &decision) {
+            if let Some(decision) = reposition::propose(ctx, scratch) {
+                if mission::allows(ctx, &decision) {
                     return decision;
                 }
             }
@@ -298,18 +340,18 @@ pub(crate) fn decide_with(
             };
             return Decision::hold(beh, None, me.nav.patrol_index);
         }
-    } else if let Some(decision) = charge::propose(&ctx) {
+    } else if let Some(decision) = charge::propose(ctx) {
         return decision;
     }
     // Mission filter (schema v5): `patrol` accepts everything; `hold` rejects goals that leave
     // the placement radius and falls through to the next proposer.
-    if let Some(decision) = engage::propose(&ctx, scratch) {
-        if mission::allows(&ctx, &decision) {
+    if let Some(decision) = engage::propose(ctx, scratch) {
+        if mission::allows(ctx, &decision) {
             return decision;
         }
     }
-    if let Some(decision) = reposition::propose(&ctx, scratch) {
-        if mission::allows(&ctx, &decision) {
+    if let Some(decision) = reposition::propose(ctx, scratch) {
+        if mission::allows(ctx, &decision) {
             return decision;
         }
     }
@@ -323,18 +365,18 @@ pub(crate) fn decide_with(
     let investigation = if pinned {
         investigate::InvestigateOutcome::None
     } else {
-        investigate::propose(&ctx, scratch)
+        investigate::propose(ctx, scratch)
     };
     match investigation {
         investigate::InvestigateOutcome::Decision(decision) => {
-            if mission::allows(&ctx, &decision) {
+            if mission::allows(ctx, &decision) {
                 return decision;
             }
         }
         investigate::InvestigateOutcome::Unreachable => mark_investigated = true,
         investigate::InvestigateOutcome::None => {}
     }
-    let mut decision = mission::hold_position(&ctx).unwrap_or_else(|| patrol::propose(&ctx));
+    let mut decision = mission::hold_position(ctx).unwrap_or_else(|| patrol::propose(ctx));
     decision.mark_investigated = mark_investigated;
     decision
 }
@@ -358,6 +400,7 @@ mod acceptance_tests {
             doctrine: catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         })
     }
     fn choose(unit: &Unit, map: &ArenaMap, enemy: Option<Point>) -> Decision {
@@ -371,6 +414,7 @@ mod acceptance_tests {
                 visible_enemy_revealed: false,
                 formation: None,
                 order: None,
+                mount: None,
             },
             map,
             PatrolDirection::Forward,
@@ -562,6 +606,7 @@ mod acceptance_tests {
             visible_enemy_revealed: false,
             formation: None,
             order: None,
+            mount: None,
         };
         let forward = decide(&input, &map, PatrolDirection::Forward);
         let reverse = decide(&input, &map, PatrolDirection::Reverse);
@@ -600,6 +645,7 @@ mod acceptance_tests {
                     },
                 ],
             }),
+            ..Default::default()
         });
         u.doctrine.engagement_distance = 10.0;
         u.doctrine.position_preference = PositionPreference::Cover;

@@ -1,6 +1,7 @@
 mod doctrine;
 mod inventory;
 mod map;
+mod mounts;
 mod orders;
 mod scenario;
 mod snapshot;
@@ -8,6 +9,7 @@ mod snapshot;
 pub use doctrine::*;
 pub use inventory::*;
 pub use map::*;
+pub use mounts::*;
 pub use orders::*;
 pub use scenario::*;
 pub use snapshot::*;
@@ -169,6 +171,12 @@ mod ts_export_tests {
         assert_json_keys_match_ts(&decls, "SurfaceDefinition", &cat.surfaces[0], false);
         assert_json_keys_match_ts(&decls, "UnitDefinition", &cat.units[0], false);
         assert_json_keys_match_ts(&decls, "WeaponDefinition", &cat.weapons[0], false);
+        assert_json_keys_match_ts(
+            &decls,
+            "EmplacedWeaponDefinition",
+            &cat.emplaced_weapons[0],
+            false,
+        );
         assert_json_keys_match_ts(&decls, "FactionDefinition", &cat.default_factions[0], false);
         assert_json_keys_match_ts(&decls, "Doctrine", &cat.default_doctrine, false);
         assert_json_keys_match_ts(&decls, "DoctrinePreset", &cat.doctrine_presets[0], false);
@@ -241,6 +249,7 @@ mod ts_export_tests {
                     engagement_distance: Some(6.0),
                     ..Default::default()
                 },
+                standing_plan: None,
             }],
             loadouts: vec![NamedLoadout {
                 name: "Light".into(),
@@ -259,6 +268,7 @@ mod ts_export_tests {
                 hold_seconds: 10.0,
                 initial_owner: Some(0),
             }],
+            emplaced_weapons: vec![],
             officer_mode: Some(OfficerModeConfig {
                 player_faction: 0,
                 commander_unit_id: Some(1),
@@ -273,6 +283,7 @@ mod ts_export_tests {
                     doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
                     group: Some(1),
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 2,
@@ -284,6 +295,7 @@ mod ts_export_tests {
                     loadout: Some(UnitLoadout::Named {
                         name: "Light".into(),
                     }),
+                    ..Default::default()
                 },
             ],
             time_limit: Some(1.0),
@@ -324,6 +336,33 @@ mod ts_export_tests {
             );
         }
         assert_json_keys_match_ts(&decls, "GroupDefinition", &scenario.groups[0], true);
+        let sample_plan = OrderPlan {
+            steps: vec![OrderStep {
+                payload: OrderPayload::MoveAdvance {
+                    destination: Point { x: 4.0, y: 4.0 },
+                    route: Some(RoutePreference::Fastest),
+                },
+                advance_when: StepCompletion::OnArrival { radius_m: 4.0 },
+            }],
+            contingencies: vec![ContingencyBranch {
+                label: "Plan B".into(),
+                trigger: ContingencyTrigger::PinnedForSeconds { seconds: 10.0 },
+                steps: vec![OrderStep {
+                    payload: OrderPayload::FallBackRally {
+                        destination: Point { x: 1.5, y: 1.5 },
+                    },
+                    advance_when: StepCompletion::Immediate,
+                }],
+            }],
+        };
+        assert_json_keys_match_ts(&decls, "OrderPlan", &sample_plan, false);
+        assert_json_keys_match_ts(&decls, "OrderStep", &sample_plan.steps[0], false);
+        assert_json_keys_match_ts(
+            &decls,
+            "ContingencyBranch",
+            &sample_plan.contingencies[0],
+            false,
+        );
         assert_json_keys_match_ts(
             &decls,
             "GroupDefinition",
@@ -334,6 +373,7 @@ mod ts_export_tests {
                 parent: Some(1),
                 leader: Some(1),
                 doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+                standing_plan: Some(sample_plan.clone()),
             },
             false,
         );
@@ -349,7 +389,52 @@ mod ts_export_tests {
             "UnitPlacement",
             &UnitPlacement {
                 group: Some(1),
+                proficiencies: Some(vec![WeaponProficiency::HeavyMg]),
+                officer_experience: Some(OfficerExperience::Veteran),
+                starting_condition: Some(85.0),
+                non_battle_condition: Some(NonBattleCondition::Exhausted),
                 ..scenario.units[1].clone()
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "EmplacedWeaponPlacement",
+            &EmplacedWeaponPlacement {
+                id: 1,
+                definition_id: "mg-08".into(),
+                position: Point { x: 2.5, y: 2.5 },
+                facing_rad: 0.0,
+                initial_state: MountStateKind::Emplaced,
+                initial_faction: Some(0),
+                ammo_rounds: 500,
+                assigned_group: Some(1),
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "EmplacedWeaponSnapshot",
+            &EmplacedWeaponSnapshot {
+                id: 1,
+                definition_id: "mg-08".into(),
+                position: Point { x: 2.5, y: 2.5 },
+                facing_rad: 0.0,
+                traverse_half_arc_rad: 0.436,
+                state: MountStateKind::Emplaced,
+                faction: Some(0),
+                assigned_group: Some(1),
+                gunner_id: Some(1),
+                loader_id: None,
+                crew_ids: vec![1],
+                loaded_rounds: Some(250),
+                reserve_rounds: Some(250),
+                heat: Some(12.5),
+                jammed: false,
+                overheated: false,
+                clearing_jam: false,
+                reloading: false,
+                shots_fired: 6,
             },
             false,
         );
@@ -487,6 +572,7 @@ mod ts_export_tests {
                 destination: Point { x: 4.0, y: 4.0 },
                 route: Some(RoutePreference::Fastest),
             },
+            plan: Some(sample_plan.clone()),
         };
         assert_json_keys_match_ts(&decls, "OrderInput", &sample_input, false);
         assert_json_keys_match_ts(
@@ -498,6 +584,7 @@ mod ts_export_tests {
                 issuer_unit_id: 1,
                 target: sample_input.target,
                 payload: sample_input.payload,
+                plan: Some(sample_plan.clone()),
             },
             false,
         );
@@ -531,8 +618,53 @@ mod ts_export_tests {
                 beaten_zone: None,
                 beaten_zone_radius: None,
                 delivered_tick: 21,
+                active_step_index: 0,
+                total_steps: 1,
+                active_branch: Some("Plan B".into()),
+                remaining_steps: sample_plan.steps.clone(),
             },
             false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "ComplianceEvent",
+            &ComplianceEvent {
+                tick: 15,
+                group_id: Some(1),
+                unit_id: 1,
+                kind: ComplianceEventKind::BalkedCharge,
+            },
+            false,
+        );
+        assert_json_keys_match_ts(
+            &decls,
+            "ContingencyEvent",
+            &ContingencyEvent {
+                tick: 20,
+                group_id: 1,
+                label: "Plan B".into(),
+            },
+            false,
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "OfficerExperience",
+            &[
+                OfficerExperience::Green,
+                OfficerExperience::Regular,
+                OfficerExperience::Veteran,
+                OfficerExperience::Master,
+            ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "ComplianceEventKind",
+            &[
+                ComplianceEventKind::RefusedDangerCloseFire,
+                ComplianceEventKind::BalkedCharge,
+                ComplianceEventKind::UnauthorizedFallback,
+                ComplianceEventKind::BrokeFireDiscipline,
+            ],
         );
         assert_json_keys_match_ts(
             &decls,
@@ -580,6 +712,7 @@ mod ts_export_tests {
                 contacts: vec![],
                 morale: None,
                 weapon: None,
+                vitals: None,
             },
             false,
         );
@@ -602,6 +735,15 @@ mod ts_export_tests {
             sheathing: false,
         };
         assert_json_keys_match_ts(&decls, "WeaponStatusSnapshot", &weapon_snapshot, false);
+        let wound_snapshot = WoundSnapshot {
+            condition: 74.0,
+            injury: InjuryState::LightlyWounded,
+            bleeding: true,
+            stabilized: false,
+            last_hit_zone: Some(HitZone::Limb),
+            non_battle_condition: Some(NonBattleCondition::Dysentery),
+        };
+        assert_json_keys_match_ts(&decls, "WoundSnapshot", &wound_snapshot, false);
         assert_json_keys_match_ts(
             &decls,
             "UnitContactsUpdate",
@@ -610,6 +752,7 @@ mod ts_export_tests {
                 contacts: vec![],
                 morale: Some(morale_snapshot.clone()),
                 weapon: Some(weapon_snapshot.clone()),
+                vitals: Some(wound_snapshot),
             },
             false,
         );
@@ -748,6 +891,31 @@ mod ts_export_tests {
                 Behavior::Fled,
                 Behavior::Charging,
                 Behavior::Melee,
+                Behavior::Incapacitated,
+            ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "InjuryState",
+            &[
+                InjuryState::Healthy,
+                InjuryState::LightlyWounded,
+                InjuryState::Incapacitated,
+                InjuryState::Killed,
+            ],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "HitZone",
+            &[HitZone::Head, HitZone::Torso, HitZone::Limb],
+        );
+        assert_enum_variants_match_ts(
+            &decls,
+            "NonBattleCondition",
+            &[
+                NonBattleCondition::Dysentery,
+                NonBattleCondition::Exhausted,
+                NonBattleCondition::ChronicStress,
             ],
         );
         assert_enum_variants_match_ts(
@@ -861,8 +1029,48 @@ mod ts_export_tests {
                 IssueCode::UnknownObjectiveFaction,
                 IssueCode::BlockedObjectiveZone,
                 IssueCode::InvalidOfficerMode,
+                IssueCode::DuplicateEmplacedWeaponId,
+                IssueCode::UnknownEmplacedWeaponDefinition,
+                IssueCode::BlockedEmplacedWeapon,
+                IssueCode::UnknownEmplacedWeaponFaction,
+                IssueCode::UnknownEmplacedWeaponGroup,
+                IssueCode::InvalidEmplacedWeapon,
+                IssueCode::InvalidStandingPlan,
             ],
         );
+        assert_enum_variants_match_ts(&decls, "WeaponProficiency", &[WeaponProficiency::HeavyMg]);
+        assert_enum_variants_match_ts(
+            &decls,
+            "MountStateKind",
+            &[
+                MountStateKind::Emplaced,
+                MountStateKind::Pivoting,
+                MountStateKind::Packing,
+                MountStateKind::Packed,
+                MountStateKind::SettingUp,
+            ],
+        );
+        let order_payload_decl = decls
+            .get("OrderPayload")
+            .expect("missing TS declaration for OrderPayload");
+        for payload in [
+            OrderPayload::OrientEmplaced {
+                mount_id: 1,
+                target_point: Point { x: 6.0, y: 2.5 },
+            },
+            OrderPayload::RelocateEmplaced {
+                mount_id: 1,
+                destination: Point { x: 4.0, y: 3.0 },
+                facing_rad: 0.0,
+            },
+        ] {
+            let val = serde_json::to_value(payload).expect("serialize OrderPayload");
+            let kind = val.get("kind").and_then(|v| v.as_str()).expect("kind tag");
+            assert!(
+                order_payload_decl.contains(&format!("\"{kind}\"")),
+                "OrderPayload kind {kind} missing from TS union `{order_payload_decl}`"
+            );
+        }
         assert_enum_variants_match_ts(
             &decls,
             "ItemCategory",

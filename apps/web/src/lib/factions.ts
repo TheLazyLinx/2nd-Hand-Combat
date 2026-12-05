@@ -24,6 +24,7 @@ const BEHAVIOR_LABELS: Record<Behavior, string> = {
   fled: 'Fled',
   charging: 'Charging',
   melee: 'In melee',
+  incapacitated: 'Incapacitated (WIA)',
 };
 
 export function behaviorLabel(behavior: Behavior): string {

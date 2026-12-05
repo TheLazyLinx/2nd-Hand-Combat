@@ -8,6 +8,7 @@ import wasmUrl from './generated/wasm/sim_wasm_bg.wasm?url';
 import type {
   BattleResult,
   Catalog,
+  EmplacedWeaponSnapshot,
   GroupSnapshot,
   ImpactEvent,
   ObjectiveZoneSnapshot,
@@ -38,6 +39,7 @@ let battle: WasmBattle | undefined;
 let battleId = 0;
 let running = false;
 let useCompact = false;
+let hasMounts = false;
 let playbackSpeed: PlaybackSpeed = 1;
 let pauseOnContact = false;
 let contactAutoPaused = false;
@@ -143,6 +145,9 @@ function publishCompact() {
   const viewerContacts = JSON.parse(battle.viewer_contacts_json()) as ViewerContact[];
   const groups = JSON.parse(battle.groups_json()) as GroupSnapshot[];
   const objectives = JSON.parse(battle.objectives_json()) as ObjectiveZoneSnapshot[];
+  const emplacedWeapons = hasMounts
+    ? (JSON.parse(battle.mounts_json()) as EmplacedWeaponSnapshot[])
+    : [];
   const officerJson = battle.officer_json();
   const officer = officerJson ? (JSON.parse(officerJson) as OfficerSnapshot) : null;
   // Inspect compact bytes before transferring the backing buffer.
@@ -185,6 +190,7 @@ function publishCompact() {
     viewerContacts,
     groups,
     objectives,
+    emplacedWeapons,
     officer,
     inspectedInventory,
     inspectedContacts,
@@ -314,6 +320,7 @@ async function command(message: WorkerCommand) {
     battle = next;
     battleId = message.battleId;
     useCompact = message.compact ?? message.scenario.units.length >= COMPACT_SNAPSHOT_THRESHOLD;
+    hasMounts = (message.scenario.emplacedWeapons?.length ?? 0) > 0;
     playbackSpeed = message.speed ?? 1;
     pauseOnContact = message.pauseOnContact ?? false;
     contactAutoPaused = false;
@@ -337,6 +344,7 @@ async function command(message: WorkerCommand) {
     battle = undefined;
     battleId = message.battleId;
     useCompact = false;
+    hasMounts = false;
     contactAutoPaused = false;
     viewerIsAllSeeing = true;
     inspectedUnitId = null;

@@ -2,7 +2,7 @@
 //!
 //! Invariant:
 //! - Reports copy only stored `ThreatMemory` observations (`enemy_id`, stored position, observed
-//!   `UnitSpec`, original `observed_tick`, `hops`, `error_radius`) — never an unseen enemy's live state.
+//!   `UnitSpec`, original `observed_tick`, `hops`, `error_radius`) â€” never an unseen enemy's live state.
 //! - Ungrouped scenarios (`groups.is_empty()`) perform zero work and consume zero RNG.
 //! - Report generation runs on a staggered per-group cadence over precomputed member index lists
 //!   in deterministic group-ID and unit-ID order.
@@ -410,6 +410,7 @@ mod tests {
                     doctrine: DoctrineOverrides::default(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 2,
@@ -419,6 +420,7 @@ mod tests {
                     doctrine: DoctrineOverrides::default(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 3,
@@ -428,6 +430,7 @@ mod tests {
                     doctrine: DoctrineOverrides::default(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 4,
@@ -437,9 +440,11 @@ mod tests {
                     doctrine: DoctrineOverrides::default(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
             ],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(180.0),
         };
@@ -480,6 +485,7 @@ mod tests {
             },
             group: Some(high_group),
             loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+            ..Default::default()
         };
         let mut u2 = u1.clone();
         u2.id = 2;
@@ -502,10 +508,12 @@ mod tests {
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             loadouts: vec![],
             units: vec![u1, u2, enemy],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
         };

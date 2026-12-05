@@ -80,7 +80,8 @@ pub(crate) fn execute_with(
             let mut budget = crate::definitions::STEP
                 * u.inventory.load_factor()
                 * u.needs_factor()
-                * crate::morale::movement_factor(u, tick);
+                * crate::morale::movement_factor(u, tick)
+                * crate::wounds::movement_factor(u);
             let form_mult = speed_multipliers.get(idx).copied().unwrap_or(1.0);
             if form_mult != 1.0 {
                 budget *= form_mult;
@@ -133,6 +134,7 @@ mod tests {
             doctrine: crate::definitions::catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         u.nav.goal = Some(Point { x: 2.53, y: 2.5 });
         execute(std::slice::from_mut(&mut u), &map, 1);
@@ -152,6 +154,7 @@ mod tests {
             doctrine: crate::definitions::catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         unit.nav.goal = Some(Point { x: 6.5, y: 2.5 });
         let start = unit.nav.position;
@@ -190,6 +193,7 @@ mod tests {
             doctrine: crate::definitions::catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         u.combat.set_attack_cooldown(3);
         execute(std::slice::from_mut(&mut u), &map, 1);

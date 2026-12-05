@@ -5,9 +5,9 @@
 //! without mutating unit or world state, using typed `ItemId` / `WeaponSpec` lookups.
 
 use crate::{
-    aim::{self, AimContext, AimTarget},
-    ballistics, consumables,
-    definitions::{weapon_spec, BayonetSpec, WeaponSpec, STEP},
+    aim::{self, AimContext, AimTarget, WithholdReason},
+    consumables,
+    definitions::{weapon_spec, BayonetSpec, WeaponSpec},
     formations::FirePermission,
     inventory::ItemId,
     map,
@@ -21,6 +21,11 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
     Medical(ItemId),
+    /// Opportunistic out-of-contact buddy field-dressing stabilization (ADR 0023 Q1).
+    BuddyStabilize {
+        item: ItemId,
+        patient_idx: usize,
+    },
     Water(ItemId),
     Ration(ItemId),
     Grenade {
@@ -50,6 +55,8 @@ pub(crate) enum Action {
         entry_id: u32,
         bayonet: &'static BayonetSpec,
     },
+    /// Active danger-close refusal of an ordered beaten-zone shot (ADR 0024 §4).
+    RefusedDangerCloseFire,
 }
 
 #[inline]
@@ -76,6 +83,7 @@ fn can_attack(unit: &Unit) -> bool {
         // Charging soldiers do not stop to fire; melee uses `propose_melee` instead.
         Behavior::Searching
         | Behavior::Dead
+        | Behavior::Incapacitated
         | Behavior::Routing
         | Behavior::Surrendered
         | Behavior::Fled
@@ -99,10 +107,11 @@ enum ActionPriority {
     ReloadTopUp = 1,
     Fire = 2,
     Reload = 3,
-    Grenade = 4,
-    Ration = 5,
-    Water = 6,
-    Medical = 7,
+    BuddyStabilize = 4,
+    Grenade = 5,
+    Ration = 6,
+    Water = 7,
+    Medical = 8,
 }
 
 #[derive(Clone, Copy)]
@@ -120,60 +129,70 @@ struct ActionContext<'a> {
     tick: u32,
     observed: &'a [Sighting],
     fire_permission: FirePermission,
+    active_mount_gunner: bool,
+    has_bleeding_wia: bool,
+    claimed_patients: &'a [usize],
 }
 
 fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    let u = ctx.unit;
-    let med = &u.doctrine.medical;
-    let hp_cutoff = u.vitals.max_hp * med.hp_threshold / 100.0;
-    if u.vitals.hp > hp_cutoff || u.vitals.hp >= u.vitals.max_hp {
-        return None;
-    }
-    let item = u.inventory.find_usable_category(ItemCategory::Medical)?;
-    let medical_due = u
-        .combat
-        .last_medical
-        .is_none_or(|last| ctx.tick.saturating_sub(last) as f64 * STEP >= med.cooldown_seconds);
-    if !medical_due {
-        return None;
-    }
-    let allowed = match med.policy {
-        MedicalPolicy::Never => false,
-        MedicalPolicy::OutOfContact => {
-            ctx.observed.is_empty()
-                && ctx.tick.saturating_sub(u.perception.last_contact) as f64 * STEP
-                    >= med.safe_seconds
-        }
-        MedicalPolicy::LowHealth => true,
-    };
-    allowed.then_some(ActionProposal {
+    let item = crate::wounds::select_self_medical(ctx.unit, ctx.tick, ctx.observed.is_empty())?;
+    Some(ActionProposal {
         priority: ActionPriority::Medical,
         action: Action::Medical(item),
     })
 }
 
-fn propose_water(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    let u = ctx.unit;
-    if u.sustainment.hydration > consumables::NEED_USE_THRESHOLD {
+fn propose_buddy_stabilize(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    if !ctx.has_bleeding_wia {
         return None;
     }
-    let item = u.inventory.find_usable_category(ItemCategory::Water)?;
+    let (item, patient_idx) = crate::wounds::select_buddy_stabilize(
+        ctx.unit_idx,
+        ctx.unit,
+        ctx.units,
+        ctx.claimed_patients,
+        ctx.observed.is_empty(),
+    )?;
     Some(ActionProposal {
-        priority: ActionPriority::Water,
-        action: Action::Water(item),
+        priority: ActionPriority::BuddyStabilize,
+        action: Action::BuddyStabilize { item, patient_idx },
     })
 }
 
+fn propose_need(
+    ctx: &ActionContext<'_>,
+    value: f64,
+    cat: ItemCategory,
+    priority: ActionPriority,
+    wrap: fn(ItemId) -> Action,
+) -> Option<ActionProposal> {
+    (value <= consumables::NEED_USE_THRESHOLD)
+        .then(|| ctx.unit.inventory.find_usable_category(cat))
+        .flatten()
+        .map(|item| ActionProposal {
+            priority,
+            action: wrap(item),
+        })
+}
+
+fn propose_water(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    propose_need(
+        ctx,
+        ctx.unit.sustainment.hydration,
+        ItemCategory::Water,
+        ActionPriority::Water,
+        Action::Water,
+    )
+}
+
 fn propose_ration(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    let u = ctx.unit;
-    if u.sustainment.nutrition > consumables::NEED_USE_THRESHOLD {
-        return None;
-    }
-    let item = u.inventory.find_usable_category(ItemCategory::Ration)?;
-    Some(ActionProposal {
-        priority: ActionPriority::Ration,
-        action: Action::Ration(item),
-    })
+    propose_need(
+        ctx,
+        ctx.unit.sustainment.nutrition,
+        ItemCategory::Ration,
+        ActionPriority::Ration,
+        Action::Ration,
+    )
 }
 
 fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
@@ -181,66 +200,25 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     if !can_attack(u) || !u.combat.attack_ready() {
         return None;
     }
-    let grenade = &u.doctrine.grenades;
-    if grenade.policy == GrenadePolicy::Never
-        || (grenade.policy == GrenadePolicy::EmptyRifleOnly && u.has_weapon_ammo())
-    {
-        return None;
-    }
-    let item = u.inventory.find_usable_category(ItemCategory::Grenade)?;
-    let safe_radius = consumables::BLAST_RADIUS + grenade.safety_margin;
-    for &s in ctx.observed {
-        if !s.fresh {
-            continue;
-        }
-        let j = s.index;
-        let target = ctx.units[j].nav.position;
-        if u.nav.position.distance(target) > grenade.max_distance
-            || !map::clear_t(ctx.terrain, u.nav.position, target, u.def, ctx.units[j].def)
-            || ctx
-                .spatial
-                .any_ally_in_radius(target, safe_radius, u.placement.faction, |ally| {
-                    !is_hostile(ally.faction, u.placement.faction)
-                        && ally.position.distance(target) <= safe_radius
-                })
-        {
-            continue;
-        }
-        let affected = ctx
-            .observed
-            .iter()
-            .filter(|k| {
-                k.fresh
-                    && ctx.units[k.index].nav.position.distance(target) <= consumables::BLAST_RADIUS
-                    && ballistics::blast_reaches(
-                        ctx.terrain,
-                        target,
-                        ctx.units[k.index].nav.position,
-                        ctx.units[k.index].def,
-                    )
-            })
-            .count();
-        if grenade.policy != GrenadePolicy::Clusters || affected >= grenade.min_enemies as usize {
-            let moving_multiplier = if is_moving_behavior(&u.combat.behavior) {
-                u.def.moving_fire_multiplier
-            } else {
-                1.0
-            };
-            return Some(ActionProposal {
-                priority: ActionPriority::Grenade,
-                action: Action::Grenade {
-                    item,
-                    target_idx: j,
-                    moving_multiplier,
-                },
-            });
-        }
-    }
-    None
+    let (item, target_idx) =
+        consumables::select_grenade_target(u, ctx.units, ctx.spatial, ctx.terrain, ctx.observed)?;
+    let moving_multiplier = if is_moving_behavior(&u.combat.behavior) {
+        u.def.moving_fire_multiplier
+    } else {
+        1.0
+    };
+    Some(ActionProposal {
+        priority: ActionPriority::Grenade,
+        action: Action::Grenade {
+            item,
+            target_idx,
+            moving_multiplier,
+        },
+    })
 }
 
 fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    if ctx.fire_permission == FirePermission::HoldVolley {
+    if ctx.active_mount_gunner || ctx.fire_permission == FirePermission::HoldVolley {
         return None;
     }
     let u = ctx.unit;
@@ -272,7 +250,18 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         observed: ctx.observed,
     };
     let degraded = ctx.fire_permission == FirePermission::DegradedSelfDefense;
-    let target = aim::select_fire(&aim_ctx, weapon, moving_multiplier, can_direct, degraded)?;
+    let (target, withheld) =
+        aim::select_fire_with_compliance(&aim_ctx, weapon, moving_multiplier, can_direct, degraded);
+    let Some(target) = target else {
+        let danger_close = matches!(
+            withheld,
+            Some(WithholdReason::FriendlyInZone | WithholdReason::FriendlyInCorridor)
+        );
+        return danger_close.then_some(ActionProposal {
+            priority: ActionPriority::Fire,
+            action: Action::RefusedDangerCloseFire,
+        });
+    };
     Some(ActionProposal {
         priority: ActionPriority::Fire,
         action: Action::Fire {
@@ -356,7 +345,10 @@ fn propose_fix_bayonet(ctx: &ActionContext<'_>) -> Option<Action> {
 /// Refill an empty magazine (ADR 0016 §3). Blocked while broken or while a blade is drawn
 /// (firearm is holstered, ADR 0017 §2).
 fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    if !ctx.unit.combat.attack_ready() || ctx.unit.is_broken() || crate::melee::blade_out(ctx.unit)
+    if ctx.active_mount_gunner
+        || !ctx.unit.combat.attack_ready()
+        || ctx.unit.is_broken()
+        || crate::melee::blade_out(ctx.unit)
     {
         return None;
     }
@@ -369,7 +361,8 @@ fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
 
 /// Top up a partly filled per-round magazine while no enemy is in sight (ADR 0016 §3).
 fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    if !ctx.unit.combat.attack_ready()
+    if ctx.active_mount_gunner
+        || !ctx.unit.combat.attack_ready()
         || !ctx.observed.is_empty()
         || ctx.unit.is_broken()
         || crate::melee::blade_out(ctx.unit)
@@ -392,11 +385,12 @@ fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
 type Proposer = fn(&ActionContext<'_>) -> Option<ActionProposal>;
 
 // Ordered from highest to lowest priority.
-const PROPOSERS: [Proposer; 7] = [
+const PROPOSERS: [Proposer; 8] = [
     propose_medical,
     propose_water,
     propose_ration,
     propose_grenade,
+    propose_buddy_stabilize,
     propose_reload,
     propose_fire,
     propose_reload_top_up,
@@ -451,22 +445,32 @@ pub(crate) fn select(
     tick: u32,
     observations: &[Vec<Sighting>],
     fire_permissions: &[FirePermission],
+    mounts: Option<&crate::mounts::MountSystem>,
 ) -> Vec<Option<Action>> {
-    units
+    let has_bleeding_wia = units
         .iter()
-        .enumerate()
-        .map(|(i, unit)| {
-            let ctx = ActionContext {
-                unit_idx: i,
-                unit,
-                units,
-                spatial,
-                terrain,
-                tick,
-                observed: &observations[i],
-                fire_permission: fire_permissions.get(i).copied().unwrap_or_default(),
-            };
-            select_for_unit(&ctx)
-        })
-        .collect()
+        .any(|u| u.is_incapacitated() && u.is_bleeding());
+    let mut claimed_patients = Vec::new();
+    let mut out = Vec::with_capacity(units.len());
+    for (i, unit) in units.iter().enumerate() {
+        let ctx = ActionContext {
+            unit_idx: i,
+            unit,
+            units,
+            spatial,
+            terrain,
+            tick,
+            observed: &observations[i],
+            fire_permission: fire_permissions.get(i).copied().unwrap_or_default(),
+            active_mount_gunner: mounts.is_some_and(|ms| ms.is_active_gunner(i, units)),
+            has_bleeding_wia,
+            claimed_patients: &claimed_patients,
+        };
+        let picked = select_for_unit(&ctx);
+        if let Some(Action::BuddyStabilize { patient_idx, .. }) = picked {
+            claimed_patients.push(patient_idx);
+        }
+        out.push(picked);
+    }
+    out
 }

@@ -46,6 +46,7 @@ fn armed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> Uni
         doctrine: doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -69,6 +70,7 @@ fn grenadier_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) ->
                 e("frag-grenade", 2),
             ],
         }),
+        ..Default::default()
     }
 }
 
@@ -81,6 +83,7 @@ fn unarmed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> U
         doctrine: doctrine.into(),
         group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+        ..Default::default()
     }
 }
 
@@ -97,6 +100,7 @@ fn single_shot_outcome(
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })
@@ -211,7 +215,6 @@ fn partial_cover_lowers_hit_rate_and_records_wall_impacts() {
 fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
     let trials = 100u32;
     let mut friendly_hits = 0usize;
-    let rifle_damage = catalog().weapons[0].damage;
 
     for seed in 1..=trials {
         let map = ArenaMap::flat(20, 8);
@@ -225,7 +228,13 @@ fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
         assert_eq!(impacts.len(), 1);
         if impacts[0].kind == ImpactKind::Soldier && impacts[0].hit_unit_id == Some(2) {
             assert!(impacts[0].friendly_fire);
-            assert_eq!(snap.units[1].hp, 100.0 - rifle_damage);
+            assert!(
+                snap.units[1].hp < 100.0
+                    && snap.units[1]
+                        .vitals
+                        .as_ref()
+                        .is_some_and(|v| v.injury != InjuryState::Healthy)
+            );
             assert_eq!(snap.units[2].hp, 100.0);
             friendly_hits += 1;
         }
@@ -419,6 +428,7 @@ fn same_seed_produces_identical_impacts_and_incremental_cursor_streams_cleanly()
             armed_unit(2, 1, pt(11.5, 4.5), static_doctrine(12.0)),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };

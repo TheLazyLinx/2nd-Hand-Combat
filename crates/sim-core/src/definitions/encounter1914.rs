@@ -202,6 +202,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
                 hold_seconds: 30.0,
                 initial_owner: None,
             }],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(1800.0),
         },

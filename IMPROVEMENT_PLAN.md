@@ -534,12 +534,14 @@ Contrasts: On *Bois-le-Comte*, enabling 1914 Volley fire base + Skirmish Line fl
 
 ---
 
-## Upcoming Sprints (Planned — 2 December 2026)
+## Upcoming Sprints (Active — 4 December 2026)
 
 Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) (three modes on one deterministic engine — Vanilla Doctrine, Officer Mode, and later Soldier Mode — progressing chronologically from August 1914 toward modern warfare).
 
-- **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, complete — 4 December 2026):** All seven phases implemented, verified, and documented.
-- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), draft):** Crew-served heavy MGs on real mounts (German **MG 08** *Schlitten* sled and French **St-Étienne Mle 1907** tripod) with individual crewmen, mid-combat re-facing/re-crewing, malfunctions, and per-soldier training proficiency tags; two-layer **Wound & Combat Fitness** model (unified Condition 0–100 + discrete Injury States + hit zones); **Officer Mode v2** (experience-scaled order queues, Plan B/C conditionals, and early disobedience); wider France vs. Germany 1914 scenarios.
+- **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, complete — 4 December 2026):** All seven phases implemented, verified, and merged (`6c74d55`).
+- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), Phases 27–33, in progress — Phase 27 ready for approval):**
+  - [x] Refined [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md) into Phases 27–33 and authored Proposed [ADR 0022](docs/decisions/0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](docs/decisions/0023-two-layer-wound-and-combat-fitness-model.md), and [ADR 0024](docs/decisions/0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) (registered in [docs/decisions/README.md](docs/decisions/README.md)).
+  - [ ] Pending owner approval of ADRs 0022–0024, Phases 27–33, and the consolidated schema v7 field set before Phase 28 begins.
 
 ---
 

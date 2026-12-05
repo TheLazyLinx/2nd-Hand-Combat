@@ -6,7 +6,7 @@ use crate::{
     battle::StepTimer,
     consumables,
     item_actions::Action,
-    morale::{self, events::SuppressionPads},
+    morale::events::SuppressionPads,
     perception,
     spatial::SpatialGrid,
     terrain::Terrain,
@@ -54,6 +54,8 @@ pub(crate) fn execute_recording(
         None,
         melee_radius,
         None,
+        None,
+        &mut Vec::new(),
         &mut crate::battle::NoopTimer,
     );
 }
@@ -90,6 +92,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     morale: Option<&mut crate::morale::MoraleSystem>,
     melee_radius: f64,
     formations: Option<&mut crate::formations::FormationSystem>,
+    mounts: Option<&mut crate::mounts::MountSystem>,
+    compliance_out: &mut Vec<(usize, ComplianceEventKind)>,
     timer: &mut T,
 ) {
     let mut near_misses = Vec::new();
@@ -114,7 +118,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     }
     timer.mark_post_perception();
     for u in units.iter_mut() {
-        if u.vitals.hp > 0.0 {
+        if u.can_act() {
             u.combat.tick_cooldowns();
             if u.melee.strike_cooldown > 0 {
                 u.melee.strike_cooldown -= 1;
@@ -139,7 +143,15 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         crate::melee::update_contacts(units, spatial, terrain, melee_radius, tick, moved);
     }
     let fire_permissions = if let Some(f) = formations {
-        f.step_pre_combat(units, spatial, terrain, observations, tick);
+        f.step_pre_combat(
+            units,
+            spatial,
+            terrain,
+            observations,
+            rng,
+            tick,
+            compliance_out,
+        );
         f.fire_permissions()
     } else {
         &[]
@@ -151,42 +163,36 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         tick,
         observations,
         fire_permissions,
+        mounts.as_deref(),
     );
     timer.mark_item_actions();
-    let mut damage = vec![0.0; units.len()];
-    // Heal amount per unit this tick (0.0 = none); legacy kits heal exactly `MEDICAL_HEAL`.
+    let mut hits = Vec::new();
+    let mut buddy_aids = Vec::new();
     let mut heals = vec![0.0_f64; units.len()];
     for (i, action) in actions.into_iter().enumerate() {
         match action {
             Some(Action::Medical(item)) => {
-                let applied = units[i].inventory.use_item_by_id(item);
-                debug_assert!(
-                    applied.is_ok(),
-                    "selected medical item should remain usable: {applied:?}"
-                );
-                if applied.is_ok() {
+                if units[i].inventory.use_item_by_id(item).is_ok() {
                     units[i].combat.last_medical = Some(tick);
                     heals[i] = consumables::heal_amount(item);
                 }
             }
+            Some(Action::BuddyStabilize { item, patient_idx }) => {
+                if units[i].inventory.use_item_by_id(item).is_ok() {
+                    units[i]
+                        .combat
+                        .set_attack_cooldown((2.0 / crate::definitions::STEP) as u32);
+                    buddy_aids.push((i, patient_idx));
+                }
+            }
             Some(Action::Water(item)) => {
-                let applied = units[i].inventory.use_item_by_id(item);
-                debug_assert!(
-                    applied.is_ok(),
-                    "selected water item should remain usable: {applied:?}"
-                );
-                if applied.is_ok() {
+                if units[i].inventory.use_item_by_id(item).is_ok() {
                     units[i].sustainment.hydration =
                         (units[i].sustainment.hydration + consumables::NEED_RESTORE).min(100.0);
                 }
             }
             Some(Action::Ration(item)) => {
-                let applied = units[i].inventory.use_item_by_id(item);
-                debug_assert!(
-                    applied.is_ok(),
-                    "selected ration item should remain usable: {applied:?}"
-                );
-                if applied.is_ok() {
+                if units[i].inventory.use_item_by_id(item).is_ok() {
                     units[i].sustainment.nutrition =
                         (units[i].sustainment.nutrition + consumables::NEED_RESTORE).min(100.0);
                 }
@@ -208,7 +214,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                     tick,
                     pads,
                     &mut suppression_scratch,
-                    &mut damage,
+                    &mut hits,
                     impacts,
                 );
             }
@@ -237,7 +243,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                         pads,
                         near_misses: &mut near_misses,
                         suppression_scratch: &mut suppression_scratch,
-                        damage: &mut damage,
+                        hits: &mut hits,
                         impacts,
                     },
                 );
@@ -256,40 +262,32 @@ pub(crate) fn execute_with_context<T: StepTimer>(
             }
             Some(Action::Strike { target_idx, free }) => {
                 crate::melee::resolve_strike(
-                    units,
-                    i,
-                    target_idx,
-                    free,
-                    rng,
-                    tick,
-                    &mut damage,
-                    impacts,
+                    units, i, target_idx, free, rng, tick, &mut hits, impacts,
                 );
+            }
+            Some(Action::RefusedDangerCloseFire) => {
+                compliance_out.push((i, ComplianceEventKind::RefusedDangerCloseFire));
             }
             None => {}
         }
     }
-    for ((u, d), heal) in units.iter_mut().zip(damage).zip(heals) {
-        let was_low = u.is_low_hp();
-        if d > 0.0 {
-            u.perception.last_contact = tick;
-        }
-        u.vitals.hp = (u.vitals.hp - d).max(0.0);
-        if d > 0.0 && u.vitals.hp > 0.0 {
-            morale::events::record_wound(u, d);
-        }
-        if u.vitals.hp > 0.0 && heal > 0.0 {
-            u.vitals.hp = (u.vitals.hp + heal).min(u.vitals.max_hp);
-        }
-        if was_low != u.is_low_hp() {
-            u.needs_decision = true;
-        }
-        if u.vitals.hp == 0.0 {
-            u.combat.behavior = Behavior::Dead;
-            u.perception.target = None;
-            u.nav.goal = None;
-        }
+    if let Some(mount_sys) = mounts {
+        mount_sys.step_combat(
+            units,
+            spatial,
+            terrain,
+            observations,
+            rng,
+            tick,
+            pads,
+            &mut near_misses,
+            &mut suppression_scratch,
+            &mut hits,
+            impacts,
+            compliance_out,
+        );
     }
+    crate::wounds::resolve_combat_effects(units, &hits, &heals, &buddy_aids, tick, rng);
     timer.mark_combat();
 }
 
@@ -307,6 +305,7 @@ mod tests {
             doctrine: catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         unit.combat.behavior = Behavior::Engaging;
         unit.perception.target = Some(if id == 1 { 2 } else { 1 });
@@ -338,6 +337,7 @@ mod tests {
                     e("water", 2),
                 ],
             }),
+            ..Default::default()
         });
         unit.combat.behavior = Behavior::Engaging;
         unit.perception.target = Some(if id == 1 { 2 } else { 1 });
@@ -397,11 +397,11 @@ mod tests {
         let map = ArenaMap::flat(16, 6);
         let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
         for u in &mut units {
-            u.vitals.hp = crate::definitions::DAMAGE;
+            u.vitals.hp = 15.0;
         }
         execute(&mut units, &map, &mut 2, 1);
-        assert_eq!(units[0].vitals.hp, 0.0);
-        assert_eq!(units[1].vitals.hp, 0.0);
+        assert!(!units[0].can_act());
+        assert!(!units[1].can_act());
         assert_eq!(units[0].combat.shots, 1);
         assert_eq!(units[1].combat.shots, 1);
     }
@@ -418,7 +418,8 @@ mod tests {
         units[2].combat.set_attack_cooldown(10);
         execute(&mut units, &map, &mut 2, 1);
         assert_eq!(units[0].inventory.count("frag-grenade"), 1);
-        assert_eq!((units[1].vitals.hp, units[2].vitals.hp), (60.0, 60.0));
+        assert!(units[1].vitals.hp < 100.0 && units[1].injury() != InjuryState::Healthy);
+        assert!(units[2].vitals.hp < 100.0 && units[2].injury() != InjuryState::Healthy);
         assert_eq!(units[0].inventory.count("rifle-ammo"), 52);
         assert_eq!(units[0].combat.weapons[0].loaded, 8);
     }
@@ -526,7 +527,7 @@ mod tests {
         units[1].combat.set_attack_cooldown(10);
         units[2].combat.set_attack_cooldown(10);
         execute(&mut units, &map, &mut 2, 1);
-        assert_eq!(units[1].vitals.hp, 60.0);
+        assert!(units[1].vitals.hp < 100.0 && units[1].injury() != InjuryState::Healthy);
         assert_eq!(units[2].vitals.hp, 100.0);
     }
     #[test]
@@ -549,6 +550,7 @@ mod tests {
                         quantity: 2,
                     }],
                 }),
+                ..Default::default()
             });
             patient.combat.behavior = Behavior::Engaging;
             patient.vitals.hp = 20.0;
@@ -625,6 +627,7 @@ mod tests {
                 doctrine: catalog().default_doctrine.into(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             });
             u.combat.behavior = Behavior::Engaging;
             u.perception.target = Some(if id == 1 { 2 } else { 1 });
@@ -643,12 +646,12 @@ mod tests {
     fn grenade_and_rifle_resolve_simultaneously() {
         let map = ArenaMap::flat(16, 6);
         let mut units = vec![soldier_with_grenades(1, 2.5), soldier(2, 6.5)];
-        units[0].vitals.hp = 20.0;
-        units[1].vitals.hp = 40.0;
+        units[0].vitals.hp = 15.0;
+        units[1].vitals.hp = 15.0;
         units[0].doctrine.grenades.policy = GrenadePolicy::AnySafeTarget;
         units[1].doctrine.grenades.policy = GrenadePolicy::Never;
         execute(&mut units, &map, &mut 2, 1);
-        assert_eq!((units[0].vitals.hp, units[1].vitals.hp), (0.0, 0.0));
+        assert!(!units[0].can_act() && !units[1].can_act());
         assert_eq!(units[0].inventory.count("frag-grenade"), 1);
         assert_eq!(units[1].combat.shots, 1);
     }
@@ -752,7 +755,7 @@ mod tests {
         execute(&mut units, &map, &mut rng, 1);
         assert_eq!(units[0].combat.shots, 1);
         assert_eq!(units[1].vitals.hp, 100.0);
-        assert_eq!(units[2].vitals.hp, 100.0 - crate::definitions::DAMAGE);
+        assert!(units[2].vitals.hp < 100.0 && units[2].injury() != InjuryState::Healthy);
         assert_eq!(units[3].vitals.hp, 100.0);
     }
 }

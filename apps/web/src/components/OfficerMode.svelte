@@ -120,6 +120,7 @@
       inspected?.contacts ?? [],
       inspected?.morale ?? null,
       inspected?.weapon ?? null,
+      inspected?.vitals ?? null,
     );
   });
 
@@ -267,6 +268,7 @@
         message.objectives,
         message.officer,
         message.groups,
+        message.emplacedWeapons,
       );
       if (message.inspectedInventory) {
         inspectedInventory = {

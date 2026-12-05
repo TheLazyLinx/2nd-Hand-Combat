@@ -26,9 +26,15 @@ fn faction_results(scenario: &Scenario, units: &[Unit]) -> Vec<FactionResult> {
         .map(|f| {
             let survivors = count(units, f.id, Unit::can_act) as u32;
             let total = count(units, f.id, |_| true) as u32;
-            let fled = count(units, f.id, |u| u.vitals.hp > 0.0 && u.is_fled()) as u32;
+            let kia = count(units, f.id, Unit::is_dead) as u32;
+            let wia = count(units, f.id, Unit::is_incapacitated) as u32;
+            let walking_wounded =
+                count(units, f.id, |u| u.can_act() && u.is_lightly_wounded()) as u32;
+            let fled = count(units, f.id, |u| {
+                !u.is_dead() && !u.is_incapacitated() && u.is_fled()
+            }) as u32;
             let surrendered = count(units, f.id, |u| {
-                u.vitals.hp > 0.0 && !u.is_fled() && u.is_surrendered()
+                !u.is_dead() && !u.is_incapacitated() && !u.is_fled() && u.is_surrendered()
             }) as u32;
             FactionResult {
                 faction: f.id,
@@ -36,6 +42,9 @@ fn faction_results(scenario: &Scenario, units: &[Unit]) -> Vec<FactionResult> {
                 casualties: total - survivors - fled,
                 surrendered,
                 fled,
+                kia,
+                wia,
+                walking_wounded,
             }
         })
         .collect()
@@ -56,12 +65,13 @@ pub(crate) fn evaluate(
     tick: u32,
 ) -> Option<BattleResult> {
     let factions = faction_results(scenario, units);
-    // Elimination counts every living unit, including fled and surrendered ones, so a side that
-    // ran or gave up loses by `rout`, not `elimination`. Without morale, living == effective.
+    // Elimination counts every non-casualty living unit (including fled and surrendered, excluding
+    // KIA and incapacitated WIA per ADR 0023 Q2), so a side that ran or gave up loses by `rout`,
+    // while a side whose last soldiers are all KIA/WIA loses by `elimination`.
     let surviving_factions: Vec<u32> = scenario
         .factions
         .iter()
-        .filter(|f| count(units, f.id, |u| u.vitals.hp > 0.0) > 0)
+        .filter(|f| count(units, f.id, |u| !u.is_dead() && !u.is_incapacitated()) > 0)
         .map(|f| f.id)
         .collect();
     let effective_factions: Vec<u32> = scenario

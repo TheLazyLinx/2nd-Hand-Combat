@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::WeaponProficiency;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +23,8 @@ pub struct UnitDefinition {
     pub max_weight_grams: u32,
     pub max_stowed_volume_ml: u32,
     pub default_loadout: Vec<LoadoutEntry>,
+    #[serde(default)]
+    pub default_proficiencies: Vec<WeaponProficiency>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

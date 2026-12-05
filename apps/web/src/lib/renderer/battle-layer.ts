@@ -26,6 +26,7 @@ import { TacticalLayer } from './tactical-layer';
 import { UnitTextureCache, type UnitRole } from './unit-textures';
 
 const DEAD_COLOR = 0x777368;
+const WIA_COLOR = 0x9b5d47;
 const MAX_ALL_UNIT_LABELS = 64;
 const MAX_ACTIVE_EFFECTS = 256;
 const SHOT_EFFECT_MS = 250;
@@ -46,6 +47,9 @@ interface UnitView {
   maxHp: number;
   hasState: boolean;
   dead: boolean;
+  incapacitated: boolean;
+  lightlyWounded: boolean;
+  bleeding: boolean;
   surrendered: boolean;
   prone: boolean;
   moraleState: MoraleStateKind | null;
@@ -160,7 +164,11 @@ export class BattleLayer {
         this.hpLayer.circle(view.x, view.y, 0.48).stroke({ color: 0xf6e3ad, width: 0.07 });
       }
       if (view.hasState && !view.dead) {
-        if (view.surrendered) {
+        if (view.incapacitated) {
+          this.hpLayer
+            .circle(view.x, view.y, 0.37)
+            .stroke({ color: view.bleeding ? 0xc93b34 : 0xcfa05a, width: 0.06, alpha: 0.9 });
+        } else if (view.surrendered) {
           this.hpLayer
             .circle(view.x, view.y, 0.38)
             .stroke({ color: 0xf4f0e4, width: 0.06, alpha: 0.9 });
@@ -180,12 +188,17 @@ export class BattleLayer {
           this.hpLayer
             .circle(view.x, view.y, 0.37)
             .stroke({ color: 0xd9a74a, width: 0.05, alpha: 0.75 });
+        } else if (view.lightlyWounded) {
+          this.hpLayer
+            .circle(view.x, view.y, 0.36)
+            .stroke({ color: view.bleeding ? 0xd9534f : 0xcf8b42, width: 0.05, alpha: 0.75 });
         }
       }
       if (this.showHp && view.hasState && !view.surrendered) {
         const ratio = Math.max(0, Math.min(1, view.hp / view.maxHp));
+        const fill = view.incapacitated ? 0xc94a3c : view.lightlyWounded ? 0xd99b52 : 0xe4c77e;
         this.hpLayer.rect(view.x - 0.4, view.y - 0.65, 0.8, 0.09).fill(0x302f25);
-        this.hpLayer.rect(view.x - 0.4, view.y - 0.65, 0.8 * ratio, 0.09).fill(0xe4c77e);
+        this.hpLayer.rect(view.x - 0.4, view.y - 0.65, 0.8 * ratio, 0.09).fill(fill);
       }
     }
     renderedIds.sort((a, b) => a - b);
@@ -272,6 +285,9 @@ export class BattleLayer {
       let stateY = placement.position.y;
       let stateHp = 0;
       let stateDead = false;
+      let stateIncapacitated = false;
+      let stateLightlyWounded = false;
+      let stateBleeding = false;
       let stateSurrendered = false;
       let stateProne = false;
       let stateMorale: MoraleStateKind | null = null;
@@ -281,14 +297,18 @@ export class BattleLayer {
         const idx = compact.indexOf(placement.id);
         if (idx !== undefined) {
           const behavior = compact.behavior(idx);
+          const injury = compact.injuryState(idx);
           // Fled soldiers have left the battlefield and are no longer drawn.
           hasState = behavior !== 'fled';
           stateX = compact.x(idx);
           stateY = compact.y(idx);
           stateHp = compact.hp(idx);
           stateDead = behavior === 'dead';
+          stateIncapacitated = behavior === 'incapacitated';
+          stateLightlyWounded = !stateDead && !stateIncapacitated && injury === 'lightlyWounded';
+          stateBleeding = !stateDead && compact.bleeding(idx);
           stateSurrendered = behavior === 'surrendered';
-          stateProne = !stateDead && compact.prone(idx);
+          stateProne = !stateDead && !stateIncapacitated && compact.prone(idx);
           stateMorale = compact.moraleState(idx);
           stateBehavior = behavior;
         }
@@ -300,8 +320,12 @@ export class BattleLayer {
           stateY = st.position.y;
           stateHp = st.hp;
           stateDead = st.behavior === 'dead';
+          stateIncapacitated = st.behavior === 'incapacitated';
+          stateLightlyWounded =
+            !stateDead && !stateIncapacitated && st.vitals?.injury === 'lightlyWounded';
+          stateBleeding = !stateDead && (st.vitals?.bleeding ?? false);
           stateSurrendered = st.behavior === 'surrendered';
-          stateProne = !stateDead && st.morale?.stance === 'prone';
+          stateProne = !stateDead && !stateIncapacitated && st.morale?.stance === 'prone';
           stateMorale = st.morale?.state ?? null;
           stateBehavior = st.behavior;
         }
@@ -309,7 +333,7 @@ export class BattleLayer {
 
       const hiddenByFog = snapshot !== null && !hasState;
       const baseColor = factionColor(scenario.factions, placement.faction);
-      const textureColor = stateDead ? DEAD_COLOR : baseColor;
+      const textureColor = stateDead ? DEAD_COLOR : stateIncapacitated ? WIA_COLOR : baseColor;
       const role: UnitRole =
         commanderIds.has(placement.id) || placement.definitionId.includes('officer')
           ? 'commander'
@@ -342,6 +366,9 @@ export class BattleLayer {
           maxHp: unitMaxHp,
           hasState,
           dead: stateDead,
+          incapacitated: stateIncapacitated,
+          lightlyWounded: stateLightlyWounded,
+          bleeding: stateBleeding,
           surrendered: stateSurrendered,
           prone: stateProne,
           moraleState: stateMorale,
@@ -359,8 +386,10 @@ export class BattleLayer {
         view.sprite.texture = this.unitTextures.get(textureColor, role);
       }
       view.role = role;
-      view.sprite.alpha = stateSurrendered ? 0.65 : 1;
-      if (stateProne) {
+      view.sprite.alpha = stateSurrendered ? 0.65 : stateIncapacitated ? 0.72 : 1;
+      if (stateIncapacitated) {
+        view.sprite.scale.set(0.011, 0.0065);
+      } else if (stateProne) {
         view.sprite.scale.set(0.011, 0.007);
       } else {
         view.sprite.scale.set(0.01, 0.01);
@@ -391,6 +420,9 @@ export class BattleLayer {
       view.maxHp = unitMaxHp;
       view.hasState = hasState;
       view.dead = stateDead;
+      view.incapacitated = stateIncapacitated;
+      view.lightlyWounded = stateLightlyWounded;
+      view.bleeding = stateBleeding;
       view.surrendered = stateSurrendered;
       view.prone = stateProne;
       view.moraleState = stateMorale;
@@ -423,6 +455,7 @@ export class BattleLayer {
       snapshot?.objectives ?? [],
       snapshotGroups,
       this.lookupUnitPos,
+      snapshot ? snapshot.emplacedWeapons : null,
     );
     if (!snapshot) {
       this.contactsLayer.clear();

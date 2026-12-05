@@ -26,6 +26,7 @@ fn soldier(id: u32, faction: u32, def: &str, at: Point) -> UnitPlacement {
         doctrine: holding(),
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -38,6 +39,7 @@ fn scenario(map: ArenaMap, units: Vec<UnitPlacement>) -> Scenario {
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     }

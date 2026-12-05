@@ -23,6 +23,7 @@ fn make_squad_scenario(
             doctrine: DoctrineOverrides::default(),
             group: Some(1),
             loadout: None,
+            ..Default::default()
         });
     }
     for &(id, position) in f1_positions {
@@ -34,6 +35,7 @@ fn make_squad_scenario(
             doctrine: DoctrineOverrides::default(),
             group: Some(2),
             loadout: None,
+            ..Default::default()
         });
     }
     let leader0 = f0_positions.first().map(|&(id, _)| id);
@@ -50,6 +52,7 @@ fn make_squad_scenario(
                 parent: None,
                 leader: leader0,
                 doctrine: f0_doctrine,
+                standing_plan: None,
             },
             GroupDefinition {
                 id: 2,
@@ -58,11 +61,13 @@ fn make_squad_scenario(
                 parent: None,
                 leader: leader1,
                 doctrine: f1_doctrine,
+                standing_plan: None,
             },
         ],
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(120.0),
     }
@@ -377,7 +382,7 @@ fn volley_fire_produces_concentrated_bursts_and_higher_peak_suppression_than_at_
     ];
 
     let run = |discipline: FireDiscipline| {
-        let sc = make_squad_scenario(
+        let mut sc = make_squad_scenario(
             map.clone(),
             19,
             DoctrineOverrides {
@@ -396,12 +401,23 @@ fn volley_fire_produces_concentrated_bursts_and_higher_peak_suppression_than_at_
                 ..Default::default()
             },
         );
+        for u in &mut sc.units {
+            if u.faction == 1 {
+                u.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+            }
+        }
         let mut battle = Battle::new(sc).unwrap();
         // Desynchronize initial weapon cooldowns so AtWill dribbles shots while Volley holds
         // and releases them together in a concentrated ripple.
         for (idx, u) in battle.units_mut_for_test().iter_mut().enumerate() {
             if u.placement.faction == 0 {
                 u.combat.set_attack_cooldown((idx as u32) * 9);
+            } else {
+                // Keep passive target dummies alive across the full 11 s measurement window
+                // so neither discipline terminates early before sustained shot volume compares.
+                u.vitals.wounds = None;
+                u.vitals.hp = 10_000.0;
+                u.vitals.max_hp = 10_000.0;
             }
         }
         let mut shots_per_tick = Vec::new();
@@ -409,6 +425,13 @@ fn volley_fire_produces_concentrated_bursts_and_higher_peak_suppression_than_at_
         let mut volley_active_ticks = 0usize;
         let mut last_tick = 0u32;
         for _ in 0..220 {
+            for u in battle.units_mut_for_test().iter_mut() {
+                if u.placement.faction == 1 {
+                    if let Some(m) = u.morale.as_mut() {
+                        m.morale = 100.0;
+                    }
+                }
+            }
             battle.step();
             let t = battle.tick();
             let count = battle
@@ -643,7 +666,7 @@ fn column_to_line_deployment_incurs_inertia_and_respects_multiplier() {
             .find(|g| g.group_id == 1)
             .unwrap()
             .reorganizing;
-        // Step 100 ticks (5.0 s — still inside 6.0 s Column -> Line reorg when inertia = 1.0).
+        // Step 100 ticks (5.0 s â€” still inside 6.0 s Column -> Line reorg when inertia = 1.0).
         for _ in 0..100 {
             battle.step();
         }
@@ -960,5 +983,138 @@ fn column_auto_deploys_on_direct_contact_and_sharp_wheel_triggers_inertia() {
     assert!(
         b_w.group_snapshots_for_viewer(&Viewer::AllSeeing)[0].reorganizing,
         "90-degree wheel in Line must trigger wheeling inertia"
+    );
+}
+
+#[test]
+fn project_clear_toward_keeps_wall_blocked_slot_on_leaders_side_and_west_line_does_not_cross() {
+    // 1. Nominal slot landing inside a wall projects back toward the leader's side (x > 21),
+    // never onto the enemy side (x < 20).
+    let mut map = ArenaMap::flat(40, 30);
+    map.obstacles.push(Obstacle {
+        x: 20,
+        y: 5,
+        width: 1,
+        height: 20,
+        height_metres: 1.15,
+    });
+    let cache = crate::terrain::TerrainCache::without_neighbors(&map);
+    let projected = slots::project_clear_toward(
+        cache.view(&map),
+        Point { x: 20.5, y: 15.0 },
+        Point { x: 23.0, y: 15.0 },
+    );
+    assert!(
+        projected.x >= 21.0 && !map::blocked_t(cache.view(&map), projected),
+        "slot blocked by wall must project back onto leader side, got {projected:?}"
+    );
+
+    // 2. West-facing Line keeps northern/southern followers on their existing flanks (zero crossing).
+    let open = ArenaMap::flat(120, 40);
+    let f0 = vec![(1, Point { x: 10.5, y: 20.5 })];
+    let f1 = vec![
+        (10, Point { x: 93.0, y: 20.5 }), // leader behind west-facing rank
+        (11, Point { x: 90.5, y: 15.5 }), // north flank
+        (12, Point { x: 90.5, y: 18.0 }),
+        (13, Point { x: 90.5, y: 20.5 }),
+        (14, Point { x: 90.5, y: 23.0 }),
+        (15, Point { x: 90.5, y: 25.5 }), // south flank
+    ];
+    let sc = make_squad_scenario(
+        open,
+        5,
+        DoctrineOverrides {
+            mission: Some(Mission::Hold),
+            engagement_distance: Some(10.0),
+            ..Default::default()
+        },
+        &f0,
+        &f1,
+        DoctrineOverrides {
+            mission: Some(Mission::Hold),
+            formation: Some(Formation::Line),
+            formation_spacing: Some(2.5),
+            engagement_distance: Some(200.0),
+            ..Default::default()
+        },
+    );
+    let mut battle = Battle::new(sc).unwrap();
+    for _ in 0..40 {
+        battle.step();
+    }
+    let snap = battle.snapshot();
+    let u11 = snap.units.iter().find(|u| u.id == 11).unwrap();
+    let u15 = snap.units.iter().find(|u| u.id == 15).unwrap();
+    assert!(
+        u11.position.y < 17.5 && u15.position.y > 23.5,
+        "west-facing Line followers must not swap flanks (u11.y={:.2}, u15.y={:.2})",
+        u11.position.y,
+        u15.position.y
+    );
+}
+
+#[test]
+fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadlock_volley() {
+    let mut map = ArenaMap::flat(260, 40);
+    // Chest-high wall at x = 200 blinds prone/pinned soldiers behind it while standing men fire over.
+    map.obstacles.push(Obstacle {
+        x: 200,
+        y: 10,
+        width: 1,
+        height: 20,
+        height_metres: 1.15,
+    });
+    let f0 = vec![(1, Point { x: 20.5, y: 20.5 })]; // 181 m away (> 150 m degraded cap)
+    let f1 = vec![
+        (10, Point { x: 204.0, y: 20.0 }), // leader behind wall
+        (11, Point { x: 201.5, y: 16.0 }),
+        (12, Point { x: 201.5, y: 18.5 }),
+        (13, Point { x: 201.5, y: 21.5 }),
+        (14, Point { x: 201.5, y: 24.0 }),
+    ];
+    let sc = make_squad_scenario(
+        map,
+        11,
+        DoctrineOverrides {
+            mission: Some(Mission::Hold),
+            engagement_distance: Some(10.0),
+            ..Default::default()
+        },
+        &f0,
+        &f1,
+        DoctrineOverrides {
+            mission: Some(Mission::Hold),
+            formation: Some(Formation::Line),
+            formation_spacing: Some(2.5),
+            fire_discipline: Some(FireDiscipline::Volley),
+            initiative: Some(Initiative::Low),
+            engagement_distance: Some(300.0),
+            ..Default::default()
+        },
+    );
+    let mut battle = Battle::new(sc).unwrap();
+    // Pin the leader (idx 1) and two followers (idx 2, 3) prone behind the 1.15 m wall.
+    for idx in [1usize, 2, 3] {
+        let u = &mut battle.units_mut_for_test()[idx];
+        let m = u.morale.as_mut().unwrap();
+        m.suppression = 95.0;
+        m.pinned = true;
+        m.stance = Stance::Prone;
+        u.def = crate::morale::posture_def(u.standing_def, Stance::Prone);
+    }
+    // Run 30 ticks (1.5 s < 5.0 s VOLLEY_MAX_HOLD_SECONDS): the 2 standing teammates must fire
+    // immediately at the 181 m enemy without dropping to 150 m DegradedSelfDefense or stalling 5 s.
+    for _ in 0..30 {
+        battle.step();
+    }
+    let standing_shots: u32 = battle
+        .units_for_test()
+        .iter()
+        .filter(|u| matches!(u.placement.id, 13 | 14))
+        .map(|u| u.combat.shots)
+        .sum();
+    assert!(
+        standing_shots >= 2,
+        "standing volley teammates should fire past 150 m without 5 s deadlock, got {standing_shots}"
     );
 }

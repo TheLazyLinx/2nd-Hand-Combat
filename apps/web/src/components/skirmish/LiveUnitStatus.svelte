@@ -1,7 +1,13 @@
 <script lang="ts">
   /** Live soldier behavior, weapon/magazine, morale, terrain, contact, and inventory readout. */
   import { behaviorLabel, unitDefinition } from '../../lib/factions';
-  import type { Catalog, UnitPlacement, UnitSnapshot } from '../../lib/types';
+  import type {
+    Catalog,
+    InjuryState,
+    NonBattleCondition,
+    UnitPlacement,
+    UnitSnapshot,
+  } from '../../lib/types';
   import InventoryDisplay from '../InventoryDisplay.svelte';
 
   interface Props {
@@ -12,6 +18,19 @@
   }
 
   let { catalog, unit, state, inventoryPending = false }: Props = $props();
+
+  const INJURY_LABELS: Record<InjuryState, string> = {
+    healthy: 'Healthy',
+    lightlyWounded: 'Walking wounded',
+    incapacitated: 'Incapacitated (WIA)',
+    killed: 'Killed (KIA)',
+  };
+
+  const NON_BATTLE_LABELS: Record<NonBattleCondition, string> = {
+    dysentery: 'Dysentery',
+    exhausted: 'Exhausted',
+    chronicStress: 'Chronic stress',
+  };
 
   function itemName(itemId: string | null): string {
     if (!itemId) return 'Unarmed';
@@ -24,6 +43,17 @@
   <p data-testid="unit-behavior">
     Status: {behaviorLabel(state.behavior)}
   </p>
+  {#if state.vitals}
+    <p data-testid="unit-vitals">
+      Condition: {Math.round(state.vitals.condition)}% | {INJURY_LABELS[
+        state.vitals.injury
+      ]}{#if state.vitals.bleeding}
+        &nbsp;(bleeding){:else if state.vitals.stabilized}
+        &nbsp;(stabilized){/if}{#if state.vitals.lastHitZone}
+        &nbsp;| Hit: {state.vitals.lastHitZone}{/if}{#if state.vitals.nonBattleCondition}
+        &nbsp;| {NON_BATTLE_LABELS[state.vitals.nonBattleCondition]}{/if}
+    </p>
+  {/if}
   {#if state.weapon}
     <p data-testid="unit-weapon-status">
       {#if state.weapon.sheathing}Sheathing: {itemName(state.weapon.readyItemId)}…{:else}Ready: {itemName(

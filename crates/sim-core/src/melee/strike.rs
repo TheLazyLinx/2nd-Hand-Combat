@@ -15,7 +15,7 @@ pub(crate) fn resolve_strike(
     free: bool,
     rng: &mut u64,
     tick: u32,
-    damage: &mut [f64],
+    hits: &mut Vec<crate::wounds::IncomingHit>,
     impacts: &mut Vec<ImpactEvent>,
 ) {
     let Some(spec) = super::melee_spec(&units[i], tick) else {
@@ -29,7 +29,12 @@ pub(crate) fn resolve_strike(
     let p = super::strike_probability(&units[i], &units[target_idx], defenders, tick);
     let hit = dispersion::next_uniform(rng) < p;
     if hit {
-        damage[target_idx] += spec.damage;
+        hits.push(crate::wounds::IncomingHit {
+            target_idx,
+            damage: spec.damage,
+            source: crate::wounds::HitSource::Melee,
+            hit_height_above_ground: None,
+        });
     }
     let attacker = &mut units[i];
     attacker.melee.strike_cooldown =

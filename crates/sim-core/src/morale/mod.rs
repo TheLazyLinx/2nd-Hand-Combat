@@ -76,6 +76,8 @@ pub(crate) struct MoraleState {
     pub awaiting_routing_search: bool,
     /// Tick a hesitating soldier (morale below `broken_below`) breaks, if it has not recovered.
     pub breaking_at: Option<u32>,
+    /// True when the latest morale gather observed solid cover against the unit's primary threat.
+    pub in_cover: bool,
 }
 
 impl MoraleState {
@@ -100,6 +102,7 @@ impl MoraleState {
             routing_planned_tick: None,
             awaiting_routing_search: false,
             breaking_at: None,
+            in_cover: false,
         }
     }
 
@@ -142,6 +145,7 @@ impl MoraleState {
 /// `ShooterModifiers::with_moving(moving)` unchanged for units without morale or a fixed bayonet.
 pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterModifiers {
     let mut modifiers = ShooterModifiers::with_moving(moving);
+    modifiers.wounds = crate::wounds::dispersion_multiplier(unit);
     if let Some(bayonet) = crate::melee::fixed_bayonet(unit, tick) {
         modifiers.equipment = bayonet.shooter_multiplier;
     }
@@ -157,9 +161,21 @@ pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterM
         _ => 1.0,
     };
     if m.stance == Stance::Prone {
-        if let Some(prone) = unit.standing_def.prone {
-            modifiers.stance = prone.shooter_multiplier;
+        // Calm prone steadies aim; a Pinned soldier hugging ground under heavy fire does not get
+        // the prone marksmanship bonus on top of being pinned.
+        if !m.pinned {
+            if let Some(prone) = unit.standing_def.prone {
+                modifiers.stance = prone.shooter_multiplier;
+            }
         }
+    } else if m.in_cover
+        && !m.pinned
+        && !matches!(
+            unit.combat.behavior,
+            Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating
+        )
+    {
+        modifiers.stance = spec.rested_cover_aim_multiplier;
     }
     modifiers
 }
@@ -201,10 +217,14 @@ pub(crate) fn movement_factor(unit: &Unit, tick: u32) -> f64 {
 /// Charge run multiplier: full only once any bayonet the doctrine wants is fixed, and back to
 /// walking pace once winded (ADR 0015 §8).
 fn charge_speed(unit: &Unit, tick: u32) -> f64 {
+    let winded_cap = crate::wounds::winded_exertion_threshold(
+        unit,
+        crate::definitions::MELEE.charge_winded_exertion,
+    );
     let winded = unit
         .morale
         .as_ref()
-        .is_some_and(|m| m.exertion >= crate::definitions::MELEE.charge_winded_exertion);
+        .is_some_and(|m| m.exertion >= winded_cap);
     let on_charge = unit.doctrine.bayonet == crate::types::BayonetPolicy::OnCharge;
     let blade_pending = crate::melee::carried_blade(unit).is_some()
         && crate::melee::drawn_blade(unit, tick).is_none();

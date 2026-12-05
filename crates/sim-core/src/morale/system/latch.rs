@@ -34,6 +34,8 @@ impl MoraleSystem {
         let was_leader = units[i].placement.group.and_then(|g| self.leader_of(g)) == Some(id);
         let u = &mut units[i];
         let load_factor = u.inventory.load_factor().max(0.1);
+        let wound_exertion_mult = crate::wounds::exertion_multiplier(u);
+        let chronic_morale_drain = crate::wounds::chronic_morale_drain_per_second(u);
         let pos = u.nav.position;
         let charging = u.combat.behavior == Behavior::Charging;
         let in_melee = u.melee.contact;
@@ -44,6 +46,7 @@ impl MoraleSystem {
         let dt = STEP;
         let prev_kind = m.kind();
         let prev_band = m.band;
+        m.in_cover = inp.in_cover;
 
         let decay_mult = if inp.in_cover || m.stance == Stance::Prone {
             spec.suppression_decay_cover_multiplier
@@ -54,8 +57,9 @@ impl MoraleSystem {
             - spec.suppression_decay_per_second * decay_mult * dt)
             .clamp(0.0, 100.0);
 
-        let mut loss =
-            m.pending_loss + spec.suppression_loss_per_second * m.suppression / 100.0 * dt;
+        let mut loss = m.pending_loss
+            + (spec.suppression_loss_per_second * m.suppression / 100.0 + chronic_morale_drain)
+                * dt;
         if inp.flanked {
             loss += spec.flanked_loss_per_second * dt;
         }
@@ -102,13 +106,16 @@ impl MoraleSystem {
         m.pending_casualty = false;
 
         if in_melee {
-            m.exertion = (m.exertion + MELEE.exertion_melee_per_second * dt).min(100.0);
+            m.exertion = (m.exertion + MELEE.exertion_melee_per_second * wound_exertion_mult * dt)
+                .min(100.0);
         } else if inp.moved && charging {
-            m.exertion =
-                (m.exertion + MELEE.exertion_charge_per_second / load_factor * dt).min(100.0);
+            m.exertion = (m.exertion
+                + MELEE.exertion_charge_per_second * wound_exertion_mult / load_factor * dt)
+                .min(100.0);
         } else if inp.moved {
             if m.exertion < spec.exertion_walk_ceiling {
-                m.exertion = (m.exertion + spec.exertion_walk_per_second / load_factor * dt)
+                m.exertion = (m.exertion
+                    + spec.exertion_walk_per_second * wound_exertion_mult / load_factor * dt)
                     .min(spec.exertion_walk_ceiling);
             }
         } else {

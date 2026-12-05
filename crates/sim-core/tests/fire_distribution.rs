@@ -36,6 +36,7 @@ fn place(id: u32, faction: u32, at: Point, d: DoctrineOverrides, armed: bool) ->
         doctrine: d,
         group: None,
         loadout: (!armed).then(|| UnitLoadout::Inline { entries: vec![] }),
+        ..Default::default()
     }
 }
 
@@ -65,6 +66,7 @@ fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     })
@@ -117,6 +119,7 @@ fn shooter_limit_must_be_within_its_rule() {
             place(2, 1, pt(12.5, 6.5), doctrine(0), true),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     };

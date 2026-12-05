@@ -156,6 +156,7 @@
       inspected?.contacts ?? [],
       inspected?.morale ?? null,
       inspected?.weapon ?? null,
+      inspected?.vitals ?? null,
     );
   });
 
@@ -224,6 +225,7 @@
             units: [],
             loadouts: [],
             objectiveZones: [],
+            emplacedWeapons: [],
             timeLimit: catalog.defaultTimeLimit,
           };
       lastNumericTimeLimit = scenario.timeLimit ?? catalog.defaultTimeLimit;
@@ -258,6 +260,7 @@
         message.objectives,
         message.officer,
         message.groups,
+        message.emplacedWeapons,
       );
       snapshot = compact;
       if (selected !== null && compact.indexOf(selected) === undefined) {
@@ -507,6 +510,7 @@
         units: [],
         loadouts: [],
         objectiveZones: [],
+        emplacedWeapons: [],
         timeLimit: catalog.defaultTimeLimit,
       };
     } else if (entry) {

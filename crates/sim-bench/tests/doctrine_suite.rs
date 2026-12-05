@@ -293,6 +293,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                                 engagement_distance: Some(default_doctrine.engagement_distance),
                                 ..DoctrineOverrides::default()
                             },
+                            standing_plan: None,
                         });
                         out.push(GroupDefinition {
                             id: leaf,
@@ -304,6 +305,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                                 fallback_hp: Some(default_doctrine.fallback_hp),
                                 ..DoctrineOverrides::default()
                             },
+                            standing_plan: None,
                         });
                     }
                     out
@@ -325,6 +327,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             doctrine: unit_overrides.clone(),
                             group: with_groups.then_some(2),
                             loadout: None,
+                            ..Default::default()
                         },
                         UnitPlacement {
                             id: 2,
@@ -334,6 +337,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             doctrine: unit_overrides.clone(),
                             group: with_groups.then_some(4),
                             loadout: None,
+                            ..Default::default()
                         },
                         UnitPlacement {
                             id: 3,
@@ -343,6 +347,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             doctrine: unit_overrides.clone(),
                             group: with_groups.then_some(6),
                             loadout: None,
+                            ..Default::default()
                         },
                         UnitPlacement {
                             id: 4,
@@ -352,9 +357,11 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                             doctrine: unit_overrides,
                             group: with_groups.then_some(8),
                             loadout: None,
+                            ..Default::default()
                         },
                     ],
                     objective_zones: vec![],
+                    emplaced_weapons: vec![],
                     officer_mode: None,
                     time_limit: Some(180.0),
                 }
@@ -434,6 +441,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                     parent: None,
                     leader: None,
                     doctrine: DoctrineOverrides::default(),
+                    standing_plan: None,
                 });
                 grouped_explicit.groups.push(GroupDefinition {
                     id: leaf_id,
@@ -442,6 +450,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                     parent: Some(root_id),
                     leader: Some(uid),
                     doctrine: DoctrineOverrides::default(),
+                    standing_plan: None,
                 });
                 grouped_explicit.units[idx].group = Some(leaf_id);
 
@@ -458,6 +467,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                         route_preference: sample.route_preference,
                         ..DoctrineOverrides::default()
                     },
+                    standing_plan: None,
                 });
                 inherited.groups.push(GroupDefinition {
                     id: leaf_id,
@@ -472,6 +482,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                         fire_while_moving: sample.fire_while_moving,
                         ..DoctrineOverrides::default()
                     },
+                    standing_plan: None,
                 });
                 inherited.units[idx].group = Some(leaf_id);
                 inherited.units[idx].doctrine = DoctrineOverrides::default();

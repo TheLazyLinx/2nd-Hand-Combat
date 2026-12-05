@@ -110,6 +110,7 @@ export function blankDocument(catalog: Catalog, width = 128, height = 80): Scena
       units: [],
       loadouts: [],
       objectiveZones: [],
+      emplacedWeapons: [],
       timeLimit: catalog.defaultTimeLimit,
     },
   };

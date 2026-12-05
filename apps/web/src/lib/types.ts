@@ -3,6 +3,7 @@
 import type {
   BattleResult,
   Catalog,
+  EmplacedWeaponSnapshot,
   GroupSnapshot,
   ImpactEvent,
   ObjectiveZoneSnapshot,
@@ -74,6 +75,7 @@ export type WorkerReply =
       viewerContacts: ViewerContact[];
       groups: GroupSnapshot[];
       objectives: ObjectiveZoneSnapshot[];
+      emplacedWeapons: EmplacedWeaponSnapshot[];
       officer: OfficerSnapshot | null;
       inspectedInventory: UnitInventoryUpdate | null;
       inspectedContacts: UnitContactsUpdate | null;

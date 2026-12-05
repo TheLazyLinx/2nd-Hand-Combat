@@ -141,9 +141,11 @@ pub(crate) fn step_group(
     spatial: &SpatialGrid,
     terrain: Terrain<'_>,
     observations: &[Vec<Sighting>],
+    rng: &mut u64,
     tick: u32,
     in_voice_scratch: &mut Vec<usize>,
     out_permissions: &mut [FirePermission],
+    compliance_out: &mut Vec<(usize, ComplianceEventKind)>,
 ) {
     let any_volley = members
         .iter()
@@ -159,10 +161,9 @@ pub(crate) fn step_group(
         return;
     }
 
-    let active_leader = leader_idx.filter(|&lidx| {
-        let l = &units[lidx];
-        l.is_combat_effective() && !l.morale.as_ref().is_some_and(|m| m.pinned)
-    });
+    // A Pinned NCO behind cover can still direct volleys within voice range; only a dead,
+    // incapacitated, broken, or out-of-voice leader triggers `DegradedSelfDefense`.
+    let active_leader = leader_idx.filter(|&lidx| units[lidx].is_combat_effective());
 
     let Some(lidx) = active_leader else {
         *state = VolleyState::default();
@@ -197,8 +198,15 @@ pub(crate) fn step_group(
         }
         in_voice_scratch.push(idx);
         if can_member_attack_now(u) && u.has_weapon_ammo() {
-            eligible_present += 1;
-            if member_has_target(idx, units, spatial, terrain, &observations[idx], tick) {
+            let has_target =
+                member_has_target(idx, units, spatial, terrain, &observations[idx], tick);
+            // A Pinned soldier ducked blind behind cover cannot see over the wall; exclude them
+            // from the ready denominator so standing squadmates do not stall for 5 s per volley.
+            let pinned_without_target = u.morale.as_ref().is_some_and(|m| m.pinned) && !has_target;
+            if !pinned_without_target {
+                eligible_present += 1;
+            }
+            if has_target {
                 ready_count += 1;
             }
         }
@@ -239,8 +247,33 @@ pub(crate) fn step_group(
 
     match *state {
         VolleyState::Holding { .. } => {
+            let break_prob = crate::orders::compliance::broke_discipline_tick_prob();
             for &idx in in_voice_scratch.iter() {
                 out_permissions[idx] = FirePermission::HoldVolley;
+                // Active disobedience: `BrokeFireDiscipline` (ADR 0024 §4, Q2):
+                // Shaken (`suppression >= 40`) waiting on a volley window with a directly visible
+                // hostile `<= 40 m` rolls `25%/s` to pop an unauthorized early shot.
+                let u = &units[idx];
+                if can_member_attack_now(u)
+                    && u.has_weapon_ammo()
+                    && u.morale.as_ref().is_some_and(|m| {
+                        m.kind() == MoraleStateKind::Shaken
+                            && m.suppression
+                                >= crate::orders::compliance::BROKE_DISCIPLINE_SUPPRESSION - 1e-9
+                    })
+                    && observations[idx].first().is_some_and(|s| {
+                        u.nav.position.distance(s.position)
+                            <= crate::orders::compliance::BROKE_DISCIPLINE_ENEMY_RANGE_M + 1e-9
+                    })
+                    && u.inventory.held_weapon_entry().is_some_and(|(eid, wid)| {
+                        u.combat.weapon_ready(eid)
+                            && crate::magazine::can_fire(u, eid, weapon_spec(wid))
+                    })
+                    && crate::dispersion::next_uniform(rng) < break_prob
+                {
+                    out_permissions[idx] = FirePermission::Allow;
+                    compliance_out.push((idx, ComplianceEventKind::BrokeFireDiscipline));
+                }
             }
         }
         VolleyState::WindowOpen { opened_tick, .. } => {

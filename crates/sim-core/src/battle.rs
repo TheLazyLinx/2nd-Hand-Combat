@@ -19,113 +19,17 @@ use crate::{
     validation::validate_scenario,
 };
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StepTimings {
-    pub sustainment_ns: u64,
-    pub perception_ns: u64,
-    pub decisions_ns: u64,
-    pub movement_ns: u64,
-    pub post_perception_ns: u64,
-    pub item_actions_ns: u64,
-    pub combat_ns: u64,
-    pub results_ns: u64,
-}
-impl StepTimings {
-    pub fn total_ns(&self) -> u64 {
-        self.sustainment_ns
-            + self.perception_ns
-            + self.decisions_ns
-            + self.movement_ns
-            + self.post_perception_ns
-            + self.item_actions_ns
-            + self.combat_ns
-            + self.results_ns
-    }
-}
-
-pub(crate) trait StepTimer {
-    fn mark_sustainment(&mut self);
-    fn mark_perception(&mut self);
-    fn mark_decisions(&mut self);
-    fn mark_movement(&mut self);
-    fn mark_post_perception(&mut self);
-    fn mark_item_actions(&mut self);
-    fn mark_combat(&mut self);
-    fn mark_results(&mut self);
-}
-
-pub(crate) struct NoopTimer;
-impl StepTimer for NoopTimer {
-    #[inline(always)]
-    fn mark_sustainment(&mut self) {}
-    #[inline(always)]
-    fn mark_perception(&mut self) {}
-    #[inline(always)]
-    fn mark_decisions(&mut self) {}
-    #[inline(always)]
-    fn mark_movement(&mut self) {}
-    #[inline(always)]
-    fn mark_post_perception(&mut self) {}
-    #[inline(always)]
-    fn mark_item_actions(&mut self) {}
-    #[inline(always)]
-    fn mark_combat(&mut self) {}
-    #[inline(always)]
-    fn mark_results(&mut self) {}
-}
-
 #[cfg(not(target_arch = "wasm32"))]
-struct RealTimer {
-    last: std::time::Instant,
-    timings: StepTimings,
-}
-#[cfg(not(target_arch = "wasm32"))]
-impl RealTimer {
-    fn new() -> Self {
-        Self {
-            last: std::time::Instant::now(),
-            timings: StepTimings::default(),
-        }
-    }
-    fn lap(&mut self) -> u64 {
-        let now = std::time::Instant::now();
-        let elapsed = now.duration_since(self.last).as_nanos() as u64;
-        self.last = now;
-        elapsed
-    }
-}
-#[cfg(not(target_arch = "wasm32"))]
-impl StepTimer for RealTimer {
-    fn mark_sustainment(&mut self) {
-        self.timings.sustainment_ns = self.lap();
-    }
-    fn mark_perception(&mut self) {
-        self.timings.perception_ns = self.lap();
-    }
-    fn mark_decisions(&mut self) {
-        self.timings.decisions_ns = self.lap();
-    }
-    fn mark_movement(&mut self) {
-        self.timings.movement_ns = self.lap();
-    }
-    fn mark_post_perception(&mut self) {
-        self.timings.post_perception_ns = self.lap();
-    }
-    fn mark_item_actions(&mut self) {
-        self.timings.item_actions_ns = self.lap();
-    }
-    fn mark_combat(&mut self) {
-        self.timings.combat_ns = self.lap();
-    }
-    fn mark_results(&mut self) {
-        self.timings.results_ns = self.lap();
-    }
-}
+use crate::battle_timer::RealTimer;
+pub use crate::battle_timer::StepTimings;
+pub(crate) use crate::battle_timer::{NoopTimer, StepTimer};
 
 /// Rolling retention window (ticks) for impact events so 10 Hz / catch-up snapshots never miss shots.
 const IMPACT_RETENTION_TICKS: u32 = 6;
 /// Hard cap on retained impact events per battle to keep snapshots and memory strictly bounded.
 pub const MAX_RECENT_IMPACTS: usize = 256;
+
+pub use crate::snapshot::UnitInspection;
 
 pub struct Battle {
     scenario: Scenario,
@@ -147,10 +51,12 @@ pub struct Battle {
     /// Protected routing planner invocations on the most recent step (for budget instrumentation).
     last_step_routing_searches: usize,
     moved: Vec<bool>,
+    compliance_scratch: Vec<(usize, ComplianceEventKind)>,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
     morale: MoraleSystem,
     formations: FormationSystem,
+    mounts: crate::mounts::MountSystem,
     objectives: ObjectiveSystem,
     orders: OrderSystem,
     /// Close-combat contact query radius; `0.0` when no unit can strike (ADR 0015).
@@ -197,6 +103,7 @@ impl Battle {
         let sharing = SharingState::new(&scenario.groups, &units);
         let morale = MoraleSystem::new(&scenario, &units);
         let formations = FormationSystem::new(&scenario, &units);
+        let mounts = crate::mounts::MountSystem::new(&scenario, units.len());
         let objectives = ObjectiveSystem::new(&scenario);
         let orders = OrderSystem::new(&scenario, &units);
         let unit_count = units.len();
@@ -217,10 +124,12 @@ impl Battle {
             routing_search_cursor: 0,
             last_step_routing_searches: 0,
             moved: vec![false; unit_count],
+            compliance_scratch: Vec::new(),
             recent_impacts: Vec::new(),
             sharing,
             morale,
             formations,
+            mounts,
             objectives,
             orders,
             melee_radius,
@@ -272,24 +181,39 @@ impl Battle {
     }
     /// Presentation snapshot for Officer Mode HUD & map overlays (`None` outside Officer Mode).
     pub fn officer_snapshot(&self) -> Option<OfficerSnapshot> {
-        self.orders.snapshot(&self.units)
+        self.officer_snapshot_for_viewer(&Viewer::AllSeeing)
+    }
+    /// Viewer-filtered Officer Mode snapshot (delays distant events for `Viewer::Commander`).
+    pub fn officer_snapshot_for_viewer(&self, viewer: &Viewer) -> Option<OfficerSnapshot> {
+        self.orders
+            .snapshot_for_viewer(viewer, &self.scenario, &self.units)
+    }
+    pub fn recent_compliance(&self) -> &[ComplianceEvent] {
+        self.orders.recent_compliance()
+    }
+    pub fn recent_contingencies(&self) -> &[ContingencyEvent] {
+        self.orders.recent_contingencies()
     }
     /// Viewer-filtered group presentation cues (formation, heading, leader, reorg, volley).
     pub fn group_snapshots_for_viewer(&self, viewer: &Viewer) -> Vec<GroupSnapshot> {
         self.formations
             .group_snapshots_for_viewer(viewer, &self.units, self.tick)
     }
-    /// Viewer-filtered territorial objective snapshots (ADR 0020 §5); read-only.
-    pub fn objectives_for_viewer(&self, viewer: &Viewer) -> Vec<ObjectiveZoneSnapshot> {
+    fn viewer_vis(&self, viewer: &Viewer) -> crate::fog::ViewerVisibility {
         let terrain = self.terrain.view(&self.scenario.map);
-        let vis = crate::fog::ViewerVisibility::compute(
+        crate::fog::ViewerVisibility::compute(
             &self.scenario,
             &self.units,
             &self.post_observations,
             terrain,
             self.tick,
             viewer,
-        );
+        )
+    }
+    /// Viewer-filtered territorial objective snapshots (ADR 0020 §5); read-only.
+    pub fn objectives_for_viewer(&self, viewer: &Viewer) -> Vec<ObjectiveZoneSnapshot> {
+        let terrain = self.terrain.view(&self.scenario.map);
+        let vis = self.viewer_vis(viewer);
         self.objectives.snapshots_for_viewer(
             viewer,
             &vis,
@@ -297,6 +221,16 @@ impl Battle {
             terrain,
             self.orders.intel(),
         )
+    }
+    /// Viewer-filtered emplaced crew-served weapon snapshots (ADR 0022 §5); read-only.
+    pub fn mounts_for_viewer(&self, viewer: &Viewer) -> Vec<EmplacedWeaponSnapshot> {
+        if !self.mounts.enabled() {
+            return Vec::new();
+        }
+        let terrain = self.terrain.view(&self.scenario.map);
+        let vis = self.viewer_vis(viewer);
+        self.mounts
+            .snapshots_for_viewer(viewer, &vis, &self.units, terrain, self.tick)
     }
     /// Returns bounded recent impact events strictly newer than `after_tick`.
     pub fn impacts_since(&self, after_tick: u32) -> Vec<ImpactEvent> {
@@ -314,16 +248,8 @@ impl Battle {
         if matches!(viewer, Viewer::AllSeeing) {
             return filtered;
         }
-        let terrain = self.terrain.view(&self.scenario.map);
-        let vis = crate::fog::ViewerVisibility::compute(
-            &self.scenario,
-            &self.units,
-            &self.post_observations,
-            terrain,
-            self.tick,
-            viewer,
-        );
-        vis.filter_impacts(&filtered, &self.units)
+        self.viewer_vis(viewer)
+            .filter_impacts(&filtered, &self.units)
     }
     /// Writes fixed-stride little-endian binary records (`COMPACT_UNIT_BYTES` bytes per unit)
     /// for all units without serializing nested inventory JSON.
@@ -334,14 +260,7 @@ impl Battle {
     /// number of unit records written (omitting unseen enemies in non-omniscient views).
     pub fn write_compact_units_for_viewer(&self, viewer: &Viewer, out: &mut Vec<u8>) -> usize {
         let terrain = self.terrain.view(&self.scenario.map);
-        let vis = crate::fog::ViewerVisibility::compute(
-            &self.scenario,
-            &self.units,
-            &self.post_observations,
-            terrain,
-            self.tick,
-            viewer,
-        );
+        let vis = self.viewer_vis(viewer);
         crate::compact_snapshot::write_units(
             &self.units,
             &self.scenario.map,
@@ -350,6 +269,7 @@ impl Battle {
             self.tick,
             vis.visible_flags(),
             vis.viewer_unit_flags(),
+            self.mounts.enabled().then_some(&self.mounts),
             out,
         )
     }
@@ -358,15 +278,7 @@ impl Battle {
         if matches!(viewer, Viewer::AllSeeing) {
             return Vec::new();
         }
-        let terrain = self.terrain.view(&self.scenario.map);
-        let vis = crate::fog::ViewerVisibility::compute(
-            &self.scenario,
-            &self.units,
-            &self.post_observations,
-            terrain,
-            self.tick,
-            viewer,
-        );
+        let vis = self.viewer_vis(viewer);
         let extra = if matches!(viewer, Viewer::Commander { .. }) {
             self.orders
                 .intel()
@@ -393,19 +305,10 @@ impl Battle {
         unit_id: u32,
         last_version: u32,
     ) -> Option<(u32, InventorySnapshot)> {
-        if !matches!(viewer, Viewer::AllSeeing) {
-            let terrain = self.terrain.view(&self.scenario.map);
-            let vis = crate::fog::ViewerVisibility::compute(
-                &self.scenario,
-                &self.units,
-                &self.post_observations,
-                terrain,
-                self.tick,
-                viewer,
-            );
-            if !vis.is_id_visible(&self.units, unit_id) {
-                return None;
-            }
+        if !matches!(viewer, Viewer::AllSeeing)
+            && !self.viewer_vis(viewer).is_id_visible(&self.units, unit_id)
+        {
+            return None;
         }
         let unit = self
             .units
@@ -443,18 +346,14 @@ impl Battle {
         unit_id: u32,
     ) -> Option<(Vec<ContactSnapshot>, Option<MoraleSnapshot>)> {
         self.unit_inspection_for_viewer(viewer, unit_id)
-            .map(|(contacts, morale, _)| (contacts, morale))
+            .map(|(contacts, morale, _, _)| (contacts, morale))
     }
-    /// Viewer-gated contacts, live morale, and live weapon status computed in one visibility pass.
+    /// Viewer-gated contacts, live morale, live weapon status, and wound vitals in one visibility pass.
     pub fn unit_inspection_for_viewer(
         &self,
         viewer: &Viewer,
         unit_id: u32,
-    ) -> Option<(
-        Vec<ContactSnapshot>,
-        Option<MoraleSnapshot>,
-        Option<WeaponStatusSnapshot>,
-    )> {
+    ) -> Option<UnitInspection> {
         let idx = self
             .units
             .binary_search_by_key(&unit_id, |u| u.placement.id)
@@ -462,26 +361,19 @@ impl Battle {
             .or_else(|| self.units.iter().position(|u| u.placement.id == unit_id))?;
         let unit = &self.units[idx];
         if !matches!(viewer, Viewer::AllSeeing) {
-            let terrain = self.terrain.view(&self.scenario.map);
-            let vis = crate::fog::ViewerVisibility::compute(
-                &self.scenario,
-                &self.units,
-                &self.post_observations,
-                terrain,
-                self.tick,
-                viewer,
-            );
+            let vis = self.viewer_vis(viewer);
             if !vis.is_index_visible(idx) {
                 return None;
             }
             if !vis.is_viewer_unit(idx) {
-                return Some((Vec::new(), None, None));
+                return Some((Vec::new(), None, None, None));
             }
         }
         Some((
             unit.perception.contacts_snapshot(self.tick),
             unit.morale.as_ref().map(|m| m.snapshot()),
             unit.weapon_status_snapshot(self.tick),
+            unit.wound_snapshot(),
         ))
     }
     /// Test access to runtime units (morale tests inject state and inspect latches).
@@ -492,6 +384,14 @@ impl Battle {
     #[cfg(test)]
     pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
         &mut self.units
+    }
+    #[cfg(test)]
+    pub(crate) fn mounts_for_test(&self) -> &[crate::mounts::MountRuntime] {
+        self.mounts.mounts_for_test()
+    }
+    #[cfg(test)]
+    pub(crate) fn mounts_mut_for_test(&mut self) -> &mut [crate::mounts::MountRuntime] {
+        self.mounts.mounts_mut_for_test()
     }
     #[cfg(test)]
     pub(crate) fn last_step_routing_searches(&self) -> usize {
@@ -539,6 +439,7 @@ impl Battle {
         for u in &mut self.units {
             crate::sustainment::advance(u);
         }
+        crate::wounds::step_tick(&mut self.units, self.tick, &mut self.rng);
         morale::noise::decay(&mut self.units);
         if self.morale.enabled() {
             // Stance changes land before perception so pre- and post-movement sight agree.
@@ -610,9 +511,11 @@ impl Battle {
             terrain,
             &self.pre_observations,
             &mut self.formations,
+            &mut self.mounts,
             &self.objectives,
             self.tick,
         );
+        self.mounts.step_pre_decisions(&mut self.units, self.tick);
         self.formations.step_pre_decisions(
             &mut self.units,
             &self.scenario,
@@ -656,6 +559,7 @@ impl Battle {
                 self.routing_search_cursor = (i + 1) % n_units;
             }
         }
+        self.compliance_scratch.clear();
         for (i, &granted) in routing_granted.iter().enumerate() {
             let tactics = self.units[i].def.tactics;
             let id = self.units[i].placement.id;
@@ -772,7 +676,7 @@ impl Battle {
                 self.allies_buf
                     .extend(self.allies_scratch.iter().map(|&(_, p)| p));
             }
-            let proposal = decisions::decide_with(
+            let (proposal, disobedience) = decisions::decide_with_compliance(
                 &decisions::DecisionInput {
                     unit,
                     visible_enemy,
@@ -785,14 +689,28 @@ impl Battle {
                     order: self
                         .orders
                         .directive(i, &self.units, &self.scenario, terrain),
+                    mount: self.mounts.directive(i, &self.units, terrain),
                 },
                 terrain,
                 &mut self.scratch,
                 &mut self.threats_buf,
                 patrol_direction,
             );
+            if let Some(kind) = disobedience {
+                self.compliance_scratch.push((i, kind));
+            }
             // Morale decides whether this soldier complies (ADR 0014 §10).
             decisions.push(Some(morale::gate(proposal, unit)));
+        }
+        for (u_idx, kind) in self.compliance_scratch.drain(..) {
+            self.orders.record_compliance(
+                u_idx,
+                kind,
+                &self.scenario,
+                &self.units,
+                terrain,
+                self.tick,
+            );
         }
         for (i, (u, decision)) in self.units.iter_mut().zip(decisions).enumerate() {
             if let Some(decision) = decision {
@@ -836,21 +754,26 @@ impl Battle {
             }
         }
         timer.mark_decisions();
+        let speed_mults = self
+            .mounts
+            .combine_speed_multipliers(self.formations.speed_multipliers());
         crate::movement::execute_with(
             &mut self.units,
             terrain,
             &mut self.scratch,
             &mut self.threats_buf,
             self.tick,
-            self.formations.speed_multipliers(),
+            speed_mults,
             &mut self.moved,
         );
+        self.mounts.sync_after_movement(&self.units);
         timer.mark_movement();
         let tick = self.tick;
         self.recent_impacts
             .retain(|event| event.tick.saturating_add(IMPACT_RETENTION_TICKS) > tick);
         let pads = self.morale.pads();
         let formations = self.formations.enabled().then_some(&mut self.formations);
+        let mounts = self.mounts.enabled().then_some(&mut self.mounts);
         crate::combat::execute_with_context(
             &mut self.units,
             &mut self.spatial,
@@ -866,8 +789,20 @@ impl Battle {
             Some(&mut self.morale),
             self.melee_radius,
             formations,
+            mounts,
+            &mut self.compliance_scratch,
             timer,
         );
+        for (u_idx, kind) in self.compliance_scratch.drain(..) {
+            self.orders.record_compliance(
+                u_idx,
+                kind,
+                &self.scenario,
+                &self.units,
+                terrain,
+                self.tick,
+            );
+        }
         if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
             let excess = self.recent_impacts.len() - MAX_RECENT_IMPACTS;
             self.recent_impacts.drain(..excess);
@@ -890,14 +825,7 @@ impl Battle {
     /// `viewer_contacts`, and omits `origin` on impacts whose shooter is unseen.
     pub fn snapshot_for_viewer(&self, viewer: &Viewer) -> Snapshot {
         let terrain = self.terrain.view(&self.scenario.map);
-        let vis = crate::fog::ViewerVisibility::compute(
-            &self.scenario,
-            &self.units,
-            &self.post_observations,
-            terrain,
-            self.tick,
-            viewer,
-        );
+        let vis = self.viewer_vis(viewer);
         let units = crate::snapshot::build_unit_snapshots(
             &self.units,
             &self.scenario.map,
@@ -925,7 +853,12 @@ impl Battle {
             terrain,
             self.orders.intel(),
         );
-        let officer = self.orders.snapshot(&self.units);
+        let emplaced_weapons =
+            self.mounts
+                .snapshots_for_viewer(viewer, &vis, &self.units, terrain, self.tick);
+        let officer = self
+            .orders
+            .snapshot_for_viewer(viewer, &self.scenario, &self.units);
         Snapshot {
             tick: self.tick,
             elapsed: self.tick as f64 * crate::definitions::STEP,
@@ -935,6 +868,7 @@ impl Battle {
             viewer_contacts,
             groups,
             objectives,
+            emplaced_weapons,
             officer,
         }
     }

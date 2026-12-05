@@ -1,0 +1,105 @@
+# ADR 0022: Crew-Served Heavy Machine Guns, Real Mounts, Malfunctions, and Weapon Proficiencies
+
+- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes)
+- **Target phase:** Sprint F Phase 29 (simulation & presentation) & Phase 31 (schema v7 portability & Map Maker authoring) ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
+- **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
+
+## Context
+
+August 1914 heavy machine guns were not abstract multi-HP "MG squad" counters; they were heavy, crew-served physical pieces mounted on sleds or tripods that reshaped open-field tactics through sustained grazing beaten-zone fire, crew attrition, overheating, jams, and vulnerability to flanking capture.
+
+Modeling them accurately requires separating **physical emplaced equipment** from **individual soldiers** while keeping base materials game-wide in Rust ([ADR 0002](0002-base-materials-and-custom-loadouts.md)) and reusing Sprint E's `AimTarget::BeatenZone` and 3D `ballistics::trace_shot` pipelines without growing `battle.rs`, `combat.rs`, or `item_actions.rs`.
+
+## Decision
+
+### 1. Game-wide emplaced weapon & mount catalog (`MountSpec`)
+
+Add static `MountSpec` definitions to `crates/sim-core/src/mounts/spec.rs` (exposed in `Catalog.emplaced_weapons`, referenced by string ID on scenario placements):
+
+| Parameter | German **MG 08** (`mg-08`) | French **St-Étienne Mle 1907** (`st-etienne-1907`) | Notes |
+| --- | ---: | ---: | --- |
+| Mount | *Schlitten 08* sled | Mle 1907 tripod | Physical mount properties |
+| Total mass (gun + mount) | `62.0 kg` | `51.0 kg` | Sourced mass scale; provisional drag factors |
+| Ammo item / feed | `792-mauser`, `250`-round belt | `8mm-lebel`, `24`-round strip | Reuses existing 1914 ammo IDs |
+| Effective / max range | `800 m` / `1,200 m` | `700 m` / `1,100 m` | Provisional tactical scale |
+| Burst size / cycle | `6` rounds / `0.70 s` | `5` rounds / `0.80 s` | Sustained burst cadence (`~250–300` rpm eff.) |
+| Dispersion (mechanical) | `3.5 MOA` (sled stability) | `4.5 MOA` (tripod) | Combined with gunner marksmanship & proficiency |
+| Muzzle / gunner silhouette | `0.45 m` (prone sled) | `0.70 m` (low tripod) | Gunner inherits low posture protection |
+| Traverse half-arc | `±25°` (`50°` cone) | `±30°` (`60°` cone) | Targets outside arc require `Pivoting` |
+| Reload (solo / with loader) | `7.5 s` / `4.5 s` | `3.5 s` / `2.0 s` | Frequent 24-round strips make loader vital on St-Étienne |
+| Cooling & heat / burst | Water-cooled (`+2.5` heat / burst, `-3.0`/s cool) | Air-cooled (`+10.0` heat / burst, `-1.8`/s cool, `4.0 s` pause at `heat >= 95`) | Provisional `0..=100` heat scale calibrated in Phase 29 `mg-study` |
+| Jam chance (cool / hot ≥ 70) | `0.2%` / `1.2%` per burst | `1.5%` / `8.0%` per burst | Captures MG 08 reliability vs. St-Étienne friction |
+| Clear jam (trained only) | `3.5 s` | `6.0 s` | Untrained soldiers **cannot** clear jams |
+| Setup / Pack / Pivot | `6.0 s` / `5.0 s` / `4.0 s` | `5.0 s` / `4.0 s` / `3.5 s` | Trained times; untrained × `1.8` |
+| Drag speed (1 / 2+ crew) | `0.35×` / `0.65×` | `0.40×` / `0.72×` | Multiplies soldier base speed along normal routes |
+
+> All ballistic, cooling, jam, and timing constants above are marked `// Provisional` gameplay calibration and remain data-driven in `MountSpec`.
+
+### 2. Emplaced mount entity & state machine (`crates/sim-core/src/mounts/`)
+
+Scenarios may place zero or more `EmplacedWeaponPlacement`s (`#[serde(default)]`, empty in all existing scenarios for **zero overhead** when unused):
+
+```rust
+pub struct EmplacedWeaponPlacement {
+    pub id: u32,
+    pub definition_id: String,
+    pub position: Point,
+    pub facing_rad: f64,
+    pub initial_state: MountStateKind, // Emplaced | Packed
+    pub initial_faction: Option<u32>,
+    pub ammo_rounds: u32,
+    pub assigned_group: Option<u32>,
+}
+```
+
+Runtime mount states (`MountState`):
+- `Emplaced`: ready to fire inside `[facing_rad - half_arc, facing_rad + half_arc]` when a combat-effective gunner is seated (`distance <= 1.2 m`), weapon is loaded and not jammed.
+- `Pivoting { target_facing_rad, ready_tick }`: re-orienting the sled/tripod mid-combat toward a new sector or flank; cannot fire while pivoting.
+- `Packing { ready_tick }` → `Packed`: stowed for dragging/carrying by assigned crew along normal `navigation.rs` routes (`Packed` mounts move with their `Gunner` carrier).
+- `SettingUp { target_facing_rad, ready_tick }`: unpacking into `Emplaced`.
+- `Jammed { clearing_until_tick: Option<u32> }`: orthogonal malfunction flag (or state) halting fire until a **trained** gunner completes the jam-clear action.
+
+### 3. Individual crewmen, replacement, and enemy capture
+
+- **Ordinary soldiers:** Crewmen are standard `Unit`s (`Gunner`, `Loader`, `Bearer`), subject to normal ballistics, morale, wounds (ADR 0023), and personal weapons (e.g. pistol or rifle slung while crewing; if abandoned/overrun, they fight normally).
+- **Dynamic crew assignment (`mounts/crew.rs`):**
+  - Each tick (or when a crew slot vacates), an owned or unclaimed mount looks for combat-effective nearby soldiers (`<= 6.0 m` for assigned group, `<= 2.5 m` for opportunistic takeover) sorted by: (1) `HeavyMg` proficiency, (2) same `assigned_group`, (3) proximity, (4) ascending unit ID.
+  - When a `Gunner` becomes `Incapacitated` (WIA), `Killed` (KIA), `Broken`, `Surrendered`, or `Fled`, the `Loader` (or next eligible soldier) steps onto the gun with a `1.5 s` takeover delay.
+  - **Enemy capture & turning:** When no living non-broken defender remains within `2.5 m` of a mount and a combat-effective enemy soldier moves within `2.5 m` (under orders or opportunistic doctrine), the enemy claims the mount, triggers `Pivoting` toward its own facing/threat direction, and can fire the captured gun using the mount's remaining ammo pool (subject to proficiency penalties if untrained!).
+
+### 4. Per-soldier weapon proficiencies (`WeaponProficiency`)
+
+Add `proficiencies: Vec<WeaponProficiency>` (default empty; `UnitSpec.default_proficiencies` supplies unit-type defaults such as `de-mg-crew-1914` / `fr-mg-crew-1914`, while `UnitPlacement.proficiencies` allows per-soldier overrides in schema v7):
+
+```rust
+pub enum WeaponProficiency {
+    HeavyMg,
+    // Extensible for future eras: LightMg, Mortar, AntiTank, FieldGun
+}
+```
+
+- **Trained (`has(HeavyMg)`):** `1.0×` cadence, reload, dispersion, setup/pack/pivot, and **may clear jams**.
+- **Untrained (`!has(HeavyMg)`):** `0.5×` fire rate (double cycle), `2.0×` reload time, `1.6×` dispersion, `1.8×` setup/pack/pivot time, and **cannot clear jams** (weapon remains jammed until a trained soldier crews it).
+
+### 5. Firing, grazing beaten zones, and fog-of-war privacy
+
+- Every round in a heavy MG burst executes sequentially through existing `ballistics::trace_shot` with deterministic RNG and near-miss suppression collection (producing authentic grazing beaten zones and heavy pinning shock across open fields and hedgerows!).
+- Supports both seen enemies inside the traverse arc (automatic) and ordered `AimTarget::BeatenZone` fire lanes (Officer Mode / standing plans), obeying the exact same `aim::safety` known-friendly reticence and `FireCompliance` gate ([ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md)).
+- **Fog of war (`EmplacedWeaponSnapshot`):** Non-omniscient viewers see own-faction mounts and enemy mounts that are directly visible (`map::detectable_t` or crew visible) or recently revealed by muzzle fire; unspotted enemy mounts never leak into `mounts_json` or `Snapshot.emplaced_weapons`.
+
+### 6. Officer Mode integration
+
+Extend `OrderPayload` with mount-aware squad orders:
+- `OrientEmplaced { mount_id, target_point }` (pivots mount toward new firing sector and locks that sector facing against automatic direct-fire repivoting until canceled, captured, or superseded by `FireOnBeatenZone`).
+- `RelocateEmplaced { mount_id, destination, facing_rad }` (packs, drags with crew, sets up facing `facing_rad`, and locks the ordered sector facing).
+- Existing `FireOnBeatenZone` issued to a group with an emplaced MG automatically pivots (if needed) and lays grazing MG bursts across the target zone.
+
+## Consequences
+
+- **Positive:** German MG 08 and French St-Étienne Mle 1907 feel historically distinct without hardcoding era scripts; crew losses, flanking, capture, and training immediately matter; zero overhead when `scenario.emplaced_weapons.is_empty()`.
+- **Trade-offs:** Multi-round bursts increase `trace_shot` calls per firing MG (`~6` traces/cycle vs. `1` for a rifle), which stays well within native/WASM budgets for 2–6 MGs on a 384 × 256 map because `trace_shot` uses the 8×8 coarse height/obstacle chunk cache (ADR 0012 §4) and zero heap allocations.
+
+## Open Questions
+
+1. **Dedicated crew unit definitions vs. rifleman + proficiency tag:** Should we add lightweight `fr-mg-crew-1914` and `de-mg-crew-1914` catalog unit definitions (pistol + ammo belts/strips + `default_proficiencies: [HeavyMg]`), while STILL allowing any rifleman to carry a `proficiencies: [HeavyMg]` override or step onto a gun untrained? *(Recommended: **yes** — clean ergonomics in Map Maker/scenarios while keeping proficiency 100% trait-based.)*
+2. **St-Étienne Mle 1907 overheating meltdown vs. jam spike:** Should hitting `heat == 100` force a mandatory `5 s` cool-down pause in addition to the `8%` hot jam rate, or is the elevated jam probability sufficient? *(Recommended: **`heat >= 95` triggers a brief `4 s` forced cooling pause** on air-cooled MGs while water-cooled MG 08 steams without pausing unless jammed.)*

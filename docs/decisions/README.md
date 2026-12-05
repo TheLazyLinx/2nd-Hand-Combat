@@ -25,6 +25,9 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md) | Ground / beaten-zone fire, friendly-fire reticence, and disobedience seam | Accepted | Sprint E 21b |
 | [0020](0020-objective-zones-and-territorial-victory.md) | Objective zones and territorial victory | Accepted | Sprint E 23–24 |
 | [0021](0021-officer-mode-v1-and-voice-attenuation.md) | Officer Mode v1 and voice attenuation under fire | Accepted | Sprint E 23–24 |
+| [0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md) | Crew-served heavy machine guns, real mounts, malfunctions, and weapon proficiencies | Accepted | Sprint F 29, 31 |
+| [0023](0023-two-layer-wound-and-combat-fitness-model.md) | Two-layer wound and combat fitness model | Accepted | Sprint F 28, 31 |
+| [0024](0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) | Officer Mode v2: experience-scaled capacity, order queues, Plan B/C conditionals, and active disobedience | Accepted | Sprint F 30, 31 |
 
 ## Adding or updating records
 

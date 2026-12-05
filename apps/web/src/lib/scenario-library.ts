@@ -235,6 +235,10 @@ export function parseScenarioDocument(
   const loadouts = scenario.loadouts === undefined ? [] : list(scenario.loadouts, 'Loadouts');
   const objectiveZones =
     scenario.objectiveZones === undefined ? [] : list(scenario.objectiveZones, 'Objective zones');
+  const emplacedWeapons =
+    scenario.emplacedWeapons === undefined
+      ? undefined
+      : list(scenario.emplacedWeapons, 'Emplaced weapons');
   if (scenario.officerMode !== undefined) {
     record(scenario.officerMode, 'Officer Mode');
   }
@@ -257,6 +261,7 @@ export function parseScenarioDocument(
       groups,
       loadouts,
       objectiveZones,
+      ...(emplacedWeapons !== undefined ? { emplacedWeapons } : {}),
       units,
     } as unknown as ScenarioDocument['scenario'],
   };

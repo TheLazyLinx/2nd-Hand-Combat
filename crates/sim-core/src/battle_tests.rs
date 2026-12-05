@@ -34,6 +34,7 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
         .into(),
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -67,6 +68,7 @@ fn last_seen_is_individual_and_expires_without_hidden_updates() {
             placement(3, 1, Point { x: 30.5, y: 18.5 }),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -109,6 +111,7 @@ fn test_battle() -> Battle {
             placement(2, 1, Point { x: 28.5, y: 10.5 }),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     })
@@ -134,11 +137,12 @@ fn threshold_crossing_interrupts_engagement() {
     battle.tick = 20;
     battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
     battle.units[0].vitals.hp = 80.0;
-    battle.units[0].doctrine.fallback_hp = 30.0;
+    battle.units[0].doctrine.fallback_hp = 50.0;
     battle.step();
-    assert_eq!(
-        battle.snapshot().units[0].hp,
-        80.0 - crate::definitions::DAMAGE
+    let hp_after = battle.snapshot().units[0].hp;
+    assert!(
+        hp_after < 50.0 && hp_after > 15.0,
+        "expected wound to cross fallback_hp=50 while remaining upright, got {hp_after}"
     );
     battle.step();
     assert_eq!(battle.snapshot().units[0].behavior, Behavior::FallingBack);
@@ -167,8 +171,8 @@ fn simultaneous_damage_takes_priority_over_final_tick_timeout() {
     battle.tick = 39;
     battle.units[0].nav.position = Point { x: 3.5, y: 10.5 };
     battle.units[1].nav.position = Point { x: 7.5, y: 10.5 };
-    battle.units[0].vitals.hp = crate::definitions::DAMAGE;
-    battle.units[1].vitals.hp = crate::definitions::DAMAGE;
+    battle.units[0].vitals.hp = 15.0;
+    battle.units[1].vitals.hp = 15.0;
     battle.step();
     let result = battle.snapshot().result.unwrap();
     assert_eq!(result.reason, ResultReason::SimultaneousElimination);
@@ -191,6 +195,7 @@ fn all_seen_threats_retain_individual_last_positions_until_expiry() {
             placement(3, 1, Point { x: 7.5, y: 7.5 }),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     })
@@ -264,7 +269,11 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
         ResultReason::Timeout
     );
     for unit in &terminal.units {
-        assert_eq!(unit.hp, 100.0);
+        assert!(
+            unit.hp < 100.0 && unit.hp > 90.0,
+            "prolonged hydration deficit should gently degrade condition (ADR 0023), got {}",
+            unit.hp
+        );
         assert_eq!(unit.shots_fired, 0);
         // Starts at 9,244 g / 6,080 mL (after filling 8-round tube), then consumes 2 rations + 2 waters.
         assert_eq!(unit.inventory.weight_grams, 7244);
@@ -338,6 +347,7 @@ fn short_range_weapon_closes_to_weapon_range_and_fires() {
         loadouts: vec![],
         units: vec![shooter, target],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })
@@ -411,6 +421,7 @@ fn unit_definition_speed_controls_movement_and_routing_arrival() {
             loadouts: vec![],
             units: vec![mover, distant_foe],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(180.0),
         })
@@ -464,6 +475,7 @@ fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
             loadouts: vec![],
             units: vec![a, b],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
         })
@@ -492,6 +504,7 @@ fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
         loadouts: vec![],
         units: vec![scout, inf],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })

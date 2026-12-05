@@ -43,6 +43,7 @@ fn place(id: u32, faction: u32, def: &str, at: Point, d: DoctrineOverrides) -> U
         doctrine: d,
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -83,6 +84,7 @@ fn battle(width: u32, units: Vec<UnitPlacement>) -> Battle {
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     })
@@ -565,6 +567,7 @@ fn broken_rifleman_does_not_reload_empty_magazine() {
             dummy(3, pt(29.5, 2.5)),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     })
@@ -698,10 +701,11 @@ fn weapon_status_snapshot_tracks_magazine_reload_blade_fog_and_accurate_uses() {
         enemy_view.units.iter().find(|u| u.id == 1).unwrap().weapon,
         None
     );
-    let (_, _, inspected_weapon) = b
+    let (_, _, inspected_weapon, inspected_vitals) = b
         .unit_inspection_for_viewer(&Viewer::Faction { faction_id: 1 }, 1)
         .expect("unit 1 is visible to enemy");
     assert_eq!(inspected_weapon, None);
+    assert_eq!(inspected_vitals, None);
 
     // Charging officer shows drawn blade and switching state.
     let mut b_off = battle(

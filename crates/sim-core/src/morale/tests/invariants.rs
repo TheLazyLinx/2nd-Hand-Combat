@@ -94,6 +94,7 @@ fn first_break_scenario_for_viewers() -> Scenario {
         parent: None,
         leader: Some(1),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     scenario(map, 21, groups, units)
 }
@@ -144,6 +145,7 @@ fn surrendered_enemy_visibility_in_fog_follows_line_of_sight() {
                 parent: None,
                 leader: Some(3),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             },
             GroupDefinition {
                 id: 2,
@@ -152,6 +154,7 @@ fn surrendered_enemy_visibility_in_fog_follows_line_of_sight() {
                 parent: None,
                 leader: Some(10),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             },
         ],
         vec![

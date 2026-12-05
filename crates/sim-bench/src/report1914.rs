@@ -130,8 +130,8 @@ pub struct RunStats {
     pub reason: String,
     pub winner: Option<u32>,
     pub elapsed: f64,
-    /// Per faction: (casualties, surrendered, fled).
-    pub losses: BTreeMap<u32, (u32, u32, u32)>,
+    /// Per faction: (casualties, kia, wia, walking_wounded, surrendered, fled).
+    pub losses: BTreeMap<u32, (u32, u32, u32, u32, u32, u32)>,
     /// Per faction and morale state: soldier-seconds.
     pub morale_seconds: BTreeMap<(u32, String), f64>,
     /// Per faction: soldiers seen charging / in melee at least once.
@@ -150,6 +150,7 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
     let mut charged: BTreeMap<u32, (u32, bool, bool)> = BTreeMap::new();
     let mut compact_buf: Vec<u8> = Vec::new();
     let behavior_fled = encode_behavior(&Behavior::Fled);
+    let behavior_incap = encode_behavior(&Behavior::Incapacitated);
     let behavior_charging = encode_behavior(&Behavior::Charging);
     let behavior_melee = encode_behavior(&Behavior::Melee);
     let (mut total, mut steps) = (0.0, 0u32);
@@ -177,7 +178,7 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
             let id = u32::from_le_bytes(rec[24..28].try_into().unwrap());
             let faction = u32::from_le_bytes(rec[28..32].try_into().unwrap());
             let behavior = rec[68];
-            if behavior != behavior_fled {
+            if behavior != behavior_fled && behavior != behavior_incap {
                 if let Some(state_name) = match rec[71] & 0x07 {
                     1 => Some("Steady"),
                     2 => Some("Shaken"),
@@ -202,9 +203,17 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
     stats.winner = result.winner;
     stats.elapsed = result.elapsed;
     for f in &result.factions {
-        stats
-            .losses
-            .insert(f.faction, (f.casualties, f.surrendered, f.fled));
+        stats.losses.insert(
+            f.faction,
+            (
+                f.casualties,
+                f.kia,
+                f.wia,
+                f.walking_wounded,
+                f.surrendered,
+                f.fled,
+            ),
+        );
     }
     for (faction, c, m) in charged.values() {
         *stats.chargers.entry(*faction).or_default() += *c as usize;
@@ -316,7 +325,7 @@ fn format_section(
             let loss = |k: usize| {
                 mean(&|r| {
                     let l = r.losses.get(&faction).copied().unwrap_or_default();
-                    [l.0, l.1, l.2][k] as f64
+                    [l.0, l.1, l.2, l.3, l.4, l.5][k] as f64
                 })
             };
             let states: Vec<String> = ["Steady", "Shaken", "Pinned", "Broken", "Surrendered"]
@@ -333,11 +342,14 @@ fn format_section(
                 .collect();
             let _ = writeln!(
                 out,
-                "- {}: casualties {:.1} (surrendered {:.1}), fled {:.1}; charged {:.1}, in melee {:.1}; soldier-seconds {}.",
+                "- {}: casualties {:.1} (KIA {:.1}, WIA {:.1}, surrendered {:.1}), walking wounded {:.1}, fled {:.1}; charged {:.1}, in melee {:.1}; soldier-seconds {}.",
                 faction_name(faction),
                 loss(0),
                 loss(1),
                 loss(2),
+                loss(4),
+                loss(3),
+                loss(5),
                 mean(&|r| *r.chargers.get(&faction).unwrap_or(&0) as f64),
                 mean(&|r| *r.in_melee.get(&faction).unwrap_or(&0) as f64),
                 states.join(", ")

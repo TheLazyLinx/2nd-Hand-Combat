@@ -122,6 +122,10 @@
         return `Formation: ${payload.formation}`;
       case 'setFireDiscipline':
         return `Fire: ${payload.discipline}`;
+      case 'orientEmplaced':
+        return `Orient MG #${payload.mountId}`;
+      case 'relocateEmplaced':
+        return `Relocate MG #${payload.mountId}`;
       case 'cancelOrder':
         return 'Cancel Orders';
     }

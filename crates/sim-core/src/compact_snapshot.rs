@@ -15,10 +15,10 @@
 //! - `56..60`: `nutrition: f32`
 //! - `60..64`: `hydration: f32`
 //! - `64..68`: `needs_factor: f32`
-//! - `68`:     `behavior: u8` (`0..=12`)
+//! - `68`:     `behavior: u8` (`0..=13`)
 //! - `69`:     `surface: u8` (`0..=4`)
 //! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage, bit 4 has_target)
-//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone)
+//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone; bits 4-5 `InjuryState`; bit 6 bleeding; bit 7 reserved)
 
 use crate::{
     map,
@@ -51,10 +51,25 @@ pub const fn encode_behavior(behavior: &Behavior) -> u8 {
         Behavior::Fled => 10,
         Behavior::Charging => 11,
         Behavior::Melee => 12,
+        Behavior::Incapacitated => 13,
     }
 }
 
 pub const COMPACT_MORALE_PRONE: u8 = 1 << 3;
+pub const COMPACT_INJURY_SHIFT: u8 = 4;
+pub const COMPACT_INJURY_MASK: u8 = 0b11 << COMPACT_INJURY_SHIFT;
+pub const COMPACT_WOUND_BLEEDING: u8 = 1 << 6;
+pub const COMPACT_CREWING_MOUNT: u8 = 1 << 7;
+
+#[inline]
+pub const fn encode_injury(injury: InjuryState) -> u8 {
+    match injury {
+        InjuryState::Healthy => 0,
+        InjuryState::LightlyWounded => 1,
+        InjuryState::Incapacitated => 2,
+        InjuryState::Killed => 3,
+    }
+}
 
 /// Encodes byte 71: `0` without a morale model, else `1..=5` for the morale state plus the
 /// prone bit.
@@ -90,11 +105,11 @@ pub const fn encode_surface(surface: Surface) -> u8 {
 pub(crate) fn find_living_unit_by_id(units: &[Unit], id: u32) -> Option<&Unit> {
     if let Ok(idx) = units.binary_search_by_key(&id, |u| u.placement.id) {
         let u = &units[idx];
-        return (u.vitals.hp > 0.0).then_some(u);
+        return u.is_present().then_some(u);
     }
     units
         .iter()
-        .find(|other| other.placement.id == id && other.vitals.hp > 0.0)
+        .find(|other| other.placement.id == id && other.is_present())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -106,6 +121,7 @@ pub(crate) fn write_units(
     tick: u32,
     visible_filter: Option<&[bool]>,
     viewer_unit_mask: Option<&[bool]>,
+    mounts: Option<&crate::mounts::MountSystem>,
     out: &mut Vec<u8>,
 ) -> usize {
     out.clear();
@@ -182,9 +198,21 @@ pub(crate) fn write_units(
         let morale_byte = if hide_private {
             0
         } else {
-            u.morale.as_ref().map_or(0, |m| {
+            let base = u.morale.as_ref().map_or(0, |m| {
                 encode_morale(Some(m.kind()), m.stance == Stance::Prone)
-            })
+            });
+            let injury_bits = encode_injury(u.injury()) << COMPACT_INJURY_SHIFT;
+            let bleed_bit = if u.is_bleeding() {
+                COMPACT_WOUND_BLEEDING
+            } else {
+                0
+            };
+            let crew_bit = if mounts.is_some_and(|ms| ms.is_crewing(idx)) {
+                COMPACT_CREWING_MOUNT
+            } else {
+                0
+            };
+            base | injury_bits | bleed_bit | crew_bit
         };
         out.push(morale_byte);
     }
@@ -224,6 +252,7 @@ mod tests {
             groups: vec![],
             loadouts: vec![],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
             units: vec![
@@ -235,6 +264,7 @@ mod tests {
                     doctrine: doctrine.clone(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 2,
@@ -244,6 +274,7 @@ mod tests {
                     doctrine,
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
             ],
         };
@@ -297,13 +328,20 @@ mod tests {
             );
         }
 
-        // After firing shots, unit 1's inventory version must advance and match snapshot.
+        // After firing shots, a firing unit's inventory version must advance and match snapshot.
+        let shooter = full
+            .units
+            .iter()
+            .find(|u| u.shots_fired > 0)
+            .expect("at least one unit fired during combat");
         let updated = battle
-            .unit_inventory_if_changed(1, initial_inv.0)
+            .unit_inventory_if_changed(shooter.id, initial_inv.0)
             .expect("inventory changed after combat");
         assert!(updated.0 > initial_inv.0);
-        assert_eq!(updated.1, full.units[0].inventory);
-        assert!(battle.unit_inventory_if_changed(1, updated.0).is_none());
+        assert_eq!(updated.1, shooter.inventory);
+        assert!(battle
+            .unit_inventory_if_changed(shooter.id, updated.0)
+            .is_none());
     }
 
     #[test]
@@ -314,6 +352,11 @@ mod tests {
         assert_eq!(encode_behavior(&Behavior::Fled), 10);
         assert_eq!(encode_behavior(&Behavior::Charging), 11);
         assert_eq!(encode_behavior(&Behavior::Melee), 12);
+        assert_eq!(encode_behavior(&Behavior::Incapacitated), 13);
+        assert_eq!(encode_injury(InjuryState::Healthy), 0);
+        assert_eq!(encode_injury(InjuryState::LightlyWounded), 1);
+        assert_eq!(encode_injury(InjuryState::Incapacitated), 2);
+        assert_eq!(encode_injury(InjuryState::Killed), 3);
 
         assert_eq!(encode_morale(None, false), 0);
         assert_eq!(encode_morale(Some(MoraleStateKind::Steady), false), 1);
@@ -333,6 +376,7 @@ mod tests {
             groups: vec![],
             loadouts: vec![],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
             units: vec![
@@ -344,6 +388,7 @@ mod tests {
                     doctrine: doctrine.clone(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 2,
@@ -353,6 +398,7 @@ mod tests {
                     doctrine,
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 },
             ],
         };
@@ -373,13 +419,90 @@ mod tests {
         assert_eq!(all_bytes[71], 3 | COMPACT_MORALE_PRONE);
         assert_eq!(all_bytes[COMPACT_UNIT_BYTES + 71], 1);
 
-        // Faction 0 viewer sees its own morale/stance byte, but enemy byte 71 is zeroed.
+        // Faction 0 viewer sees its own morale/stance/wound byte, but enemy byte 71 is zeroed.
+        {
+            let w = battle.units_mut_for_test()[0]
+                .vitals
+                .wounds
+                .as_mut()
+                .expect("1914 unit has wounds");
+            w.injury = InjuryState::LightlyWounded;
+            w.bleeding_rate = 0.5;
+        }
         let mut viewer_bytes = Vec::new();
         let written = battle
             .write_compact_units_for_viewer(&Viewer::Faction { faction_id: 0 }, &mut viewer_bytes);
         assert_eq!(written, 2);
-        assert_eq!(viewer_bytes[71], 3 | COMPACT_MORALE_PRONE);
+        let expected_own =
+            3 | COMPACT_MORALE_PRONE | (1 << COMPACT_INJURY_SHIFT) | COMPACT_WOUND_BLEEDING;
+        assert_eq!(viewer_bytes[71], expected_own);
         assert_eq!(viewer_bytes[COMPACT_UNIT_BYTES + 71], 0);
+    }
+
+    #[test]
+    fn compact_encoding_sets_crewing_mount_bit_and_hides_it_from_hostiles() {
+        let mut doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
+        doctrine.mission = Some(Mission::Hold);
+        let scenario = Scenario {
+            map: ArenaMap::flat(16, 8),
+            seed: 9,
+            factions: default_factions(),
+            groups: vec![],
+            loadouts: vec![],
+            objective_zones: vec![],
+            emplaced_weapons: vec![EmplacedWeaponPlacement {
+                id: 1,
+                definition_id: "mg-08".into(),
+                position: Point { x: 3.5, y: 2.5 },
+                facing_rad: 0.0,
+                initial_state: MountStateKind::Emplaced,
+                initial_faction: Some(0),
+                ammo_rounds: 0,
+                assigned_group: None,
+            }],
+            officer_mode: None,
+            time_limit: Some(60.0),
+            units: vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "de-mg-crew-1914".into(),
+                    position: Point { x: 3.5, y: 2.5 },
+                    doctrine: doctrine.clone(),
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "fr-infantry-1914".into(),
+                    position: Point { x: 7.5, y: 2.5 },
+                    doctrine,
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+            ],
+        };
+        let mut battle = Battle::new(scenario).unwrap();
+        battle.step();
+        let mut all_bytes = Vec::new();
+        battle.write_compact_units(&mut all_bytes);
+        assert_ne!(
+            all_bytes[71] & COMPACT_CREWING_MOUNT,
+            0,
+            "omniscient compact byte must mark seated gunner with COMPACT_CREWING_MOUNT"
+        );
+        let mut own_bytes = Vec::new();
+        battle.write_compact_units_for_viewer(&Viewer::Faction { faction_id: 0 }, &mut own_bytes);
+        assert_ne!(own_bytes[71] & COMPACT_CREWING_MOUNT, 0);
+        let mut hostile_bytes = Vec::new();
+        let written = battle
+            .write_compact_units_for_viewer(&Viewer::Faction { faction_id: 1 }, &mut hostile_bytes);
+        assert_eq!(written, 2);
+        // Unit 1 is hostile to viewer faction 1 -> private byte 71 must be zeroed.
+        assert_eq!(hostile_bytes[71], 0);
     }
 
     #[test]
@@ -393,6 +516,7 @@ mod tests {
                 groups: vec![],
                 loadouts: vec![],
                 objective_zones: vec![],
+                emplaced_weapons: vec![],
                 officer_mode: None,
                 time_limit: Some(60.0),
                 units: vec![
@@ -404,6 +528,7 @@ mod tests {
                         doctrine: doctrine.clone(),
                         group: None,
                         loadout: None,
+                        ..Default::default()
                     },
                     UnitPlacement {
                         id: b_id,
@@ -413,6 +538,7 @@ mod tests {
                         doctrine: doctrine.clone(),
                         group: None,
                         loadout: None,
+                        ..Default::default()
                     },
                 ],
             };

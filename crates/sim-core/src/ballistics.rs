@@ -21,6 +21,8 @@ pub(crate) struct ShotTrace {
     pub impact: Point,
     pub kind: ImpactKind,
     pub hit_unit_idx: Option<usize>,
+    /// Impact height above ground on the struck soldier cylinder (ADR 0023 §3).
+    pub hit_height_above_ground: Option<f64>,
     /// Point `0.05 m` back along the round's path from the impact, and its height above ground,
     /// used to test whether a nearby soldier is on the shooter's side of what stopped the round.
     pub approach: Point,
@@ -335,10 +337,33 @@ pub(crate) fn trace_shot(
     rng: &mut u64,
     near_misses: &mut Vec<NearMiss>,
 ) -> ShotTrace {
+    let muzzle_height = units[params.shooter_idx].def.muzzle_height;
+    trace_shot_from_muzzle(
+        units,
+        spatial,
+        terrain,
+        params,
+        muzzle_height,
+        rng,
+        near_misses,
+    )
+}
+
+/// Like `trace_shot`, but traces from an explicit `muzzle_height` above shooter ground (used by
+/// emplaced crew-served mounts whose sled/tripod height differs from standing infantry; ADR 0022).
+pub(crate) fn trace_shot_from_muzzle(
+    units: &[Unit],
+    spatial: &SpatialGrid,
+    terrain: Terrain<'_>,
+    params: ShotParams,
+    muzzle_height: f64,
+    rng: &mut u64,
+    near_misses: &mut Vec<NearMiss>,
+) -> ShotTrace {
     near_misses.clear();
     let shooter = &units[params.shooter_idx];
     let a = shooter.nav.position;
-    let z0 = terrain.cache.ground_height(terrain.map, a) + shooter.def.muzzle_height;
+    let z0 = terrain.cache.ground_height(terrain.map, a) + muzzle_height;
     let aim_z = terrain.cache.ground_height(terrain.map, params.aim_pos) + params.aim_height;
 
     let vx = params.aim_pos.x - a.x;
@@ -376,6 +401,7 @@ pub(crate) fn trace_shot(
             impact: a,
             kind: ImpactKind::MaxRange,
             hit_unit_idx: None,
+            hit_height_above_ground: None,
             approach: a,
             approach_height: shooter.def.muzzle_height,
         };
@@ -474,14 +500,22 @@ pub(crate) fn trace_shot(
         }
     }
 
+    let impact = map::point(a, b, best_t);
+    let hit_height_above_ground = best_unit.map(|idx| {
+        (ray.z0 + ray.dz_total * best_t)
+            - terrain
+                .cache
+                .ground_height(terrain.map, units[idx].nav.position)
+    });
     let t_back = (best_t - 0.05 / s_max).max(0.0);
     let approach = map::point(a, b, t_back);
     let approach_height =
         ray.z0 + ray.dz_total * t_back - terrain.cache.ground_height(terrain.map, approach);
     ShotTrace {
-        impact: map::point(a, b, best_t),
+        impact,
         kind: best_kind,
         hit_unit_idx: best_unit,
+        hit_height_above_ground,
         approach,
         approach_height,
     }

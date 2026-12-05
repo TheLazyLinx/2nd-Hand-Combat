@@ -71,6 +71,58 @@ pub(crate) fn catalog() -> BTreeMap<String, ItemUseProperties> {
     result
 }
 
+/// Selects a grenade target index and item when the unit's `GrenadeDoctrine` allows throwing
+/// safely without endangering any ally within `BLAST_RADIUS + safety_margin`.
+pub(crate) fn select_grenade_target(
+    u: &Unit,
+    units: &[Unit],
+    spatial: &SpatialGrid,
+    terrain: Terrain<'_>,
+    observed: &[crate::perception::Sighting],
+) -> Option<(ItemId, usize)> {
+    let grenade = &u.doctrine.grenades;
+    if grenade.policy == GrenadePolicy::Never
+        || (grenade.policy == GrenadePolicy::EmptyRifleOnly && u.has_weapon_ammo())
+    {
+        return None;
+    }
+    let item = u.inventory.find_usable_category(ItemCategory::Grenade)?;
+    let safe_radius = BLAST_RADIUS + grenade.safety_margin;
+    for &s in observed {
+        if !s.fresh {
+            continue;
+        }
+        let j = s.index;
+        let target = units[j].nav.position;
+        if u.nav.position.distance(target) > grenade.max_distance
+            || !crate::map::clear_t(terrain, u.nav.position, target, u.def, units[j].def)
+            || spatial.any_ally_in_radius(target, safe_radius, u.placement.faction, |ally| {
+                !is_hostile(ally.faction, u.placement.faction)
+                    && ally.position.distance(target) <= safe_radius
+            })
+        {
+            continue;
+        }
+        let affected = observed
+            .iter()
+            .filter(|k| {
+                k.fresh
+                    && units[k.index].nav.position.distance(target) <= BLAST_RADIUS
+                    && ballistics::blast_reaches(
+                        terrain,
+                        target,
+                        units[k.index].nav.position,
+                        units[k.index].def,
+                    )
+            })
+            .count();
+        if grenade.policy != GrenadePolicy::Clusters || affected >= grenade.min_enemies as usize {
+            return Some((item, j));
+        }
+    }
+    None
+}
+
 /// Executes a thrown grenade: consumes the item, applies cooldown & reveal, samples dispersed
 /// landing, accumulates blast damage and suppression, and records a `Blast` impact event.
 #[allow(clippy::too_many_arguments)]
@@ -86,7 +138,7 @@ pub(crate) fn execute_grenade(
     tick: u32,
     pads: SuppressionPads,
     suppression_scratch: &mut Vec<(usize, f64)>,
-    damage: &mut [f64],
+    hits: &mut Vec<crate::wounds::IncomingHit>,
     impacts: &mut Vec<ImpactEvent>,
 ) {
     let aim_pos = units[target_idx].nav.position;
@@ -124,7 +176,12 @@ pub(crate) fn execute_grenade(
         if victim.position.distance(landing) <= BLAST_RADIUS
             && ballistics::blast_reaches(terrain, landing, victim.position, units[v_idx].def)
         {
-            damage[v_idx] += GRENADE_DAMAGE;
+            hits.push(crate::wounds::IncomingHit {
+                target_idx: v_idx,
+                damage: GRENADE_DAMAGE,
+                source: crate::wounds::HitSource::Blast,
+                hit_height_above_ground: None,
+            });
             if !is_hostile(shooter_faction, victim.faction) {
                 friendly_fire = true;
             }

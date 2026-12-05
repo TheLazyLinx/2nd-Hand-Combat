@@ -13,6 +13,7 @@ fn infantry(id: u32, faction: u32, pos: Point) -> Unit {
         doctrine: catalog().default_doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     u.combat.behavior = Behavior::Defending;
     u

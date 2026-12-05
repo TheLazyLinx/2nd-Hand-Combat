@@ -62,6 +62,7 @@ fn place(id: u32, faction: u32, x: f64, y: f64, doctrine: Doctrine) -> UnitPlace
         doctrine: doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -78,6 +79,7 @@ fn engagement_scenario(seed: u32, engagement_distance: f64) -> Scenario {
         loadouts: vec![],
         units: vec![place(1, 0, 10.5, 6.5, d0), place(2, 1, 230.5, 6.5, d1)],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }
@@ -125,6 +127,7 @@ fn position_scenario(seed: u32, pref: PositionPreference) -> Scenario {
             place(4, 1, 165.5, 16.5, d1),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }
@@ -169,6 +172,7 @@ fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
             place(4, 1, 46.5, 15.5, d1),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }
@@ -227,6 +231,7 @@ fn grenade_scenario(seed: u32, policy: GrenadePolicy) -> Scenario {
             place_grenadier(5, 1, 10.2, 5.0, d1),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }
@@ -277,6 +282,7 @@ fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
             place(4, 1, 64.5, 12.5, d1),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }
@@ -318,6 +324,7 @@ fn fallback_scenario(seed: u32, fallback_hp: f64) -> Scenario {
             place(4, 1, 76.5, 12.5, d1),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }
@@ -349,6 +356,7 @@ fn fire_on_move_scenario(seed: u32, fire_while_moving: bool) -> Scenario {
             place(4, 1, 80.5, 10.5, d1),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     }

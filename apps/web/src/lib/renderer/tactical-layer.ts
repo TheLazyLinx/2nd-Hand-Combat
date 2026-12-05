@@ -11,6 +11,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { factionColor } from '../factions';
 import type {
+  EmplacedWeaponSnapshot,
   GroupSnapshot,
   ObjectiveZoneDefinition,
   ObjectiveZoneSnapshot,
@@ -22,6 +23,10 @@ const NEUTRAL_OBJECTIVE_COLOR = 0xc8a44d;
 const CONTESTED_COLOR = 0xe06d38;
 const REORG_COLOR = 0xe0a243;
 const VOLLEY_COLOR = 0xffe07a;
+const JAMMED_COLOR = 0xd94436;
+const OVERHEAT_COLOR = 0xe87b2e;
+const RELOAD_COLOR = 0x6ba7d6;
+const MG_ARC_RADIUS_M = 16;
 const MAX_TETHER_METRES = 80;
 
 export interface RenderedUnitPos {
@@ -39,6 +44,7 @@ export class TacticalLayer {
   private lastScenario: Scenario | null = null;
   private lastObjectives: readonly ObjectiveZoneSnapshot[] = [];
   private lastGroups: readonly GroupSnapshot[] = [];
+  private lastMounts: readonly EmplacedWeaponSnapshot[] | null = null;
   private membersByGroup = new Map<number, number[]>();
   private factionByGroup = new Map<number, number>();
   private lastUnitLookup: ((id: number) => RenderedUnitPos | undefined) | null = null;
@@ -74,6 +80,7 @@ export class TacticalLayer {
     this.lastScenario = null;
     this.lastObjectives = [];
     this.lastGroups = [];
+    this.lastMounts = null;
     this.membersByGroup.clear();
     this.factionByGroup.clear();
     this.lastUnitLookup = null;
@@ -82,6 +89,7 @@ export class TacticalLayer {
     this.mapView.host.dataset.renderedObjectives = '0';
     this.mapView.host.dataset.renderedGroupLinks = '0';
     this.mapView.host.dataset.renderedFormationCues = '0';
+    this.mapView.host.dataset.renderedMounts = '0';
   }
 
   update(
@@ -89,6 +97,7 @@ export class TacticalLayer {
     objectives: readonly ObjectiveZoneSnapshot[],
     groups: readonly GroupSnapshot[],
     unitLookup: (id: number) => RenderedUnitPos | undefined,
+    mounts: readonly EmplacedWeaponSnapshot[] | null = null,
   ) {
     if (this.lastScenario !== scenario) {
       this.membersByGroup.clear();
@@ -109,6 +118,7 @@ export class TacticalLayer {
     this.lastScenario = scenario;
     this.lastObjectives = objectives;
     this.lastGroups = groups;
+    this.lastMounts = mounts;
     this.lastUnitLookup = unitLookup;
     this.redraw();
   }
@@ -120,15 +130,18 @@ export class TacticalLayer {
       this.mapView.host.dataset.renderedObjectives = '0';
       this.mapView.host.dataset.renderedGroupLinks = '0';
       this.mapView.host.dataset.renderedFormationCues = '0';
+      this.mapView.host.dataset.renderedMounts = '0';
       return;
     }
 
     const renderedObjectives = this.drawObjectives(this.lastScenario);
     const { links, cues } = this.drawGroupCues(this.lastScenario);
+    const renderedMounts = this.drawEmplacedWeapons(this.lastScenario);
 
     this.mapView.host.dataset.renderedObjectives = String(renderedObjectives);
     this.mapView.host.dataset.renderedGroupLinks = String(links);
     this.mapView.host.dataset.renderedFormationCues = String(cues);
+    this.mapView.host.dataset.renderedMounts = String(renderedMounts);
   }
 
   private zoneCenter(zone: ObjectiveZoneDefinition): { x: number; y: number; topY: number } {
@@ -328,5 +341,125 @@ export class TacticalLayer {
     }
 
     return { links, cues };
+  }
+
+  private drawEmplacedWeapons(scenario: Scenario): number {
+    const liveMounts: readonly EmplacedWeaponSnapshot[] =
+      this.lastMounts !== null
+        ? this.lastMounts
+        : (scenario.emplacedWeapons ?? []).map((p) => ({
+            id: p.id,
+            definitionId: p.definitionId,
+            position: p.position,
+            facingRad: p.facingRad,
+            traverseHalfArcRad:
+              p.definitionId === 'st-etienne-1907' ? (30 * Math.PI) / 180 : (25 * Math.PI) / 180,
+            state: p.initialState,
+            faction: p.initialFaction ?? null,
+            assignedGroup: p.assignedGroup ?? null,
+            gunnerId: null,
+            loaderId: null,
+            crewIds: [],
+            loadedRounds: p.ammoRounds,
+            reserveRounds: 0,
+            heat: 0,
+            jammed: false,
+            overheated: false,
+            clearingJam: false,
+            reloading: false,
+            shotsFired: 0,
+          }));
+    if (liveMounts.length === 0) return 0;
+
+    let rendered = 0;
+    for (const mount of liveMounts) {
+      const { x, y } = mount.position;
+      if (!this.mapView.inView(x, y)) continue;
+      const color =
+        mount.faction !== null ? factionColor(scenario.factions, mount.faction) : 0x777368;
+      const fx = Math.cos(mount.facingRad);
+      const fy = Math.sin(mount.facingRad);
+      const lx = -fy;
+      const ly = fx;
+
+      // Subtle traverse fire-lane wedge while emplaced.
+      if (mount.state === 'emplaced') {
+        const a0 = mount.facingRad - mount.traverseHalfArcRad;
+        const a1 = mount.facingRad + mount.traverseHalfArcRad;
+        this.graphics
+          .moveTo(x, y)
+          .lineTo(x + Math.cos(a0) * MG_ARC_RADIUS_M, y + Math.sin(a0) * MG_ARC_RADIUS_M)
+          .arc(x, y, MG_ARC_RADIUS_M, a0, a1)
+          .lineTo(x, y)
+          .fill({ color, alpha: 0.06 })
+          .stroke({ color, width: 0.08, alpha: 0.35 });
+      }
+
+      // Crew-to-mount tether links.
+      if (this.lastUnitLookup) {
+        for (const uid of mount.crewIds) {
+          const crew = this.lastUnitLookup(uid);
+          if (!crew || crew.dead || crew.hiddenByFog) continue;
+          this.graphics
+            .moveTo(x, y)
+            .lineTo(crew.x, crew.y)
+            .stroke({ color, width: 0.08, alpha: 0.45 });
+        }
+      }
+
+      // Procedural mount body: sled (MG 08) vs tripod (St-Etienne) vs packed bundle.
+      if (mount.state === 'packed') {
+        this.graphics
+          .rect(x - 0.32, y - 0.22, 0.64, 0.44)
+          .fill({ color: 0x3b3e34, alpha: 0.9 })
+          .stroke({ color, width: 0.09, alpha: 0.95 });
+      } else {
+        if (mount.definitionId === 'st-etienne-1907') {
+          for (const legAngle of [
+            mount.facingRad + Math.PI,
+            mount.facingRad + 2.2,
+            mount.facingRad - 2.2,
+          ]) {
+            this.graphics
+              .moveTo(x, y)
+              .lineTo(x + Math.cos(legAngle) * 0.55, y + Math.sin(legAngle) * 0.55)
+              .stroke({ color: 0x2d3128, width: 0.09, alpha: 0.9 });
+          }
+        } else {
+          this.graphics
+            .moveTo(x - fx * 0.45 + lx * 0.3, y - fy * 0.45 + ly * 0.3)
+            .lineTo(x + fx * 0.35 + lx * 0.3, y + fy * 0.35 + ly * 0.3)
+            .moveTo(x - fx * 0.45 - lx * 0.3, y - fy * 0.45 - ly * 0.3)
+            .lineTo(x + fx * 0.35 - lx * 0.3, y + fy * 0.35 - ly * 0.3)
+            .stroke({ color: 0x2d3128, width: 0.1, alpha: 0.95 });
+        }
+        // Receiver & barrel along facing vector.
+        this.graphics
+          .moveTo(x - fx * 0.3, y - fy * 0.3)
+          .lineTo(x + fx * 0.95, y + fy * 0.95)
+          .stroke({ color: 0x1e201b, width: 0.16, alpha: 0.95 })
+          .circle(x, y, 0.24)
+          .fill({ color, alpha: 0.95 });
+      }
+
+      // Live status ring: jammed > overheated > pivoting/packing/settingUp > reloading.
+      if (mount.jammed) {
+        this.graphics.circle(x, y, 0.72).stroke({ color: JAMMED_COLOR, width: 0.12, alpha: 0.95 });
+      } else if (mount.overheated || (mount.heat !== null && mount.heat >= 70)) {
+        this.graphics
+          .circle(x, y, 0.7)
+          .stroke({ color: OVERHEAT_COLOR, width: 0.1, alpha: mount.overheated ? 0.95 : 0.65 });
+      } else if (
+        mount.state === 'pivoting' ||
+        mount.state === 'packing' ||
+        mount.state === 'settingUp'
+      ) {
+        this.graphics.circle(x, y, 0.68).stroke({ color: REORG_COLOR, width: 0.1, alpha: 0.9 });
+      } else if (mount.reloading) {
+        this.graphics.circle(x, y, 0.65).stroke({ color: RELOAD_COLOR, width: 0.09, alpha: 0.85 });
+      }
+      rendered++;
+    }
+    return rendered;
   }
 }

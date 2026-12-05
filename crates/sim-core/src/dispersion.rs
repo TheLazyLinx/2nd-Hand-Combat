@@ -47,6 +47,8 @@ pub(crate) struct ShooterModifiers {
     pub morale: f64,
     /// Equipment penalty such as a fixed bayonet (ADR 0015); `1.0` otherwise.
     pub equipment: f64,
+    /// Wound and combat-fitness dispersion penalty (ADR 0023); `1.0` otherwise.
+    pub wounds: f64,
 }
 
 impl ShooterModifiers {
@@ -59,13 +61,19 @@ impl ShooterModifiers {
             suppression: 1.0,
             morale: 1.0,
             equipment: 1.0,
+            wounds: 1.0,
         }
     }
 
     #[inline]
     pub(crate) fn product(self) -> f64 {
-        // Trailing `* equipment` is exactly `* 1.0` without a fixed bayonet (legacy-identical).
-        self.moving * self.stance * self.fatigue * self.suppression * self.morale * self.equipment
+        self.moving
+            * self.stance
+            * self.fatigue
+            * self.suppression
+            * self.morale
+            * self.equipment
+            * self.wounds
     }
 }
 

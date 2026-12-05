@@ -8,7 +8,7 @@
 //! - Stores delivered reports with `COMMANDER_REPORT_RETENTION_SECONDS` (90 s) separately from
 //!   soldiers' 10 s tactical memory so 150 m (~50 s) messengers arrive unexpired.
 
-use super::transport;
+use super::{compliance::DelayedEventQueue, transport};
 use crate::{
     definitions::STEP, morale::noise, objectives::ObjectiveSystem, terrain::Terrain, types::*,
     unit::Unit,
@@ -64,6 +64,8 @@ pub(crate) struct CommanderIntel {
     delivered_contacts: BTreeMap<u32, DeliveredContactReport>,
     pending_objectives: Vec<PendingObjectiveReport>,
     delivered_objective_owners: Vec<(u32, Option<u32>)>,
+    contingencies: DelayedEventQueue<ContingencyEvent>,
+    compliance: DelayedEventQueue<ComplianceEvent>,
 }
 
 impl CommanderIntel {
@@ -98,6 +100,8 @@ impl CommanderIntel {
             delivered_contacts: BTreeMap::new(),
             pending_objectives: Vec::new(),
             delivered_objective_owners,
+            contingencies: DelayedEventQueue::default(),
+            compliance: DelayedEventQueue::default(),
         }
     }
 
@@ -168,6 +172,8 @@ impl CommanderIntel {
             }
         }
         self.pending_objectives.truncate(keep_obj);
+        self.contingencies.flush(tick);
+        self.compliance.flush(tick);
 
         let Some(cmd_idx) = commander_idx else {
             return;
@@ -305,5 +311,37 @@ impl CommanderIntel {
         {
             *known = owner;
         }
+    }
+
+    pub(crate) fn queue_contingency_report(
+        &mut self,
+        event: ContingencyEvent,
+        sender: Option<&Unit>,
+        commander: Option<&Unit>,
+        terrain: Terrain<'_>,
+        tick: u32,
+    ) {
+        self.contingencies
+            .push(event, sender, commander, terrain, tick);
+    }
+
+    pub(crate) fn queue_compliance_report(
+        &mut self,
+        event: ComplianceEvent,
+        sender: Option<&Unit>,
+        commander: Option<&Unit>,
+        terrain: Terrain<'_>,
+        tick: u32,
+    ) {
+        self.compliance
+            .push(event, sender, commander, terrain, tick);
+    }
+
+    pub(crate) fn delivered_contingencies(&self) -> &[ContingencyEvent] {
+        self.contingencies.delivered()
+    }
+
+    pub(crate) fn delivered_compliance(&self) -> &[ComplianceEvent] {
+        self.compliance.delivered()
     }
 }

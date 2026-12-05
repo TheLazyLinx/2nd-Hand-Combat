@@ -349,6 +349,7 @@ mod tests {
             doctrine: catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         if !alive {
             u.vitals.hp = 0.0;

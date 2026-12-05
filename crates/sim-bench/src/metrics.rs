@@ -98,6 +98,7 @@ fn behavior_key(behavior: &Behavior) -> &'static str {
         Behavior::Fled => "fled",
         Behavior::Charging => "charging",
         Behavior::Melee => "melee",
+        Behavior::Incapacitated => "incapacitated",
     }
 }
 
@@ -205,7 +206,7 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
             }
             prev_shots.insert(u.id, u.shots_fired);
 
-            if u.hp > 0.0 {
+            if u.hp > 0.0 && u.behavior != Behavior::Incapacitated {
                 fm.living_unit_ticks += 1;
                 *fm.behavior_ticks
                     .entry(behavior_key(&u.behavior).into())
@@ -230,7 +231,7 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
     let final_snap = battle.snapshot();
     for fm in &mut factions {
         for u in final_snap.units.iter().filter(|u| u.faction == fm.faction) {
-            if u.hp > 0.0 {
+            if u.hp > 0.0 && u.behavior != Behavior::Incapacitated {
                 fm.survivors += 1;
             } else {
                 fm.casualties += 1;
