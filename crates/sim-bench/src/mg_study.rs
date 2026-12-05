@@ -1,5 +1,5 @@
 //! Controlled heavy machine gun study (ADR 0022, Sprint F Phase 29): compares the water-cooled
-//! German **MG 08** (*Schlitten 08*, 250-rd belts) against the air-cooled French **St-Ã‰tienne
+//! German **MG 08** (*Schlitten 08*, 250-rd belts) against the air-cooled French **St-Étienne
 //! Mle 1907** (tripod, 24-rd strips) across identical trained/untrained/solo/2-man crew profiles
 //! firing on advancing open-field infantry and sustained beaten zones.
 

@@ -17,8 +17,8 @@
 //! - `64..68`: `needs_factor: f32`
 //! - `68`:     `behavior: u8` (`0..=13`)
 //! - `69`:     `surface: u8` (`0..=4`)
-//! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage, bit 4 has_target)
-//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone; bits 4-5 `InjuryState`; bit 6 bleeding; bit 7 reserved)
+//! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage, bit 4 has_target, bit 5 kneeling (`0` when private))
+//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone; bits 4-5 `InjuryState`; bit 6 bleeding; bit 7 crewing a mount)
 
 use crate::{
     map,
@@ -34,6 +34,8 @@ pub const COMPACT_FLAG_HAS_PROTECTION: u8 = 1 << 1;
 pub const COMPACT_FLAG_NUTRITION_SHORTAGE: u8 = 1 << 2;
 pub const COMPACT_FLAG_HYDRATION_SHORTAGE: u8 = 1 << 3;
 pub const COMPACT_FLAG_HAS_TARGET: u8 = 1 << 4;
+/// Kneeling fire posture (ADR 0025); private like the prone bit in byte 71.
+pub const COMPACT_FLAG_KNEELING: u8 = 1 << 5;
 
 #[inline]
 pub const fn encode_behavior(behavior: &Behavior) -> u8 {
@@ -176,6 +178,13 @@ pub(crate) fn write_units(
         if target_opt.is_some() {
             flags |= COMPACT_FLAG_HAS_TARGET;
         }
+        if !hide_private
+            && u.morale
+                .as_ref()
+                .is_some_and(|m| m.stance == Stance::Kneeling)
+        {
+            flags |= COMPACT_FLAG_KNEELING;
+        }
         let target_id = target_opt.unwrap_or(0);
 
         out.extend_from_slice(&u.nav.position.x.to_le_bytes());
@@ -283,6 +292,10 @@ mod tests {
         // Inventory starts at version 1 and loads 8 rifle rounds into the tube magazine at start.
         assert_eq!(initial_inv.0, 9);
         assert!(battle.unit_inventory_if_changed(1, initial_inv.0).is_none());
+        assert_eq!(
+            battle.unit_inventory_if_changed(2, 0).map(|(v, _)| v),
+            Some(initial_inv.0)
+        );
 
         for _ in 0..25 {
             battle.step();
@@ -328,20 +341,21 @@ mod tests {
             );
         }
 
-        // After firing shots, a firing unit's inventory version must advance and match snapshot.
-        let shooter = full
-            .units
-            .iter()
-            .find(|u| u.shots_fired > 0)
-            .expect("at least one unit fired during combat");
-        let updated = battle
-            .unit_inventory_if_changed(shooter.id, initial_inv.0)
-            .expect("inventory changed after combat");
-        assert!(updated.0 > initial_inv.0);
-        assert_eq!(updated.1, shooter.inventory);
-        assert!(battle
-            .unit_inventory_if_changed(shooter.id, updated.0)
-            .is_none());
+        // After firing shots, every firing unit's inventory version must advance from its
+        // battle-start version (all units start identically at 9) and match the snapshot.
+        let mut shooters = 0;
+        for shooter in full.units.iter().filter(|u| u.shots_fired > 0) {
+            shooters += 1;
+            let updated = battle
+                .unit_inventory_if_changed(shooter.id, initial_inv.0)
+                .expect("a firing unit's inventory changes");
+            assert!(updated.0 > initial_inv.0);
+            assert_eq!(updated.1, shooter.inventory);
+            assert!(battle
+                .unit_inventory_if_changed(shooter.id, updated.0)
+                .is_none());
+        }
+        assert!(shooters > 0, "at least one unit fired during combat");
     }
 
     #[test]

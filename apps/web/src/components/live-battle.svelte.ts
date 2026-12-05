@@ -1,0 +1,349 @@
+/**
+ * Live battle controller shared by Skirmish and Officer Mode (Svelte 5 runes): the Battlefield
+ * and simulation Worker lifecycle, Worker replies (catalog, live frames, inspected-soldier
+ * updates, run state, result), revision-guarded setup analysis, validated start, reset, pause,
+ * playback speed, pause-on-contact, viewer switching and order dispatch. Screens keep their own
+ * setup state and pass scenarios in; Rust validates every scenario and order.
+ * Invariant: replies and async results from a closed session (`generation`) or a superseded
+ * analysis (`analysisRevision`) are ignored, so a fast screen change never applies stale data.
+ */
+import { tick } from 'svelte';
+import { Battlefield } from '../lib/battlefield';
+import { BattleClient } from '../lib/client';
+import type { LiveFrame } from '../lib/compact-snapshot';
+import { compactFrameFromMessage } from '../lib/live-frame';
+import { listScenarios, type SavedScenario } from '../lib/scenario-library';
+import type {
+  BattleResult,
+  Catalog,
+  InventorySnapshot,
+  OrderInput,
+  PlaybackSpeed,
+  Scenario,
+  ScenarioAnalysis,
+  UnitContactsUpdate,
+  Viewer,
+  WorkerReply,
+} from '../lib/types';
+
+export type BattlePhase = 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
+
+export interface LiveBattleOptions {
+  /** The catalog arrived: build the initial setup scenario. */
+  onReady: (catalog: Catalog) => void;
+  onMapClick: (x: number, y: number) => void;
+  /** Map hover in cell coordinates, when the screen shows terrain under the cursor. */
+  onHover?: (x: number, y: number) => void;
+  /** A new live frame arrived (e.g. to drop a selection that left the frame). */
+  onFrame?: (frame: LiveFrame) => void;
+  /** Keep the battle paused while the browser tab is hidden. */
+  pauseWhenHidden?: boolean;
+  /** Report Worker errors during a battle as order errors instead of failing the screen. */
+  liveErrorsAsOrderErrors?: boolean;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class LiveBattle {
+  catalog = $state.raw<Catalog | null>(null);
+  saved = $state.raw<SavedScenario[]>([]);
+  analysis = $state.raw<ScenarioAnalysis | null>(null);
+  /** The validated scenario of the current battle, restored by `reset`. */
+  starting = $state.raw<Scenario | null>(null);
+  snapshot = $state.raw<LiveFrame | null>(null);
+  inspectedInventory = $state.raw<{ unitId: number; inventory: InventorySnapshot } | null>(null);
+  inspectedContacts = $state.raw<UnitContactsUpdate | null>(null);
+  result = $state.raw<BattleResult | null>(null);
+  phase = $state<BattlePhase>('loading');
+  error = $state('');
+  orderError = $state('');
+  orderNotice = $state('');
+  busy = $state(false);
+  behindRealTime = $state(false);
+  playbackSpeed = $state<PlaybackSpeed>(1);
+  pauseOnContact = $state(false);
+  autoPausedReason = $state<'contact' | null>(null);
+  client = $state.raw<BattleClient | null>(null);
+  battlefield = $state.raw<Battlefield | null>(null);
+
+  readonly officer = $derived(this.snapshot?.officer ?? null);
+  /** A battle exists and accepts orders. */
+  readonly live = $derived(this.phase === 'running' || this.phase === 'paused');
+
+  private generationId = 0;
+  private analysisRevision = 0;
+  private analyzed: Scenario | null = null;
+
+  constructor(private readonly options: LiveBattleOptions) {}
+
+  /** Session token: changes whenever the screen closes or reopens. */
+  get generation() {
+    return this.generationId;
+  }
+
+  /** Creates the Battlefield in `host` (after the DOM settles) and starts a Worker. */
+  async open(host: () => HTMLElement | undefined) {
+    this.close();
+    this.phase = 'loading';
+    this.error = '';
+    const current = ++this.generationId;
+    await tick();
+    const element = host();
+    if (current !== this.generationId || !element) return;
+    try {
+      const field = new Battlefield(
+        element,
+        (x, y) => this.options.onMapClick(x, y),
+        (x, y) => this.options.onHover?.(x, y),
+      );
+      await field.init();
+      if (current !== this.generationId) {
+        field.destroy();
+        return;
+      }
+      this.battlefield = field;
+      const client = new BattleClient((reply) => this.receive(reply));
+      this.client = client;
+      client.initialize();
+    } catch (e) {
+      if (current === this.generationId) {
+        this.error = message(e);
+        this.phase = 'error';
+      }
+    }
+  }
+
+  /** Disposes the Worker and Battlefield and clears all battle state. */
+  close() {
+    this.generationId++;
+    this.analysisRevision++;
+    this.analyzed = null;
+    this.client?.dispose();
+    this.client = null;
+    this.battlefield?.destroy();
+    this.battlefield = null;
+    this.catalog = null;
+    this.analysis = null;
+    this.starting = null;
+    this.clearLive();
+    this.busy = false;
+  }
+
+  private clearLive() {
+    this.snapshot = null;
+    this.inspectedInventory = null;
+    this.inspectedContacts = null;
+    this.result = null;
+    this.behindRealTime = false;
+    this.autoPausedReason = null;
+  }
+
+  /** Analyzes `scenario` once per distinct object; only the latest reply is kept. */
+  analyze(scenario: Scenario) {
+    const client = this.client;
+    if (!client || scenario === this.analyzed) return;
+    this.analyzed = scenario;
+    const rev = ++this.analysisRevision;
+    this.analysis = null;
+    client
+      .analyze(scenario, rev)
+      .then((res) => {
+        if (rev !== this.analysisRevision) return;
+        this.analysis = res;
+        this.error = '';
+      })
+      .catch((e) => {
+        if (rev === this.analysisRevision) this.error = message(e);
+      });
+  }
+
+  /** One-off structural analysis (e.g. of a saved record) that supersedes setup analysis. */
+  checkStructure(candidate: Scenario): Promise<ScenarioAnalysis> {
+    if (!this.client) return Promise.reject(new Error('Simulation is not ready.'));
+    return this.client.analyze(candidate, ++this.analysisRevision);
+  }
+
+  private finish(result: BattleResult) {
+    this.result = result;
+    this.behindRealTime = false;
+    this.autoPausedReason = null;
+    this.phase = 'finished';
+  }
+
+  private receive(reply: WorkerReply) {
+    switch (reply.type) {
+      case 'ready': {
+        const catalog = reply.catalog;
+        this.catalog = catalog;
+        const current = this.generationId;
+        listScenarios(catalog)
+          .then((items) => {
+            if (current === this.generationId) this.saved = items;
+          })
+          .catch((e) => {
+            if (current === this.generationId) this.error = message(e);
+          });
+        this.clearLive();
+        this.options.onReady(catalog);
+        this.phase = 'setup';
+        this.error = '';
+        break;
+      }
+      case 'snapshot':
+        this.snapshot = reply.snapshot;
+        this.options.onFrame?.(reply.snapshot);
+        if (reply.snapshot.result) this.finish(reply.snapshot.result);
+        break;
+      case 'compactSnapshot': {
+        const frame = compactFrameFromMessage(reply);
+        this.snapshot = frame;
+        this.options.onFrame?.(frame);
+        if (reply.inspectedInventory) {
+          const { unitId, inventory } = reply.inspectedInventory;
+          this.inspectedInventory = { unitId, inventory };
+        }
+        if (reply.inspectedContacts) this.inspectedContacts = reply.inspectedContacts;
+        if (reply.result) this.finish(reply.result);
+        break;
+      }
+      case 'unitInventory':
+        this.inspectedInventory = {
+          unitId: reply.update.unitId,
+          inventory: reply.update.inventory,
+        };
+        break;
+      case 'unitContacts':
+        this.inspectedContacts = reply.update;
+        break;
+      case 'performance':
+        this.behindRealTime = reply.behindRealTime;
+        break;
+      case 'state':
+        if (reply.state !== 'running') this.behindRealTime = false;
+        this.autoPausedReason = reply.state === 'paused' ? (reply.reason ?? null) : null;
+        if (reply.state === 'running') this.runOrPauseIfHidden();
+        else if (reply.state === 'paused') this.phase = 'paused';
+        break;
+      case 'result':
+        this.finish(reply.result);
+        break;
+      case 'error':
+        if (this.live && this.options.liveErrorsAsOrderErrors) {
+          this.orderError = reply.message;
+        } else {
+          this.error = reply.message;
+          this.behindRealTime = false;
+          this.phase = 'error';
+        }
+        break;
+    }
+  }
+
+  private runOrPauseIfHidden() {
+    if (this.options.pauseWhenHidden && document.hidden) {
+      this.client?.pause();
+      this.phase = 'paused';
+    } else {
+      this.phase = 'running';
+    }
+  }
+
+  async issueOrder(order: OrderInput) {
+    if (!this.client || !this.live) return;
+    this.orderError = '';
+    try {
+      const seq = await this.client.issueOrder(order);
+      this.orderNotice = `Order #${seq} dispatched.`;
+    } catch (e) {
+      this.orderError = message(e);
+    }
+  }
+
+  /** Validates `candidate` in Rust and starts it; `true` once the battle is running or paused. */
+  async start(candidate: Scenario, viewer?: Viewer): Promise<boolean> {
+    const client = this.client;
+    if (!client || this.busy) return false;
+    const token = this.generationId;
+    this.busy = true;
+    this.error = '';
+    this.orderError = '';
+    this.orderNotice = '';
+    try {
+      const validation = await client.validate(candidate, true);
+      if (token !== this.generationId) return false;
+      if (!validation.valid) {
+        this.error = validation.issues.map((i) => i.message).join(' ');
+        return false;
+      }
+      this.starting = structuredClone(candidate);
+      this.clearLive();
+      // Without a viewer, WasmBattle::new binds Viewer::Commander to the active commander.
+      client.start(candidate, {
+        ...(viewer ? { viewer } : {}),
+        speed: this.playbackSpeed,
+        pauseOnContact: this.pauseOnContact,
+      });
+      this.runOrPauseIfHidden();
+      return true;
+    } catch (e) {
+      if (token === this.generationId) this.error = message(e);
+      return false;
+    } finally {
+      if (token === this.generationId) this.busy = false;
+    }
+  }
+
+  /** Stops the battle and returns a copy of its starting scenario for setup. */
+  reset(): Scenario | null {
+    if (!this.client || !this.starting) return null;
+    this.client.reset();
+    this.clearLive();
+    this.error = '';
+    this.orderError = '';
+    this.orderNotice = '';
+    this.phase = 'setup';
+    return structuredClone(this.starting);
+  }
+
+  pause() {
+    if (this.phase !== 'running') return;
+    this.autoPausedReason = null;
+    this.client?.pause();
+    this.phase = 'paused';
+  }
+
+  resume() {
+    if (this.phase !== 'paused') return;
+    this.autoPausedReason = null;
+    this.client?.resume();
+    this.phase = 'running';
+  }
+
+  endBattle() {
+    if (this.live) this.client?.stop();
+  }
+
+  changeSpeed(next: PlaybackSpeed) {
+    this.playbackSpeed = next;
+    if (this.live) this.client?.setSpeed(next);
+  }
+
+  togglePauseOnContact(enabled: boolean) {
+    this.pauseOnContact = enabled;
+    if (this.live) this.client?.setPauseOnContact(enabled);
+  }
+
+  /** Switches the fog-of-war viewer of a live or finished battle. */
+  setViewer(viewer: Viewer) {
+    if (!this.client || (!this.live && this.phase !== 'finished')) return;
+    this.inspectedInventory = null;
+    this.inspectedContacts = null;
+    this.client.setViewer(viewer);
+  }
+
+  /** Asks the Worker for the inspected soldier's details during a battle. */
+  inspect(unitId: number | null) {
+    if (this.client && this.phase !== 'setup' && this.phase !== 'loading' && this.phase !== 'error')
+      this.client.inspect(unitId);
+  }
+}

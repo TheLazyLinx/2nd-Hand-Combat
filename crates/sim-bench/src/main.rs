@@ -107,11 +107,17 @@ fn main() {
             {
                 Some("bois-le-comte") => sim_bench::report1914::ReportTarget::BoisLeComte,
                 Some("encounter") => sim_bench::report1914::ReportTarget::Encounter,
+                Some("la-ferte") => sim_bench::report1914::ReportTarget::LaFerte,
+                Some("chateau-bois") => sim_bench::report1914::ReportTarget::ChateauBois,
                 _ => sim_bench::report1914::ReportTarget::All,
             };
+            let variant = args
+                .windows(2)
+                .find(|w| w[0] == "--variant")
+                .map(|w| w[1].as_str());
             print!(
                 "{}",
-                sim_bench::report1914::format_report(&seeds, threads, target)
+                sim_bench::report1914::format_report(&seeds, threads, target, variant)
             );
         }
         "rifle-study" => {
@@ -154,7 +160,7 @@ fn main() {
         }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|all]\n  sim-bench rifle-study [--seeds N] [--threads N] [--volley]\n  sim-bench mg-study [--seeds N] [--threads N]"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|all] [--variant TEXT]\n  sim-bench rifle-study [--seeds N] [--threads N] [--volley]\n  sim-bench mg-study [--seeds N] [--threads N]"
             );
             std::process::exit(2);
         }

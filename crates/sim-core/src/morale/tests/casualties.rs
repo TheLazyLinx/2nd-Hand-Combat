@@ -1,4 +1,4 @@
-//! Thresholded casualty shock (ADR 0014 Â§4 amendment) with the 1914 French infantry spec: a
+//! Thresholded casualty shock (ADR 0014 §4 amendment) with the 1914 French infantry spec: a
 //! few losses in a full line cost little, a second tenth within seconds surges, losses spread
 //! over time stay light, sight notice stops at `casualty_notice_radius`, and a mass break is
 //! spread over the hesitation window.

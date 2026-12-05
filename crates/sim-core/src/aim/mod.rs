@@ -8,6 +8,7 @@
 //! - Friendly-fire safety and muzzle obstruction live in `safety.rs` and run before beaten-zone
 //!   fire commits.
 
+pub(crate) mod hold_fire;
 mod safety;
 
 #[cfg(test)]
@@ -118,7 +119,7 @@ pub(crate) fn select_fire_with_compliance(
     moving_multiplier: f64,
     can_attack_direct: bool,
     degraded_self_defense: bool,
-) -> (Option<AimTarget>, Option<WithholdReason>) {
+) -> (Option<AimTarget>, Option<(WithholdReason, AimTarget)>) {
     if !degraded_self_defense {
         if let Some((center, raw_radius)) = ctx.unit.combat.beaten_zone_order {
             let dist = ctx.unit.nav.position.distance(center);
@@ -132,7 +133,7 @@ pub(crate) fn select_fire_with_compliance(
             };
             return match check_beaten_zone(ctx, weapon, moving_multiplier, target) {
                 FireCompliance::Allow => (Some(target), None),
-                FireCompliance::Withhold(reason) => (None, Some(reason)),
+                FireCompliance::Withhold(reason) => (None, Some((reason, target))),
             };
         }
     }
@@ -171,22 +172,10 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Option<AimTarge
             break;
         }
         let revealed = ctx.tick < target.combat.revealed_until;
-        if !s.fresh {
-            let spot = u.def.spotting_range * target.def.conspicuity;
-            let live_dist = u.nav.position.distance(target.nav.position);
-            if live_dist > max_range
-                || live_dist > spot + 1e-6
-                || !map::detectable_t(
-                    ctx.terrain,
-                    u.nav.position,
-                    target.nav.position,
-                    u.def,
-                    target.def,
-                    revealed,
-                )
-            {
-                continue;
-            }
+        // A stale sighting must also be in range live. Its live detectability is checked below:
+        // `shot_aim_height_t` applies exactly `detectable_t` (range, sight line, spotting cost).
+        if !s.fresh && u.nav.position.distance(target.nav.position) > max_range {
+            continue;
         }
         if let Some(aim_height) = map::shot_aim_height_t(
             ctx.terrain,

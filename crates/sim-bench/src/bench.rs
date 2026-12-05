@@ -15,9 +15,9 @@ pub struct BenchConfig {
 pub const NATIVE_MEAN_BUDGET_MS: f64 = 2.5;
 pub const NATIVE_P99_BUDGET_MS: f64 = 10.0;
 pub const NATIVE_WORST_BUDGET_MS: f64 = 20.0;
-/// ADR 0016 Â§7 project-owner gate for the 80-soldier 384Ã—256 1914 fixture (accepted 29 Nov 2026).
+/// ADR 0016 §7 project-owner gate for the 80-soldier 384×256 1914 fixture (accepted 29 Nov 2026).
 pub const SCALE_1914_WORST_GATE_MS: f64 = 40.0;
-/// ADR 0001 / ADR 0016 Â§7 Map Maker analysis budget.
+/// ADR 0001 / ADR 0016 §7 Map Maker analysis budget.
 pub const ANALYSIS_MEAN_BUDGET_MS: f64 = 100.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -512,7 +512,7 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
         ));
     }
 
-    // Sprint D Phase 16 scale gates (ADR 0016 Â§7).
+    // Sprint D Phase 16 scale gates (ADR 0016 §7).
     let open384 = crate::scale1914::open_map();
     for pref in [RoutePreference::Fastest, RoutePreference::Protected] {
         let label = format!("384x256-open-{pref:?}").to_lowercase();

@@ -6,18 +6,18 @@
 //! suppression collection.
 
 use super::{
-    crew::{angle_diff, handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
+    crew::{handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
     spec::{UNTRAINED_CYCLE_MULT, UNTRAINED_DISPERSION_MULT, UNTRAINED_RELOAD_MULT},
+    targeting::{
+        holding_fire, select_beaten_zone_target, select_direct_target, BurstTarget, TargetDecision,
+    },
     MountRuntime, MountState,
 };
 use crate::{
-    aim::{
-        self, assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, AimTarget,
-        BeatenZoneSource, FireCompliance, BEATEN_ZONE_AIM_HEIGHT_M,
-    },
+    aim::{self, BEATEN_ZONE_AIM_HEIGHT_M},
     ballistics::{self, NearMiss, ShotParams},
     definitions::{REVEAL_TICKS, STEP},
-    dispersion, map,
+    dispersion,
     morale::{self, events::SuppressionPads},
     perception::Sighting,
     spatial::SpatialGrid,
@@ -119,19 +119,22 @@ pub(super) fn step_combat(
         let active_bz = mount
             .beaten_zone_order
             .or(units[g_idx].combat.beaten_zone_order);
+        let observed = &observations[g_idx];
+        if holding_fire(mount, g_idx, units, observed, tick) {
+            continue;
+        }
         let chosen = if let Some((center, radius)) = active_bz {
-            select_beaten_zone_target(
-                mount, g_idx, units, spatial, terrain, center, radius, half_arc, trained, tick,
-            )
+            // A crew under fire answers an in-arc shooter before resuming its ordered zone.
+            match select_direct_target(mount, g_idx, units, terrain, observed, half_arc, tick, true)
+            {
+                fire @ TargetDecision::Fire(_) => fire,
+                _ => select_beaten_zone_target(
+                    mount, g_idx, units, spatial, terrain, center, radius, half_arc, trained, tick,
+                ),
+            }
         } else {
             select_direct_target(
-                mount,
-                g_idx,
-                units,
-                terrain,
-                &observations[g_idx],
-                half_arc,
-                tick,
+                mount, g_idx, units, terrain, observed, half_arc, tick, false,
             )
         };
 
@@ -145,9 +148,14 @@ pub(super) fn step_combat(
                 };
                 continue;
             }
-            TargetDecision::RefusedDangerClose => {
-                compliance_out.push((g_idx, ComplianceEventKind::RefusedDangerCloseFire));
-                continue;
+            TargetDecision::DangerClose(t) => {
+                // Stressed gunners may fire anyway (ADR 0024 §4 blue-on-blue roll).
+                if !crate::orders::compliance::danger_close_fires(&units[g_idx], rng) {
+                    compliance_out.push((g_idx, ComplianceEventKind::RefusedDangerCloseFire));
+                    continue;
+                }
+                compliance_out.push((g_idx, ComplianceEventKind::FiredDespiteFriendlies));
+                t
             }
             TargetDecision::None => continue,
         };
@@ -309,118 +317,6 @@ pub(super) fn step_combat(
                 start_reload(mount, units, g_idx, trained, tick);
             }
         }
-    }
-}
-
-enum BurstTarget {
-    Unit { target_idx: usize, aim_height: f64 },
-    BeatenZone { center: Point, radius: f64 },
-}
-
-enum TargetDecision {
-    Fire(BurstTarget),
-    PivotTo(f64),
-    RefusedDangerClose,
-    None,
-}
-
-#[allow(clippy::too_many_arguments)]
-fn select_beaten_zone_target(
-    mount: &MountRuntime,
-    g_idx: usize,
-    units: &[Unit],
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
-    center: Point,
-    raw_radius: f64,
-    half_arc: f64,
-    trained: bool,
-    tick: u32,
-) -> TargetDecision {
-    let dist = mount.position.distance(center);
-    if dist <= map::EPS || dist > mount.spec.range {
-        return TargetDecision::None;
-    }
-    let bearing = (center.y - mount.position.y).atan2(center.x - mount.position.x);
-    if angle_diff(bearing, mount.facing_rad) > half_arc {
-        return TargetDecision::PivotTo(bearing);
-    }
-    let radius = raw_radius.clamp(aim::MIN_BEATEN_RADIUS_M, aim::MAX_BEATEN_RADIUS_M);
-    let gunner = &units[g_idx];
-    let target = AimTarget::BeatenZone {
-        center,
-        radius,
-        source: BeatenZoneSource::Order,
-    };
-    if !muzzle_clear(terrain, mount.position, gunner.def, center) {
-        return TargetDecision::None;
-    }
-    let mut mods = morale::shooter_modifiers(gunner, 1.0, tick);
-    if !trained {
-        mods.equipment *= UNTRAINED_DISPERSION_MULT;
-    }
-    let sigma_rad =
-        dispersion::total_sigma_rad(mount.spec.dispersion_moa, gunner.def.marksmanship_moa, mods);
-    let safety = assess_friendly_safety(
-        gunner, g_idx, units, spatial, terrain, center, radius, sigma_rad,
-    );
-    match evaluate_fire_compliance(gunner, target, true, safety) {
-        FireCompliance::Allow => TargetDecision::Fire(BurstTarget::BeatenZone { center, radius }),
-        FireCompliance::Withhold(
-            aim::WithholdReason::FriendlyInZone | aim::WithholdReason::FriendlyInCorridor,
-        ) => TargetDecision::RefusedDangerClose,
-        FireCompliance::Withhold(_) => TargetDecision::None,
-    }
-}
-
-fn select_direct_target(
-    mount: &MountRuntime,
-    g_idx: usize,
-    units: &[Unit],
-    terrain: Terrain<'_>,
-    observed: &[Sighting],
-    half_arc: f64,
-    tick: u32,
-) -> TargetDecision {
-    let gunner = &units[g_idx];
-    let max_range = mount.spec.range;
-    let mut out_of_arc_bearing: Option<f64> = None;
-
-    for &s in observed {
-        let j = s.index;
-        let target = &units[j];
-        let dist = mount.position.distance(target.nav.position);
-        if dist > max_range || dist <= map::EPS {
-            continue;
-        }
-        let revealed = tick < target.combat.revealed_until;
-        let Some(aim_height) = map::shot_aim_height_t(
-            terrain,
-            mount.position,
-            target.nav.position,
-            gunner.def,
-            target.def,
-            revealed,
-        ) else {
-            continue;
-        };
-        let bearing = (target.nav.position.y - mount.position.y)
-            .atan2(target.nav.position.x - mount.position.x);
-        if angle_diff(bearing, mount.facing_rad) <= half_arc {
-            return TargetDecision::Fire(BurstTarget::Unit {
-                target_idx: j,
-                aim_height,
-            });
-        }
-        out_of_arc_bearing.get_or_insert(bearing);
-    }
-
-    if mount.locked_facing {
-        return TargetDecision::None;
-    }
-    match out_of_arc_bearing {
-        Some(b) => TargetDecision::PivotTo(b),
-        None => TargetDecision::None,
     }
 }
 

@@ -341,6 +341,8 @@ fn fire_on_move_scenario(seed: u32, fire_while_moving: bool) -> Scenario {
     let mut d0 = base_doctrine();
     d0.engagement_distance = 20.0;
     d0.fire_while_moving = fire_while_moving;
+    // Isolate `fireWhileMoving`: no shots from the halts between rushes (ADR 0025 §6).
+    d0.fire_while_rushing = false;
     let mut d1 = base_doctrine();
     d1.engagement_distance = 90.0;
     Scenario {

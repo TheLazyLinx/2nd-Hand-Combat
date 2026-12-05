@@ -51,6 +51,8 @@ pub(crate) struct NavigationState {
     pub fallback_goal: Option<Point>,
     pub fallback_threat: Option<Point>,
     pub route: Route,
+    /// Route preference an order set for the current goal, in place of doctrine (ADR 0021 §7).
+    pub route_preference: Option<RoutePreference>,
     pub movement_multiplier: f64,
 }
 
@@ -689,6 +691,7 @@ impl Unit {
                 fallback_goal: None,
                 fallback_threat: None,
                 route: Route::default(),
+                route_preference: None,
                 movement_multiplier: 0.0,
             },
             perception: PerceptionMemory::default(),

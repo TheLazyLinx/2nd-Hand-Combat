@@ -28,6 +28,7 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md) | Crew-served heavy machine guns, real mounts, malfunctions, and weapon proficiencies | Accepted | Sprint F 29, 31 |
 | [0023](0023-two-layer-wound-and-combat-fitness-model.md) | Two-layer wound and combat fitness model | Accepted | Sprint F 28, 31 |
 | [0024](0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) | Officer Mode v2: experience-scaled capacity, order queues, Plan B/C conditionals, and active disobedience | Accepted | Sprint F 30, 31 |
+| [0025](0025-fire-postures-and-kneeling.md) | Fire postures and kneeling; movement under fire | Accepted | Sprint F 32 |
 
 ## Adding or updating records
 

@@ -18,11 +18,14 @@ mod dispatch;
 mod experience;
 mod hierarchy;
 mod intel;
+mod pinned;
 mod queue;
 mod transport;
 pub(crate) mod validation;
 mod view;
 
+#[cfg(test)]
+mod route_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -31,6 +34,7 @@ mod v2_tests;
 pub(crate) use directive::{propose as propose_order_decision, OrderDirective};
 pub(crate) use hierarchy::validate_officer_mode;
 pub(crate) use intel::CommanderIntel;
+pub(crate) use pinned::lifts_pin as order_lifts_pin;
 pub(crate) use validation::validate_standing_plans;
 
 use crate::{
@@ -91,6 +95,8 @@ pub(crate) struct OrderSystem {
     group_orders: Vec<GroupPlanRuntime>,
     pending_standing_plans: Vec<(u32, OrderPlan)>,
     unit_overrides: Vec<Option<UnitOrderOverride>>,
+    /// One settled obey/disobey verdict per pinned soldier and delivered order (ADR 0024 §4).
+    pinned_verdicts: Vec<Option<pinned::PinnedVerdict>>,
     events: EventLog,
     intel: CommanderIntel,
 }
@@ -118,6 +124,7 @@ impl OrderSystem {
                 group_orders: Vec::new(),
                 pending_standing_plans,
                 unit_overrides: Vec::new(),
+                pinned_verdicts: vec![None; units.len()],
                 events: EventLog::default(),
                 intel: CommanderIntel::default(),
             };
@@ -139,6 +146,7 @@ impl OrderSystem {
             group_orders: Vec::new(),
             pending_standing_plans,
             unit_overrides: vec![None; units.len()],
+            pinned_verdicts: vec![None; units.len()],
             events: EventLog::default(),
             intel,
         }
@@ -357,6 +365,7 @@ impl OrderSystem {
             scenario, units, terrain, formations, mounts, objectives, tick,
         );
         self.wake_finished_hesitations(units, tick);
+        self.settle_pinned_verdicts(scenario, units, terrain, pre_observations);
         if self.enabled() {
             self.update_commander_follow(scenario, units, terrain, formations);
             let cmd_idx = self.active_commander_idx(units);

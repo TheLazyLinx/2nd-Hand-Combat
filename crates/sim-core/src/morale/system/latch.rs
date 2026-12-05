@@ -1,12 +1,15 @@
 //! Morale update and latches with hysteresis (ADR 0014 §5–§6): suppression decay, scaled
 //! morale loss and recovery, exertion, Steady/Shaken/Broken bands, the pinned latch, surrender,
-//! flight, stance requests, charge shock outcomes, and break/surrender casualty events for the
-//! next stage.
+//! flight, stance requests (prone when pinned, otherwise the fire posture of ADR 0025), charge
+//! shock outcomes, and break/surrender casualty events for the next stage.
 
 use super::{inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
 use crate::{
     definitions::{MELEE, STEP},
-    morale::{request_stance, Band},
+    morale::{
+        approach::{self, Approach},
+        posture, request_stance, Band,
+    },
     terrain::Terrain,
     types::*,
     unit::Unit,
@@ -180,11 +183,10 @@ impl MoraleSystem {
         if surrendered || fled {
             m.stance_change = None;
         }
-        let desired = if m.pinned && m.band != Band::Broken && !surrendered && !fled {
-            Stance::Prone
-        } else {
-            Stance::Standing
-        };
+        let pinned_down = m.pinned && m.band != Band::Broken;
+        let broken = m.band == Band::Broken;
+        let current = m.stance_change.map_or(m.stance, |(s, _)| s);
+        let (approach_now, suppressed) = (m.approach, m.suppression > 0.0);
         let changed = m.kind() != prev_kind || surrendered || fled;
 
         if broke {
@@ -209,6 +211,23 @@ impl MoraleSystem {
             u.needs_decision = false;
             return fled;
         }
+        let approach = if pinned_down || broken {
+            Approach::Upright
+        } else {
+            approach::choose(u, terrain, tick, approach_now, suppressed)
+        };
+        if let Some(m) = u.morale.as_mut() {
+            m.approach = approach;
+        }
+        let desired = if pinned_down {
+            Stance::Prone
+        } else if broken {
+            Stance::Standing
+        } else if approach != Approach::Upright {
+            approach::stance(approach, u.placement.id, tick)
+        } else {
+            posture::fire_stance(u, terrain, tick, inp.moved, current)
+        };
         request_stance(u, desired, tick);
         if changed {
             u.needs_decision = true;

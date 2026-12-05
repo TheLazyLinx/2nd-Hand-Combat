@@ -1,6 +1,6 @@
 # ADR 0024: Officer Mode v2 — Experience-Scaled Capacity, Order Queues, Plan B/C Conditionals, and Active Disobedience
 
-- **Status:** Accepted (approved 2026-12-04; Q1 = Yes both modes, Q2 = Yes seeded 25%/s roll)
+- **Status:** Accepted (approved 2026-12-04; Q1 = Yes both modes, Q2 = Yes seeded 25%/s roll). Amended 2026-12-05: §4 disobedience follows cover and stress (owner decision; replaces the unreachable suppression `>= 45` / `>= 65` branches); `Pinned` obedience is one seeded roll per order, not certain refusal (owner decision).
 - **Target phase:** Sprint F Phase 30 (simulation & Officer Mode v2 UI) & Phase 31 (schema v7 standing plans & Map Maker authoring) ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
 - **Related:** [SCOPE.md](../../SCOPE.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0020](0020-objective-zones-and-territorial-victory.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
 
@@ -85,7 +85,7 @@ pub struct ContingencyBranch {
   - `ObjectiveCaptured`: squad's own `known_owner_by_group` matches the squad's faction (zero fog leaks!).
   - `OfficerContactLostSeconds`: elapsed seconds since last in-voice contact with commander or last delivered order exceeds `seconds` (in Vanilla Skirmish, measures loss of acting leader / parent commander).
   - `AmmoBelowPercent`: mean remaining weapon ammo fraction across living squad members `<= percent`.
-  - `HeavyMgJammedOrLost`: squad's assigned emplaced weapon is `Jammed` (with no trained clearer) or captured/uncrewed.
+  - `HeavyMgJammedOrLost`: squad's assigned emplaced weapon is `Jammed` (with no trained clearer), captured, or has lost its gunner after being crewed (a gun still waiting for its first crew at battle start is not lost).
 - **One-shot priority:** Branches evaluate in order (`Plan B`, then `Plan C`); the first triggered branch replaces the remaining primary queue once and emits a `ContingencyEvent` (delivered to Commander POV with standard report delay in Officer Mode, or immediately visible in All-seeing view).
 - **Vanilla Doctrine standing plans:** `GroupDefinition.standing_plan: Option<OrderPlan>` (portable in schema v7) initializes the group's plan at tick 0 with zero live micromanagement, giving pure Doctrine Mode rich Plan A → Plan B/C tactical depth!
 
@@ -93,15 +93,28 @@ pub struct ContingencyBranch {
 
 Expands the ADR 0019 `FireCompliance` + ADR 0014 `morale::gate` seams with four deterministic, explainable disobedience behaviors (all zero-leak and gated strictly on own morale, wounds, suppression, and known-friendly/leader voice aura):
 
+**Guiding rule (amendment, 2026-12-05):** disobedience is logical. A soldier never disobeys in a way that takes him *out* of cover, is most likely to refuse orders that would take him out of cover, and under fire becomes careless about who is near his line of fire. `Pinned` (suppression latched at or above the spec's `pinned_above`, `40` for `STANDARD_MORALE`) is therefore a disobedience state in its own right, not only `Shaken`. "In cover" uses the morale model's existing test: protection from the soldier's primary known threat `>= cover_protection_threshold`.
+
+**Pinned obedience is one roll per order (amendment, 2026-12-05).** Being `Pinned` never guarantees disobedience; it changes its likelihood and its shape. When a delivered order first conflicts with a soldier's pin (`MoveAdvance` or `AssaultCharge` anywhere, or `Hold` while exposed to a known threat; `Hold` in cover is no conflict), `orders/pinned.rs` settles one verdict for that whole order. The roll is a pure hash of `(scenario seed, unit id, order delivery tick)`, so it draws nothing from the battle RNG and reruns identically. The soldier disobeys when the roll falls below:
+
+`chance = clamp(base + 0.30 × stress + 0.15 × leaves_cover − 0.25 × leader_in_voice, 5%, 95%)`, with `stress = clamp((suppression − 20) / 80, 0, 1)`; `base` is `35%` for `MoveAdvance`, `55%` for `AssaultCharge`, and `35%` for an exposed `Hold`; `leaves_cover` is `1` when obeying would take him out of cover (a movement order received in cover). All weights are provisional.
+
+An obeying soldier carries the order out and `morale::gate`'s pin hold is lifted for it (he still moves at prone crawl speed: the pin's posture stays). A disobeying soldier's response depends on where he is: in cover he stays put (`RefusedAdvance` / `BalkedCharge`); in the open he crawls to cover (`UnauthorizedFallback`). The verdict stands until a new order is delivered, even if suppression changes meanwhile. `Shaken` rules stay deterministic.
+
 | Kind | Trigger condition | Resulting behavior |
 | --- | --- | --- |
-| `RefusedDangerCloseFire` | `FireOnBeatenZone` ordered while `aim::safety` detects a known friendly in zone or corridor | Withholds fire and logs active refusal (instead of silent drop) |
-| `BalkedCharge` | `AssaultCharge` ordered to a `Shaken` soldier without acting leader in attenuated voice range (or under heavy suppression `>= 45`) | Balks into `Hold` / `Pinned` cover-seeking rather than charging |
-| `UnauthorizedFallback` | `Hold` ordered to a `Shaken` + (`LightlyWounded` or suppression `>= 65`) soldier with no leader in attenuated voice range | Pulls back locally toward safer cover (`Behavior::FallingBack`) before breaking |
-| `BrokeFireDiscipline` | `FireDiscipline::Volley` waiting on volley window while `Shaken` (`suppression >= 40`) and personally seeing a hostile within `40 m` | Fires an unauthorized early shot (creating real gunfire noise and spending ammo) |
+| `RefusedDangerCloseFire` | `FireOnBeatenZone` ordered while `aim::safety` detects a known friendly in zone or corridor, and the soldier keeps his head (passes the stress roll below) | Withholds fire and logs active refusal (instead of silent drop) |
+| `FiredDespiteFriendlies` | Same situation, but the stressed soldier fails a seeded roll: chance per second `= 50% × clamp((suppression − 20) / 80, 0, 1)` (none below `20`, `12.5%/s` at `40`, `50%/s` at `100`; provisional) | Fires on the ordered zone anyway (blue-on-blue risk) and logs it. Applies to riflemen and MG gunners alike. Calm soldiers (`suppression <= 20`) draw no RNG. |
+| `BalkedCharge` | `AssaultCharge` ordered to a `Shaken` soldier without acting leader in attenuated voice range, or to a `Pinned` soldier in cover who settles to disobey | Holds rather than charging |
+| `RefusedAdvance` | `MoveAdvance` ordered to a `Pinned` soldier in cover who settles to disobey | Stays in cover and logs the refusal |
+| `UnauthorizedFallback` | (a) `Hold`, `MoveAdvance`, or `AssaultCharge` ordered to a `Pinned` soldier in the open with a known threat who settles to disobey; or (b) `Hold` ordered to a `Shaken` + `LightlyWounded` soldier with no leader in attenuated voice range | Crawls (a) or pulls back (b) toward the nearest safer cover (`Behavior::FallingBack`) |
+| `BrokeFireDiscipline` | `FireDiscipline::Volley` waiting on volley window while `Shaken` or `Pinned` with `suppression >= 40`, personally seeing a hostile within `40 m` | Fires an unauthorized early shot (seeded `25%/s`; creates real gunfire noise and spends ammo). Firing early never leaves cover, so `Pinned` soldiers may do it. |
+
+- **Commander self-orders** are never refused by these rules.
+- **Replaced thresholds:** the original suppression `>= 45` (`BalkedCharge`) and `>= 65` (`UnauthorizedFallback`) branches could never fire because those soldiers are already `Pinned`; the `Pinned` rows above replace them.
 
 - **Visibility & transparency:** Each disobedience occurrence emits a bounded `ComplianceEvent { tick, group_id, unit_id, kind }` on `OfficerSnapshot.recent_events` (deduplicated per squad/cooldown window so the HUD shows crisp, readable alerts like *"3e escouade balked at Assault — Shaken, out of leader voice range"* rather than spamming per-tick logs).
-- **Zero Skirmish fingerprint drift in Phase 30:** `RefusedDangerCloseFire`, `BalkedCharge`, and `UnauthorizedFallback` activate on Officer Mode / standing-plan orders; `BrokeFireDiscipline` applies only to `FireDiscipline::Volley` squads (not ungrouped `AtWill` legacy doctrine suites).
+- **Fingerprint scope:** `RefusedDangerCloseFire`, `FiredDespiteFriendlies`, `BalkedCharge`, `RefusedAdvance`, and `UnauthorizedFallback` activate only on Officer Mode / standing-plan orders. `BrokeFireDiscipline` applies only to `FireDiscipline::Volley` squads (not ungrouped `AtWill` legacy doctrine suites); because the 2026-12-05 amendment makes it reachable for `Pinned` soldiers, Volley scenarios may drift and any fingerprint refresh goes through Checkpoint 3.
 
 ## Consequences
 

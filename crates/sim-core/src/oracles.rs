@@ -525,6 +525,11 @@ fn geometry_queries_match_reference_oracles_across_presets_and_generated_maps() 
             for revealed in [false, true] {
                 let actual = map::exposure(m, a, b, revealed);
                 let expected = oracle_exposure(m, a, b, revealed);
+                assert_eq!(
+                    map::exposed(m, a, b, revealed),
+                    expected > 0.0,
+                    "{name} exposed({a:?}, {b:?}, {revealed})"
+                );
                 assert!(
                     (actual - expected).abs() < 1e-9,
                     "{name} exposure({a:?}, {b:?}, {revealed}): actual={actual} expected={expected}"
@@ -543,6 +548,61 @@ fn geometry_queries_match_reference_oracles_across_presets_and_generated_maps() 
                 ),
             }
         }
+    }
+}
+
+#[test]
+fn exposed_matches_positive_exposure_on_1914_scenario_maps_for_every_unit_pair() {
+    let cat = catalog();
+    let ids = [
+        "fr-infantry-1914",
+        "de-infantry-1914",
+        "fr-officer-1914",
+        "de-mg-crew-1914",
+    ];
+    let specs: Vec<_> = ids
+        .iter()
+        .map(|id| crate::definitions::unit_spec(id).expect("1914 unit spec"))
+        .collect();
+    let mut rng = Rng(0x0191_4e7b_05ed);
+    for preset in &cat.scenarios {
+        let m = &preset.scenario.map;
+        let cache = crate::terrain::TerrainCache::new(m);
+        let t = cache.view(m);
+        let (mut exposed, mut hidden) = (0, 0);
+        for k in 0..600 {
+            let a = rng.point(m.width, m.height);
+            // Half the pairs are short (< 60 m), where partial cover is common.
+            let b = if k % 2 == 0 {
+                rng.point(m.width, m.height)
+            } else {
+                let p = rng.point(120, 120);
+                Point {
+                    x: (a.x + p.x - 60.0).clamp(0.5, m.width as f64 - 0.5),
+                    y: (a.y + p.y - 60.0).clamp(0.5, m.height as f64 - 0.5),
+                }
+            };
+            let (shooter, target) = (specs[k % specs.len()], specs[(k / 4) % specs.len()]);
+            for revealed in [false, true] {
+                let expected = map::exposure_t(t, a, b, shooter, target, revealed) > 0.0;
+                assert_eq!(
+                    map::exposed_t(t, a, b, shooter, target, revealed),
+                    expected,
+                    "{} exposed_t({a:?}, {b:?}, {revealed})",
+                    preset.id
+                );
+                if expected {
+                    exposed += 1;
+                } else {
+                    hidden += 1;
+                }
+            }
+        }
+        assert!(
+            exposed > 50 && hidden > 50,
+            "{}: {exposed}/{hidden}",
+            preset.id
+        );
     }
 }
 

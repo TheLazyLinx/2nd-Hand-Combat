@@ -4,7 +4,7 @@
 use super::*;
 use crate::{catalog, default_factions, Battle};
 
-fn crew_unit(
+pub(super) fn crew_unit(
     id: u32,
     faction: u32,
     definition_id: &str,
@@ -23,7 +23,7 @@ fn crew_unit(
     }
 }
 
-fn mg_scenario(
+pub(super) fn mg_scenario(
     map: ArenaMap,
     seed: u32,
     units: Vec<UnitPlacement>,
@@ -348,7 +348,16 @@ fn untrained_gunner_cannot_clear_jam_while_trained_crewman_clears_and_resumes_fi
 #[test]
 fn st_etienne_heats_and_overheats_faster_than_water_cooled_mg_08() {
     let run_sustained = |mount_id: &str, crew_def: &str| {
-        let map = ArenaMap::flat(300, 40);
+        let mut map = ArenaMap::flat(300, 40);
+        // A tall wall beyond the beaten zone hides the rifleman from the crew, so he never fires
+        // on it (no self-defence switch off the ordered zone) and is shielded from the sweep.
+        map.obstacles.push(Obstacle {
+            x: 250,
+            y: 0,
+            width: 1,
+            height: 40,
+            height_metres: 3.0,
+        });
         let units = vec![
             crew_unit(1, 0, crew_def, Point { x: 20.5, y: 20.5 }, Some(1), vec![]),
             crew_unit(2, 0, crew_def, Point { x: 19.6, y: 21.2 }, Some(1), vec![]),
@@ -408,15 +417,15 @@ fn st_etienne_heats_and_overheats_faster_than_water_cooled_mg_08() {
     let (st_heat, st_overheat, st_shots) = run_sustained("st-etienne-1907", "fr-mg-crew-1914");
     assert!(
         st_heat > mg08_heat + 25.0,
-        "air-cooled St-Ã‰tienne should run much hotter than water-cooled MG 08 ({st_heat:.1} vs {mg08_heat:.1})"
+        "air-cooled St-Étienne should run much hotter than water-cooled MG 08 ({st_heat:.1} vs {mg08_heat:.1})"
     );
     assert!(
         mg08_overheat == 0 && st_overheat > 0,
-        "St-Ã‰tienne should trigger forced overheat cooling pauses while MG 08 does not ({st_overheat} vs {mg08_overheat})"
+        "St-Étienne should trigger forced overheat cooling pauses while MG 08 does not ({st_overheat} vs {mg08_overheat})"
     );
     assert!(
         mg08_shots > st_shots,
-        "water-cooled 250-rd belt MG 08 should sustain higher round output than St-Ã‰tienne ({mg08_shots} vs {st_shots})"
+        "water-cooled 250-rd belt MG 08 should sustain higher round output than St-Étienne ({mg08_shots} vs {st_shots})"
     );
 }
 

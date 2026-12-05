@@ -17,8 +17,8 @@ const SELF_AID_DELAY_TICKS: u32 = (3.0 / STEP) as u32;
 /// Probability that an incapacitated soldier carrying a dressing manages to staunch their own bleeding.
 const SELF_AID_SUCCESS_CHANCE: f64 = 0.45;
 /// Maximum condition drain per second from severe nutrition or hydration shortage.
-const NUTRITION_CONDITION_DRAIN_PER_S: f64 = 0.08;
-const HYDRATION_CONDITION_DRAIN_PER_S: f64 = 0.12;
+pub(crate) const NUTRITION_CONDITION_DRAIN_PER_S: f64 = 0.08;
+pub(crate) const HYDRATION_CONDITION_DRAIN_PER_S: f64 = 0.12;
 /// Minimum condition floor from non-trauma sustainment drain alone on a healthy soldier.
 const SUSTAINMENT_HEALTHY_FLOOR: f64 = 15.5;
 

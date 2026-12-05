@@ -3,7 +3,7 @@
 //!
 //! Invariants:
 //! - Both platoons use `de-infantry-1914` (identical conspicuity `1.0`, morale, marksmanship,
-//!   doctrine, squad structure, and terrain) â€” only rifle, ammo, and bayonet loadouts differ.
+//!   doctrine, squad structure, and terrain) — only rifle, ammo, and bayonet loadouts differ.
 //! - Odd and even seeds alternate west/east placement and faction IDs to eliminate directional bias.
 //! - Each battle runs single-threaded on its own seed, preserving deterministic outcomes.
 
@@ -343,6 +343,7 @@ pub fn format_study(seeds: &[u32], threads: Option<usize>, discipline: FireDisci
     let disc_label = match discipline {
         FireDiscipline::AtWill => "AtWill",
         FireDiscipline::Volley => "Volley",
+        FireDiscipline::HoldFire => "HoldFire",
     };
     let mut out = String::new();
     let _ = writeln!(

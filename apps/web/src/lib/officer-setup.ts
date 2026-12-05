@@ -1,0 +1,95 @@
+/**
+ * Officer Mode briefing and hint helpers (ADR 0021 Part B): default commander and squad choices
+ * for a faction, the `officerMode` scenario block, and the map hint for the armed order tool.
+ * Pure functions; Rust validates the resulting scenario before a battle starts.
+ */
+import { orderedGroupsForFaction } from './doctrine';
+import type { ArmedOrderTool } from './order-plan';
+import type { OfficerExperience, Scenario } from './types';
+
+/** The faction's root-group leader, else its first officer, else its first soldier. */
+export function defaultCommanderForFaction(s: Scenario, factionId: number): number | null {
+  const rootGroup = [...s.groups]
+    .filter((g) => g.faction === factionId && g.parent === undefined)
+    .sort((a, b) => a.id - b.id)[0];
+  if (rootGroup?.leader !== undefined) return rootGroup.leader;
+  const officerUnit = s.units.find(
+    (u) => u.faction === factionId && u.definitionId.includes('officer'),
+  );
+  return officerUnit?.id ?? s.units.find((u) => u.faction === factionId)?.id ?? null;
+}
+
+/** `base` with its `officerMode` block set to the briefing choices. */
+export function withOfficerConfig(
+  base: Scenario,
+  factionId: number,
+  cmdId: number | null,
+  allowAll: boolean,
+): Scenario {
+  return {
+    ...base,
+    officerMode: {
+      playerFaction: factionId,
+      ...(cmdId !== null ? { commanderUnitId: cmdId } : {}),
+      allowAllSeeingViewer: allowAll,
+    },
+  };
+}
+
+/**
+ * `base` with the starting commander's experience set to `experience` (ADR 0024 §1); `null`
+ * keeps the authored tier. `cmdId === null` means the automatic root-command choice.
+ */
+export function withCommanderExperience(
+  base: Scenario,
+  factionId: number,
+  cmdId: number | null,
+  experience: OfficerExperience | null,
+): Scenario {
+  const target = cmdId ?? defaultCommanderForFaction(base, factionId);
+  if (experience === null || target === null) return base;
+  return {
+    ...base,
+    units: base.units.map((u) => (u.id === target ? { ...u, officerExperience: experience } : u)),
+  };
+}
+
+/** The faction's first squad as the default order recipient and follow target. */
+export function defaultSquadChoice(
+  s: Scenario,
+  factionId: number,
+): { target: string; followGroupId: number | null } {
+  const first = orderedGroupsForFaction(s.groups, factionId)[0]?.group.id;
+  return first === undefined
+    ? { target: 'nearby', followGroupId: null }
+    : { target: `group:${first}`, followGroupId: first };
+}
+
+/** Status-bar hint for what a map click will do. */
+export function officerMapHint(
+  briefing: boolean,
+  tool: ArmedOrderTool,
+  beatenRadius: number,
+  recordingPlan: boolean,
+): string {
+  if (briefing) return 'CONFIGURE COMMANDER AND START OFFICER MODE';
+  if (recordingPlan && tool !== 'commanderMove' && tool !== 'inspect') {
+    return 'CLICK MAP TO ADD A PLAN STEP (STOP RECORDING TO ISSUE DIRECTLY)';
+  }
+  switch (tool) {
+    case 'commanderMove':
+      return 'CLICK MAP TO MOVE COMMANDER (ZERO DELAY)';
+    case 'inspect':
+      return 'CLICK A VISIBLE SOLDIER TO INSPECT';
+    case 'moveAdvance':
+      return 'CLICK MAP FOR SQUAD MOVE / ADVANCE DESTINATION';
+    case 'holdAtPoint':
+      return 'CLICK MAP FOR HOLD POSITION';
+    case 'assaultCharge':
+      return 'CLICK MAP FOR ASSAULT / CHARGE TARGET';
+    case 'fallBackRally':
+      return 'CLICK MAP FOR FALL BACK / RALLY POINT';
+    case 'beatenZone':
+      return `CLICK MAP FOR BEATEN ZONE CENTRE (${beatenRadius} m)`;
+  }
+}

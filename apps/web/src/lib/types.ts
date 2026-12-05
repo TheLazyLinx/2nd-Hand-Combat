@@ -26,7 +26,7 @@ export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 6;
+  schemaVersion: 7;
   name: string;
   description: string;
   scenario: Scenario;

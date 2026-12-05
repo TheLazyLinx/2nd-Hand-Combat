@@ -858,3 +858,190 @@ small {
   outline: 3px solid #c56d42;
   outline-offset: 3px;
 }
+
+/* Officer Mode command cards (components/officer/): shared rows, buttons, lists. */
+.officer-card {
+  border-bottom: 1px solid #deded0;
+}
+.officer-meta {
+  font-size: 12px;
+  color: #555e4e;
+  margin: 4px 0;
+}
+.officer-warn {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9e3d28;
+  margin: 6px 0;
+}
+.officer-subhead {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #7d8172;
+  margin: 12px 0 6px;
+  text-transform: uppercase;
+}
+.officer-row,
+.officer-grid {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.officer-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.officer-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.officer-row button,
+.officer-grid button,
+.officer-follow button {
+  border: 1px solid #a5aa98;
+  background: #f5f2e8;
+  color: #30382d;
+  padding: 7px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.officer-card button.active-tool {
+  background: #bd6b42;
+  border-color: #bd6b42;
+  color: #ffffff;
+}
+.officer-follow {
+  display: grid;
+  grid-template-columns: 1fr 70px auto;
+  gap: 6px;
+  align-items: end;
+  margin-top: 10px;
+}
+.officer-follow label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 10px;
+}
+.officer-follow select,
+.officer-follow input,
+.officer-card select {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #b8bca9;
+  background: #ffffff;
+  font-size: 11px;
+}
+.officer-empty {
+  font-size: 11px;
+  color: #7d8172;
+  margin-top: 6px;
+}
+.officer-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.officer-list li {
+  background: #f5f2e8;
+  border: 1px solid #d8d8c8;
+  padding: 6px 8px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.officer-list small {
+  color: #a15b39;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+/* Officer Mode v2 plan builder (components/officer/OfficerPlanBuilder.svelte and its parts). */
+.plan-meta,
+.plan-hint,
+.plan-empty {
+  font-size: 11px;
+  color: #7d8172;
+  margin: 6px 0;
+}
+.plan-hint {
+  color: #a15b39;
+  font-weight: 700;
+}
+.plan-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.plan-builder button {
+  border: 1px solid #a5aa98;
+  background: #f5f2e8;
+  color: #30382d;
+  padding: 7px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.plan-builder button.recording,
+.plan-send:not(:disabled) {
+  background: #bd6b42;
+  border-color: #bd6b42;
+  color: #ffffff;
+}
+.plan-send {
+  width: 100%;
+  margin-top: 8px;
+}
+.plan-builder select,
+.plan-builder input {
+  padding: 4px 6px;
+  border: 1px solid #b8bca9;
+  background: #ffffff;
+  font-size: 11px;
+  min-width: 0;
+}
+.plan-steps {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 4px;
+}
+.plan-steps li {
+  background: #f5f2e8;
+  border: 1px solid #d8d8c8;
+  padding: 5px 6px;
+  font-size: 11px;
+  display: grid;
+  gap: 4px;
+}
+.plan-step-controls,
+.plan-branch-head {
+  display: grid;
+  grid-template-columns: 1fr 64px auto;
+  gap: 4px;
+  align-items: center;
+}
+.plan-branch-head {
+  grid-template-columns: 1fr auto;
+}
+.plan-remove {
+  padding: 3px 7px;
+}
+.plan-branch {
+  margin-top: 10px;
+  padding: 6px;
+  border-left: 3px solid #e69a4c;
+  background: #faf7ef;
+  display: grid;
+  gap: 6px;
+}
+.plan-issues {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #9e3d28;
+}

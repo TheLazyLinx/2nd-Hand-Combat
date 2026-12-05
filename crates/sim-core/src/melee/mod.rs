@@ -1,6 +1,6 @@
 //! Close combat and the bayonet (ADR 0015): per-unit `MeleeState`, effective melee/bayonet specs,
 //! post-movement contact detection and pairing, initiative, disengagement free strikes, and the
-//! strike contest probability.
+//! strike contest probability. `actions` chooses what a soldier in contact or charging does.
 //!
 //! Invariants:
 //! - Only units whose held weapon has a `MeleeSpec` take part as strikers; legacy weapons have
@@ -10,6 +10,7 @@
 //! - Strike randomness is drawn by combat from the battle RNG in unit-index (= ID) order, and
 //!   strike damage joins the same simultaneous damage pass as shots and blasts.
 
+pub(crate) mod actions;
 mod blade;
 mod strike;
 #[cfg(test)]

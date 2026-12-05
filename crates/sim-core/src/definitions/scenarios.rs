@@ -1,4 +1,4 @@
-//! Built-in scenario presets (ADR 0016 Â§8, Sprint D Phase 17): complete scenarios with map,
+//! Built-in scenario presets (ADR 0016 §8, Sprint D Phase 17): complete scenarios with map,
 //! factions, groups, loadouts, soldiers, and doctrine, listed in `catalog().scenarios`.
 //!
 //! *Bois-le-Comte, 22 August 1914* is a fictional village inspired by the Ardennes fighting:
@@ -6,7 +6,8 @@
 //! (hedgerows, a sunken lane, a woodland edge on the north flank) against a German Zug holding
 //! the village edge (stone walls, houses, an orchard). One cell is one metre.
 //!
-//! Invariant: every preset validates and can start (tested in `scenarios_tests`).
+//! Invariant: every preset validates and can start (tested in `scenarios_tests`; the Sprint F
+//! presets also in `scenarios_sprint_f_tests`).
 
 use super::FULL_OBSTACLE_HEIGHT;
 use crate::types::*;
@@ -53,7 +54,7 @@ fn bois_le_comte_map() -> ArenaMap {
     // Woodland edge on the north flank, with a brush fringe.
     paint(&mut m, 70, 0, 300, 44, Surface::Woodland);
     paint(&mut m, 70, 44, 300, 50, Surface::Brush);
-    // Two northâ€“south hedgerows with gates.
+    // Two north–south hedgerows with gates.
     for x0 in [140, 220] {
         for (y0, y1) in [(56, 100), (106, 150), (156, 200), (206, 250)] {
             paint(&mut m, x0, y0, x0 + 2, y1, Surface::Brush);
@@ -182,7 +183,7 @@ pub(super) fn command(
 /// Builds a deployed squad rank: the leader stands centered behind the line at
 /// `(leader_x, center_y)` (first element, picked as section leader by `command`) with `followers`
 /// spaced evenly along `rank_x`.
-fn deployed_line(
+pub(super) fn deployed_line(
     leader_x: f64,
     rank_x: f64,
     center_y: f64,
@@ -361,9 +362,18 @@ fn bois_le_comte() -> ScenarioPreset {
 
 /// Built-in scenario presets for `catalog().scenarios`.
 pub(crate) fn scenario_presets() -> Vec<ScenarioPreset> {
-    vec![bois_le_comte(), super::encounter1914::encounter_1914()]
+    vec![
+        bois_le_comte(),
+        super::encounter1914::encounter_1914(),
+        super::la_ferte1914::la_ferte_1914(),
+        super::chateau_bois1914::chateau_bois_1914(),
+    ]
 }
 
 #[cfg(test)]
 #[path = "scenarios_tests.rs"]
 mod scenarios_tests;
+
+#[cfg(test)]
+#[path = "scenarios_sprint_f_tests.rs"]
+mod scenarios_sprint_f_tests;

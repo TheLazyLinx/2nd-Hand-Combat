@@ -310,7 +310,11 @@ pub struct HandoverEvent {
 #[serde(rename_all = "camelCase")]
 pub enum ComplianceEventKind {
     RefusedDangerCloseFire,
+    /// A stressed soldier fired on an ordered zone despite a known friendly (blue-on-blue risk).
+    FiredDespiteFriendlies,
     BalkedCharge,
+    /// A `Pinned` soldier in cover refused an ordered advance.
+    RefusedAdvance,
     UnauthorizedFallback,
     BrokeFireDiscipline,
 }

@@ -392,7 +392,7 @@ fn reported_position_tracks_original_observed_position_never_later_unseen_true_p
     // through a 1-cell gap at (15, 4). Enemy 10 (fallback_hp = 100) retreats south behind the wall
     // toward safer cover/ally 4.5 m away at (21.5, 9.5), breaking observer 1's LOS within ~0.5 s.
     // When receiver 2 gets the delayed report, the reported position must stay within error_radius
-    // of the position where enemy 10 was observed â€” never enemy 10's later unseen true position.
+    // of the position where enemy 10 was observed — never enemy 10's later unseen true position.
     let mut map = ArenaMap::flat(32, 16);
     // Wall isolating receiver 2 (at x=3.5) from enemy 10.
     map.obstacles.push(wall(7, 0, 1, 16));
@@ -600,7 +600,7 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
     map.obstacles.push(wall(10, 0, 1, 14));
     let mut plt_leader = unit(1, 0, 5.5, 7.5, Some(1));
     plt_leader.loadout = Some(UnitLoadout::Inline { entries: vec![] });
-    // Unit 3 sits safely in a 0.9 m low-wall ring at (13.5, 7.5) with sight to enemies 10..12
+    // Unit 3 sits safely in a 1.45 m wall ring at (13.5, 7.5) with sight to enemies 10..12
     // (10 m away) and within 8 m voice range of Platoon Leader 1.
     for (x, y) in [
         (12, 6),

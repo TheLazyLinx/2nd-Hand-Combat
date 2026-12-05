@@ -10,8 +10,14 @@ pub(crate) enum Reload {
     /// open the cylinder and eject) the sequence runs to a full load before the weapon can fire;
     /// with `0` (Lebel tube) the soldier may fire between single rounds.
     PerRound { seconds: f64, setup_seconds: f64 },
-    /// A charger of `rounds` in one action (Gewehr 98 stripper clip, C96 10-round charger).
-    Clip { rounds: u32, seconds: f64 },
+    /// A charger of `rounds` in one action (Gewehr 98 stripper clip, C96 10-round charger), into
+    /// a magazine with room for it. With `single_round_seconds`, a partly filled magazine can be
+    /// topped up out of contact one cartridge at a time (thumbing rounds into a Gewehr 98 box).
+    Clip {
+        rounds: u32,
+        seconds: f64,
+        single_round_seconds: Option<f64>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

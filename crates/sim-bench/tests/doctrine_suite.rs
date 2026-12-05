@@ -480,6 +480,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
                         medical: sample.medical.clone(),
                         out_of_ammo_behavior: sample.out_of_ammo_behavior,
                         fire_while_moving: sample.fire_while_moving,
+                        fire_while_rushing: sample.fire_while_rushing,
                         ..DoctrineOverrides::default()
                     },
                     standing_plan: None,

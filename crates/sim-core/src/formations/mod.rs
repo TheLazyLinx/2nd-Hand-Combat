@@ -14,6 +14,8 @@ mod volley;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod volley_tests;
 
 pub(crate) use slots::project_clear;
 pub(crate) use volley::{

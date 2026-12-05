@@ -39,6 +39,7 @@ Every reader switches to the unit's own spec. Arrival tolerances, score toleranc
 - `Action::Reload` is a timed action on the action cooldown, so it obeys one action per tick:
   - `PerRound` loads one round per action. It is interruptible: the soldier can fire after any round. It is selected when `loaded == 0`, or as a top-up when `loaded < capacity` and no hostile is currently `Seen`.
   - `Clip` loads `min(rounds, capacity − loaded, carried)` in one action of `seconds`. It is selected when `capacity − loaded ≥ rounds` (for the Gewehr 98, when empty).
+  - *Amendment (2026-12-05, owner-approved fingerprint refresh):* `Clip` may carry `single_round_seconds`. With it, a partly filled magazine is topped up out of contact one cartridge at a time, like a `PerRound` top-up. The Gewehr 98 has 2.0 s (thumbing rounds into the box); the C96 has none. Before, a German left with 1–4 rounds after a contact could not reload until he had fired them off, while a Lebel tube was topped up to 8 in every lull.
 - Reload priority sits just above weapon fire in `item_actions.rs` when `loaded == 0`, and below it for top-ups.
 
 ### 4. Conspicuity
@@ -52,7 +53,7 @@ Every reader switches to the unit's own spec. Arrival tolerances, score toleranc
 | `fr-infantry-1914` | `speed 1.4`, `charge_speed_multiplier 2.2`, `spotting_range 300`, `marksmanship_moa 20`, **`conspicuity 1.25`** (madder-red trousers, blue greatcoat), `voice_range 30`, `report_delay_seconds 2.0`, `max_hp 100`, standing geometry as legacy infantry, `tactics` = 1914 column above, `morale` = ADR 0014 table, `prone` = ADR 0014 `ProneSpec`, `melee_skill 1.0`, capacity 20 kg / 15 L |
 | `de-infantry-1914` | Same as the French entry except **`conspicuity 1.0`** (feldgrau) |
 | `lebel-1886` | 4.2 kg, two hands, `range 400`, `max_range 800`, `damage 55`, `dispersion_moa 4`, `cooldown 3.5 s`, `magazine 8`, `Reload::PerRound { seconds: 2.0 }`, butt stroke `MeleeSpec { reach 0.8, strike 1.0 s, damage 30, attack 0.8, defence 0.9 }`, bayonet `lebel-bayonet` |
-| `gewehr-98` | 4.1 kg, two hands, `range 400`, `max_range 800`, `damage 55`, `dispersion_moa 4`, `cooldown 3.0 s`, `magazine 5`, `Reload::Clip { rounds: 5, seconds: 4.5 }`, butt stroke as the Lebel, bayonet `sg-98-05-bayonet` |
+| `gewehr-98` | 4.1 kg, two hands, `range 400`, `max_range 800`, `damage 55`, `dispersion_moa 4`, `cooldown 2.7 s` (3.0 s until the 5 December 2026 owner request for a slightly faster Mauser bolt), `magazine 5`, `Reload::Clip { rounds: 5, seconds: 4.5 }`, butt stroke as the Lebel, bayonet `sg-98-05-bayonet` |
 | `8mm-lebel` / `792-mauser` | Cartridge items: 29 g / 12 mL and 26 g / 11 mL each |
 | `lebel-bayonet` | Long épée bayonet (~52 cm blade): 0.7 kg / 0.5 L stowed; `MeleeSpec { reach 1.8, strike 1.3 s, damage 60, attack 1.0, defence 1.0 }`, `fix_seconds 4.0`, `shooter_multiplier 1.05` |
 | `sg-98-05-bayonet` | Shorter bayonet (~37 cm blade): 0.6 kg / 0.4 L stowed; `MeleeSpec { reach 1.6, strike 1.2 s, damage 60, attack 1.0, defence 1.0 }`, `fix_seconds 4.0`, `shooter_multiplier 1.04` |

@@ -2,9 +2,11 @@
 //! - OfficerExperience command span, overload latency, queue/branch caps, and 2IC handover tier drop
 //! - Stacked 3-step order queue progression (Column -> SkirmishLine -> AssaultCharge)
 //! - Perceived-state Plan B/C triggers with zero unseen-enemy/fog leaks + Commander POV delay
-//! - Vanilla Doctrine standing plans executing queues & Plan B without Officer Mode
-//! - All four active disobedience behaviors (`RefusedDangerCloseFire`, `BalkedCharge`,
-//!   `UnauthorizedFallback`, `BrokeFireDiscipline`) deterministic by seed
+//! - Vanilla Doctrine standing plans moving a squad together with its MG (ADR 0022 §7) & Plan B
+//! - Cover- and stress-aware disobedience (ADR 0024 §4 amendment): danger-close refusal vs.
+//!   stressed fire anyway, Shaken balk/fallback, Pinned one-roll-per-order obedience (refusal in
+//!   cover vs. crawl from the open, weighted by stress, cover and leader), and
+//!   `BrokeFireDiscipline` while Pinned, deterministic by seed
 //! - Bit-identical `(scenario, seed, order_log)` replay for multi-step plans & contingencies
 
 use crate::{battle::Battle, types::*, validation::validate_scenario};
@@ -359,7 +361,7 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
             soldier(2, 0, "fr-infantry-1914", p(80.5, 20.5), Some(10)),
             soldier(3, 0, "fr-infantry-1914", p(82.5, 22.5), Some(10)),
             soldier(4, 0, "fr-infantry-1914", p(134.5, 20.5), None),
-            soldier(99, 1, "de-infantry-1914", p(138.5, 36.5), None),
+            soldier(99, 1, "de-infantry-1914", p(60.5, 1.5), None),
         ],
         Some(1),
     );
@@ -370,6 +372,15 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
         height: 40,
         height_metres: 3.0,
     });
+    // German 99 sits sealed behind this wall, seen by no one, so unit 4 captures objective #1
+    // unopposed; objective #2 is never taken, so the battle runs on past that capture.
+    sc.map.obstacles.push(Obstacle {
+        x: 40,
+        y: 4,
+        width: 40,
+        height: 1,
+        height_metres: 3.0,
+    });
     sc.objective_zones.push(ObjectiveZoneDefinition {
         id: 1,
         name: "Hidden Depot".into(),
@@ -377,7 +388,17 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
             center: p(134.5, 20.5),
             radius: 3.0,
         },
-        hold_seconds: 1.0,
+        hold_seconds: 5.0,
+        initial_owner: None,
+    });
+    sc.objective_zones.push(ObjectiveZoneDefinition {
+        id: 2,
+        name: "Far Copse".into(),
+        shape: ObjectiveZoneShape::Circle {
+            center: p(30.5, 35.5),
+            radius: 2.0,
+        },
+        hold_seconds: 5.0,
         initial_owner: None,
     });
     let mut battle = Battle::new(sc).unwrap();
@@ -418,10 +439,17 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
         })
         .unwrap();
 
-    // Advance well past messenger delivery (~25 s = 500 ticks) and objective #1 capture (1 s by unit 4).
+    // Advance well past messenger delivery (~25 s = 500 ticks) and objective #1 capture (5 s by unit 4).
     for _ in 0..600 {
         battle.step();
     }
+    assert!(!battle.is_finished());
+    let depot_owner = battle
+        .objectives_for_viewer(&Viewer::AllSeeing)
+        .into_iter()
+        .find(|z| z.id == 1)
+        .and_then(|z| z.owner);
+    assert_eq!(depot_owner, Some(0), "unit 4 captures objective #1");
     assert!(
         battle.recent_contingencies().is_empty(),
         "Squad 10 cannot see objective #1 behind wall -> ObjectiveCaptured Plan B must NOT leak!"
@@ -474,12 +502,13 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
 }
 
 #[test]
-fn vanilla_doctrine_standing_plan_executes_queue_and_plan_b_without_officer_mode() {
+fn vanilla_standing_plan_moves_squad_with_its_mg_and_plan_b_fires_on_jam() {
+    let dest = p(45.5, 20.5);
     let mut g10 = group(10, "MG Support", 0, Some(1));
     g10.standing_plan = Some(OrderPlan {
         steps: vec![OrderStep {
             payload: OrderPayload::MoveAdvance {
-                destination: p(45.5, 20.5),
+                destination: dest,
                 route: Some(RoutePreference::Fastest),
             },
             advance_when: StepCompletion::OnArrival { radius_m: 3.0 },
@@ -502,6 +531,9 @@ fn vanilla_doctrine_standing_plan_executes_queue_and_plan_b_without_officer_mode
         vec![
             soldier(1, 0, "fr-infantry-1914", p(20.5, 20.5), Some(10)),
             soldier(2, 0, "fr-infantry-1914", p(22.5, 20.5), Some(10)),
+            // Rifleman 14 m ahead of the gun: outside crew recruit range, 14 m closer to the
+            // destination than the gun -> must wait for it (ADR 0022 §7 pacing).
+            soldier(3, 0, "fr-infantry-1914", p(36.5, 20.5), Some(10)),
             soldier(99, 1, "de-infantry-1914", p(95.5, 20.5), None),
         ],
         None,
@@ -511,7 +543,7 @@ fn vanilla_doctrine_standing_plan_executes_queue_and_plan_b_without_officer_mode
         id: 1,
         definition_id: "mg-08".into(),
         position: p(22.5, 20.5),
-        facing_rad: 0.0,
+        facing_rad: std::f64::consts::FRAC_PI_2,
         initial_state: MountStateKind::Emplaced,
         initial_faction: Some(0),
         ammo_rounds: 250,
@@ -521,17 +553,55 @@ fn vanilla_doctrine_standing_plan_executes_queue_and_plan_b_without_officer_mode
     let mut battle = Battle::new(sc).unwrap();
     assert!(battle.officer_snapshot().is_none());
 
-    // Step 1: standing plan begins advancing unit 1 in Vanilla Doctrine Mode.
-    for _ in 0..40 {
+    // The group MoveAdvance packs the gun; the rifleman ahead waits while it packs.
+    let mut packed_seen = false;
+    let mut set_up_again = false;
+    for _ in 0..1600 {
         battle.step();
+        let m = &battle.mounts_for_test()[0];
+        let kind = m.state.kind();
+        if !packed_seen {
+            let x3 = unit_snap(&battle.snapshot(), 3).position.x;
+            assert!(
+                (x3 - 36.5).abs() < 0.3,
+                "rifleman ahead of the gun must wait while it packs (x = {x3:.2}, state {kind:?})"
+            );
+        }
+        if kind == MountStateKind::Packed {
+            packed_seen = true;
+        }
+        if packed_seen && kind == MountStateKind::Emplaced {
+            set_up_again = true;
+            break;
+        }
     }
+    assert!(packed_seen, "group MoveAdvance must pack the squad's MG");
     assert!(
-        unit_snap(&battle.snapshot(), 1).position.x > 21.5,
-        "Vanilla standing plan must advance squad leader autonomously"
+        set_up_again,
+        "the MG must be set up again at the destination"
     );
+    let m = &battle.mounts_for_test()[0];
+    assert!(
+        m.position.distance(dest) <= 1.5,
+        "MG must arrive at the group destination, got {:?}",
+        m.position
+    );
+    assert!(
+        m.facing_rad.abs() < 0.05,
+        "MG must face the direction of travel (east), got {:.3} rad",
+        m.facing_rad
+    );
+    let snap = battle.snapshot();
+    for id in [1, 2, 3] {
+        let d = unit_snap(&snap, id).position.distance(m.position);
+        assert!(
+            d <= 8.0,
+            "squad member {id} must arrive with the gun ({d:.1} m away)"
+        );
+    }
     assert!(battle.recent_contingencies().is_empty());
 
-    // Jam the MG while crewed by untrained riflemen (no HeavyMg proficiency) -> triggers HeavyMgJammedOrLost Plan B!
+    // Jam the MG while crewed by untrained riflemen (no HeavyMg proficiency) -> Plan B.
     battle.mounts_mut_for_test()[0].jammed = true;
     battle.step();
     battle.step();
@@ -545,9 +615,79 @@ fn vanilla_doctrine_standing_plan_executes_queue_and_plan_b_without_officer_mode
 }
 
 #[test]
-fn active_disobedience_triggers_all_four_cases_deterministically() {
-    // 1. RefusedDangerCloseFire: beaten-zone order over a known friendly withholds fire & logs refusal.
-    let sc_dc = officer_scenario(
+fn cancel_while_packed_sets_the_mg_up_where_it_stands() {
+    let mut sc = officer_scenario(
+        100,
+        40,
+        vec![group(10, "MG Section", 0, Some(2))],
+        vec![
+            soldier(1, 0, "fr-officer-1914", p(18.5, 20.5), None),
+            soldier(2, 0, "fr-infantry-1914", p(22.5, 20.5), Some(10)),
+            soldier(99, 1, "de-infantry-1914", p(95.5, 20.5), None),
+        ],
+        Some(1),
+    );
+    sc.emplaced_weapons.push(EmplacedWeaponPlacement {
+        id: 1,
+        definition_id: "mg-08".into(),
+        position: p(22.5, 20.5),
+        facing_rad: 0.0,
+        initial_state: MountStateKind::Packed,
+        initial_faction: Some(0),
+        ammo_rounds: 250,
+        assigned_group: Some(10),
+    });
+    let mut battle = Battle::new(sc).unwrap();
+    for _ in 0..5 {
+        battle.step();
+    }
+    assert_eq!(
+        battle.mounts_for_test()[0].state.kind(),
+        MountStateKind::Packed
+    );
+    battle
+        .queue_order(OrderInput {
+            target: OrderTarget::Group { group_id: 10 },
+            payload: OrderPayload::CancelOrder,
+            plan: None,
+        })
+        .unwrap();
+    let mut emplaced = false;
+    for _ in 0..600 {
+        battle.step();
+        if battle.mounts_for_test()[0].state.kind() == MountStateKind::Emplaced {
+            emplaced = true;
+            break;
+        }
+    }
+    assert!(
+        emplaced,
+        "a cancelled packed MG must set up in place, not stay packed"
+    );
+    assert!(battle.mounts_for_test()[0].position.distance(p(22.5, 20.5)) <= 1.5);
+}
+
+/// Forces `idx`'s morale each tick: `pinned` latches Pinned, otherwise Shaken (below the
+/// `STANDARD_MORALE` pin threshold of 40 unless `suppression` says otherwise).
+fn force_morale(battle: &mut Battle, idx: usize, pinned: bool, suppression: f64) {
+    if let Some(m) = battle.units_mut_for_test()[idx].morale.as_mut() {
+        m.morale = 40.0;
+        m.band = crate::morale::Band::Shaken;
+        m.pinned = pinned;
+        m.suppression = suppression;
+    }
+}
+
+fn has_event(battle: &Battle, unit_id: u32, kind: ComplianceEventKind) -> bool {
+    battle
+        .recent_compliance()
+        .iter()
+        .any(|e| e.unit_id == unit_id && e.kind == kind)
+}
+
+/// Fire base (unit 2) ordered onto a beaten zone holding known friendly unit 3.
+fn danger_close_battle() -> Battle {
+    let sc = officer_scenario(
         100,
         40,
         vec![group(10, "Fire Base", 0, Some(2))],
@@ -559,8 +699,8 @@ fn active_disobedience_triggers_all_four_cases_deterministically() {
         ],
         Some(1),
     );
-    let mut b_dc = Battle::new(sc_dc).unwrap();
-    b_dc.queue_order(OrderInput {
+    let mut b = Battle::new(sc).unwrap();
+    b.queue_order(OrderInput {
         target: OrderTarget::Group { group_id: 10 },
         payload: OrderPayload::FireOnBeatenZone {
             center: p(34.5, 20.5),
@@ -569,103 +709,342 @@ fn active_disobedience_triggers_all_four_cases_deterministically() {
         plan: None,
     })
     .unwrap();
-    for _ in 0..35 {
-        b_dc.step();
-    }
-    assert_eq!(unit_snap(&b_dc.snapshot(), 2).shots_fired, 0);
-    assert!(
-        b_dc.recent_compliance()
-            .iter()
-            .any(|e| e.kind == ComplianceEventKind::RefusedDangerCloseFire),
-        "must log RefusedDangerCloseFire when known friendly is inside ordered beaten zone"
-    );
+    b
+}
 
-    // 2. BalkedCharge & 3. UnauthorizedFallback (leaderless Shaken + LightlyWounded).
-    let sc_dis = officer_scenario(
+#[test]
+fn calm_soldier_refuses_danger_close_fire_but_stressed_soldier_fires_anyway() {
+    let mut calm = danger_close_battle();
+    for _ in 0..60 {
+        calm.step();
+    }
+    assert_eq!(unit_snap(&calm.snapshot(), 2).shots_fired, 0);
+    assert!(
+        has_event(&calm, 2, ComplianceEventKind::RefusedDangerCloseFire),
+        "a calm soldier must refuse ordered fire onto a known friendly"
+    );
+    assert!(!has_event(
+        &calm,
+        2,
+        ComplianceEventKind::FiredDespiteFriendlies
+    ));
+
+    let run_stressed =
+        || {
+            let mut b = danger_close_battle();
+            let mut fired_tick = None;
+            for _ in 0..400 {
+                force_morale(&mut b, 1, true, 90.0);
+                b.step();
+                if let Some(e) = b.recent_compliance().iter().find(|e| {
+                    e.unit_id == 2 && e.kind == ComplianceEventKind::FiredDespiteFriendlies
+                }) {
+                    fired_tick = Some(e.tick);
+                    break;
+                }
+            }
+            (fired_tick, unit_snap(&b.snapshot(), 2).shots_fired)
+        };
+    let (tick_a, shots_a) = run_stressed();
+    assert!(
+        tick_a.is_some() && shots_a >= 1,
+        "a heavily suppressed soldier must eventually fire on the ordered zone despite friendlies"
+    );
+    assert_eq!(
+        (tick_a, shots_a),
+        run_stressed(),
+        "the danger-close stress roll must be bit-identical across runs"
+    );
+}
+
+/// Squad 10 (leader 2) with unit 3 far out of the leader's voice range; unarmed enemy 99 in
+/// sight of unit 3, a known threat that never closes or shoots. Everyone is unarmed (and keeps
+/// to doctrine), so no shot settles the outcome and the squad never fires down unit 3's row. `wall` adds a 1.4 m wall just east of unit 3.
+fn rattled_squad_battle(wall: bool) -> Battle {
+    rattled_squad_battle_with(42, wall, false)
+}
+
+/// `rattled_squad_battle` with an explicit seed; `leader_near` puts leader 2 beside unit 3.
+fn rattled_squad_battle_with(seed: u32, wall: bool, leader_near: bool) -> Battle {
+    let leader_pos = if leader_near {
+        p(58.5, 20.5)
+    } else {
+        p(14.5, 20.5)
+    };
+    let mut sc = officer_scenario(
         120,
         40,
         vec![group(10, "Rattled Squad", 0, Some(2))],
         vec![
             soldier(1, 0, "fr-officer-1914", p(10.5, 20.5), None),
-            soldier(2, 0, "fr-infantry-1914", p(14.5, 20.5), Some(10)), // leader
+            soldier(2, 0, "fr-infantry-1914", leader_pos, Some(10)), // leader
             soldier(3, 0, "fr-infantry-1914", p(60.5, 20.5), Some(10)), // 46 m away -> out of voice!
-            soldier(99, 1, "de-infantry-1914", p(115.5, 20.5), None),
+            soldier(99, 1, "de-infantry-1914", p(100.5, 20.5), None),
         ],
         Some(1),
     );
-    let mut b_dis = Battle::new(sc_dis.clone()).unwrap();
-    b_dis
+    sc.seed = seed;
+    for u in &mut sc.units {
+        u.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    }
+    for f in &mut sc.factions {
+        f.doctrine.out_of_ammo_behavior = Some(OutOfAmmoBehavior::ContinueDoctrine);
+    }
+    sc.factions[1].doctrine.engagement_distance = Some(5.0);
+    sc.factions[1].doctrine.mission = Some(Mission::Hold);
+    if wall {
+        sc.map.obstacles.push(Obstacle {
+            x: 61,
+            y: 16,
+            width: 1,
+            height: 9,
+            height_metres: 1.4,
+        });
+    }
+    Battle::new(sc).unwrap()
+}
+
+fn order_group_10(battle: &mut Battle, payload: OrderPayload) {
+    battle
         .queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 10 },
-            payload: OrderPayload::AssaultCharge {
-                target_point: p(90.5, 20.5),
-            },
+            payload,
             plan: None,
         })
         .unwrap();
-    for _ in 0..25 {
-        if let Some(m) = b_dis.units_mut_for_test()[2].morale.as_mut() {
-            m.morale = 40.0;
-            m.band = crate::morale::Band::Shaken;
-            m.suppression = 50.0;
-        }
-        b_dis.step();
+}
+
+#[test]
+fn shaken_leaderless_soldier_balks_at_charge_and_wounded_one_falls_back_from_hold() {
+    let mut b = rattled_squad_battle(false);
+    order_group_10(
+        &mut b,
+        OrderPayload::AssaultCharge {
+            target_point: p(90.5, 20.5),
+        },
+    );
+    for _ in 0..40 {
+        force_morale(&mut b, 2, false, 30.0);
+        b.step();
     }
-    assert_ne!(unit_snap(&b_dis.snapshot(), 3).behavior, Behavior::Charging);
+    assert_ne!(unit_snap(&b.snapshot(), 3).behavior, Behavior::Charging);
     assert!(
-        b_dis
-            .recent_compliance()
-            .iter()
-            .any(|e| e.unit_id == 3 && e.kind == ComplianceEventKind::BalkedCharge),
+        has_event(&b, 3, ComplianceEventKind::BalkedCharge),
         "leaderless Shaken soldier must emit BalkedCharge"
     );
 
-    // UnauthorizedFallback on Hold: Shaken + LightlyWounded + no leader in voice range.
-    let mut b_fb = Battle::new(sc_dis).unwrap();
-    b_fb.queue_order(OrderInput {
-        target: OrderTarget::Group { group_id: 10 },
-        payload: OrderPayload::Hold { position: None },
-        plan: None,
-    })
-    .unwrap();
-    for _ in 0..30 {
-        let u = &mut b_fb.units_mut_for_test()[2];
-        if let Some(m) = u.morale.as_mut() {
-            m.morale = 40.0;
-            m.band = crate::morale::Band::Shaken;
-            m.suppression = 70.0;
-        }
-        if let Some(w) = u.vitals.wounds.as_mut() {
+    let mut b = rattled_squad_battle(false);
+    order_group_10(&mut b, OrderPayload::Hold { position: None });
+    for _ in 0..40 {
+        force_morale(&mut b, 2, false, 30.0);
+        if let Some(w) = b.units_mut_for_test()[2].vitals.wounds.as_mut() {
             w.injury = InjuryState::LightlyWounded;
         }
-        b_fb.step();
+        b.step();
     }
     assert_eq!(
-        unit_snap(&b_fb.snapshot(), 3).behavior,
+        unit_snap(&b.snapshot(), 3).behavior,
         Behavior::FallingBack,
         "leaderless Shaken+Wounded soldier must disobey Hold with FallingBack"
     );
-    assert!(b_fb
-        .recent_compliance()
-        .iter()
-        .any(|e| e.unit_id == 3 && e.kind == ComplianceEventKind::UnauthorizedFallback));
+    assert!(has_event(&b, 3, ComplianceEventKind::UnauthorizedFallback));
+}
 
-    // 4. BrokeFireDiscipline: Volley squad holding fire while Shaken (suppression >= 40) with
-    // visible enemy <= 40 m breaks fire discipline deterministically by seed.
+/// Runs `rattled_squad_battle` with unit 3 forced Pinned at `suppression` for `ticks` after a
+/// group-10 order; returns the battle and unit 3's settled verdict, asserting it never changes.
+fn run_pinned(
+    seed: u32,
+    wall: bool,
+    leader_near: bool,
+    payload: OrderPayload,
+    suppression: f64,
+    ticks: usize,
+) -> (Battle, bool) {
+    let mut b = rattled_squad_battle_with(seed, wall, leader_near);
+    order_group_10(&mut b, payload);
+    let mut verdict = None;
+    for _ in 0..ticks {
+        force_morale(&mut b, 2, true, suppression);
+        b.step();
+        if let Some(v) = b.pinned_verdict_for_test(2) {
+            assert_eq!(
+                *verdict.get_or_insert(v),
+                v,
+                "one roll per order: seed {seed} changed its verdict mid-order"
+            );
+        }
+    }
+    let v = verdict.expect("a pinned soldier given a conflicting order must settle a verdict");
+    (b, v)
+}
+
+/// Unit 3's verdict on a group-10 `MoveAdvance`, stepping only until the order arrives and the
+/// verdict settles.
+fn settled_advance_verdict(seed: u32, wall: bool, leader_near: bool, suppression: f64) -> bool {
+    let mut b = rattled_squad_battle_with(seed, wall, leader_near);
+    order_group_10(&mut b, advance());
+    for _ in 0..1200 {
+        force_morale(&mut b, 2, true, suppression);
+        b.step();
+        if let Some(v) = b.pinned_verdict_for_test(2) {
+            return v;
+        }
+    }
+    panic!("seed {seed}: no verdict settled within 60 s");
+}
+
+fn advance() -> OrderPayload {
+    OrderPayload::MoveAdvance {
+        destination: p(90.5, 20.5),
+        route: None,
+    }
+}
+
+fn charge() -> OrderPayload {
+    OrderPayload::AssaultCharge {
+        target_point: p(90.5, 20.5),
+    }
+}
+
+#[test]
+fn pinned_soldier_in_cover_obeys_or_refuses_by_one_roll_and_refusing_never_leaves_cover() {
+    for (payload, kind) in [
+        (advance(), ComplianceEventKind::RefusedAdvance),
+        (charge(), ComplianceEventKind::BalkedCharge),
+    ] {
+        let (mut obeyed, mut refused) = (0, 0);
+        for seed in 1..=24 {
+            let (b, obeys) = run_pinned(seed, true, false, payload, 60.0, 300);
+            let snap = b.snapshot();
+            let u3 = unit_snap(&snap, 3);
+            assert!(!has_event(&b, 3, ComplianceEventKind::UnauthorizedFallback));
+            if obeys {
+                obeyed += 1;
+                assert!(
+                    u3.position.distance(p(60.5, 20.5)) > 2.0 && u3.behavior != Behavior::Pinned,
+                    "seed {seed}: a pinned soldier who obeys must crawl off on the order \
+                     (not log {kind:?}), got {:?} at {:?}",
+                    u3.behavior,
+                    u3.position
+                );
+                assert!(
+                    !has_event(&b, 3, kind),
+                    "seed {seed}: obeyed yet logged {kind:?}"
+                );
+            } else {
+                refused += 1;
+                assert!(
+                    u3.position.distance(p(60.5, 20.5)) < 1.0,
+                    "seed {seed}: a refusing soldier in cover must stay there, moved to {:?}",
+                    u3.position
+                );
+                assert!(has_event(&b, 3, kind), "seed {seed}: expected {kind:?}");
+            }
+        }
+        assert!(
+            obeyed > 0 && refused > 0,
+            "being pinned shapes and weights disobedience but never guarantees it: \
+             {obeyed} obeyed, {refused} refused {kind:?}"
+        );
+    }
+}
+
+#[test]
+fn pinned_soldier_in_the_open_obeys_hold_or_crawls_to_cover_by_one_roll() {
+    let (mut obeyed, mut crawled) = (0, 0);
+    for seed in 1..=24 {
+        let (b, obeys) = run_pinned(
+            seed,
+            false,
+            false,
+            OrderPayload::Hold { position: None },
+            60.0,
+            80,
+        );
+        let snap = b.snapshot();
+        let u3 = unit_snap(&snap, 3);
+        if obeys {
+            obeyed += 1;
+            assert!(
+                u3.position.distance(p(60.5, 20.5)) < 1.0
+                    && u3.behavior != Behavior::FallingBack
+                    && !has_event(&b, 3, ComplianceEventKind::UnauthorizedFallback),
+                "seed {seed}: an obeying soldier holds where ordered, got {:?} at {:?}",
+                u3.behavior,
+                u3.position
+            );
+        } else {
+            crawled += 1;
+            assert_eq!(
+                u3.behavior,
+                Behavior::FallingBack,
+                "seed {seed}: a disobeying soldier caught in the open must crawl toward cover"
+            );
+            assert!(has_event(&b, 3, ComplianceEventKind::UnauthorizedFallback));
+        }
+    }
+    assert!(
+        obeyed > 0 && crawled > 0,
+        "{obeyed} held, {crawled} crawled"
+    );
+}
+
+#[test]
+fn pinned_disobedience_grows_with_stress_and_leaving_cover_and_shrinks_with_a_leader_near() {
+    let refusals = |wall: bool, leader_near: bool, suppression: f64| {
+        (1..=100)
+            .filter(|&seed| !settled_advance_verdict(seed, wall, leader_near, suppression))
+            .count()
+    };
+    let calm_cover = refusals(true, false, 30.0);
+    let stressed_cover = refusals(true, false, 95.0);
+    let stressed_open = refusals(false, false, 95.0);
+    let stressed_cover_led = refusals(true, true, 95.0);
+    assert!(
+        stressed_cover > calm_cover,
+        "heavier suppression must raise refusals: {calm_cover} -> {stressed_cover} of 100"
+    );
+    assert!(
+        stressed_cover > stressed_open,
+        "orders that take a soldier out of cover must be refused more often: \
+         cover {stressed_cover} vs open {stressed_open} of 100"
+    );
+    assert!(
+        stressed_cover_led < stressed_cover,
+        "a leader in voice range must lower refusals: {stressed_cover_led} vs {stressed_cover}"
+    );
+    assert_eq!(
+        settled_advance_verdict(7, true, false, 60.0),
+        settled_advance_verdict(7, true, false, 60.0),
+        "the per-order roll must be reproducible for one seed"
+    );
+}
+
+#[test]
+fn pinned_volley_soldier_breaks_fire_discipline_deterministically() {
+    // Volley squad holding fire while unit 2 is Pinned (suppression >= 40) with a visible enemy
+    // <= 40 m: firing early never leaves cover, so the seeded 25%/s roll applies. Teammates 1, 3, 4
+    // are boxed in 0.5 m from a 3 m wall with a standing beaten-zone task: ready to fire (even
+    // while shuffling) but muzzle-blocked, so the volley holds (needs 3 of 4 ready) for up to 5 s at
+    // a time and only unit 2 has a shot. The enemy is unarmed so unit 2 survives the wait.
     let make_volley_battle = || {
         let mut g10 = group(10, "Volley Section", 0, Some(1));
         g10.doctrine.fire_discipline = Some(FireDiscipline::Volley);
+        g10.doctrine.fire_while_moving = Some(true);
         let mut sc = Scenario {
             map: ArenaMap::flat(80, 40),
             seed: 123,
             factions: factions(),
             groups: vec![g10],
             units: vec![
-                soldier(1, 0, "fr-infantry-1914", p(20.5, 20.5), Some(10)), // leader (blocked from seeing enemy so volley holds!)
-                soldier(2, 0, "fr-infantry-1914", p(22.5, 16.5), Some(10)), // rattled soldier seeing enemy at 30 m
-                soldier(3, 0, "fr-infantry-1914", p(20.5, 22.5), Some(10)),
-                soldier(4, 0, "fr-infantry-1914", p(20.5, 24.5), Some(10)),
-                soldier(99, 1, "de-infantry-1914", p(50.5, 16.5), None),
+                soldier(1, 0, "fr-infantry-1914", p(21.5, 20.5), Some(10)), // leader
+                soldier(2, 0, "fr-infantry-1914", p(22.5, 16.5), Some(10)), // rattled soldier, enemy at 28 m
+                soldier(3, 0, "fr-infantry-1914", p(21.5, 22.5), Some(10)),
+                soldier(4, 0, "fr-infantry-1914", p(21.5, 24.5), Some(10)),
+                UnitPlacement {
+                    loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+                    ..soldier(99, 1, "de-infantry-1914", p(50.5, 16.5), None)
+                },
             ],
             loadouts: vec![],
             objective_zones: vec![],
@@ -673,16 +1052,21 @@ fn active_disobedience_triggers_all_four_cases_deterministically() {
             officer_mode: None,
             time_limit: Some(120.0),
         };
-        // Wall shields leader & units 3-4 from enemy 99 so only unit 2 has LOS (< 60% ready -> Volley holds!).
-        sc.map.obstacles.push(Obstacle {
-            x: 26,
-            y: 19,
-            width: 1,
-            height: 15,
-            height_metres: 3.0,
-        });
-        // Prevent enemy 99 from killing unit 2 by giving enemy Hold + 5 m engagement distance.
-        sc.factions[1].doctrine.engagement_distance = Some(5.0);
+        // One-cell-wide box (x = 21) around the teammates: east, west, north, and south walls.
+        for (x, y, width, height) in [
+            (22, 19, 1, 8),
+            (20, 19, 1, 8),
+            (20, 18, 3, 1),
+            (20, 27, 3, 1),
+        ] {
+            sc.map.obstacles.push(Obstacle {
+                x,
+                y,
+                width,
+                height,
+                height_metres: 3.0,
+            });
+        }
         sc.factions[1].doctrine.mission = Some(Mission::Hold);
         Battle::new(sc).unwrap()
     };
@@ -690,12 +1074,10 @@ fn active_disobedience_triggers_all_four_cases_deterministically() {
     let run_volley = || {
         let mut b = make_volley_battle();
         let mut broke_tick = None;
-        for _ in 0..200 {
-            if let Some(m) = b.units_mut_for_test()[1].morale.as_mut() {
-                m.morale = 40.0;
-                m.band = crate::morale::Band::Shaken;
-                m.pinned = false;
-                m.suppression = 45.0;
+        for _ in 0..600 {
+            force_morale(&mut b, 1, true, 45.0);
+            for idx in [0usize, 2, 3] {
+                b.units_mut_for_test()[idx].combat.beaten_zone_order = Some((p(40.5, 22.5), 3.0));
             }
             b.step();
             if let Some(ev) = b
@@ -713,7 +1095,7 @@ fn active_disobedience_triggers_all_four_cases_deterministically() {
     let (tick_b, shots_b) = run_volley();
     assert!(
         tick_a.is_some() && shots_a >= 1,
-        "Shaken Volley soldier with visible enemy <= 40 m must break fire discipline and shoot"
+        "Pinned Volley soldier with visible enemy <= 40 m must break fire discipline and shoot"
     );
     assert_eq!(
         (tick_a, shots_a),

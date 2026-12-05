@@ -17,8 +17,10 @@ use crate::{
     types::*,
 };
 
+mod chateau_bois1914;
 mod encounter1914;
 mod firearms;
+mod la_ferte1914;
 mod melee;
 mod morale;
 mod presets;
@@ -320,7 +322,9 @@ const INFANTRY_BASE: UnitSpec = UnitSpec {
 };
 
 const INFANTRY_PRONE_POSTURE: UnitSpec = morale::prone_posture(INFANTRY_BASE);
-const INFANTRY_PRONE: ProneSpec = morale::prone_spec(&INFANTRY_PRONE_POSTURE);
+const INFANTRY_KNEELING_POSTURE: UnitSpec = morale::kneeling_posture(INFANTRY_BASE);
+const INFANTRY_PRONE: ProneSpec =
+    morale::prone_spec(&INFANTRY_PRONE_POSTURE, &INFANTRY_KNEELING_POSTURE);
 
 pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     prone: Some(&INFANTRY_PRONE),
@@ -821,6 +825,8 @@ pub fn catalog() -> Catalog {
             fire_discipline: FireDiscipline::AtWill,
             initiative: Initiative::High,
             deployment_inertia: 1.0,
+            fire_posture: FirePosture::Auto,
+            fire_while_rushing: true,
         },
         doctrine_presets: presets::doctrine_presets(),
         items: crate::inventory::items(),

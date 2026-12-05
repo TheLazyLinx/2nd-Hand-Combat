@@ -1,12 +1,16 @@
 /**
  * MapMaker editor presentation overlay: patrol path, resize preview mask, obstacle/patrol
- * selection outline, display-binned steep-slope markers, validation issue rings, and brush cursor.
+ * selection outline, objective zones, heavy MG mounts with their traverse arcs, the selected
+ * group's standing-plan route, display-binned steep-slope markers, validation issue rings, and
+ * brush cursor.
  */
 
 import { Container, Graphics } from 'pixi.js';
 import { factionColor } from '../factions';
-import type { AnalysisIssue, Point, Scenario } from '../types';
+import type { RouteStop } from '../order-plan';
+import type { AnalysisIssue, EmplacedWeaponDefinition, Point, Scenario } from '../types';
 import type { Camera, MapView } from './map-view';
+import { RouteChainPainter } from './route-chains';
 
 export interface EditorOptions {
   onStart: (point: Point) => void;
@@ -19,8 +23,19 @@ export interface EditorOptions {
   brushRadius?: number;
   brushAtVertices?: boolean;
   resizePreview?: { width: number; height: number };
-  selection?: { kind: 'unit' | 'obstacle' | 'patrol' | 'objective'; index: number } | null;
+  selection?: {
+    kind: 'unit' | 'obstacle' | 'patrol' | 'objective' | 'emplaced';
+    index: number;
+  } | null;
+  /** Catalog heavy MG definitions, for traverse arcs. */
+  emplacedDefinitions?: readonly EmplacedWeaponDefinition[];
+  /** Selected group's standing plan stops: main queue first, then Plan B/C. */
+  planStops?: readonly (readonly RouteStop[])[];
 }
+
+const PLAN_COLORS = [0xf6e3ad, 0xe69a4c, 0xd96b3d];
+/** Drawn length of a heavy MG's traverse wedge, in metres. */
+const ARC_RADIUS = 6;
 
 export class EditorOverlay {
   readonly patrol = new Graphics();
@@ -29,11 +44,14 @@ export class EditorOverlay {
   readonly brush = new Graphics();
 
   options?: EditorOptions;
+  private readonly routes: RouteChainPainter;
 
-  constructor(private readonly mapView: MapView) {}
+  constructor(private readonly mapView: MapView) {
+    this.routes = new RouteChainPainter(mapView);
+  }
 
   get layers(): Container[] {
-    return [this.patrol, this.annotations, this.editorFeedback, this.brush];
+    return [this.patrol, this.annotations, this.editorFeedback, this.routes.labels, this.brush];
   }
 
   setEditor(options: EditorOptions, scenario: Scenario | undefined) {
@@ -90,6 +108,12 @@ export class EditorOverlay {
           .stroke({ color: strokeColor, width: strokeWidth, alpha: 0.9 });
       }
     }
+    this.drawMounts(scenario, options);
+    this.routes.begin();
+    (options.planStops ?? []).forEach((stops, i) => {
+      this.routes.draw(this.editorFeedback, stops, PLAN_COLORS[Math.min(i, 2)], 0.9);
+    });
+    this.mapView.host.dataset.editorPlanStops = String(this.routes.labelCount);
     this.patrol.clear();
     const points = scenario?.map.patrol ?? [];
     if (points.length) {
@@ -135,6 +159,35 @@ export class EditorOverlay {
           .circle(issue.position.x, issue.position.y, 0.45)
           .stroke({ color: issue.severity === 'error' ? 0xde4039 : 0xf0aa34, width: 0.12 });
       }
+    }
+  }
+
+  /** Heavy MG mounts: faction-coloured base, facing line and traverse wedge; selected in white. */
+  private drawMounts(scenario: Scenario | undefined, options: EditorOptions) {
+    const mounts = scenario?.emplacedWeapons ?? [];
+    this.mapView.host.dataset.editorMounts = String(mounts.length);
+    for (const m of mounts) {
+      const color =
+        m.initialFaction !== undefined && scenario
+          ? factionColor(scenario.factions, m.initialFaction)
+          : 0xb9b29a;
+      const selected = options.selection?.kind === 'emplaced' && options.selection.index === m.id;
+      const def = options.emplacedDefinitions?.find((d) => d.id === m.definitionId);
+      const half = ((def?.traverseHalfArcDeg ?? 30) * Math.PI) / 180;
+      const { x, y } = m.position;
+      this.editorFeedback
+        .moveTo(x, y)
+        .arc(x, y, ARC_RADIUS, m.facingRad - half, m.facingRad + half)
+        .lineTo(x, y)
+        .fill({ color, alpha: selected ? 0.2 : 0.1 })
+        .stroke({ color: selected ? 0xffffff : color, width: 0.08, alpha: 0.8 });
+      this.editorFeedback
+        .moveTo(x, y)
+        .lineTo(x + Math.cos(m.facingRad) * 1.4, y + Math.sin(m.facingRad) * 1.4)
+        .stroke({ color: 0x262b20, width: 0.14 })
+        .rect(x - 0.45, y - 0.3, 0.9, 0.6)
+        .fill(color)
+        .stroke({ color: selected ? 0xffffff : 0x262b20, width: selected ? 0.12 : 0.06 });
     }
   }
 

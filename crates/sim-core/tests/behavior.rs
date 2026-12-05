@@ -1,3 +1,5 @@
+mod common;
+
 use sim_core::*;
 fn p(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -45,6 +47,8 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     fire_discipline: FireDiscipline::AtWill,
                     initiative: Initiative::High,
                     deployment_inertia: 1.0,
+                    fire_posture: FirePosture::Auto,
+                    fire_while_rushing: true,
                 }
                 .into(),
                 group: None,
@@ -76,6 +80,8 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     fire_discipline: FireDiscipline::AtWill,
                     initiative: Initiative::High,
                     deployment_inertia: 1.0,
+                    fire_posture: FirePosture::Auto,
+                    fire_while_rushing: true,
                 }
                 .into(),
                 group: None,
@@ -190,6 +196,7 @@ fn same_seed_repeats_and_timeout_is_reported() {
 fn cover_changes_hit_probability_without_reducing_hit_damage() {
     let mut s = scenario(p(3.5, 3.5), p(7.5, 3.5));
     s.map.obstacles.push(obstacle(6, 3, 0.9));
+    let rifle_damage = catalog().weapons[0].damage;
     let mut b = Battle::new(s).unwrap();
     let mut previous = b.snapshot();
     let mut hit = false;
@@ -197,22 +204,29 @@ fn cover_changes_hit_probability_without_reducing_hit_damage() {
         b.step();
         let next = b.snapshot();
         for (before, after) in previous.units.iter().zip(&next.units) {
-            let before_inj = before.vitals.as_ref().map(|v| v.injury);
-            let after_inj = after.vitals.as_ref().map(|v| v.injury);
-            let damage = before.hp - after.hp;
-            if damage > 5.0 || before_inj != after_inj {
-                // Unattenuated upper-body hit over 0.9 m low cover deals full torso/head trauma (>= 28 cond)
-                // or directly drops the soldier (KIA/WIA), never cover-attenuated chip damage.
-                assert!(
-                    damage >= 28.0
-                        || matches!(
-                            after_inj,
-                            Some(InjuryState::Incapacitated | InjuryState::Killed)
-                        ),
-                    "expected full unattenuated hit trauma over cover, got damage={damage}, inj={after_inj:?}"
-                );
-                hit = true;
+            let (Some(wb), Some(wa)) = (before.vitals.as_ref(), after.vitals.as_ref()) else {
+                panic!("infantry carries the wound model");
+            };
+            if wb.last_hit_zone.is_some() {
+                continue;
             }
+            if wa.last_hit_zone.is_none() {
+                // Cover never deals chip damage: an unhit soldier keeps his condition.
+                assert_eq!(
+                    after.hp, before.hp,
+                    "unit {} lost condition unhit",
+                    after.id
+                );
+                continue;
+            }
+            // The 0.9 m wall hides the limb zone, and a round that clears it lands with the full,
+            // unattenuated ADR 0023 §3 trauma of the torso or head it strikes.
+            let zone = common::assert_first_hit(before.hp, wa, rifle_damage, "over cover");
+            assert!(
+                matches!(zone, HitZone::Torso | HitZone::Head),
+                "a 0.9 m wall must stop limb hits, got {zone:?}"
+            );
+            hit = true;
         }
         previous = next;
         if previous.result.is_some() {

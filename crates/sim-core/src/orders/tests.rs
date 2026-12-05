@@ -144,7 +144,7 @@ fn commander_move_applies_with_zero_delay_and_commander_follow_tracks_squad() {
         cmd1.position.x
     );
 
-    // Step until commander reaches (18.5, 20.5) (~8 m at ~1.25 m/s â‰ˆ 6.4 s -> 150 ticks),
+    // Step until commander reaches (18.5, 20.5) (~8 m at ~1.25 m/s ≈ 6.4 s -> 150 ticks),
     // then switch to CommanderFollow behind squad 10.
     for _ in 0..160 {
         battle.step();
@@ -478,10 +478,20 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         Behavior::Charging,
         "Shaken soldier must refuse AssaultCharge"
     );
+    // A Pinned soldier settles one obey/disobey roll for the charge (ADR 0024 §4): refusing, he
+    // stays Pinned in place via morale::gate; obeying, the pin is lifted and he charges.
+    let pinned_obeys = battle
+        .pinned_verdict_for_test(3)
+        .expect("a pinned soldier ordered to charge must settle a verdict");
+    let expected = if pinned_obeys {
+        Behavior::Charging
+    } else {
+        Behavior::Pinned
+    };
     assert_eq!(
         unit_by_id(&snap, 4).behavior,
-        Behavior::Pinned,
-        "Pinned soldier must stay Pinned via morale::gate on AssaultCharge"
+        expected,
+        "Pinned soldier (obeys={pinned_obeys}) must follow his settled verdict on AssaultCharge"
     );
     assert_eq!(
         unit_by_id(&snap, 5).behavior,
@@ -551,10 +561,18 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         Behavior::Advancing,
         "Shaken soldier should hesitate for 2 s right after MoveAdvance delivery"
     );
+    let pinned_obeys = b2
+        .pinned_verdict_for_test(2)
+        .expect("a pinned soldier ordered to advance must settle a verdict");
+    let pinned_expected = if pinned_obeys {
+        Behavior::Advancing
+    } else {
+        Behavior::Pinned
+    };
     assert_eq!(
         unit_by_id(&snap_hesitate, 3).behavior,
-        Behavior::Pinned,
-        "Pinned soldier must refuse MoveAdvance"
+        pinned_expected,
+        "Pinned soldier (obeys={pinned_obeys}) must follow his settled verdict on MoveAdvance"
     );
     for _ in 0..45 {
         set_morale(
@@ -580,9 +598,14 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         "Shaken soldier must execute MoveAdvance after 2 s hesitation"
     );
     assert_eq!(
+        b2.pinned_verdict_for_test(2),
+        Some(pinned_obeys),
+        "one roll per order: the verdict must not change while the order stands"
+    );
+    assert_eq!(
         unit_by_id(&snap_after, 3).behavior,
-        Behavior::Pinned,
-        "Pinned soldier still refuses MoveAdvance"
+        pinned_expected,
+        "Pinned soldier keeps his verdict for the whole MoveAdvance order"
     );
 
     // FallBackRally must pass morale::gate for the Pinned soldier (crawl back).

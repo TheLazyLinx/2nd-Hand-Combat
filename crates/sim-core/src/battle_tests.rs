@@ -2,7 +2,7 @@
 //! weapon-range closing, and unit-spec geometry (extracted from `battle.rs`, E13).
 
 use super::*;
-use crate::definitions::default_factions;
+use crate::definitions::{default_factions, STEP};
 
 fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
     UnitPlacement {
@@ -30,6 +30,8 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
             fire_discipline: FireDiscipline::AtWill,
             initiative: Initiative::High,
             deployment_inertia: 1.0,
+            fire_posture: FirePosture::Auto,
+            fire_while_rushing: true,
         }
         .into(),
         group: None,
@@ -139,11 +141,24 @@ fn threshold_crossing_interrupts_engagement() {
     battle.units[0].vitals.hp = 80.0;
     battle.units[0].doctrine.fallback_hp = 50.0;
     battle.step();
-    let hp_after = battle.snapshot().units[0].hp;
+    // One point-blank rifle hit (ADR 0023 §3): condition 80 drops by a loss inside the hit zone's
+    // band, below `fallback_hp = 50`, and leaves the soldier upright and walking wounded.
+    let snap = battle.snapshot();
+    let wound = snap.units[0]
+        .vitals
+        .as_ref()
+        .expect("infantry carries the wound model");
+    let zone = wound.last_hit_zone.expect("the point-blank shot must hit");
+    assert_eq!(wound.injury, InjuryState::LightlyWounded);
+    let rifle = crate::catalog().weapons[0].damage;
+    let (lo, hi) =
+        crate::wounds::condition_loss_range(zone, rifle, &crate::wounds::STANDARD_WOUNDS);
+    let loss = 80.0 - snap.units[0].hp;
     assert!(
-        hp_after < 50.0 && hp_after > 15.0,
-        "expected wound to cross fallback_hp=50 while remaining upright, got {hp_after}"
+        (lo - 1e-9..=hi + 1e-9).contains(&loss),
+        "{zone:?} hit must cost {lo}..{hi} condition, cost {loss}"
     );
+    assert!(snap.units[0].hp < 50.0, "the hit must cross fallback_hp");
     battle.step();
     assert_eq!(battle.snapshot().units[0].behavior, Behavior::FallingBack);
 }
@@ -258,7 +273,28 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
     battle.scenario.map.patrol.clear();
     battle.scenario.time_limit = Some(200.0);
     let mut replay = Battle::new(battle.scenario.clone()).unwrap();
+    // Expected condition drain (ADR 0023 §2): each tick, after this tick's sustainment drain, a
+    // shortage below the threshold costs `rate × deficit / threshold` condition per second.
+    let threshold = TUNING.shortage_threshold;
+    let mut expected_loss = vec![0.0; battle.units.len()];
     for _ in 0..4000 {
+        if battle.result.is_none() {
+            for (loss, u) in expected_loss.iter_mut().zip(&battle.units) {
+                let s = &u.sustainment;
+                let nutrition = (s.nutrition - TUNING.nutrition_drain_per_second * STEP).max(0.0);
+                let hydration = (s.hydration - TUNING.hydration_drain_per_second * STEP).max(0.0);
+                let mut drain = 0.0;
+                if nutrition < threshold {
+                    drain += crate::wounds::NUTRITION_CONDITION_DRAIN_PER_S
+                        * ((threshold - nutrition) / threshold);
+                }
+                if hydration < threshold {
+                    drain += crate::wounds::HYDRATION_CONDITION_DRAIN_PER_S
+                        * ((threshold - hydration) / threshold);
+                }
+                *loss += drain * STEP;
+            }
+        }
         battle.step();
         replay.step();
     }
@@ -268,10 +304,14 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
         terminal.result.as_ref().unwrap().reason,
         ResultReason::Timeout
     );
-    for unit in &terminal.units {
+    for (unit, loss) in terminal.units.iter().zip(&expected_loss) {
         assert!(
-            unit.hp < 100.0 && unit.hp > 90.0,
-            "prolonged hydration deficit should gently degrade condition (ADR 0023), got {}",
+            *loss > 1.0,
+            "the long battle must reach a hydration shortage"
+        );
+        assert!(
+            (unit.hp - (100.0 - loss)).abs() < 1e-9,
+            "condition must fall by exactly the shortage drain {loss}, got {}",
             unit.hp
         );
         assert_eq!(unit.shots_fired, 0);

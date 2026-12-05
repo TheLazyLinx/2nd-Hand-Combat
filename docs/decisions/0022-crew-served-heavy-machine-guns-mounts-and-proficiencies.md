@@ -1,6 +1,6 @@
 # ADR 0022: Crew-Served Heavy Machine Guns, Real Mounts, Malfunctions, and Weapon Proficiencies
 
-- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes)
+- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes). Amended 2026-12-05: §7 group movement orders carry the gun (owner decision).
 - **Target phase:** Sprint F Phase 29 (simulation & presentation) & Phase 31 (schema v7 portability & Map Maker authoring) ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
 
@@ -93,6 +93,20 @@ Extend `OrderPayload` with mount-aware squad orders:
 - `OrientEmplaced { mount_id, target_point }` (pivots mount toward new firing sector and locks that sector facing against automatic direct-fire repivoting until canceled, captured, or superseded by `FireOnBeatenZone`).
 - `RelocateEmplaced { mount_id, destination, facing_rad }` (packs, drags with crew, sets up facing `facing_rad`, and locks the ordered sector facing).
 - Existing `FireOnBeatenZone` issued to a group with an emplaced MG automatically pivots (if needed) and lays grazing MG bursts across the target zone.
+
+### 7. Group movement orders carry the gun (amendment, 2026-12-05)
+
+A squad that owns an MG moves as one apparatus: gun, crew, and riflemen together. Group orders map onto each MG whose `assigned_group` is the ordered group (`mounts/group_move.rs`):
+
+| Group order | Effect on the group's MG |
+| --- | --- |
+| `MoveAdvance { destination }`, `Hold { position: Some(p) }` | Relocates to the destination: pack → drag with crew → set up, facing the direction of travel. |
+| `Hold { position: None }` | Stays. A packed or packing gun sets up where it stands, keeping its facing. |
+| `CancelOrder` | Clears gun orders. A packed or packing gun sets up where it stands (a gun is never left stranded packed). |
+| `AssaultCharge`, `FallBackRally` | Unchanged: on a charge the crew stays on the gun as fire support; on a fall back the crew leaves it. |
+
+- **Squad keeps pace with the gun:** while a group-ordered relocation is in progress, group members who are not crewing the gun move no faster than the gun's drag speed, and wait whenever they are more than `6 m` (provisional `PACE_LEAD_M`) closer to the destination than the gun. A single-gun `RelocateEmplaced` order does not pace the squad.
+- **Future order types:** assault move, smart move, retreat with the gun, and dismount are separate later order payloads; each adds one row to the mapping above rather than a new state machine.
 
 ## Consequences
 

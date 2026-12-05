@@ -8,7 +8,7 @@
 
 use super::{
     melee::STANDARD_BUTT_STROKE,
-    morale::{prone_posture, prone_spec, STANDARD_MORALE},
+    morale::{kneeling_posture, prone_posture, prone_spec, STANDARD_MORALE},
     BayonetSpec, BladeSpec, Grip, MagazineSpec, MeleeSpec, MoraleSpec, ProneSpec, Reload, UnitSpec,
     WeaponId, WeaponSpec, STANDARD_TACTICS,
 };
@@ -264,13 +264,14 @@ pub(crate) const LEBEL: WeaponSpec = WeaponSpec {
 pub(crate) const GEWEHR_98: WeaponSpec = WeaponSpec {
     id: "gewehr-98",
     ammo_item: ITEM_792_MAUSER,
-    cooldown: 3.0,
+    cooldown: 2.7,
     compatible_bayonets: &[ITEM_SG_98_BAYONET],
     magazine: Some(MagazineSpec {
         capacity: 5,
         reload: Reload::Clip {
             rounds: 5,
             seconds: 4.5,
+            single_round_seconds: Some(2.0),
         },
     }),
     ..LEBEL
@@ -307,6 +308,7 @@ pub(crate) const C96: WeaponSpec = WeaponSpec {
         reload: Reload::Clip {
             rounds: 10,
             seconds: 6.0,
+            single_round_seconds: None,
         },
     }),
     ..M1892
@@ -502,17 +504,29 @@ const DE_MG_CREW_BASE: UnitSpec = UnitSpec {
 };
 
 const FR_INFANTRY_PRONE_POSTURE: UnitSpec = prone_posture(FR_INFANTRY_BASE);
+const FR_INFANTRY_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_INFANTRY_BASE);
 const DE_INFANTRY_PRONE_POSTURE: UnitSpec = prone_posture(DE_INFANTRY_BASE);
+const DE_INFANTRY_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_INFANTRY_BASE);
 const FR_OFFICER_PRONE_POSTURE: UnitSpec = prone_posture(FR_OFFICER_BASE);
+const FR_OFFICER_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_OFFICER_BASE);
 const DE_OFFICER_PRONE_POSTURE: UnitSpec = prone_posture(DE_OFFICER_BASE);
+const DE_OFFICER_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_OFFICER_BASE);
 const FR_MG_CREW_PRONE_POSTURE: UnitSpec = prone_posture(FR_MG_CREW_BASE);
+const FR_MG_CREW_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_MG_CREW_BASE);
 const DE_MG_CREW_PRONE_POSTURE: UnitSpec = prone_posture(DE_MG_CREW_BASE);
-const FR_INFANTRY_PRONE: ProneSpec = prone_spec(&FR_INFANTRY_PRONE_POSTURE);
-const DE_INFANTRY_PRONE: ProneSpec = prone_spec(&DE_INFANTRY_PRONE_POSTURE);
-const FR_OFFICER_PRONE: ProneSpec = prone_spec(&FR_OFFICER_PRONE_POSTURE);
-const DE_OFFICER_PRONE: ProneSpec = prone_spec(&DE_OFFICER_PRONE_POSTURE);
-const FR_MG_CREW_PRONE: ProneSpec = prone_spec(&FR_MG_CREW_PRONE_POSTURE);
-const DE_MG_CREW_PRONE: ProneSpec = prone_spec(&DE_MG_CREW_PRONE_POSTURE);
+const DE_MG_CREW_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_MG_CREW_BASE);
+const FR_INFANTRY_PRONE: ProneSpec =
+    prone_spec(&FR_INFANTRY_PRONE_POSTURE, &FR_INFANTRY_KNEELING_POSTURE);
+const DE_INFANTRY_PRONE: ProneSpec =
+    prone_spec(&DE_INFANTRY_PRONE_POSTURE, &DE_INFANTRY_KNEELING_POSTURE);
+const FR_OFFICER_PRONE: ProneSpec =
+    prone_spec(&FR_OFFICER_PRONE_POSTURE, &FR_OFFICER_KNEELING_POSTURE);
+const DE_OFFICER_PRONE: ProneSpec =
+    prone_spec(&DE_OFFICER_PRONE_POSTURE, &DE_OFFICER_KNEELING_POSTURE);
+const FR_MG_CREW_PRONE: ProneSpec =
+    prone_spec(&FR_MG_CREW_PRONE_POSTURE, &FR_MG_CREW_KNEELING_POSTURE);
+const DE_MG_CREW_PRONE: ProneSpec =
+    prone_spec(&DE_MG_CREW_PRONE_POSTURE, &DE_MG_CREW_KNEELING_POSTURE);
 
 pub(crate) const FR_INFANTRY: UnitSpec = UnitSpec {
     prone: Some(&FR_INFANTRY_PRONE),

@@ -1,7 +1,8 @@
 //! Crew-served heavy machine guns, physical mounts, malfunctions, and proficiencies (ADR 0022).
 //!
 //! Owns `MountSystem` runtime state, crew assignment & capture (`crew.rs`), burst firing &
-//! cooling/jams (`fire.rs`), catalog specs (`spec.rs`), and scenario validation (`validation.rs`).
+//! cooling/jams (`fire.rs`), group movement orders that carry the gun (`group_move.rs`), catalog
+//! specs (`spec.rs`), and scenario validation (`validation.rs`).
 //!
 //! Invariants:
 //! - When `scenario.emplaced_weapons.is_empty()`, `MountSystem` stays disabled with zero per-tick
@@ -11,7 +12,9 @@
 
 mod crew;
 mod fire;
+mod group_move;
 mod spec;
+mod targeting;
 pub(crate) mod validation;
 
 #[cfg(test)]
@@ -79,6 +82,11 @@ pub(crate) struct MountRuntime {
     pub revealed_until_tick: u32,
     pub shots_fired: u32,
     pub relocate_order: Option<(Point, f64)>,
+    /// Relocation ordered to the whole group (ADR 0022 §7): the squad keeps pace with the gun.
+    pub relocate_with_group: bool,
+    /// Set once the mount has had a gunner; an authored gun still waiting for its first crew is
+    /// not "lost" for `HeavyMgJammedOrLost`.
+    pub ever_crewed: bool,
     pub orient_order: Option<f64>,
     pub locked_facing: bool,
     pub beaten_zone_order: Option<(Point, f64)>,
@@ -149,6 +157,8 @@ impl MountSystem {
                     revealed_until_tick: 0,
                     shots_fired: 0,
                     relocate_order: None,
+                    relocate_with_group: false,
+                    ever_crewed: false,
                     orient_order: None,
                     locked_facing: false,
                     beaten_zone_order: None,
@@ -225,6 +235,15 @@ impl MountSystem {
             &mut self.unit_speed_mult,
             tick,
         );
+        for m in &mut self.mounts {
+            m.ever_crewed |= m.gunner.is_some();
+        }
+        group_move::pace_squads(
+            &self.mounts,
+            units,
+            &self.unit_crewing,
+            &mut self.unit_speed_mult,
+        );
     }
 
     /// Syncs `Packed` mount coordinates to their carrying gunner after movement.
@@ -256,7 +275,8 @@ impl MountSystem {
     }
 
     /// Applies a delivered squad/mount order (`OrientEmplaced`, `RelocateEmplaced`,
-    /// `FireOnBeatenZone`, `CancelOrder`) to matching emplaced weapon(s) (ADR 0022 §6).
+    /// `FireOnBeatenZone`, and group movement orders via `group_move`) to matching emplaced
+    /// weapon(s) (ADR 0022 §6–§7).
     pub(crate) fn apply_order(
         &mut self,
         group_id: Option<u32>,
@@ -289,6 +309,7 @@ impl MountSystem {
                     facing_rad,
                 } if m.id == mount_id => {
                     m.relocate_order = Some((destination, crew::normalize_angle(facing_rad)));
+                    m.relocate_with_group = false;
                     m.locked_facing = true;
                     m.beaten_zone_order = None;
                     matched = true;
@@ -300,12 +321,8 @@ impl MountSystem {
                     m.locked_facing = false;
                     matched = true;
                 }
-                OrderPayload::CancelOrder if group_id.is_some() && m.assigned_group == group_id => {
-                    m.beaten_zone_order = None;
-                    m.relocate_order = None;
-                    m.orient_order = None;
-                    m.locked_facing = false;
-                    matched = true;
+                _ if group_id.is_some() && m.assigned_group == group_id => {
+                    matched |= group_move::apply_group_order(m, payload);
                 }
                 _ => {}
             }
@@ -313,8 +330,9 @@ impl MountSystem {
         matched
     }
 
-    /// True when any heavy MG assigned to `subtree` is captured, uncrewed, or jammed without a
-    /// trained (`HeavyMg`) gunner/loader able to clear it (ADR 0024 §3 `HeavyMgJammedOrLost`).
+    /// True when any heavy MG assigned to `subtree` is captured, has lost its gunner, or is jammed
+    /// without a trained (`HeavyMg`) gunner able to clear it (ADR 0024 §3 `HeavyMgJammedOrLost`).
+    /// A gun that has never been crewed yet (e.g. at battle start) is not lost.
     pub(crate) fn group_mg_jammed_or_lost(
         &self,
         group_faction: u32,
@@ -332,7 +350,8 @@ impl MountSystem {
             if !belongs {
                 return false;
             }
-            let lost_control = m.faction != Some(group_faction) || m.gunner.is_none();
+            let lost_control =
+                m.faction != Some(group_faction) || (m.ever_crewed && m.gunner.is_none());
             let jammed_unclearable = m.jammed
                 && !m
                     .gunner

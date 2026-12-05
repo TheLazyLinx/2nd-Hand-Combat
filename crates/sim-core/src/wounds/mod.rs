@@ -18,6 +18,11 @@ mod zones;
 
 pub(crate) use fitness::step_tick;
 pub(crate) use zones::{HitSource, IncomingHit};
+#[cfg(test)]
+pub(crate) use {
+    fitness::{HYDRATION_CONDITION_DRAIN_PER_S, NUTRITION_CONDITION_DRAIN_PER_S},
+    zones::condition_loss_range,
+};
 
 use crate::{
     morale,

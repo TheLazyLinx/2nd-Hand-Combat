@@ -43,12 +43,16 @@ pub(crate) fn execute_with(
             continue;
         }
         let start = u.nav.position;
-        // Routing soldiers always flee along protected routes (ADR 0014); otherwise doctrine.
+        // Routing soldiers always flee along protected routes (ADR 0014); otherwise an order's
+        // route preference, else doctrine.
         let preference = match u.combat.behavior {
             Behavior::Routing => RoutePreference::Protected,
             // Charges run straight at the enemy (ADR 0015 §8).
             Behavior::Charging => RoutePreference::Fastest,
-            _ => u.doctrine.route_preference,
+            _ => u
+                .nav
+                .route_preference
+                .unwrap_or(u.doctrine.route_preference),
         };
         if let Some(goal) = u.nav.goal {
             let routing = u.combat.behavior == Behavior::Routing;

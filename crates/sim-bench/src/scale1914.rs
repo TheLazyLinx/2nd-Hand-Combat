@@ -1,9 +1,9 @@
-//! Sprint D Phase 16 scale benchmarks (ADR 0016 Â§7): a 384 Ã— 256 open map, a 1914 fixture
+//! Sprint D Phase 16 scale benchmarks (ADR 0016 §7): a 384 × 256 open map, a 1914 fixture
 //! (a French section of 48 attacking a German Zug of 32 across ~210 m), and Map Maker analysis
 //! time at the new cap.
 //!
 //! Gates (stop and report options before optimizing): analysis > 100 ms, or a native worst step
-//! > 40 ms in the 1914 fixture (raised from 20 ms by the project owner, ADR 0016 Â§7).
+//! > 40 ms in the 1914 fixture (raised from 20 ms by the project owner, ADR 0016 §7).
 
 use sim_core::*;
 use std::time::Instant;
@@ -11,7 +11,7 @@ use std::time::Instant;
 pub const WIDTH: u32 = 384;
 pub const HEIGHT: u32 = 256;
 
-/// Flat 384 Ã— 256 open map with a short northâ€“south patrol axis.
+/// Flat 384 × 256 open map with a short north–south patrol axis.
 pub fn open_map() -> ArenaMap {
     let mut map = ArenaMap::flat(WIDTH, HEIGHT);
     map.patrol = vec![Point { x: 192.5, y: 230.5 }, Point { x: 192.5, y: 20.5 }];
@@ -123,7 +123,7 @@ pub fn fixture_1914() -> (ArenaMap, Vec<GroupDefinition>, Vec<UnitPlacement>) {
     (map, groups, units)
 }
 
-/// Mean and worst Map Maker analysis time (ms) for the 384 Ã— 256 fixture over `runs` runs.
+/// Mean and worst Map Maker analysis time (ms) for the 384 × 256 fixture over `runs` runs.
 pub fn analysis_timing(runs: usize) -> (f64, f64) {
     let (map, groups, units) = fixture_1914();
     let scenario = Scenario {

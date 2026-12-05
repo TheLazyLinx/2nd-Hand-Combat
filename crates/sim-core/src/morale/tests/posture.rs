@@ -1,0 +1,122 @@
+//! Fire-posture tests (ADR 0025) with the 1914 specs: a French rifleman holding against an
+//! unarmed German 120 m away (so nothing pins him) takes the lowest posture that still sees the
+//! German, stands where only standing sees over cover, honours a forced doctrine posture, fights
+//! upright at close range, and moves into the lee of a low wall to kneel there.
+
+use super::*;
+
+const FRENCH: u32 = 1;
+const GERMAN: u32 = 2;
+
+fn low_wall(x: u32, y: u32, height: u32, height_metres: f64) -> Obstacle {
+    Obstacle {
+        x,
+        y,
+        width: 1,
+        height,
+        height_metres,
+    }
+}
+
+/// French rifleman at `(20.5, 10.5)` holding with a 250 m engagement distance, and an unarmed
+/// German standing at `german_x` (forced upright so the target body never changes).
+fn duel(
+    german_x: f64,
+    obstacles: Vec<Obstacle>,
+    french: impl FnOnce(&mut DoctrineOverrides),
+) -> Battle {
+    let mut map = ArenaMap::flat(200, 20);
+    map.obstacles = obstacles;
+    let mut fr = soldier(FRENCH, 0, "fr-infantry-1914", pt(20.5, 10.5), None);
+    fr.doctrine.mission = Some(Mission::Hold);
+    fr.doctrine.engagement_distance = Some(250.0);
+    french(&mut fr.doctrine);
+    let mut de = soldier(GERMAN, 1, "de-infantry-1914", pt(german_x, 10.5), None);
+    de.doctrine.mission = Some(Mission::Hold);
+    de.doctrine.fire_posture = Some(FirePosture::Standing);
+    de.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    Battle::new(scenario(map, 7, vec![], vec![fr, de])).unwrap()
+}
+
+fn run(battle: &mut Battle, seconds: f64) {
+    for _ in 0..(seconds / STEP) as usize {
+        battle.step();
+    }
+}
+
+fn french_stance(battle: &Battle) -> Stance {
+    morale_of(battle, FRENCH).stance
+}
+
+#[test]
+fn rifleman_on_open_ground_goes_prone_and_still_fires() {
+    let mut b = duel(140.5, vec![], |_| {});
+    run(&mut b, 6.0);
+    assert_eq!(french_stance(&b), Stance::Prone);
+    assert_eq!(unit_by_id(&b, FRENCH).combat.behavior, Behavior::Engaging);
+    assert!(
+        unit_by_id(&b, FRENCH).combat.shots > 0,
+        "prone rifleman fires"
+    );
+}
+
+#[test]
+fn rifleman_behind_a_low_wall_kneels_to_fire_over_it() {
+    // 0.9 m wall 2 m in front: a prone eye (0.35 m) cannot see over it; kneeling (1.15 m) can.
+    let mut b = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |_| {});
+    run(&mut b, 6.0);
+    assert_eq!(french_stance(&b), Stance::Kneeling);
+    assert!(
+        unit_by_id(&b, FRENCH).combat.shots > 0,
+        "kneeling rifleman fires"
+    );
+}
+
+#[test]
+fn rifleman_stands_where_only_standing_clears_the_cover() {
+    // 1.2 m wall: a kneeling muzzle (1.0 m) is blocked, so a lower posture would lose the shot.
+    let mut b = duel(140.5, vec![low_wall(22, 6, 9, 1.2)], |_| {});
+    run(&mut b, 6.0);
+    assert_eq!(french_stance(&b), Stance::Standing);
+    assert!(
+        unit_by_id(&b, FRENCH).combat.shots > 0,
+        "standing rifleman fires"
+    );
+}
+
+#[test]
+fn forced_doctrine_posture_overrides_the_automatic_choice() {
+    let mut standing = duel(140.5, vec![], |d| {
+        d.fire_posture = Some(FirePosture::Standing)
+    });
+    let mut kneeling = duel(140.5, vec![], |d| {
+        d.fire_posture = Some(FirePosture::Kneeling)
+    });
+    run(&mut standing, 6.0);
+    run(&mut kneeling, 6.0);
+    assert_eq!(french_stance(&standing), Stance::Standing);
+    assert_eq!(french_stance(&kneeling), Stance::Kneeling);
+}
+
+#[test]
+fn rifleman_fights_upright_against_an_enemy_at_close_range() {
+    let mut b = duel(35.5, vec![], |_| {});
+    run(&mut b, 6.0);
+    assert_eq!(french_stance(&b), Stance::Standing);
+}
+
+#[test]
+fn rifleman_moves_into_the_lee_of_a_low_wall_and_kneels_there() {
+    // Open ground where he stands; a 0.9 m wall 2-3 m to the south-east offers a firing position.
+    let mut b = duel(140.5, vec![low_wall(23, 12, 5, 0.9)], |d| {
+        d.position_preference = Some(PositionPreference::Cover);
+    });
+    run(&mut b, 10.0);
+    let me = unit_by_id(&b, FRENCH);
+    assert!(
+        me.nav.position.x < 23.0 && me.nav.position.y >= 12.0,
+        "moved behind the wall, at {:?}",
+        me.nav.position
+    );
+    assert_eq!(french_stance(&b), Stance::Kneeling);
+}

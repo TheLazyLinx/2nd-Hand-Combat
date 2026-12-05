@@ -207,6 +207,7 @@ impl OrderSystem {
                     is_commander_self: true,
                     is_group_leader: true,
                     leader_in_voice: true,
+                    pinned_obeys: None,
                     resolved_point: Some(destination),
                 }),
                 CommanderSelfState::Follow {
@@ -223,6 +224,7 @@ impl OrderSystem {
                     is_commander_self: true,
                     is_group_leader: true,
                     leader_in_voice: true,
+                    pinned_obeys: None,
                     resolved_point: target_point,
                 }),
                 CommanderSelfState::Hold {
@@ -234,6 +236,7 @@ impl OrderSystem {
                     is_commander_self: true,
                     is_group_leader: true,
                     leader_in_voice: true,
+                    pinned_obeys: None,
                     resolved_point: position,
                 }),
             };
@@ -293,6 +296,7 @@ impl OrderSystem {
             is_commander_self: false,
             is_group_leader,
             leader_in_voice,
+            pinned_obeys: self.pinned_verdict(unit_idx, delivered_tick, payload),
             resolved_point,
         })
     }

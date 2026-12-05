@@ -3,8 +3,9 @@
  *
  * Keeps high-frequency unit state in its transferred `ArrayBuffer` (`72` bytes/unit) and
  * reconstructs full `UnitSnapshot` objects only on demand for the currently inspected soldier.
- * Byte 71 carries the morale state code (bits 0-2, `0` = none), prone bit (bit 3),
- * injury state (bits 4-5, ADR 0023), and bleeding flag (bit 6).
+ * Byte 70 carries flags, including the kneeling fire posture (bit 5, ADR 0025). Byte 71 carries
+ * the morale state code (bits 0-2, `0` = none), prone bit (bit 3), injury state (bits 4-5,
+ * ADR 0023), bleeding flag (bit 6), and crewing-a-mount flag (bit 7).
  */
 
 import type {
@@ -35,6 +36,7 @@ const FLAG_HAS_PROTECTION = 1 << 1;
 const FLAG_NUTRITION_SHORTAGE = 1 << 2;
 const FLAG_HYDRATION_SHORTAGE = 1 << 3;
 const FLAG_HAS_TARGET = 1 << 4;
+const FLAG_KNEELING = 1 << 5;
 
 const BEHAVIORS: readonly Behavior[] = [
   'searching',
@@ -133,6 +135,9 @@ export class CompactSnapshotView {
   }
   prone(index: number): boolean {
     return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & MORALE_PRONE) !== 0;
+  }
+  kneeling(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 70) & FLAG_KNEELING) !== 0;
   }
   injuryState(index: number): InjuryState {
     const code = (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) >> INJURY_SHIFT) & 0b11;

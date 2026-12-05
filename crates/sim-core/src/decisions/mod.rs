@@ -36,12 +36,33 @@ pub(crate) struct DecisionInput<'a> {
     pub mount: Option<crate::mounts::MountDirective>,
 }
 
+/// A gated-or-not proposal with any active disobedience it carries (ADR 0024 §4).
+pub(crate) struct DecisionOutcome {
+    pub decision: Decision,
+    pub disobedience: Option<ComplianceEventKind>,
+    /// A pinned soldier carrying out an order he settled to obey: `battle.rs` skips the morale
+    /// gate's pin hold for this proposal.
+    pub pin_overridden: bool,
+}
+
+impl DecisionOutcome {
+    fn gated(decision: Decision, disobedience: Option<ComplianceEventKind>) -> Self {
+        Self {
+            decision,
+            disobedience,
+            pin_overridden: false,
+        }
+    }
+}
+
 pub(crate) struct Decision {
     pub behavior: Behavior,
     pub goal: Option<Point>,
     pub fallback_goal: Option<Point>,
     pub patrol_index: usize,
     pub route: Option<Route>,
+    /// Order route preference movement plans with instead of doctrine (`orders/directive.rs`).
+    pub route_preference: Option<RoutePreference>,
     pub mark_investigated: bool,
 }
 
@@ -57,6 +78,7 @@ impl Decision {
             fallback_goal,
             patrol_index,
             route: None,
+            route_preference: None,
             mark_investigated: false,
         }
     }
@@ -74,6 +96,7 @@ impl Decision {
             fallback_goal,
             patrol_index,
             route,
+            route_preference: None,
             mark_investigated: false,
         }
     }
@@ -161,7 +184,7 @@ pub(crate) fn decide_with(
     threats_buf: &mut Vec<ThreatInfo>,
     patrol_direction: PatrolDirection,
 ) -> Decision {
-    decide_with_compliance(input, terrain, scratch, threats_buf, patrol_direction).0
+    decide_with_compliance(input, terrain, scratch, threats_buf, patrol_direction).decision
 }
 
 pub(crate) fn decide_with_compliance(
@@ -170,7 +193,7 @@ pub(crate) fn decide_with_compliance(
     scratch: &mut SearchScratch,
     threats_buf: &mut Vec<ThreatInfo>,
     patrol_direction: PatrolDirection,
-) -> (Decision, Option<ComplianceEventKind>) {
+) -> DecisionOutcome {
     let me = input.unit;
     let threat = input.visible_enemy.or_else(|| {
         me.perception.primary().map(|m| ThreatInfo {
@@ -200,7 +223,7 @@ pub(crate) fn decide_with_compliance(
         if matches!(order.payload, OrderPayload::FallBackRally { .. }) {
             let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
             if let Some(decision) = prop.decision {
-                return (decision, prop.disobedience);
+                return DecisionOutcome::gated(decision, prop.disobedience);
             }
         }
     }
@@ -209,16 +232,16 @@ pub(crate) fn decide_with_compliance(
         if order.is_commander_self && !me.melee.contact {
             let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
             if let Some(decision) = prop.decision {
-                return (decision, prop.disobedience);
+                return DecisionOutcome::gated(decision, prop.disobedience);
             }
         }
     }
     if let Some(decision) = fallback::propose(&ctx, scratch) {
-        return (decision, None);
+        return DecisionOutcome::gated(decision, None);
     }
     // Soldiers in close-combat contact stand and fight unless withdrawing (ADR 0015 §3).
     if me.melee.contact {
-        return (
+        return DecisionOutcome::gated(
             Decision::hold(Behavior::Melee, None, me.nav.patrol_index),
             None,
         );
@@ -226,7 +249,7 @@ pub(crate) fn decide_with_compliance(
     // Crewmen assigned to an emplaced heavy MG stay on their mount or drag it when relocating (ADR 0022).
     if let Some(md) = input.mount {
         if let Some(dest) = md.move_to {
-            return (
+            return DecisionOutcome::gated(
                 Decision::move_to(Behavior::Advancing, dest, None, me.nav.patrol_index, None),
                 None,
             );
@@ -237,21 +260,32 @@ pub(crate) fn decide_with_compliance(
             } else {
                 Behavior::Defending
             };
-            return (Decision::hold(beh, None, me.nav.patrol_index), None);
+            return DecisionOutcome::gated(Decision::hold(beh, None, me.nav.patrol_index), None);
         }
     }
     // Delivered squad/voice maneuver orders inject before formation/doctrine proposals and before
-    // `morale::gate` in `battle.rs` (ADR 0021 §7, ADR 0024 §4).
+    // `morale::gate` in `battle.rs` (ADR 0021 §7, ADR 0024 §4). A pinned soldier who settled to
+    // obey carries the order out (including formation slot tracking) past the gate's pin hold.
+    let mut pin_overridden = false;
     if let Some(order) = input.order {
         if !order.is_commander_self && !matches!(order.payload, OrderPayload::FallBackRally { .. })
         {
+            pin_overridden = crate::orders::order_lifts_pin(me, order, ctx.threat, terrain);
             let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
             if let Some(decision) = prop.decision {
-                return (decision, prop.disobedience);
+                return DecisionOutcome {
+                    decision,
+                    disobedience: prop.disobedience,
+                    pin_overridden,
+                };
             }
         }
     }
-    (decide_doctrine(&ctx, scratch), None)
+    DecisionOutcome {
+        decision: decide_doctrine(&ctx, scratch),
+        disobedience: None,
+        pin_overridden,
+    }
 }
 
 fn decide_doctrine(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) -> Decision {

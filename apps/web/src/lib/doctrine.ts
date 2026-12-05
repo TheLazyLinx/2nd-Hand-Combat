@@ -58,6 +58,8 @@ export function defaultProvenance(): DoctrineProvenance {
     formationSpacing: src,
     formationOverCover: src,
     fireDiscipline: src,
+    firePosture: src,
+    fireWhileRushing: src,
     initiative: src,
     deploymentInertia: src,
   };
@@ -137,6 +139,14 @@ function applyOverrides(
   if (overrides.fireDiscipline !== undefined) {
     effective.fireDiscipline = overrides.fireDiscipline;
     provenance.fireDiscipline = source;
+  }
+  if (overrides.firePosture !== undefined) {
+    effective.firePosture = overrides.firePosture;
+    provenance.firePosture = source;
+  }
+  if (overrides.fireWhileRushing !== undefined) {
+    effective.fireWhileRushing = overrides.fireWhileRushing;
+    provenance.fireWhileRushing = source;
   }
   if (overrides.initiative !== undefined) {
     effective.initiative = overrides.initiative;

@@ -96,6 +96,23 @@ pub(crate) fn resolve_hit_zone(
     }
 }
 
+/// Condition loss range of one hit on `zone` at reference damage (ADR 0023 §3 table).
+fn base_loss_range(zone: HitZone, armor: f64) -> (f64, f64) {
+    match zone {
+        HitZone::Head => (60.0 * (1.0 - 0.5 * armor), 90.0 * (1.0 - 0.5 * armor)),
+        HitZone::Torso => (28.0, 46.0),
+        HitZone::Limb => (18.0, 30.0),
+    }
+}
+
+/// Condition loss range one hit of `damage` on `zone` rolls, before injury-state clamps.
+#[cfg(test)]
+pub(crate) fn condition_loss_range(zone: HitZone, damage: f64, spec: &WoundSpec) -> (f64, f64) {
+    let severity = (damage / REF_DAMAGE).clamp(0.20, 2.5);
+    let (lo, hi) = base_loss_range(zone, spec.head_armor_factor.clamp(0.0, 0.9));
+    (lo * severity, hi * severity)
+}
+
 /// Resolves condition loss, discrete `InjuryState`, and bleeding rate for one hit (ADR 0023 §3).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_trauma(
@@ -115,17 +132,11 @@ pub(crate) fn resolve_trauma(
     //   hits and Head hits drop or kill decisively with a realistic ~2-3x WIA:KIA ratio.
     // - Bleeding rates reflect battlefield minutes rather than instant 20 s exsanguination,
     //   so unstabilized WIA survive short firefights and stabilization genuinely saves lives.
-    let (mut loss_lo, mut loss_hi, mut p_kia, mut p_wia, bleed_wia, bleed_light) = match zone {
-        HitZone::Head => (
-            60.0 * (1.0 - 0.5 * armor),
-            90.0 * (1.0 - 0.5 * armor),
-            0.40 * (1.0 - armor),
-            0.45 + 0.40 * armor * 0.65,
-            0.70,
-            0.45,
-        ),
-        HitZone::Torso => (28.0, 46.0, 0.04, 0.14, 0.35, 0.15),
-        HitZone::Limb => (18.0, 30.0, 0.01, 0.12, 0.18, 0.08),
+    let (mut loss_lo, mut loss_hi) = base_loss_range(zone, armor);
+    let (mut p_kia, mut p_wia, bleed_wia, bleed_light) = match zone {
+        HitZone::Head => (0.40 * (1.0 - armor), 0.45 + 0.40 * armor * 0.65, 0.70, 0.45),
+        HitZone::Torso => (0.04, 0.14, 0.35, 0.15),
+        HitZone::Limb => (0.01, 0.12, 0.18, 0.08),
     };
 
     // Repeat torso hits and hits on already wounded soldiers escalate sharply (ADR 0023 §3).

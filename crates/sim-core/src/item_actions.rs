@@ -5,12 +5,11 @@
 //! without mutating unit or world state, using typed `ItemId` / `WeaponSpec` lookups.
 
 use crate::{
-    aim::{self, AimContext, AimTarget, WithholdReason},
+    aim::{self, hold_fire::holding, AimContext, AimTarget, WithholdReason},
     consumables,
     definitions::{weapon_spec, BayonetSpec, WeaponSpec},
     formations::FirePermission,
     inventory::ItemId,
-    map,
     perception::Sighting,
     spatial::SpatialGrid,
     terrain::Terrain,
@@ -55,8 +54,14 @@ pub(crate) enum Action {
         entry_id: u32,
         bayonet: &'static BayonetSpec,
     },
-    /// Active danger-close refusal of an ordered beaten-zone shot (ADR 0024 §4).
-    RefusedDangerCloseFire,
+    /// Ordered beaten-zone shot withheld by a known friendly in zone or corridor; resolved in
+    /// combat by `resolve_danger_close` (refusal or stressed fire anyway, ADR 0024 §4).
+    DangerCloseFire {
+        entry_id: u32,
+        target: AimTarget,
+        moving_multiplier: f64,
+        weapon: &'static WeaponSpec,
+    },
 }
 
 #[inline]
@@ -68,13 +73,22 @@ fn is_moving_behavior(behavior: &Behavior) -> bool {
 }
 
 #[inline]
-fn can_attack(unit: &Unit) -> bool {
+fn can_attack(unit: &Unit, tick: u32) -> bool {
     // A drawn blade holsters the firearm (ADR 0017 §2); broken soldiers do not attack.
     if unit.is_broken() || crate::melee::blade_out(unit) {
         return false;
     }
     match unit.combat.behavior {
         Behavior::Engaging | Behavior::Defending => true,
+        // Down between rushes under fire, doctrine `fireWhileRushing` (ADR 0025 §6).
+        Behavior::Advancing | Behavior::Investigating
+            if unit.doctrine.fire_while_rushing
+                && unit.morale.as_ref().is_some_and(|m| {
+                    crate::morale::approach::rush_down(m.approach, unit.placement.id, tick)
+                }) =>
+        {
+            true
+        }
         Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating => {
             unit.doctrine.fire_while_moving
         }
@@ -93,11 +107,11 @@ fn can_attack(unit: &Unit) -> bool {
 }
 
 #[inline]
-fn can_fire_order(unit: &Unit) -> bool {
+fn can_fire_order(unit: &Unit, tick: u32) -> bool {
     if unit.is_broken() || crate::melee::blade_out(unit) {
         return false;
     }
-    can_attack(unit)
+    can_attack(unit, tick)
         || (unit.combat.behavior == Behavior::Searching
             && (unit.nav.goal.is_none() || unit.doctrine.fire_while_moving))
 }
@@ -197,7 +211,10 @@ fn propose_ration(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
 
 fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     let u = ctx.unit;
-    if !can_attack(u) || !u.combat.attack_ready() {
+    if !can_attack(u, ctx.tick)
+        || !u.combat.attack_ready()
+        || holding(u, ctx.units, ctx.observed, ctx.tick)
+    {
         return None;
     }
     let (item, target_idx) =
@@ -218,12 +235,15 @@ fn propose_grenade(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
 }
 
 fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
-    if ctx.active_mount_gunner || ctx.fire_permission == FirePermission::HoldVolley {
+    if ctx.active_mount_gunner
+        || ctx.fire_permission == FirePermission::HoldVolley
+        || holding(ctx.unit, ctx.units, ctx.observed, ctx.tick)
+    {
         return None;
     }
     let u = ctx.unit;
-    let can_direct = can_attack(u);
-    if !can_direct && (u.combat.beaten_zone_order.is_none() || !can_fire_order(u)) {
+    let can_direct = can_attack(u, ctx.tick);
+    if !can_direct && (u.combat.beaten_zone_order.is_none() || !can_fire_order(u, ctx.tick)) {
         return None;
     }
     let (entry_id, weapon_id) = u.inventory.held_weapon_entry()?;
@@ -253,13 +273,19 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     let (target, withheld) =
         aim::select_fire_with_compliance(&aim_ctx, weapon, moving_multiplier, can_direct, degraded);
     let Some(target) = target else {
-        let danger_close = matches!(
-            withheld,
-            Some(WithholdReason::FriendlyInZone | WithholdReason::FriendlyInCorridor)
-        );
-        return danger_close.then_some(ActionProposal {
+        let Some((WithholdReason::FriendlyInZone | WithholdReason::FriendlyInCorridor, target)) =
+            withheld
+        else {
+            return None;
+        };
+        return Some(ActionProposal {
             priority: ActionPriority::Fire,
-            action: Action::RefusedDangerCloseFire,
+            action: Action::DangerCloseFire {
+                entry_id,
+                target,
+                moving_multiplier,
+                weapon,
+            },
         });
     };
     Some(ActionProposal {
@@ -272,74 +298,6 @@ fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             degraded_self_defense: degraded,
         },
     })
-}
-
-/// In melee contact: point-blank fire at the opponent through normal ballistics when a round is
-/// ready, otherwise a strike when the strike cooldown allows (ADR 0015 §4). No other actions.
-fn propose_melee(ctx: &ActionContext<'_>) -> Option<Action> {
-    let u = ctx.unit;
-    let opponent_id = u.melee.opponent?;
-    let j = ctx
-        .units
-        .binary_search_by_key(&opponent_id, |x| x.placement.id)
-        .ok()?;
-    let target = &ctx.units[j];
-    let mut round_ready = false;
-    if let Some((entry_id, weapon_id)) = u.inventory.held_weapon_entry() {
-        let weapon = weapon_spec(weapon_id);
-        round_ready = !crate::melee::blade_out(u) && crate::magazine::can_fire(u, entry_id, weapon);
-        if round_ready && u.combat.weapon_ready(entry_id) {
-            if let Some(aim_height) = map::shot_aim_height_t(
-                ctx.terrain,
-                u.nav.position,
-                target.nav.position,
-                u.def,
-                target.def,
-                ctx.tick < target.combat.revealed_until,
-            ) {
-                return Some(Action::Fire {
-                    entry_id,
-                    target: AimTarget::Unit {
-                        target_idx: j,
-                        aim_height,
-                    },
-                    moving_multiplier: 1.0,
-                    weapon,
-                    degraded_self_defense: false,
-                });
-            }
-        }
-    }
-    // No round loaded: draw a carried blade if doctrine allows (ADR 0017 §3).
-    if !round_ready && !crate::melee::blade_out(u) && crate::melee::wants_cold_steel(u) {
-        if let Some(blade) = crate::melee::carried_blade(u) {
-            return u.combat.attack_ready().then_some(Action::DrawBlade(blade));
-        }
-    }
-    let can_strike = crate::melee::melee_spec(u, ctx.tick).is_some();
-    (can_strike && u.melee.strike_cooldown == 0 && u.combat.attack_ready()).then_some(
-        Action::Strike {
-            target_idx: j,
-            free: false,
-        },
-    )
-}
-
-/// Charging soldiers only fix a bayonet (doctrine `onCharge`); they neither fire nor use items.
-fn propose_fix_bayonet(ctx: &ActionContext<'_>) -> Option<Action> {
-    let u = ctx.unit;
-    if u.doctrine.bayonet != BayonetPolicy::OnCharge || !u.combat.attack_ready() {
-        return None;
-    }
-    // Officers draw their blade for the charge (ADR 0017 §3).
-    if !crate::melee::blade_out(u) {
-        if let Some(blade) = crate::melee::carried_blade(u) {
-            return Some(Action::DrawBlade(blade));
-        }
-    }
-    let bayonet = crate::melee::unfixed_bayonet(u)?;
-    let (entry_id, _) = u.inventory.held_weapon_entry()?;
-    Some(Action::FixBayonet { entry_id, bayonet })
 }
 
 /// Refill an empty magazine (ADR 0016 §3). Blocked while broken or while a blade is drawn
@@ -359,7 +317,8 @@ fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     })
 }
 
-/// Top up a partly filled per-round magazine while no enemy is in sight (ADR 0016 §3).
+/// Top up a partly filled magazine one round at a time while no enemy is in sight (ADR 0016 §3):
+/// per-round magazines, and clip-loaded ones that take single cartridges (Gewehr 98).
 fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     if ctx.active_mount_gunner
         || !ctx.unit.combat.attack_ready()
@@ -370,13 +329,22 @@ fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         return None;
     }
     let plan = crate::magazine::plan(ctx.unit, true)?;
-    let per_round = ctx
+    let single_rounds = ctx
         .unit
         .inventory
         .held_weapon_spec()
         .and_then(|w| w.magazine)
-        .is_some_and(|m| matches!(m.reload, crate::definitions::Reload::PerRound { .. }));
-    per_round.then_some(ActionProposal {
+        .is_some_and(|m| {
+            matches!(
+                m.reload,
+                crate::definitions::Reload::PerRound { .. }
+                    | crate::definitions::Reload::Clip {
+                        single_round_seconds: Some(_),
+                        ..
+                    }
+            )
+        });
+    single_rounds.then_some(ActionProposal {
         priority: ActionPriority::ReloadTopUp,
         action: Action::Reload(plan),
     })
@@ -409,10 +377,10 @@ fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
         }
     }
     if ctx.unit.melee.contact {
-        return propose_melee(ctx);
+        return crate::melee::actions::contact_action(ctx.unit, ctx.units, ctx.terrain, ctx.tick);
     }
     if ctx.unit.combat.behavior == Behavior::Charging {
-        return propose_fix_bayonet(ctx);
+        return crate::melee::actions::charge_action(ctx.unit);
     }
     if crate::melee::blade_out(ctx.unit) && ctx.unit.combat.attack_ready() {
         let nearest = ctx

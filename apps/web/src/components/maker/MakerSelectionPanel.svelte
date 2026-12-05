@@ -1,21 +1,28 @@
 <script lang="ts">
   /**
-   * Selected-entity property controls (soldier, group, faction, obstacle, patrol)
-   * and live validation panel for MapMaker.
+   * Selected-entity property controls (soldier, group, faction, obstacle, patrol, objective,
+   * heavy MG) and the live validation panel for MapMaker. Doctrine, group links and the schema v7
+   * editors (`MakerGroupPanel`, `MakerEmplacedPanel`, `MakerSoldierCondition`) edit the draft
+   * through `onEdit` with the pure `lib/editor-*.ts` helpers; Rust validates the result.
    */
   import {
-    groupEffectiveDoctrine,
-    groupSubtreeIds,
     orderedGroupsForFaction,
     resolveFactionDoctrineLocal,
     unitEffectiveDoctrine,
-    validParentOptions,
   } from '../../lib/doctrine';
+  import {
+    applyDoctrinePreset,
+    resetDoctrineField,
+    setDoctrineField,
+    type DoctrineLevel,
+  } from '../../lib/editor-doctrine';
+  import { assignUnitGroup } from '../../lib/editor-entities';
   import { engagementMax, resolvedUnitInventory, unitDefinition } from '../../lib/factions';
   import type {
     Catalog,
     Doctrine,
     DoctrineOverrides,
+    EmplacedWeaponPlacement,
     FactionDefinition,
     GroupDefinition,
     ObjectiveZoneDefinition,
@@ -27,6 +34,11 @@
   } from '../../lib/types';
   import DoctrineEditor from '../DoctrineEditor.svelte';
   import InventoryDisplay from '../InventoryDisplay.svelte';
+  import type { ArmedOrderTool, PlanSlot } from '../../lib/order-plan';
+  import MakerEmplacedPanel from './MakerEmplacedPanel.svelte';
+  import MakerGroupPanel from './MakerGroupPanel.svelte';
+  import MakerObjectivePanel from './MakerObjectivePanel.svelte';
+  import MakerSoldierCondition from './MakerSoldierCondition.svelte';
 
   interface Props {
     catalog: Catalog;
@@ -38,38 +50,24 @@
     selectedPatrol: Point | null;
     selectedPatrolIndex: number | null;
     selectedObjective: ObjectiveZoneDefinition | null;
+    selectedEmplaced: EmplacedWeaponPlacement | null;
+    planRecording: PlanSlot | null;
+    planTool: ArmedOrderTool;
     analysis: ScenarioAnalysis | null;
     checking: boolean;
     onMoveSelected: (axis: 'x' | 'y', value: number) => void;
     onChangeFaction: (faction: number) => void;
-    onAssignUnitGroup: (groupId: number | undefined) => void;
-    onChangeDoctrine: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
-    onResetUnitDoctrine: (field: keyof Doctrine) => void;
-    onApplyUnitPreset: (overrides: DoctrineOverrides) => void;
     onRenameGroup: (groupId: number, input: HTMLInputElement) => void;
-    onSetGroupParent: (groupId: number, parentId: number | undefined) => void;
-    onSetGroupLeader: (groupId: number, leaderId: number | undefined) => void;
-    onChangeGroupDoctrine: (
-      groupId: number,
-      field: keyof Doctrine,
-      value: Doctrine[keyof Doctrine],
-    ) => void;
-    onResetGroupDoctrine: (groupId: number, field: keyof Doctrine) => void;
-    onApplyGroupPreset: (groupId: number, overrides: DoctrineOverrides) => void;
     onDeleteGroup: (groupId: number) => void;
-    onChangeFactionDoctrine: (
-      factionId: number,
-      field: keyof Doctrine,
-      value: Doctrine[keyof Doctrine],
-    ) => void;
-    onResetFactionDoctrine: (factionId: number, field: keyof Doctrine) => void;
-    onApplyFactionPreset: (factionId: number, overrides: DoctrineOverrides) => void;
     onUpdateObjective: (id: number, patch: Partial<ObjectiveZoneDefinition>) => void;
     onClearSelection: () => void;
     onRemoveSelected: () => void;
     onSizeObstacle: (axis: 'width' | 'height', value: number) => void;
     onObstacleHeight: (heightMetres: number) => void;
     onReorderPatrol: (direction: number) => void;
+    onPlanRecording: (slot: PlanSlot | null) => void;
+    onPlanTool: (tool: ArmedOrderTool) => void;
+    onEdit: (change: (scenario: Scenario) => void) => void;
   }
 
   let {
@@ -82,40 +80,29 @@
     selectedPatrol,
     selectedPatrolIndex,
     selectedObjective,
+    selectedEmplaced,
+    planRecording,
+    planTool,
     analysis,
     checking,
     onMoveSelected,
     onChangeFaction,
-    onAssignUnitGroup,
-    onChangeDoctrine,
-    onResetUnitDoctrine,
-    onApplyUnitPreset,
     onRenameGroup,
-    onSetGroupParent,
-    onSetGroupLeader,
-    onChangeGroupDoctrine,
-    onResetGroupDoctrine,
-    onApplyGroupPreset,
     onDeleteGroup,
-    onChangeFactionDoctrine,
-    onResetFactionDoctrine,
-    onApplyFactionPreset,
     onUpdateObjective,
     onClearSelection,
     onRemoveSelected,
     onSizeObstacle,
     onObstacleHeight,
     onReorderPatrol,
+    onPlanRecording,
+    onPlanTool,
+    onEdit,
   }: Props = $props();
 
   const resolvedUnit = $derived(
     selectedUnit
       ? unitEffectiveDoctrine(analysis, scenario, selectedUnit, catalog.defaultDoctrine)
-      : null,
-  );
-  const resolvedGroup = $derived(
-    selectedGroup
-      ? groupEffectiveDoctrine(analysis, scenario, selectedGroup.id, catalog.defaultDoctrine)
       : null,
   );
   const resolvedFaction = $derived(
@@ -124,22 +111,20 @@
   const unitGroupOptions = $derived(
     selectedUnit ? orderedGroupsForFaction(scenario.groups, selectedUnit.faction) : [],
   );
-  const groupParentOptions = $derived(
-    selectedGroup
-      ? validParentOptions(scenario.groups, selectedGroup.id, selectedGroup.faction)
-      : [],
-  );
-  const groupDirectMembers = $derived(
-    selectedGroup ? scenario.units.filter((u) => u.group === selectedGroup.id) : [],
-  );
-  const groupSubtreeUnits = $derived.by(() => {
-    if (!selectedGroup) return [];
-    const ids = groupSubtreeIds(scenario.groups, selectedGroup.id);
-    return scenario.units.filter((u) => u.group !== undefined && ids.has(u.group));
-  });
   const factionUnits = $derived(
     selectedFaction ? scenario.units.filter((u) => u.faction === selectedFaction.id) : [],
   );
+
+  /** `DoctrineEditor` callbacks editing the overrides of `level` entity `id`. */
+  function doctrineEdits(level: DoctrineLevel, id: number) {
+    return {
+      onChange: <K extends keyof Doctrine>(field: K, value: Doctrine[K]) =>
+        onEdit((s) => setDoctrineField(s, level, id, field, value)),
+      onReset: (field: keyof Doctrine) => onEdit((s) => resetDoctrineField(s, level, id, field)),
+      onApplyPreset: (overrides: DoctrineOverrides) =>
+        onEdit((s) => applyDoctrinePreset(s, level, id, overrides)),
+    };
+  }
 </script>
 
 {#if selectedUnit || selectedPatrol || selectedObstacle}
@@ -181,10 +166,12 @@
         aria-label="Assigned group"
         data-testid="unit-group"
         value={selectedUnit.group === undefined ? '' : String(selectedUnit.group)}
-        onchange={(e) =>
-          onAssignUnitGroup(
-            e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value),
-          )}
+        onchange={(e) => {
+          const id = selectedUnit.id;
+          const value = e.currentTarget.value;
+          const groupId = value === '' ? undefined : Number(value);
+          onEdit((s) => assignUnitGroup(s, id, groupId));
+        }}
       >
         <option value="">Ungrouped</option>
         {#each unitGroupOptions as { group, depth } (group.id)}
@@ -205,9 +192,7 @@
     engagementMax={engagementMax(catalog, analysis, [selectedUnit])}
     busy={false}
     onClose={onClearSelection}
-    onChange={onChangeDoctrine}
-    onReset={onResetUnitDoctrine}
-    onApplyPreset={onApplyUnitPreset}
+    {...doctrineEdits('unit', selectedUnit.id)}
     onRemove={onRemoveSelected}
   />{#if unitInventory.inventory}<InventoryDisplay
       {catalog}
@@ -222,73 +207,23 @@
       <p data-testid="inventory-pending">Loading inventory…</p>
     </section>{/if}
 {/if}
-{#if selectedGroup && resolvedGroup}
-  <div class="controls" data-testid="selected-group-controls">
-    <strong>Group #{selectedGroup.id}</strong>
-    <label>
-      Name <input
-        aria-label="Group name"
-        data-testid="group-name"
-        maxlength="64"
-        value={selectedGroup.name}
-        onchange={(e) => onRenameGroup(selectedGroup.id, e.currentTarget)}
-      />
-    </label>
-    <label>
-      Parent group <select
-        aria-label="Parent group"
-        data-testid="group-parent"
-        value={selectedGroup.parent === undefined ? '' : String(selectedGroup.parent)}
-        onchange={(e) =>
-          onSetGroupParent(
-            selectedGroup.id,
-            e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value),
-          )}
-      >
-        <option value="">None (top-level)</option>
-        {#each groupParentOptions as candidate (candidate.id)}
-          <option value={String(candidate.id)}>{candidate.name}</option>
-        {/each}
-      </select>
-    </label>
-    <label>
-      Designated leader <select
-        aria-label="Group leader"
-        data-testid="group-leader"
-        value={selectedGroup.leader === undefined ? '' : String(selectedGroup.leader)}
-        onchange={(e) =>
-          onSetGroupLeader(
-            selectedGroup.id,
-            e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value),
-          )}
-      >
-        <option value="">None (lowest living ID)</option>
-        {#each groupDirectMembers as member (member.id)}
-          <option value={String(member.id)}>
-            #{member.id}
-            {unitDefinition(catalog, member.definitionId).name}
-          </option>
-        {/each}
-      </select>
-    </label>
-  </div>
-  <DoctrineEditor
-    eyebrow="GROUP DOCTRINE"
-    title={selectedGroup.name}
-    testId="group-doctrine-editor"
-    idPrefix="group-"
-    effective={resolvedGroup.effective}
-    overrides={selectedGroup.doctrine}
-    provenance={resolvedGroup.provenance}
+{#if selectedUnit}
+  <MakerSoldierCondition {catalog} unit={selectedUnit} {onEdit} />
+{/if}
+{#if selectedGroup}
+  <MakerGroupPanel
     {catalog}
-    engagementMax={engagementMax(catalog, analysis, groupSubtreeUnits)}
-    busy={false}
+    {scenario}
+    {analysis}
+    group={selectedGroup}
+    {planRecording}
+    {planTool}
+    {onPlanRecording}
+    {onPlanTool}
+    {onEdit}
+    onRename={onRenameGroup}
+    onDelete={onDeleteGroup}
     onClose={onClearSelection}
-    onChange={(field, value) => onChangeGroupDoctrine(selectedGroup.id, field, value)}
-    onReset={(field) => onResetGroupDoctrine(selectedGroup.id, field)}
-    onApplyPreset={(overrides) => onApplyGroupPreset(selectedGroup.id, overrides)}
-    onRemove={() => onDeleteGroup(selectedGroup.id)}
-    removeLabel="Delete group"
   />
 {/if}
 {#if selectedFaction && resolvedFaction}
@@ -304,9 +239,7 @@
     engagementMax={engagementMax(catalog, analysis, factionUnits)}
     busy={false}
     onClose={onClearSelection}
-    onChange={(field, value) => onChangeFactionDoctrine(selectedFaction.id, field, value)}
-    onReset={(field) => onResetFactionDoctrine(selectedFaction.id, field)}
-    onApplyPreset={(overrides) => onApplyFactionPreset(selectedFaction.id, overrides)}
+    {...doctrineEdits('faction', selectedFaction.id)}
   />
 {/if}
 {#if selectedObstacle}
@@ -354,111 +287,23 @@
     </button>
   </div>
 {/if}
+{#if selectedEmplaced}
+  <MakerEmplacedPanel
+    {catalog}
+    {scenario}
+    mount={selectedEmplaced}
+    {onEdit}
+    onMove={onMoveSelected}
+    onRemove={onRemoveSelected}
+  />
+{/if}
 {#if selectedObjective}
-  <div class="controls" data-testid="selected-objective-controls">
-    <strong>Objective #{selectedObjective.id}</strong>
-    <label>
-      Name <input
-        aria-label="Objective name"
-        data-testid="objective-name"
-        maxlength="64"
-        value={selectedObjective.name}
-        onchange={(e) => onUpdateObjective(selectedObjective.id, { name: e.currentTarget.value })}
-      />
-    </label>
-    <label>
-      Hold (s) <input
-        aria-label="Objective hold seconds"
-        data-testid="objective-hold-seconds"
-        type="number"
-        min="1"
-        max="600"
-        step="1"
-        value={selectedObjective.holdSeconds}
-        onchange={(e) =>
-          onUpdateObjective(selectedObjective.id, { holdSeconds: Number(e.currentTarget.value) })}
-      />
-    </label>
-    <label>
-      Initial owner <select
-        aria-label="Objective initial owner"
-        data-testid="objective-owner"
-        value={selectedObjective.initialOwner === undefined
-          ? ''
-          : String(selectedObjective.initialOwner)}
-        onchange={(e) => {
-          const val = e.currentTarget.value;
-          onUpdateObjective(selectedObjective.id, {
-            initialOwner: val === '' ? undefined : Number(val),
-          });
-        }}
-      >
-        <option value="">Neutral</option>
-        {#each scenario.factions as side (side.id)}
-          <option value={String(side.id)}>{side.name}</option>
-        {/each}
-      </select>
-    </label>
-    {#if selectedObjective.shape.kind === 'circle'}
-      <label>
-        Radius (m) <input
-          aria-label="Objective radius"
-          data-testid="objective-radius"
-          type="number"
-          min="1"
-          max="128"
-          step="0.5"
-          value={selectedObjective.shape.radius}
-          onchange={(e) => {
-            if (selectedObjective.shape.kind === 'circle') {
-              onUpdateObjective(selectedObjective.id, {
-                shape: {
-                  ...selectedObjective.shape,
-                  radius: Number(e.currentTarget.value),
-                },
-              });
-            }
-          }}
-        />
-      </label>
-    {:else}
-      <label>
-        Width (m) <input
-          aria-label="Objective width"
-          type="number"
-          min="1"
-          max={scenario.map.width}
-          step="1"
-          value={selectedObjective.shape.width}
-          onchange={(e) => {
-            if (selectedObjective.shape.kind === 'rect') {
-              onUpdateObjective(selectedObjective.id, {
-                shape: { ...selectedObjective.shape, width: Number(e.currentTarget.value) },
-              });
-            }
-          }}
-        />
-      </label>
-      <label>
-        Height (m) <input
-          aria-label="Objective height"
-          type="number"
-          min="1"
-          max={scenario.map.height}
-          step="1"
-          value={selectedObjective.shape.height}
-          onchange={(e) => {
-            if (selectedObjective.shape.kind === 'rect') {
-              onUpdateObjective(selectedObjective.id, {
-                shape: { ...selectedObjective.shape, height: Number(e.currentTarget.value) },
-              });
-            }
-          }}
-        />
-      </label>
-    {/if}
-    <button data-testid="delete-objective" onclick={onRemoveSelected}>Delete objective</button>
-  </div>
+  <MakerObjectivePanel
+    {scenario}
+    objective={selectedObjective}
+    onUpdate={(patch) => onUpdateObjective(selectedObjective.id, patch)}
+    onRemove={onRemoveSelected}
+  />
 {/if}
 <section aria-label="Validation">
   <h2>Validation</h2>

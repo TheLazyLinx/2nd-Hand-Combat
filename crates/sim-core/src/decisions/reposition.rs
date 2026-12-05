@@ -3,9 +3,18 @@
 //! Legacy tactics score every cell in the reposition radius against every known threat. Tactics
 //! with `reposition_threat_limit` / `reposition_sample_spacing` (1914 units, ADR 0016 §7
 //! amendment, options P and Q) weigh only the nearest threats and score a ring sample of cells.
+//! Soldiers with low postures judge each cell in the fire posture they would take there (ADR
+//! 0025), so a crest line or the lee of a low wall counts as a firing position at its real value.
 
 use super::{grid_window, scored_threats, Decision, DecisionContext};
-use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*, unit::ThreatInfo};
+use crate::{
+    definitions::{UnitSpec, TUNING},
+    map,
+    morale::posture,
+    navigation::SearchScratch,
+    types::*,
+    unit::ThreatInfo,
+};
 
 #[derive(Clone, Copy)]
 struct PositionCandidate {
@@ -84,7 +93,34 @@ fn candidate_cells(
     cells
 }
 
-fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point) -> f64 {
+/// The body `me` would fire from at `p` against `enemy` (its lowest fire posture there), or
+/// `None` when it could not see and shoot `enemy` from `p`. Units without low postures keep their
+/// current body, exactly as before fire postures.
+fn firing_def(ctx: &DecisionContext<'_>, p: Point, enemy: ThreatInfo) -> Option<&'static UnitSpec> {
+    let me = ctx.input.unit;
+    let revealed = ctx.input.visible_enemy_revealed;
+    if me.standing_def.prone.is_none() {
+        return map::exposed_t(ctx.terrain, p, enemy.position, me.def, enemy.def, revealed)
+            .then_some(me.def);
+    }
+    let (_, def) = posture::firing_posture_at(
+        ctx.terrain,
+        me.doctrine.fire_posture,
+        p,
+        me.standing_def,
+        enemy.position,
+        enemy.def,
+    )?;
+    (revealed || map::exposed_t(ctx.terrain, p, enemy.position, def, enemy.def, false))
+        .then_some(def)
+}
+
+fn position_score(
+    ctx: &DecisionContext<'_>,
+    threats: &[ThreatInfo],
+    p: Point,
+    body: &UnitSpec,
+) -> f64 {
     let me = ctx.input.unit;
     let pref = me.doctrine.position_preference;
     threats
@@ -96,16 +132,16 @@ fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point) -
                 enemy.position,
                 p,
                 enemy.def,
-                me.def,
+                body,
                 ctx.revealed,
             ),
             PositionPreference::Cover => {
-                map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.def, me.def)
+                map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.def, body)
             }
             PositionPreference::Concealment => {
                 // Scale spotting cost by the observer's spotting range so concealment scoring
                 // stays well-conditioned against `score_tolerance` at realistic (300 m) distances.
-                let ratio = map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.def, me.def)
+                let ratio = map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.def, body)
                     / enemy.def.spotting_range.max(1.0);
                 1.0 / (1.0 + 4.0 * ratio)
             }
@@ -137,21 +173,15 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     };
     let tol = TUNING.score_tolerance;
     let threats = scored_threats(ctx);
-    let current = position_score(ctx, &threats, me.nav.position);
+    let here = firing_def(ctx, me.nav.position, enemy).unwrap_or(me.def);
+    let current = position_score(ctx, &threats, me.nav.position, here);
     if let Some(goal) = me.nav.goal {
         if me.combat.behavior == Behavior::Advancing
             && me.nav.position.distance(goal) > TUNING.advance_arrive_distance
             && goal.distance(anchor) <= radius + 1e-9
             && goal.distance(enemy.position) <= engagement_distance
-            && map::exposure_t(
-                ctx.terrain,
-                goal,
-                enemy.position,
-                me.def,
-                enemy.def,
-                ctx.input.visible_enemy_revealed,
-            ) > 0.0
-            && position_score(ctx, &threats, goal) <= current + tol
+            && firing_def(ctx, goal, enemy)
+                .is_some_and(|body| position_score(ctx, &threats, goal, body) <= current + tol)
         {
             return Some(Decision::move_to(
                 Behavior::Advancing,
@@ -170,19 +200,13 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     };
     let mut candidates = Vec::new();
     for p in candidate_cells(ctx, anchor, radius, sample_spacing) {
-        if p.distance(enemy.position) > engagement_distance
-            || map::exposure_t(
-                ctx.terrain,
-                p,
-                enemy.position,
-                me.def,
-                enemy.def,
-                ctx.input.visible_enemy_revealed,
-            ) <= 0.0
-        {
+        if p.distance(enemy.position) > engagement_distance {
             continue;
         }
-        let score = position_score(ctx, &threats, p);
+        let Some(body) = firing_def(ctx, p, enemy) else {
+            continue;
+        };
+        let score = position_score(ctx, &threats, p, body);
         if score >= current - tol {
             continue;
         }

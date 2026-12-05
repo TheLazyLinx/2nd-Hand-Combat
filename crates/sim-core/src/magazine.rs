@@ -104,7 +104,7 @@ pub(crate) fn spend_round(
     Ok(())
 }
 
-/// Reload for the held weapon. `top_up` plans a per-round top-up of a partly filled magazine
+/// Reload for the held weapon. `top_up` plans a single-round top-up of a partly filled magazine
 /// (only when out of contact); otherwise only an empty magazine is refilled.
 pub(crate) fn plan(unit: &Unit, top_up: bool) -> Option<ReloadPlan> {
     let (entry_id, weapon_id) = unit.inventory.held_weapon_entry()?;
@@ -135,13 +135,28 @@ pub(crate) fn plan(unit: &Unit, top_up: bool) -> Option<ReloadPlan> {
                 with_setup,
             })
         }
-        Reload::Clip { rounds, seconds } => {
-            (space >= rounds || state.loaded == 0).then(|| ReloadPlan {
-                entry_id,
-                rounds: rounds.min(space).min(carried),
-                ticks: ticks(seconds),
-                with_setup: false,
-            })
+        Reload::Clip {
+            rounds,
+            seconds,
+            single_round_seconds,
+        } => {
+            if space >= rounds || state.loaded == 0 {
+                return Some(ReloadPlan {
+                    entry_id,
+                    rounds: rounds.min(space).min(carried),
+                    ticks: ticks(seconds),
+                    with_setup: false,
+                });
+            }
+            // No room for a full clip: only an out-of-contact top-up, one cartridge at a time.
+            single_round_seconds
+                .filter(|_| top_up)
+                .map(|single| ReloadPlan {
+                    entry_id,
+                    rounds: 1,
+                    ticks: ticks(single),
+                    with_setup: false,
+                })
         }
     }
 }
@@ -179,3 +194,7 @@ pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan, tick: u32) {
     }
     unit.combat.set_attack_cooldown(plan.ticks);
 }
+
+#[cfg(test)]
+#[path = "magazine_tests.rs"]
+mod tests;

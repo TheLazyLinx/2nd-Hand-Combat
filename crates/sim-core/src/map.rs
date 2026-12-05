@@ -300,24 +300,36 @@ pub(crate) fn rect_interval(
     Some((lo, hi))
 }
 
+/// When `eval_rays_chunked_t` may stop walking a ray batch before its end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RayExit {
+    /// Only once every ray is blocked (exhausted): every result is exact.
+    Exhausted,
+    /// Once ray 0 is blocked (the caller needs it clear); results are exact while ray 0 is clear.
+    FirstBlocked,
+    /// Once ray 0 or every later ray is blocked (the caller needs ray 0 and at least one later ray
+    /// clear). After a stop on the later rays, ray 0's flag is unresolved: check them first.
+    FirstOrRestBlocked,
+}
+
 /// Coarse-chunk-accelerated ground + obstacle ray evaluator (ADR 0012 §4, M4).
 /// Walks 8×8 terrain chunks in increasing parametric `t` order, skipping empty/low chunks in O(1)
-/// and exiting immediately once `require_first` fails or all rays are blocked. Matches `oracles.rs`
-/// bit-for-bit on flat, hilly, and corner-grazing geometry without pre-building full `breaks()`.
+/// and exiting immediately once `exit` is met. Matches `oracles.rs` bit-for-bit on flat, hilly,
+/// and corner-grazing geometry without pre-building full `breaks()`.
 fn eval_rays_chunked_t<const N: usize>(
     t: Terrain<'_>,
     a: Point,
     b: Point,
     ray_a: [f64; N],
     ray_b: [f64; N],
-    require_first: bool,
+    exit: RayExit,
 ) -> [bool; N] {
     let cache = t.cache;
     let m = t.map;
     struct RayBatch<const N: usize> {
         ray_a: [f64; N],
         ray_b: [f64; N],
-        require_first: bool,
+        exit: RayExit,
         unblocked: [bool; N],
         open_count: usize,
     }
@@ -333,7 +345,14 @@ fn eval_rays_chunked_t<const N: usize>(
                 if hit {
                     self.unblocked[idx] = false;
                     self.open_count -= 1;
-                    if (self.require_first && idx == 0) || self.open_count == 0 {
+                    let stop = match self.exit {
+                        RayExit::Exhausted => self.open_count == 0,
+                        RayExit::FirstBlocked => idx == 0 || self.open_count == 0,
+                        RayExit::FirstOrRestBlocked => {
+                            idx == 0 || self.open_count == usize::from(self.unblocked[0])
+                        }
+                    };
+                    if stop {
                         return false;
                     }
                 }
@@ -345,7 +364,7 @@ fn eval_rays_chunked_t<const N: usize>(
     let mut rays = RayBatch {
         ray_a,
         ray_b,
-        require_first,
+        exit,
         unblocked: [true; N],
         open_count: N,
     };
@@ -591,7 +610,7 @@ fn eval_rays_chunked_t<const N: usize>(
 pub(crate) fn visible_t(t: Terrain<'_>, a: Point, b: Point, ah: f64, bh: f64) -> bool {
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    eval_rays_chunked_t(t, a, b, [ga + ah], [gb + bh], true)[0]
+    eval_rays_chunked_t(t, a, b, [ga + ah], [gb + bh], RayExit::FirstBlocked)[0]
 }
 
 /// True when any ray from `a` at height `ah` to `b` at any of `bh[0..3]` is clear of terrain/obstacles.
@@ -610,7 +629,7 @@ pub(crate) fn any_target_ray_clear_t(
         b,
         [ga + ah; 3],
         [gb + bh[0], gb + bh[1], gb + bh[2]],
-        false,
+        RayExit::Exhausted,
     );
     open.into_iter().any(|ok| ok)
 }
@@ -641,7 +660,7 @@ pub(crate) fn shot_fraction_t(
         b,
         [ga + shooter.muzzle_height; 3],
         [gb + th[0], gb + th[1], gb + th[2]],
-        false,
+        RayExit::Exhausted,
     );
     open.into_iter().filter(|ok| *ok).count() as f64 / 3.0
 }
@@ -917,7 +936,7 @@ pub(crate) fn detectable_t(
         b,
         [ga + observer.eye_height],
         [gb + target.eye_height],
-        true,
+        RayExit::FirstBlocked,
     )[0]
     {
         return false;
@@ -961,9 +980,11 @@ pub(crate) fn exposure_t(
         b,
         [ga + eye_a, ga + muzzle, ga + muzzle, ga + muzzle],
         [gb + eye_b, gb + th[0], gb + th[1], gb + th[2]],
-        true,
+        RayExit::FirstOrRestBlocked,
     );
-    if !open[0] {
+    // Body rays first: with no body sample open the exposure is zero whatever the sight line.
+    let body_open = open[1..].iter().filter(|ok| **ok).count();
+    if body_open == 0 || !open[0] {
         return 0.0;
     }
     if !revealed
@@ -973,7 +994,54 @@ pub(crate) fn exposure_t(
     {
         return 0.0;
     }
-    open[1..].iter().filter(|ok| **ok).count() as f64 / 3.0
+    body_open as f64 / 3.0
+}
+
+/// `exposure_t(..) > 0.0` with two rays instead of four. Ground and obstacles block rays from
+/// below (height fields), so from one origin a ray to a higher end point is clear wherever a lower
+/// one is: some body sample is open exactly when the highest one is. Dropping the low body rays
+/// also lets the chunk pass skip ground those rays would have sampled.
+pub(crate) fn exposed_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    shooter: &UnitSpec,
+    target: &UnitSpec,
+    revealed: bool,
+) -> bool {
+    let distance = a.distance(b);
+    let spotting_range = shooter.spotting_range * target.conspicuity;
+    if distance > spotting_range {
+        return false;
+    }
+    let ga = t.cache.ground_height(t.map, a);
+    let gb = t.cache.ground_height(t.map, b);
+    let top = target
+        .target_heights
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let open = eval_rays_chunked_t(
+        t,
+        a,
+        b,
+        [ga + shooter.eye_height, ga + shooter.muzzle_height],
+        [gb + target.eye_height, gb + top],
+        RayExit::FirstOrRestBlocked,
+    );
+    if !(open[0] && open[1]) {
+        return false;
+    }
+    revealed
+        || distance <= 2.0
+        || spotting_cost_chunked_t(
+            t,
+            a,
+            b,
+            shooter.eye_height,
+            target.eye_height,
+            spotting_range + EPS,
+        ) <= spotting_range + EPS
 }
 
 /// Returns the vertical centre (above target ground) of the target's currently visible body sample
@@ -1003,9 +1071,10 @@ pub(crate) fn shot_aim_height_t(
         b,
         [ga + eye_a, ga + muzzle, ga + muzzle, ga + muzzle],
         [gb + eye_b, gb + th[0], gb + th[1], gb + th[2]],
-        true,
+        RayExit::FirstOrRestBlocked,
     );
-    if !open[0] {
+    // Body rays first: ray 0's flag is unresolved once every body sample is blocked.
+    if !open[0] || !open[1..].iter().any(|ok| *ok) {
         return None;
     }
     if !revealed
@@ -1269,6 +1338,12 @@ pub(crate) fn exposure(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> f64 
     let cache = TerrainCache::without_neighbors(m);
     let unit = crate::definitions::default_unit_spec();
     exposure_t(cache.view(m), a, b, unit, unit, revealed)
+}
+#[cfg(test)]
+pub(crate) fn exposed(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> bool {
+    let cache = TerrainCache::without_neighbors(m);
+    let unit = crate::definitions::default_unit_spec();
+    exposed_t(cache.view(m), a, b, unit, unit, revealed)
 }
 #[cfg(test)]
 pub(crate) fn travel_time(m: &ArenaMap, a: Point, b: Point) -> Option<f64> {

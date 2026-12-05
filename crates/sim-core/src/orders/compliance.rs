@@ -1,23 +1,31 @@
 //! Active soldier disobedience compliance rules & bounded deduplicated event log (ADR 0024 §4).
 //!
-//! Covers all four active disobedience kinds strictly from local/perceived soldier state:
-//! - `RefusedDangerCloseFire`: `FireOnBeatenZone` withheld by known-friendly reticence.
-//! - `BalkedCharge`: `AssaultCharge` refused by a `Shaken` soldier without leader in voice range
-//!   (or under heavy suppression `>= 45`).
-//! - `UnauthorizedFallback`: `Hold` ignored by a `Shaken` + (`LightlyWounded` or `suppression >= 65`)
-//!   soldier without leader in voice range, pulling back locally to safer cover.
-//! - `BrokeFireDiscipline`: `Volley` soldier waiting on volley window while `Shaken`
+//! Disobedience is logical (2026-12-05 amendment): a soldier never disobeys in a way that takes
+//! him out of cover, refuses orders that would, and under fire grows careless about friendlies.
+//! Rules, strictly from local/perceived soldier state:
+//! - `RefusedDangerCloseFire` / `FiredDespiteFriendlies`: ordered beaten-zone fire with a known
+//!   friendly in zone or corridor is withheld, unless a stressed soldier fails a seeded roll and
+//!   fires anyway (`danger_close_fires`).
+//! - `BalkedCharge`: `AssaultCharge` refused by a `Shaken` soldier without leader in voice range,
+//!   or by a `Pinned` soldier in cover who loses his per-order roll (`orders/pinned.rs`).
+//! - `RefusedAdvance`: `MoveAdvance` refused by a `Pinned` soldier in cover who loses his roll.
+//! - `UnauthorizedFallback`: a `Pinned` soldier in the open who loses his roll crawls to cover
+//!   instead of obeying `Hold` / `MoveAdvance` / `AssaultCharge`; or a leaderless `Shaken` +
+//!   `LightlyWounded` soldier ignores `Hold` (deterministic).
+//! - `BrokeFireDiscipline`: `Volley` soldier waiting on volley window while `Shaken` or `Pinned`
 //!   (`suppression >= 40`) with a seen hostile `<= 40 m` pops an early shot (25%/s seeded roll).
 //!
-//! Invariant: zero unseen-enemy reads; `ComplianceLog` deduplicates per `(group_id, kind)` over a
-//! 5 s cooldown window and caps retained entries at 32.
+//! Invariant: zero unseen-enemy reads; calm soldiers draw no RNG; `ComplianceLog` deduplicates per
+//! `(group_id, kind)` over a 5 s cooldown window and caps retained entries at 32.
 
-use crate::{definitions::STEP, morale::noise, types::*, unit::Unit};
+use crate::{
+    definitions::STEP, dispersion, morale::noise, morale::MoraleState, types::*, unit::Unit,
+};
 
-/// Suppression threshold at which a `Shaken` soldier balks at an ordered `AssaultCharge`.
-pub(crate) const BALKED_CHARGE_SUPPRESSION: f64 = 45.0;
-/// Suppression threshold at which a leaderless `Shaken` soldier executes an unauthorized fallback.
-pub(crate) const UNAUTHORIZED_FALLBACK_SUPPRESSION: f64 = 65.0;
+/// Suppression at or below which a soldier never fires danger-close against orders.
+pub(crate) const DANGER_CLOSE_CALM_SUPPRESSION: f64 = 20.0;
+/// Per-second chance of firing danger-close anyway at full stress (suppression `100`).
+pub(crate) const DANGER_CLOSE_MAX_RATE_PER_SECOND: f64 = 0.5;
 /// Suppression threshold for breaking `Volley` fire discipline (ADR 0024 §4).
 pub(crate) const BROKE_DISCIPLINE_SUPPRESSION: f64 = 40.0;
 /// Maximum distance (m) to a directly visible enemy for breaking `Volley` fire discipline.
@@ -73,42 +81,91 @@ pub(crate) fn has_leader_in_voice(
     false
 }
 
-/// Evaluates whether `unit` actively disobeys an ordered `Hold` with `UnauthorizedFallback`
-/// (ADR 0024 §4): `Shaken` + (`LightlyWounded` or `suppression >= 65`) + no leader in voice range.
+/// Evaluates whether a `Shaken` soldier actively disobeys an ordered `Hold` with
+/// `UnauthorizedFallback` (ADR 0024 §4): `LightlyWounded` + no leader in voice range.
 #[inline]
 pub(crate) fn should_unauthorized_fallback(unit: &Unit, leader_in_voice: bool) -> bool {
-    if leader_in_voice {
-        return false;
-    }
-    let Some(m) = &unit.morale else {
-        return false;
-    };
-    if m.kind() != MoraleStateKind::Shaken {
-        return false;
-    }
-    unit.injury() == InjuryState::LightlyWounded
-        || m.suppression >= UNAUTHORIZED_FALLBACK_SUPPRESSION - 1e-9
+    !leader_in_voice
+        && unit.injury() == InjuryState::LightlyWounded
+        && unit
+            .morale
+            .as_ref()
+            .is_some_and(|m| m.kind() == MoraleStateKind::Shaken)
 }
 
-/// Evaluates whether `unit` actively balks at an ordered `AssaultCharge` (ADR 0024 §4).
+/// Evaluates whether a `Shaken` soldier balks at an ordered `AssaultCharge` (ADR 0024 §4).
 /// Any `Shaken` soldier still refuses `AssaultCharge` (ADR 0015 §8 / ADR 0021 §7), and emits an
-/// active `BalkedCharge` event when without leader in voice range or under heavy suppression `>= 45`.
+/// active `BalkedCharge` event when without leader in voice range. Returns `(refuses, active)`.
 #[inline]
 pub(crate) fn charge_balk_event(unit: &Unit, leader_in_voice: bool) -> (bool, bool) {
-    let Some(m) = &unit.morale else {
-        return (false, false);
-    };
-    if m.kind() != MoraleStateKind::Shaken {
-        return (false, false);
+    let shaken = unit
+        .morale
+        .as_ref()
+        .is_some_and(|m| m.kind() == MoraleStateKind::Shaken);
+    (shaken, shaken && !leader_in_voice)
+}
+
+/// True when this soldier's morale lets him pop an unauthorized early `Volley` shot:
+/// `Shaken` or `Pinned` (firing never leaves cover) with suppression `>= 40`.
+#[inline]
+pub(crate) fn may_break_fire_discipline(m: &MoraleState) -> bool {
+    matches!(m.kind(), MoraleStateKind::Shaken | MoraleStateKind::Pinned)
+        && m.suppression >= BROKE_DISCIPLINE_SUPPRESSION - 1e-9
+}
+
+/// Seeded roll: does a soldier withheld from ordered beaten-zone fire by a known friendly fire
+/// anyway? Chance per second `= 50% × clamp((suppression − 20) / 80, 0, 1)`. Calm soldiers
+/// (`suppression <= 20`, or no morale model) refuse without drawing from `rng`.
+pub(crate) fn danger_close_fires(unit: &Unit, rng: &mut u64) -> bool {
+    let suppression = unit.morale.as_ref().map_or(0.0, |m| m.suppression);
+    let stress = ((suppression - DANGER_CLOSE_CALM_SUPPRESSION)
+        / (100.0 - DANGER_CLOSE_CALM_SUPPRESSION))
+        .clamp(0.0, 1.0);
+    if stress <= 0.0 {
+        return false;
     }
-    let active_balk = !leader_in_voice || m.suppression >= BALKED_CHARGE_SUPPRESSION - 1e-9;
-    (true, active_balk)
+    let tick_prob = 1.0 - (1.0 - DANGER_CLOSE_MAX_RATE_PER_SECOND * stress).powf(STEP);
+    dispersion::next_uniform(rng) < tick_prob
 }
 
 /// Per-tick probability matching `BROKE_DISCIPLINE_PROB_PER_SECOND` (`25%/s`) at fixed `STEP`.
 #[inline]
 pub(crate) fn broke_discipline_tick_prob() -> f64 {
     1.0 - (1.0 - BROKE_DISCIPLINE_PROB_PER_SECOND).powf(STEP)
+}
+
+/// Resolves a `DangerCloseFire` proposal with the seeded stress roll: a stressed soldier fires
+/// anyway (`FiredDespiteFriendlies`), otherwise he refuses (`RefusedDangerCloseFire`). Every other
+/// action passes through unchanged.
+pub(crate) fn resolve_danger_close(
+    action: Option<crate::item_actions::Action>,
+    unit_idx: usize,
+    unit: &Unit,
+    rng: &mut u64,
+    events: &mut Vec<(usize, ComplianceEventKind)>,
+) -> Option<crate::item_actions::Action> {
+    use crate::item_actions::Action;
+    let Some(Action::DangerCloseFire {
+        entry_id,
+        target,
+        moving_multiplier,
+        weapon,
+    }) = action
+    else {
+        return action;
+    };
+    if !danger_close_fires(unit, rng) {
+        events.push((unit_idx, ComplianceEventKind::RefusedDangerCloseFire));
+        return None;
+    }
+    events.push((unit_idx, ComplianceEventKind::FiredDespiteFriendlies));
+    Some(Action::Fire {
+        entry_id,
+        target,
+        moving_multiplier,
+        weapon,
+        degraded_self_defense: false,
+    })
 }
 
 /// Bounded deduplicated event ledger for compliance and contingency notices.

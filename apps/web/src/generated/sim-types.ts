@@ -84,7 +84,12 @@ export type ComplianceEvent = {
   kind: ComplianceEventKind;
 };
 export type ComplianceEventKind =
-  'refusedDangerCloseFire' | 'balkedCharge' | 'unauthorizedFallback' | 'brokeFireDiscipline';
+  | 'refusedDangerCloseFire'
+  | 'firedDespiteFriendlies'
+  | 'balkedCharge'
+  | 'refusedAdvance'
+  | 'unauthorizedFallback'
+  | 'brokeFireDiscipline';
 export type ContactSnapshot = {
   enemyId: number;
   position: Point;
@@ -128,6 +133,8 @@ export type Doctrine = {
   fireDiscipline: FireDiscipline;
   initiative: Initiative;
   deploymentInertia: number;
+  firePosture: FirePosture;
+  fireWhileRushing: boolean;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -149,6 +156,8 @@ export type DoctrineOverrides = {
   fireDiscipline?: FireDiscipline;
   initiative?: Initiative;
   deploymentInertia?: number;
+  firePosture?: FirePosture;
+  fireWhileRushing?: boolean;
 };
 export type DoctrinePreset = {
   id: string;
@@ -176,6 +185,8 @@ export type DoctrineProvenance = {
   fireDiscipline: DoctrineSource;
   initiative: DoctrineSource;
   deploymentInertia: DoctrineSource;
+  firePosture: DoctrineSource;
+  fireWhileRushing: DoctrineSource;
 };
 export type DoctrineRules = {
   engagementDistance: Rule;
@@ -272,7 +283,8 @@ export type FactionResult = {
   wia: number;
   walkingWounded: number;
 };
-export type FireDiscipline = 'atWill' | 'volley';
+export type FireDiscipline = 'atWill' | 'volley' | 'holdFire';
+export type FirePosture = 'auto' | 'standing' | 'kneeling' | 'prone';
 export type Formation = 'loose' | 'line' | 'skirmishLine' | 'column';
 export type GrenadeDoctrine = {
   policy: GrenadePolicy;
@@ -575,7 +587,7 @@ export type Snapshot = {
   emplacedWeapons: Array<EmplacedWeaponSnapshot>;
   officer?: OfficerSnapshot;
 };
-export type Stance = 'standing' | 'prone';
+export type Stance = 'standing' | 'prone' | 'kneeling';
 export type StepCompletion =
   | { kind: 'immediate' }
   | { kind: 'onArrival'; radiusM: number }

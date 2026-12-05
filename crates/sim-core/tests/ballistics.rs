@@ -1,6 +1,8 @@
 //! End-to-end native simulation tests for Phase 9 two-term angular dispersion,
 //! 3D traced shots, dispersed grenades, and bounded impact events (ADR 0009).
 
+mod common;
+
 use sim_core::*;
 
 fn pt(x: f64, y: f64) -> Point {
@@ -34,6 +36,9 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         fire_discipline: FireDiscipline::AtWill,
         initiative: Initiative::High,
         deployment_inertia: 1.0,
+        // Ballistics trials measure shots between standing soldiers (ADR 0025 fire postures off).
+        fire_posture: FirePosture::Standing,
+        fire_while_rushing: true,
     }
 }
 
@@ -215,6 +220,7 @@ fn partial_cover_lowers_hit_rate_and_records_wall_impacts() {
 fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
     let trials = 100u32;
     let mut friendly_hits = 0usize;
+    let rifle_damage = catalog().weapons[0].damage;
 
     for seed in 1..=trials {
         let map = ArenaMap::flat(20, 8);
@@ -228,13 +234,10 @@ fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
         assert_eq!(impacts.len(), 1);
         if impacts[0].kind == ImpactKind::Soldier && impacts[0].hit_unit_id == Some(2) {
             assert!(impacts[0].friendly_fire);
-            assert!(
-                snap.units[1].hp < 100.0
-                    && snap.units[1]
-                        .vitals
-                        .as_ref()
-                        .is_some_and(|v| v.injury != InjuryState::Healthy)
-            );
+            // The friendly takes a full rifle hit: exact ADR 0023 §3 trauma for the zone struck.
+            let wound = snap.units[1].vitals.as_ref().expect("infantry has wounds");
+            common::assert_first_hit(100.0, wound, rifle_damage, &format!("seed {seed}"));
+            assert_eq!(wound.condition, snap.units[1].hp);
             assert_eq!(snap.units[2].hp, 100.0);
             friendly_hits += 1;
         }

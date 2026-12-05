@@ -524,7 +524,8 @@ fn viewer_changes_leave_1914_morale_outcomes_bit_identical() {
     let mut observed = Battle::new(scenario).unwrap();
     let mut buf = Vec::new();
     let mut saw_morale = false;
-    for step in 0..600 {
+    // 60 s: the two sides close crouched once in view (ADR 0025 §6) and first fire near 45 s.
+    for step in 0..1200 {
         baseline.step();
         observed.step();
         let v = &viewers[step % viewers.len()];

@@ -2,10 +2,14 @@
 //!
 //! Runs once per tick before `item_actions::select` for groups containing `Volley`-disciplined
 //! members. Zero work and zero RNG for `AtWill` or ungrouped battles.
+//!
+//! Volleys keep the squad's sustained cadence (ADR 0018 §4 amendment): after a volley the next
+//! cannot open before the mean sustained cycle of the members' rifles (bolt cycle plus reload
+//! time per round) has passed, so a deep magazine buys no burst and men reload between volleys.
 
 use crate::{
     aim::{self, AimContext},
-    definitions::{weapon_spec, STEP},
+    definitions::{weapon_spec, Reload, WeaponSpec, STEP},
     perception::Sighting,
     spatial::SpatialGrid,
     terrain::Terrain,
@@ -24,16 +28,38 @@ pub(crate) const LOW_INIT_COOLDOWN_MULTIPLIER: f64 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum VolleyState {
-    Holding { first_ready_tick: Option<u32> },
-    WindowOpen { opened_tick: u32, until_tick: u32 },
+    Holding {
+        first_ready_tick: Option<u32>,
+        /// Tick the last volley opened; the next waits for the squad's sustained cycle.
+        last_opened_tick: Option<u32>,
+    },
+    WindowOpen {
+        opened_tick: u32,
+        until_tick: u32,
+    },
 }
 
 impl Default for VolleyState {
     fn default() -> Self {
         Self::Holding {
             first_ready_tick: None,
+            last_opened_tick: None,
         }
     }
+}
+
+/// Seconds per round a rifle sustains: bolt cycle plus its reload time spread over each round.
+pub(crate) fn sustained_cycle_seconds(weapon: &WeaponSpec) -> f64 {
+    let reload_per_round = weapon.magazine.map_or(0.0, |m| match m.reload {
+        Reload::PerRound {
+            seconds,
+            setup_seconds,
+        } => seconds + setup_seconds / f64::from(m.capacity.max(1)),
+        Reload::Clip {
+            rounds, seconds, ..
+        } => seconds / f64::from(rounds.max(1)),
+    });
+    weapon.cooldown + reload_per_round
 }
 
 impl VolleyState {
@@ -182,6 +208,7 @@ pub(crate) fn step_group(
     in_voice_scratch.clear();
     let mut eligible_present = 0usize;
     let mut ready_count = 0usize;
+    let (mut cycle_sum, mut cycle_n) = (0.0, 0u32);
 
     for &idx in members {
         let u = &units[idx];
@@ -197,6 +224,10 @@ pub(crate) fn step_group(
             continue;
         }
         in_voice_scratch.push(idx);
+        if let Some(weapon) = u.inventory.held_weapon_spec() {
+            cycle_sum += sustained_cycle_seconds(weapon);
+            cycle_n += 1;
+        }
         if can_member_attack_now(u) && u.has_weapon_ammo() {
             let has_target =
                 member_has_target(idx, units, spatial, terrain, &observations[idx], tick);
@@ -215,15 +246,31 @@ pub(crate) fn step_group(
     let window_ticks = (VOLLEY_WINDOW_SECONDS / STEP).round().max(1.0) as u32;
     let max_hold_ticks = (VOLLEY_MAX_HOLD_SECONDS / STEP).round().max(1.0) as u32;
 
-    if let VolleyState::WindowOpen { until_tick, .. } = *state {
+    let cadence_ticks = if cycle_n == 0 {
+        0
+    } else {
+        (cycle_sum / f64::from(cycle_n) / STEP).round() as u32
+    };
+
+    if let VolleyState::WindowOpen {
+        opened_tick,
+        until_tick,
+    } = *state
+    {
         if tick > until_tick {
             *state = VolleyState::Holding {
                 first_ready_tick: None,
+                last_opened_tick: Some(opened_tick),
             };
         }
     }
 
-    if let VolleyState::Holding { first_ready_tick } = *state {
+    if let VolleyState::Holding {
+        first_ready_tick,
+        last_opened_tick,
+    } = *state
+    {
+        let on_cadence = last_opened_tick.is_none_or(|t| tick >= t.saturating_add(cadence_ticks));
         let needed = ((eligible_present as f64 * VOLLEY_READY_FRACTION).ceil() as usize)
             .max(VOLLEY_MIN_SHOOTERS)
             .min(eligible_present.max(1));
@@ -233,7 +280,7 @@ pub(crate) fn step_group(
             Some(first_ready_tick.unwrap_or(tick))
         };
         let timed_out = next_first.is_some_and(|t0| tick.saturating_sub(t0) >= max_hold_ticks);
-        if ready_count > 0 && (ready_count >= needed || timed_out) {
+        if on_cadence && ready_count > 0 && (ready_count >= needed || timed_out) {
             *state = VolleyState::WindowOpen {
                 opened_tick: tick,
                 until_tick: tick.saturating_add(window_ticks.saturating_sub(1)),
@@ -241,6 +288,7 @@ pub(crate) fn step_group(
         } else {
             *state = VolleyState::Holding {
                 first_ready_tick: next_first,
+                last_opened_tick,
             };
         }
     }
@@ -251,16 +299,14 @@ pub(crate) fn step_group(
             for &idx in in_voice_scratch.iter() {
                 out_permissions[idx] = FirePermission::HoldVolley;
                 // Active disobedience: `BrokeFireDiscipline` (ADR 0024 §4, Q2):
-                // Shaken (`suppression >= 40`) waiting on a volley window with a directly visible
-                // hostile `<= 40 m` rolls `25%/s` to pop an unauthorized early shot.
+                // Shaken or Pinned (`suppression >= 40`) waiting on a volley window with a directly
+                // visible hostile `<= 40 m` rolls `25%/s` to pop an unauthorized early shot.
                 let u = &units[idx];
                 if can_member_attack_now(u)
                     && u.has_weapon_ammo()
-                    && u.morale.as_ref().is_some_and(|m| {
-                        m.kind() == MoraleStateKind::Shaken
-                            && m.suppression
-                                >= crate::orders::compliance::BROKE_DISCIPLINE_SUPPRESSION - 1e-9
-                    })
+                    && u.morale
+                        .as_ref()
+                        .is_some_and(crate::orders::compliance::may_break_fire_discipline)
                     && observations[idx].first().is_some_and(|s| {
                         u.nav.position.distance(s.position)
                             <= crate::orders::compliance::BROKE_DISCIPLINE_ENEMY_RANGE_M + 1e-9

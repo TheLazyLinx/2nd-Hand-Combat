@@ -666,7 +666,7 @@ fn column_to_line_deployment_incurs_inertia_and_respects_multiplier() {
             .find(|g| g.group_id == 1)
             .unwrap()
             .reorganizing;
-        // Step 100 ticks (5.0 s â€” still inside 6.0 s Column -> Line reorg when inertia = 1.0).
+        // Step 100 ticks (5.0 s — still inside 6.0 s Column -> Line reorg when inertia = 1.0).
         for _ in 0..100 {
             battle.step();
         }

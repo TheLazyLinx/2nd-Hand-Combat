@@ -28,7 +28,7 @@ Six fields are added to `Doctrine`, `DoctrineOverrides`, and `DoctrineProvenance
 | `formation` | `Formation` (`loose` \| `line` \| `skirmishLine` \| `column`) | `loose` | Squad geometric posture. `loose` preserves today's independent soldier movement and cover seeking. |
 | `formation_spacing` | `f64` (metres) | `0.0` | Explicit lateral/file spacing override; `0.0` uses the formation's catalog default. Bounded in `DoctrineRules` (`0.0–15.0`, step `0.5`). |
 | `formation_over_cover` | `bool` | `false` | When `true` and `formation != loose`, Steady/Shaken soldiers hold their formation slot under fire instead of scattering to individual cover cells (`Pinned`, `Broken`, `FallingBack`, and `Melee` still break out). |
-| `fire_discipline` | `FireDiscipline` (`atWill` \| `volley`) | `atWill` | `atWill` fires whenever ready; `volley` holds fire until the group's synchronized volley window opens. |
+| `fire_discipline` | `FireDiscipline` (`atWill` \| `volley` \| `holdFire`) | `atWill` | `atWill` fires whenever ready; `volley` holds fire until the group's synchronized volley window opens; `holdFire` (amendment, 5 December 2026, Sprint F Phase 32) fires nothing — aimed, beaten-zone, grenade, or heavy-MG — until an observed enemy has fired on the soldier (or the gun's crew) within `fire_target_memory_seconds` or closes within 25 m (`aim/hold_fire.rs`). |
 | `initiative` | `Initiative` (`high` \| `low`) | `high` | `high` preserves today's autonomous decisions; `low` gates advance/halt/investigation/charge transitions on an active leader within attenuated voice range. |
 | `deployment_inertia` | `f64` (multiplier) | `1.0` | Scales formation-change and sharp-wheel reorganization time (`0.0` = instant; `1.0` = standard 1914 drill; bounded `0.0–3.0`, step `0.25`). Always `0 s` when `formation == loose`. |
 
@@ -86,6 +86,7 @@ Static `FormationSpec` entries keep formation rules extensible for later eras (e
     - Under `Initiative::High`: the soldier automatically reverts to `AtWill` fire.
     - Under `Initiative::Low`: the soldier fires independently only at degraded cadence (`1.5×` weapon cooldown) and only in self-defence against seen hostiles within `150 m` (representing uncoordinated individual fire once squad fire control breaks down).
 - **Reload interaction:** Because `Lebel Mle 1886` reloads one cartridge at a time (`2.0 s`/round) while `Gewehr 98` loads 5-round clips (`4.5 s`), holding for a 60% squad volley synchronizes reloads differently between the two rifles — measured directly in Phase 22's post-volley platoon study.
+- **Sustained cadence (amendment, 5 December 2026, owner request):** after a volley, the next window cannot open until the squad's sustained cycle has passed: the mean, over in-voice volley members, of bolt cycle plus reload time per round (`formations::volley::sustained_cycle_seconds`; Lebel 3.5 + 2.0 = 5.5 s, Gewehr 98 2.7 + 4.5 / 5 = 3.6 s). Volley fire is a disciplined rate of fire over a beaten zone, so overall rate of fire, not burst rate, decides it. A deep magazine no longer buys a fast opening run of volleys, and men reload between volleys, so a clip-loaded squad no longer falls silent all at once. Individual fire (`atWill`) is unchanged.
 
 ### 5. Wait-on-officer and low initiative (`Initiative::Low`)
 

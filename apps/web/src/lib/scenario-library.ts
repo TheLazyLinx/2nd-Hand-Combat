@@ -1,14 +1,19 @@
 /**
- * Portable scenario JSON parsing, v1-v5 -> v6 in-memory migration, and IndexedDB persistence.
+ * Portable scenario JSON parsing, v1-v6 -> v7 in-memory migration, and IndexedDB persistence.
  *
- * Invariant: opening legacy v1-v5 records from IndexedDB upgrades only the in-memory copy;
+ * Invariant: opening legacy v1-v6 records from IndexedDB upgrades only the in-memory copy;
  * stored records are never rewritten automatically until an explicit Save or Rename.
  * v4/v5 -> v6 needs no doctrine field rewrite: overrides are partial, so the v6 fields
  * (1914 squad doctrine overrides, `objectiveZones`, optional `officerMode`) inherit catalog
  * defaults (`loose`, `atWill`, `high`, `1.0`, `fireAtSuspected: false`, `objectiveZones: []`)
  * preserving pre-v6 behaviour cleanly.
+ * v6 -> v7 adds only optional Sprint F fields (`emplacedWeapons`, unit `proficiencies`,
+ * `startingCondition`, `nonBattleCondition`, `officerExperience`, group `standingPlan`); a
+ * document without them keeps v6 behaviour (no mounts, catalog proficiencies, full condition,
+ * `Regular` officers, no standing plan). Their shapes are checked here; Rust validates values.
  */
 
+import { normalizeOverrides } from './doctrine-overrides';
 import { defaultLegacyFaction } from './factions';
 import type {
   Catalog,
@@ -26,7 +31,7 @@ export interface SavedScenario {
 }
 
 export type MigrationDefaults = Pick<Catalog, 'defaultDoctrine' | 'defaultFactions'>;
-type SchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
+type SchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const DATABASE = '2nd-hand-combat';
@@ -51,63 +56,6 @@ function text(
     throw new Error(
       `${label} must ${required ? 'be non-empty and ' : ''}contain at most ${maximum} characters.`,
     );
-}
-
-/** Checks partial v4/v5 DoctrineOverrides container shapes; Rust validates values, enums, and numeric limits. */
-function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
-  if (raw === undefined) return {};
-  const overrides = record(raw, label);
-  const out: Record<string, unknown> = { ...overrides };
-  if (
-    overrides.engagementDistance !== undefined &&
-    typeof overrides.engagementDistance !== 'number'
-  )
-    throw new Error('Engagement distance doctrine must be a number.');
-  if (overrides.fallbackHp !== undefined && typeof overrides.fallbackHp !== 'number')
-    throw new Error('Fallback HP doctrine must be a number.');
-  if (
-    overrides.positionPreference !== undefined &&
-    typeof overrides.positionPreference !== 'string'
-  )
-    throw new Error('Unknown position preference doctrine.');
-  if (overrides.routePreference !== undefined && typeof overrides.routePreference !== 'string')
-    throw new Error('Unknown route preference doctrine.');
-  if (overrides.grenades !== undefined)
-    out.grenades = record(overrides.grenades, 'Grenade doctrine');
-  if (overrides.medical !== undefined) out.medical = record(overrides.medical, 'Medical doctrine');
-  if (overrides.outOfAmmoBehavior !== undefined && typeof overrides.outOfAmmoBehavior !== 'string')
-    throw new Error('Unknown empty-rifle behavior.');
-  if (overrides.fireWhileMoving !== undefined && typeof overrides.fireWhileMoving !== 'boolean')
-    throw new Error('Fire while moving doctrine must be a boolean.');
-  if (overrides.mission !== undefined && typeof overrides.mission !== 'string')
-    throw new Error('Unknown mission doctrine.');
-  if (overrides.chargeDistance !== undefined && typeof overrides.chargeDistance !== 'number')
-    throw new Error('Charge distance doctrine must be a number.');
-  if (overrides.bayonet !== undefined && typeof overrides.bayonet !== 'string')
-    throw new Error('Unknown bayonet doctrine.');
-  if (
-    overrides.maxShootersPerTarget !== undefined &&
-    typeof overrides.maxShootersPerTarget !== 'number'
-  )
-    throw new Error('Shooters per target doctrine must be a number.');
-  if (overrides.fireAtSuspected !== undefined && typeof overrides.fireAtSuspected !== 'boolean')
-    throw new Error('Fire at suspected doctrine must be a boolean.');
-  if (overrides.formation !== undefined && typeof overrides.formation !== 'string')
-    throw new Error('Unknown formation doctrine.');
-  if (overrides.formationSpacing !== undefined && typeof overrides.formationSpacing !== 'number')
-    throw new Error('Formation spacing doctrine must be a number.');
-  if (
-    overrides.formationOverCover !== undefined &&
-    typeof overrides.formationOverCover !== 'boolean'
-  )
-    throw new Error('Formation over cover doctrine must be a boolean.');
-  if (overrides.fireDiscipline !== undefined && typeof overrides.fireDiscipline !== 'string')
-    throw new Error('Unknown fire discipline doctrine.');
-  if (overrides.initiative !== undefined && typeof overrides.initiative !== 'string')
-    throw new Error('Unknown initiative doctrine.');
-  if (overrides.deploymentInertia !== undefined && typeof overrides.deploymentInertia !== 'number')
-    throw new Error('Deployment inertia doctrine must be a number.');
-  return out as DoctrineOverrides;
 }
 
 /**
@@ -189,10 +137,29 @@ function migrateFactions(
   });
 }
 
+/** Shape checks for the optional v7 soldier fields; Rust validates their values. */
+function checkUnitV7Fields(unit: Record<string, unknown>): void {
+  if (unit.proficiencies !== undefined) {
+    for (const p of list(unit.proficiencies, 'Soldier proficiencies'))
+      if (typeof p !== 'string') throw new Error('Soldier proficiencies must be names.');
+  }
+  if (unit.startingCondition !== undefined && typeof unit.startingCondition !== 'number')
+    throw new Error('Soldier starting condition must be a number.');
+  if (unit.nonBattleCondition !== undefined && typeof unit.nonBattleCondition !== 'string')
+    throw new Error('Unknown soldier illness.');
+  if (unit.officerExperience !== undefined && typeof unit.officerExperience !== 'string')
+    throw new Error('Unknown officer experience.');
+}
+
 function migrateGroups(raw: unknown, schemaVersion: SchemaVersion): GroupDefinition[] {
   if (schemaVersion < 4 || raw === undefined) return [];
   return list(raw, 'Groups').map((value) => {
     const g = record(value, 'Group');
+    if (g.standingPlan !== undefined) {
+      const plan = record(g.standingPlan, 'Group standing plan');
+      list(plan.steps, 'Standing plan steps');
+      list(plan.contingencies ?? [], 'Standing plan contingencies');
+    }
     return {
       ...g,
       doctrine: normalizeOverrides(g.doctrine, 'Group doctrine'),
@@ -200,7 +167,7 @@ function migrateGroups(raw: unknown, schemaVersion: SchemaVersion): GroupDefinit
   });
 }
 
-/** Checks portable envelope and upgrades v1-v5 in memory to v6; Rust owns gameplay validation. */
+/** Checks portable envelope and upgrades v1-v6 in memory to v7; Rust owns gameplay validation. */
 export function parseScenarioDocument(
   json: string,
   defaults?: MigrationDefaults,
@@ -222,7 +189,8 @@ export function parseScenarioDocument(
     doc.schemaVersion !== 3 &&
     doc.schemaVersion !== 4 &&
     doc.schemaVersion !== 5 &&
-    doc.schemaVersion !== 6
+    doc.schemaVersion !== 6 &&
+    doc.schemaVersion !== 7
   )
     throw new Error('This scenario version is not supported.');
   const version = doc.schemaVersion;
@@ -244,6 +212,7 @@ export function parseScenarioDocument(
   }
   const units = list(scenario.units, 'Units').map((value) => {
     const unit = record(value, 'Soldier');
+    checkUnitV7Fields(unit);
     return {
       ...unit,
       doctrine: migrateUnitDoctrine(unit.doctrine, version, defaults?.defaultDoctrine),
@@ -252,7 +221,7 @@ export function parseScenarioDocument(
   // Parsing makes a detached plain-data document. Unknown metadata has no executable behavior.
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 6,
+    schemaVersion: 7,
     name: doc.name,
     description,
     scenario: {

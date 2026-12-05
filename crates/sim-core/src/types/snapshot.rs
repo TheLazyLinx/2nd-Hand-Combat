@@ -90,7 +90,7 @@ pub enum MoraleStateKind {
     Surrendered,
 }
 
-/// Physical posture (ADR 0014 §8).
+/// Physical posture (ADR 0014 §8; kneeling, ADR 0025).
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +98,7 @@ pub enum Stance {
     #[default]
     Standing,
     Prone,
+    Kneeling,
 }
 
 /// Live morale readout for one morale-enabled unit (ADR 0014 §11).

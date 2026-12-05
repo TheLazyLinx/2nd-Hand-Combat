@@ -385,6 +385,11 @@ impl Battle {
     pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
         &mut self.units
     }
+    /// The settled pinned obey/disobey verdict for `idx`'s current order (ADR 0024 §4).
+    #[cfg(test)]
+    pub(crate) fn pinned_verdict_for_test(&self, idx: usize) -> Option<bool> {
+        self.orders.pinned_verdict_for_test(idx)
+    }
     #[cfg(test)]
     pub(crate) fn mounts_for_test(&self) -> &[crate::mounts::MountRuntime] {
         self.mounts.mounts_for_test()
@@ -676,7 +681,7 @@ impl Battle {
                 self.allies_buf
                     .extend(self.allies_scratch.iter().map(|&(_, p)| p));
             }
-            let (proposal, disobedience) = decisions::decide_with_compliance(
+            let outcome = decisions::decide_with_compliance(
                 &decisions::DecisionInput {
                     unit,
                     visible_enemy,
@@ -696,11 +701,16 @@ impl Battle {
                 &mut self.threats_buf,
                 patrol_direction,
             );
-            if let Some(kind) = disobedience {
+            if let Some(kind) = outcome.disobedience {
                 self.compliance_scratch.push((i, kind));
             }
-            // Morale decides whether this soldier complies (ADR 0014 §10).
-            decisions.push(Some(morale::gate(proposal, unit)));
+            // Morale decides whether this soldier complies (ADR 0014 §10), unless a pinned
+            // soldier settled to obey his order (ADR 0024 §4).
+            decisions.push(Some(if outcome.pin_overridden {
+                outcome.decision
+            } else {
+                morale::gate(outcome.decision, unit)
+            }));
         }
         for (u_idx, kind) in self.compliance_scratch.drain(..) {
             self.orders.record_compliance(
@@ -734,6 +744,7 @@ impl Battle {
                 u.nav.goal = decision.goal;
                 u.nav.fallback_goal = fallback;
                 u.nav.patrol_index = decision.patrol_index;
+                u.nav.route_preference = decision.route_preference;
                 if let Some(route) = decision.route {
                     u.nav.route = route;
                 }

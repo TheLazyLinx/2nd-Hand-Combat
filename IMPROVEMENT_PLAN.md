@@ -539,9 +539,207 @@ Contrasts: On *Bois-le-Comte*, enabling 1914 Volley fire base + Skirmish Line fl
 Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) (three modes on one deterministic engine — Vanilla Doctrine, Officer Mode, and later Soldier Mode — progressing chronologically from August 1914 toward modern warfare).
 
 - **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, complete — 4 December 2026):** All seven phases implemented, verified, and merged (`6c74d55`).
-- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), Phases 27–33, in progress — Phase 27 ready for approval):**
-  - [x] Refined [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md) into Phases 27–33 and authored Proposed [ADR 0022](docs/decisions/0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](docs/decisions/0023-two-layer-wound-and-combat-fitness-model.md), and [ADR 0024](docs/decisions/0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) (registered in [docs/decisions/README.md](docs/decisions/README.md)).
-  - [ ] Pending owner approval of ADRs 0022–0024, Phases 27–33, and the consolidated schema v7 field set before Phase 28 begins.
+- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), Phases 27–33, complete pending review — 6 December 2026):**
+  - [x] Phase 27: refined [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md) into Phases 27–33; [ADR 0022](docs/decisions/0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](docs/decisions/0023-two-layer-wound-and-combat-fitness-model.md), and [ADR 0024](docs/decisions/0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) **Accepted** by the owner on 4 December 2026 together with the phase plan and schema v7 field set.
+  - [x] Phase 28: two-layer wound & combat fitness model (`wounds/`); Checkpoint 3 approved and `fingerprints.json` refreshed.
+  - [x] Phase 29: crew-served MG 08 and St-Étienne Mle 1907 on physical mounts (`mounts/`), `WeaponProficiency::HeavyMg`, fog-filtered mounts, procedural rendering, and the `mg-study` benchmark (results below).
+  - [x] Phase 30: Officer Mode v2 simulation core, native tests, the disobedience/contingency event log, the step-queue builder and Plan B/C editor (`OfficerPlanBuilder.svelte`, `lib/order-plan.ts`), on-map route chains and the real-browser E2E done; amended 5 December 2026 (owner decisions) so group movement orders carry the squad's MG (ADR 0022 §7) and disobedience is logical and cover/stress-aware, with one seeded obey/disobey roll per order for `Pinned` soldiers (ADR 0024 §4). `report1914 --seeds 2` outcomes and `fingerprints.json` unchanged by the amendments.
+  - [x] Phase 31: Checkpoint 2 approved 5 December 2026; single `schemaVersion` 6 → 7 bump with in-memory v1–v6 → v7 migration (v6 changes only its version), Map Maker authoring of heavy MGs (`emplaced` tool), soldier MG training/condition/illness/officer experience, and group standing plans with numbered route stops, plus a per-battle commander experience choice in the Officer Mode briefing. Tests: Rust `types/schema_tests.rs`; browser `tests/browser/schema-v7.spec.ts`.
+  - [x] Phase 32 (5–6 December 2026): the two new built-in scenarios, the extended `report1914`, and the bridge congestion fix are done (`10.3 ms` on seed 1, owner-accepted; `9.18 ms` over seeds 1–3), and emplaced MGs now answer whoever fires on their crew first (owner request). A third fire discipline, `holdFire`, keeps squads and guns silent until fired upon or an enemy closes within 25 m (owner request; within the unreleased schema v7). Fire postures and kneeling, movement under fire (`fireWhileRushing`), the Gewehr 98 single-cartridge top-up and 2.7 s bolt, and the sustained volley cadence followed (owner requests, ADR 0025, ADR 0016 and ADR 0018 amendments; tables below). The 3:1 tests are recorded; *Château-Bois* still favours the defender, and further balance passes are deferred by the owner. Also split the oversized Svelte screens into rune controllers (`components/live-battle.svelte.ts`, `skirmish/skirmish-setup.svelte.ts`, `officer/officer-orders.svelte.ts`, `maker/maker-{session,library}.svelte.ts`, `maker/maker-{gestures,edits}.ts`) with no behaviour change beyond the fixes listed in the handoff.
+  - [x] Phase 33 (6 December 2026): full verification, unloaded benchmarks, `report1914` (10 seeds, all four scenarios), `mg-study`, real Chromium WASM `@stress` checks, the order-route fix below, F7 file caps, and the documentation sweep. Checkpoint 5 approved 6 December 2026; `MVP.md` and `SCOPE.md` now describe Sprint F.
+
+**Phase 32 bridge congestion (*Vaux-sur-Semois*, Loose Skirmish control, seed 1, `report1914 --variant "Loose Skirmish" --seeds 1 --threads 1`, release, unloaded, 5 December 2026):**
+
+| | Step mean | Worst | Perception | Decisions | Movement | Item actions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before | 30.06 ms | 660.61 ms | 3.31 | 12.79 | 0.53 | 13.40 |
+| After ray-batch exit | 12.57 ms | 451.80 ms | 3.23 | 8.06 | 0.53 | 0.73 |
+| After `exposed_t` | 10.39 ms | 338.31 ms | 3.15 | 6.00 | 0.52 | 0.71 |
+
+The spike was not A*: a shooter whose targets showed only above a crest re-walked about 690 full-length body rays per step, and investigation searches tested `exposure_t` on about 3,800 cells per step. `eval_rays_chunked_t` now stops once the eye ray or every body ray is blocked when the caller only needs both open (`RayExit::FirstOrRestBlocked`, used by `shot_aim_height_t` and `exposure_t`, which then skip the spotting-cost walk), and `aim::select_direct_target` no longer runs `detectable_t` before `shot_aim_height_t`, which applies the same check. Both are exact: `fingerprints.json`, the geometry oracles, and every `report1914 --seeds 3` outcome, casualty and morale-time figure for *Bois-le-Comte* and *Vaux-sur-Semois* are unchanged. The investigation, engagement, and reposition decisions then asked `exposure_t(..) > 0.0`, which walks four rays; they now call `map::exposed_t`, which walks two. Blockers are height fields, so a ray to a higher end point is clear wherever a lower one is: some body ray is open exactly when the highest one is, and the two-ray test is exact. A new oracle checks `exposed_t` against `exposure_t > 0` for 600 unit pairs on each 1914 map, and the *Bois-le-Comte* / *Vaux-sur-Semois* `report1914 --seeds 3` output is again identical. Over seeds 1–3 the mean is `9.18 ms` (worst `339.77 ms`); seed 1 stays about `0.3 ms` over target, which the owner accepted since no exact fix remains and no other phase got slower.
+
+**Phase 32 new scenarios (`report1914 --seeds 3`, release, 5 December 2026, with the heavy-MG self-defence priority; casualties are means; 3:1 rows copy French escouades and their standing plans until France fields three soldiers per defender):**
+
+| Scenario / variant | Forces FR v DE | Outcomes | Mean len (s) | FR / DE casualties | Heavy MG rounds | Contingencies |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| La Ferté: as authored | 44 v 19 | FR Rout 3 | 84 | 17.0 / 17.0 | MG 08 505, St-Étienne 5 | — |
+| La Ferté: no MG 08 | 44 v 19 | FR Elimination 2, FR Rout 1 | 68 | 5.3 / 18.7 | St-Étienne 13 | — |
+| La Ferté: no St-Étienne | 44 v 19 | FR Rout 2, DE Objective 1 | 657 | 21.7 / 14.7 | MG 08 485 | — |
+| La Ferté: French Close Order (Line + Volley) | 44 v 19 | FR Elimination 1, DE Objective 1, DE Rout 1 | 695 | 29.7 / 11.3 | MG 08 557, St-Étienne 5 | — |
+| La Ferté: 1re escouade flanks through the sunken lane | 44 v 19 | DE Objective 3 | 1800 | 13.0 / 1.7 | MG 08 224, St-Étienne 5 | — |
+| La Ferté: French 3:1 (as authored) | 64 v 19 | FR Elimination 2, FR Rout 1 | 71 | 14.0 / 18.7 | MG 08 254, St-Étienne 5 | — |
+| La Ferté: French 3:1, all reinforcements on the lane flank | 64 v 19 | DE Objective 3 | 1800 | 19.3 / 2.3 (14.7 French fled) | MG 08 380, St-Étienne 5 | — |
+| Château-Bois: as authored | 31 v 22 | DE Rout 2, DE Objective 1 | 724 | 23.0 / 7.0 | MG 08 320 | Plan C 2.0 |
+| Château-Bois: Plan A only | 31 v 22 | DE Rout 3 | 183 | 24.0 / 5.7 | MG 08 306 | — |
+| Château-Bois: no standing plans | 31 v 22 | DE Objective 3 | 1800 | 7.0 / 2.3 | MG 08 98 | — |
+| Château-Bois: no MG 08 | 31 v 22 | DE Objective 2, DE Rout 1 | 1264 | 25.0 / 7.0 | — | Plan C 2.0 |
+| Château-Bois: French 3:1 | 71 v 22 | DE Rout 2, DE Objective 1 | 734 | 43.0 / 8.7 (6.7 French fled) | MG 08 655 | Plan C 5.0 |
+
+Self-defence priority, before → after: *Château-Bois* is unchanged in every figure. On *La Ferté* the authored battle stays a French win (79 → 84 s; MG 08 rounds 387 → 505) and the Close Order assault turns from a German hold (DE Objective 2, DE Rout 1; 1243 s; 33.3 French casualties) into a split (FR Elimination 1, DE Objective 1, DE Rout 1; 695 s; 29.7). Other contrasts: on *La Ferté* the two MG 08 decide the Close Order assault while the Skirmish Line wins; at 3:1 the frontal assault wins faster, but sending the reinforcements down the sunken lane still fails, with half the flanking force fleeing. On *Château-Bois*, Plan C keeps the section in being (724 s vs. a 183 s rout with Plan A alone), and without standing plans the French never press the attack.
+
+The St-Étienne fires one 5-round burst in every variant. Its standing beaten zone opens on the first tick, before the French infantry have left the wood, which reveals it; both MG 08 burst on it on the next tick from about 200 m and pin its crew within a second. A siting sweep (crest copse, north and south crest ends, north flank, each with beaten zones on the rifle Zug or an MG 08; and a masked reverse-slope start moving up after 45–60 s) never got beyond that one burst: every forward site lies in at least one MG 08 arc, and the battle is decided around 100 s, before a gun moved up later can fire. The authored siting is kept, since its opening burst is what the French win depends on (without the St-Étienne the result splits). A `holdFire` plan (hold 30–75 s, then fire at will on the beaten zone) changes nothing: the crew in red trousers (conspicuity 1.25, so spotted out to about 375 m of open-ground equivalent) is seen through the 6 m copse at about 150 m, German riflemen fire on it by tick 3, and that releases the hold. Hiding it would take about 70 m of woodland, which would also stop its own fire.
+
+*Château-Bois* fails the 3:1 test. A seed-1 timeline shows why. The support escouades advance to the open crest of the central fold, in the MG 08's arc about 110 m from the gun, and break within seconds. The assault escouades reach the hedgerows one wave at a time; each loses about half before Plan C pulls it back. The broken squads then rout the faction, while the Germans in the château, farm, and park wood lose about 9 men. Plan-only tweaks did not fix it (3 seeds each): a fire base on the fold north of the MG's arc (3:1: FR Rout 1, DE Objective 1, DE Rout 1), a 45 s hold at the hedgerow (same split), or both (DE Objective 3). The French lose about four men per German in every variant, so further tuning needs a decision on garrison size, cover, MG siting, or morale (see Phase 32 in [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md)).
+
+*Château-Bois* fire-and-manoeuvre test (owner request; `report1914 --scenario chateau-bois --seeds 10`; plans in `crates/sim-bench/src/report1914_fire_manoeuvre.rs`). The support escouade is the base of fire and the two others assault, all in Skirmish Line firing at will. The assault escouades bound over the fold to an assault line about 50 m from the walls while the base fires on the MG 08 for 60 s. They then suppress their objectives for 60 s while the base bounds up to the same line, and charge while it fires on the gun again. Plans have no "when the other squad arrives" completion, so the swap is timed.
+
+| Variant (10 seeds) | Forces | Outcomes | Mean s | Casualties FR / DE | Charged |
+| --- | --- | --- | --- | --- | --- |
+| As authored | 31 v 22 | DE Objective 6, DE Rout 4 | 1154 | 22.5 / 7.7 | 0 |
+| Fire and manoeuvre | 31 v 22 | DE Objective 3, DE Rout 7 | 661 | 20.4 / 6.5 | 0 |
+| French 3:1 | 71 v 22 | DE Objective 6, DE Rout 4 | 1161 | 43.2 / 9.6 | 0 |
+| French 3:1, fire and manoeuvre | 71 v 22 | DE Objective 6, DE Rout 4 | 1187 | 43.7 / 9.6 | 0 |
+
+It makes no difference, because the swap never happens. The seed-1 timeline: all three escouades reach the hedgerows unseen in the fold's dead ground (0–130 s). The base of fire tops the crest about 110 m from the estate at 140 s, still standing, loses 5 of 10 within 10 s and routs having fired no shot. The assault escouades crest at 160–170 s, fire 6 shots each, lose 3–4 men and rout; the faction routs at 175 s. No French soldier reached a charge in any variant. Soldiers go prone only when pinned (`morale/system/latch.rs`), so a squad ordered to a firing position stands on the skyline, and the stationary defenders behind walls fire first. Neither more men nor fire and manoeuvre changes that; a deliberate prone or kneeling firing position (a simulation change) or a covered fire position on the map (a scenario change) would.
+
+**Fire postures (owner request; [ADR 0025](docs/decisions/0025-fire-postures-and-kneeling.md), accepted; outcome fingerprints refreshed for all 13 standard scenarios with approval).** A soldier who is stopped to fight takes the lowest posture that still sees his primary known threat. That is prone, then kneeling (new; muzzle 1.0 m, so it clears a 0.9 m wall), then standing. He stands to move or within 25 m. Repositioning scores cells in that posture, and doctrine `firePosture` can force one. `report1914 --seeds 3`, before → after:
+
+| Scenario / variant | Before | After |
+| --- | --- | --- |
+| Bois-le-Comte, as authored | DE Rout 3; FR 25.7 / DE 13.3 | FR Rout 1, DE Rout 2; 24.7 / 15.7 |
+| Vaux-sur-Semois, as authored | FR Rout 1, draw 2; 5.3 / 6.7 | draw 3; 7.0 / 6.0 |
+| La Ferté, as authored | FR Rout 3, 84 s; 17.0 / 17.0 | DE Rout 3, 240 s; 36.0 / 3.0 |
+| La Ferté, Close Order | FR Elim 1, DE Obj 1, DE Rout 1; 29.7 / 11.3 | DE Obj 2, DE Rout 1; 35.3 / 3.7 |
+| La Ferté, French 3:1 | FR Elim 2, FR Rout 1, 71 s; 14.0 / 18.7 | DE Obj 2, DE Rout 1; 41.3 / 6.7 |
+| Château-Bois, as authored | DE Obj 1, DE Rout 2; 23.0 / 7.0 | DE Obj 1, DE Rout 2; 22.0 / 5.0 |
+| Château-Bois, French 3:1 | DE Obj 1, DE Rout 2; 43.0 / 8.7 | DE Obj 2, DE Rout 1; 40.0 / 9.0 |
+| Château-Bois, fire and manoeuvre | DE Obj 2, DE Rout 1; 19.0 / 8.3 | DE Obj 2, DE Rout 1; 21.7 / 6.0 |
+
+Casualties are France / Germany means. Defenders gain most. On *La Ferté* the Germans kneel or lie on the ridge, so a Frenchman 180–230 m down the slope often has to stand to see them, and the advancing French columns are cut up in the open before they stop. On *Château-Bois* the seed-1 timeline is unchanged: the base of fire is hit while still walking up the last metres to the crest, before it stops and can take a posture. Attackers would need to approach a firing position crouched or crawling, or by short rushes, once in the enemy's view. That is a separate movement change.
+
+**Movement under fire (owner request; [ADR 0025 §6](docs/decisions/0025-fire-postures-and-kneeling.md); approved, fingerprints refreshed).** In the enemy's view a moving soldier goes crouched, and under fire he advances by alternating rushes. He crawls the last metres into a seen firing position. `report1914 --seeds 3`, after posture → with movement under fire. **A**: the man down between rushes fires only under `fireWhileMoving: on`, which every 1914 scenario turns off. **B**: he fires from the halt regardless. The owner chose B as a doctrine field, `fireWhileRushing` (on by default), so `fireWhileMoving` keeps its meaning.
+
+| Variant | Before (posture only) | A (doctrine unchanged) | B (fire while down) |
+| --- | --- | --- | --- |
+| Bois-le-Comte, as authored | FR 1, DE 2; 24.7 / 15.7 | FR 2, DE 1; 21.0 / 21.7 | FR 1, DE 2; 27.0 / 19.0 |
+| Bois-le-Comte, Loose Skirmish | DE 3; 25.7 / 12.7 | FR 2, DE 1; 20.7 / 20.0 | FR 3; 21.3 / 27.3 |
+| Vaux-sur-Semois, as authored | draw 3 (timeout); 7.0 / 6.0 | FR 3, 261 s; 10.3 / 21.3 | FR 3, 135 s; 10.7 / 20.3 |
+| La Ferté, as authored | DE 3; 36.0 / 3.0 | DE 3; 36.7 / 3.3 | DE 3; 34.0 / 3.0 |
+| La Ferté, French 3:1 | DE 3; 41.3 / 6.7 | DE 3; 47.7 / 7.7 | FR 1, DE 2; 39.0 / 9.0 |
+| Château-Bois, as authored | DE 3; 22.0 / 5.0 | DE 3 (Objective); 21.3 / 9.0 | DE 3 (Objective); 21.7 / 8.0 |
+| Château-Bois, French 3:1 | DE 3; 40.0 / 9.0 | DE 3; 41.3 / 11.3 | DE 3; 42.3 / 9.0 |
+| Château-Bois, fire and manoeuvre | DE 3; 21.7 / 6.0 | DE 3; 20.7 / 7.0 | DE 3; 20.7 / 9.0 |
+| Château-Bois, 3:1 fire and manoeuvre | DE 3; 43.7 / 10.3 | DE 3; 41.3 / 9.0 | FR 1, DE 2; 38.3 / 10.0 |
+
+Wins by side across 3 seeds; casualties are France / Germany means. Attackers now inflict more losses nearly everywhere, and fewer French flee. Encounters close later but resolve instead of timing out. Only B gives the attackers wins against the prepared positions (*La Ferté* and *Château-Bois* at 3:1). On *Château-Bois* the support escouade now crouches over the crest instead of walking. The native benchmark is unchanged: `1914-fr48-vs-de32` mean step went from 4.06 to 3.62 ms.
+
+Final build (B as doctrine `fireWhileRushing`, plus the Gewehr 98 single-cartridge top-up, ADR 0016 amendment), `report1914 --seeds 3`: Bois-le-Comte as authored FR 1, DE 2 (23.3 / 18.7); Vaux as authored FR 2, DE 1 (11.7 / 15.0); La Ferté as authored DE 3 (36.0 / 6.3); La Ferté 3:1 FR 1, DE 2 (43.0 / 8.7); Château-Bois as authored DE 3 (22.0 / 7.3); Château-Bois 3:1 fire and manoeuvre FR 1, DE 2 (39.0 / 10.7). Outcome fingerprints refreshed for 13 of the 15 standard doctrine scenarios with approval. The `fire_on_move` pair now sets `fireWhileRushing: off` so it still isolates `fireWhileMoving`.
+
+**Vaux-sur-Semois balance (owner asked for a very slight German edge from the better rifle; not yet met).** 60 seeds, wins France / Germany / draws:
+
+| Configuration | Result |
+| --- | --- |
+| As authored | 34 / 21 / 5 |
+| Soldier specs swapped between sides (exact 180° swap) | 27 / 29 / 4 |
+| Both sides feldgrau, France Lebel, Germany Gewehr 98 | 33 / 21 / 6 |
+| Same, everyone firing at will (no volley squads) | 26 / 26 / 8 |
+| Same, rifles swapped, at will | 25 / 33 / 2 |
+
+With 60 seeds a win difference has noise of about ±8, so only large gaps mean much. France wins as authored. The gap closes when nobody fires volleys, which matches the rifle study: Gewehr 98 squads in synchronized volley reload their clips together, while the Lebel's 8-round tube keeps firing. In open-field duels (`rifle-study`, 20 seeds) the Gewehr 98 still wins 12–17 of 20 at every range. The uniform barely matters here. Mirroring the map north–south (`toll-house` and garden-wall flanks swapped) swung the result from 33 / 21 to 15 / 39, so the outcome is very sensitive to which flank each column's buildings are on. The Gewehr 98 top-up fix moved the as-authored result only from 33 / 23 to 34 / 21.
+
+**Volley cadence and a faster Mauser bolt (owner request, 6 December 2026; ADR 0018 §4 and ADR 0016 amendments).** Volleys now keep the squad's sustained cycle: bolt cycle plus reload time per round, so Lebel 5.5 s and Gewehr 98 3.6 s. A deep magazine no longer buys a fast run of opening volleys, and men reload between volleys. The Gewehr 98 bolt cycle is 2.7 s (was 3.0 s). Standard doctrine fingerprints are unchanged, because those scenarios have no volley squads or Gewehr 98s. `rifle-study --seeds 20 --volley`: the Lebel now wins 2–4 of 20 at each range and cover (before: 5–9). At will it is mixed (3–10 of 20), and the faster bolt mostly shows at 100 m.
+
+Vaux as authored, 60 seeds: 32 / 23 / 5 with the volley cadence alone, and 33 / 20 / 7 with the 2.7 s bolt as well. Neither rate of fire nor volley timing decides this scenario. Germany still takes more casualties (14.4 vs 11.4). In the 1914 report (3 seeds), slower Lebel volleys weaken the French fire bases. The French 3:1 wins on *La Ferté* and *Château-Bois* (fire and manoeuvre) are gone, and *Bois-le-Comte* as authored is FR 2, DE 1.
+
+**Sprint F `sim-bench mg-study` (20 seeds per profile, release, 16 threads, 5 December 2026):**
+
+| Profile | MG Win% | Mean len (s) | Rounds | Eff RPM | Peak Heat | Overheat (s) | Jammed (s) | Atk Cas | Atk Pinned-s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| MG 08 (2-man trained, sustained) | 100.0% | 12.9 | 111.9 | 521.9 | 9.5 | 0.0 | 0.2 | 2.1 | 41 |
+| St-Étienne 1907 (2-man trained, sustained) | 75.0% | 27.9 | 73.9 | 159.0 | 98.4 | 14.1 | 2.3 | 1.8 | 72 |
+| MG 08 (1-man trained vs 16 attackers) | 95.0% | 6.0 | 48.6 | 488.4 | 5.2 | 0.0 | 0.0 | 6.0 | 28 |
+| St-Étienne 1907 (1-man trained vs 16 attackers) | 95.0% | 11.7 | 44.5 | 228.9 | 71.8 | 0.9 | 0.6 | 6.2 | 50 |
+| MG 08 (2-man trained vs 16 attackers) | 100.0% | 5.5 | 46.8 | 513.3 | 5.2 | 0.0 | 0.2 | 6.3 | 24 |
+| MG 08 (2-man UNTRAINED vs 16 attackers) | 85.0% | 25.7 | 66.3 | 155.0 | 2.5 | 0.0 | 5.8 | 5.5 | 81 |
+
+Contrasts: under sustained fire the water-cooled MG 08 never overheats (peak heat `9.5`) and keeps `~520` effective RPM, while the air-cooled St-Étienne overheats for `14.1 s`, jams more than `10×` longer, and wins `75%` instead of `100%`. An untrained MG 08 crew cannot clear jams quickly (`5.8 s` jammed vs `0.2 s`), drops to `155` effective RPM, and takes `~4.7×` as long to stop the same assault.
+
+After the Phase 32 self-defence priority (same command, 5 December 2026) the two sustained-fire profiles are unchanged. In the four assault profiles the guns answer the riflemen firing on them first: they win more often, and the fights last longer with more rounds fired.
+
+| Profile (vs 16 attackers) | MG Win% | Mean len (s) | Rounds | Eff RPM | Overheat (s) | Jammed (s) | Atk Cas |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| MG 08 (1-man trained) | 95.0 → 100.0% | 6.0 → 8.6 | 48.6 → 75.6 | 488.4 → 526.7 | 0.0 → 0.0 | 0.0 → 0.0 | 6.0 → 6.5 |
+| St-Étienne 1907 (1-man trained) | 95.0 → 100.0% | 11.7 → 22.2 | 44.5 → 65.0 | 228.9 → 175.9 | 0.9 → 4.2 | 0.6 → 3.0 | 6.2 → 6.3 |
+| MG 08 (2-man trained) | 100.0 → 100.0% | 5.5 → 9.8 | 46.8 → 84.9 | 513.3 → 518.1 | 0.0 → 0.0 | 0.2 → 0.2 | 6.3 → 6.5 |
+| MG 08 (2-man UNTRAINED) | 85.0 → 95.0% | 25.7 → 30.0 | 66.3 → 120.9 | 155.0 → 242.0 | 0.0 → 0.0 | 5.8 → 0.0 | 5.5 → 6.5 |
+
+
+### Sprint F Phase 33 — Full verification, benchmarks & documentation (6 December 2026)
+
+- `npm run verify` (full) passed in `1038.7 s`: format and clippy, 361 Rust tests, `cargo deny`, the benchmark sweep, types sync, web lint, boundaries, privacy, build, type check, and **75/75** Playwright tests including every `@stress` check.
+- **Unloaded native `npm run bench:rust:check`:** all 12 budgeted scenarios **PASS**; `1914-fr48-vs-de32` **`3.478 ms`** mean / `4.86 ms` p99 / `5.47 ms` worst, `0` steps over 50 ms (accepted exception `<= 40 ms`; Sprint E `3.508 / 7.42 / 8.29 ms`); 384×256 Map Maker analysis `58.1 ms` mean / `67.4 ms` worst (`<= 100 ms` gate).
+- **Real desktop Chromium WASM:** *Bois-le-Comte* (seed 22, 82 units, compact snapshots): `268` ticks (`13.4 s` sim, **`20.0` ticks/s**), step mean **`9.08 ms`**, p95 `17.00 ms`, p99 `20.95 ms`, worst batch `54.20 ms` (`< 250 ms` ADR 0001 ceiling), `0` behind-real-time events, frame p95 `50.0 ms`, max `100.0 ms` (Sprint E: `9.61 / 16.90 / 19.15 / 26.80 ms`). 16-unit `128 × 80` presets, worker step mean / worst batch: `training` `0.68 / 10.60 ms`, `ridge` `1.02 / 6.60 ms`, `woodland` `1.03 / 2.80 ms`; protected routes `0.87 / 17.10`, `1.18 / 10.60`, `0.92 / 9.80 ms`.
+- **F7 file caps (Sprint F start → end):** `battle.rs` `945 → 890`; `combat.rs` `758 → 295` (its unchanged tests moved to `combat_tests.rs`); `item_actions.rs` `472 → 444` (the melee-contact and charge proposals moved unchanged to `melee/actions.rs`); `orders/mod.rs` `931 → 428`.
+- **Vaux bridge congestion recheck** (`report1914 --scenario encounter --variant "Loose Skirmish" --seeds 3 --threads 1`, unloaded): mean **`8.97 ms`** (was `9.18 ms`), worst `403.03 ms`.
+
+**Order route preference fix.** Unloaded *Château-Bois* runs showed decision spikes of `230–530 ms` every 0.5 s while standing-plan squads advanced. A `MoveAdvance`, `CommanderMove`, or `FallBackRally` order whose route preference differed from the soldier's doctrine ran a full A* search in the decision, and movement then replanned the same tick with the doctrine preference, so the search was wasted and the order's `Protected` route was never walked. The decision now hands the preference to movement (`Decision::route_preference` → `nav.route_preference`), which plans and replans it under its usual rules (only when known threats have moved, staggered by unit ID). Test: `orders/route_tests.rs` (an officer ordered by a Protected route walks exactly the doctrine-Protected path, behind a wall; fails without the fix). `fingerprints.json` unchanged; only scenarios whose plans set a route change. Unloaded, release, `--threads 1`:
+
+| *Château-Bois* variant | Step mean | Worst | Decisions | Wall time per battle |
+| --- | ---: | ---: | ---: | ---: |
+| Plan A only (seeds 1–3), before | 11.79 ms | 634.57 ms | 9.42 | ~52 s |
+| Plan A only (seeds 1–3), after | 2.57 ms | 100.37 ms | 0.33 | ~11 s |
+| as authored (seed 1), before | 1.43 ms | 547.19 ms | 0.69 | 52 s |
+| as authored (seed 1), after | 0.70 ms | 98.92 ms | 0.04 | 26 s |
+
+**Final `report1914 --seeds 10`** (release, 16 threads, so step timings are measured under load and read high; with the order-route fix; casualties are means). *Bois-le-Comte*, *Vaux-sur-Semois*, and every *La Ferté* variant except the 3:1 flank are identical with and without the fix; On *Château-Bois*, Germany still wins every seed of every variant except one French win at 3:1 fire and manoeuvre; some German wins shift between Objective and Rout (up to four seeds, "no MG 08 in the park"), and casualties move by under 2 per side.
+
+**Bois-le-Comte**
+
+| Variant | Outcomes (10 seeds) | Mean length | Casualties FR / DE | Step mean / worst (ms, loaded) |
+| --- | --- | ---: | --- | --- |
+| as authored (1914 Fire Base Volley + Skirmish Line assault) | FR Rout: 8, DE Rout: 2 | 67 s | 18.3 / 23.6 | 6.94 / 91.28 |
+| Loose Skirmish control (no 1914 formations or volley) | FR Rout: 4, DE Rout: 6 | 53 s | 22.7 / 17.9 | 9.79 / 142.53 |
+| French Close Order assault (Line + formation over cover) | FR Rout: 8, DE Rout: 2 | 74 s | 22.9 / 24.9 | 6.38 / 80.74 |
+| no fire spreading (both sides) | FR Rout: 3, DE Rout: 7 | 75 s | 23.9 / 19.9 | 6.33 / 92.66 |
+| no fire base (all French advance firing) | FR Rout: 1, DE Rout: 9 | 40 s | 18.1 / 14.3 | 7.49 / 63.78 |
+
+**Vaux-sur-Semois**
+
+| Variant | Outcomes (10 seeds) | Mean length | Casualties FR / DE | Step mean / worst (ms, loaded) |
+| --- | --- | ---: | --- | --- |
+| as authored (Column -> SkirmishLine, Low initiative) | FR Rout: 7, DE Rout: 2, draw Timeout: 1 | 474 s | 11.6 / 17.9 | 6.92 / 210.71 |
+| Loose Skirmish control (High initiative, no inertia) | FR Rout: 6, DE Rout: 3, draw Timeout: 1 | 944 s | 7.9 / 11.5 | 12.21 / 894.28 |
+| French Loose vs German 1914 Column/Volley | FR Rout: 1, DE Rout: 9 | 133 s | 20.5 / 10.9 | 9.99 / 1343.84 |
+| both sides Synchronized Volley | FR Rout: 3, DE Rout: 5, draw Timeout: 2 | 635 s | 14.8 / 13.4 | 6.75 / 278.10 |
+
+**La Ferté Ridge**
+
+| Variant | Outcomes (10 seeds) | Mean length | Casualties FR / DE | Step mean / worst (ms, loaded) |
+| --- | --- | ---: | --- | --- |
+| as authored (two MG 08 vs Skirmish Line + St-Étienne support) | DE Objective: 1, DE Rout: 9 | 301 s | 37.5 / 4.5 | 3.68 / 54.31 |
+| no MG 08 (German riflemen and crews only) | FR Elimination: 2, FR Rout: 8 | 117 s | 12.1 / 17.5 | 5.00 / 69.05 |
+| no St-Étienne support | DE Rout: 10 | 122 s | 35.7 / 5.4 | 3.82 / 97.12 |
+| French Close Order assault (Line + Volley) | DE Rout: 10 | 100 s | 37.1 / 2.1 | 3.87 / 75.05 |
+| 1re escouade flanks through the sunken lane; the others hold the crest | DE Objective: 10 | 1800 s | 13.6 / 0.8 | 1.57 / 83.54 |
+| French 3:1 (rifle escouades copied; as authored) | FR Elimination: 1, FR Rout: 2, DE Objective: 1, DE Rout: 6 | 299 s | 46.9 / 9.4 | 4.81 / 109.85 |
+| French 3:1, all reinforcements join the sunken-lane flank | DE Objective: 10 | 1800 s | 21.6 / 1.2 | 1.46 / 85.10 |
+
+**Château-Bois Counterattack**
+
+| Variant | Outcomes (10 seeds) | Mean length | Casualties FR / DE | Step mean / worst (ms, loaded) |
+| --- | --- | ---: | --- | --- |
+| as authored (standing plans with Plan B / Plan C) | DE Objective: 9, DE Rout: 1 | 1641 s | 21.8 / 7.0 | 1.22 / 225.39 |
+| Plan A only (no contingencies) | DE Rout: 10 | 214 s | 25.2 / 5.7 | 4.04 / 219.37 |
+| no standing plans (doctrine only) | DE Rout: 10 | 209 s | 19.5 / 4.9 | 3.57 / 55.59 |
+| no MG 08 in the park | DE Objective: 6, DE Rout: 4 | 1160 s | 22.2 / 7.5 | 2.10 / 223.79 |
+| French 3:1 (escouades copied with their standing plans) | DE Objective: 10 | 1800 s | 42.5 / 10.2 | 1.73 / 307.60 |
+| fire and manoeuvre (base of fire and assault escouades swap on a timed bound) | DE Objective: 9, DE Rout: 1 | 1640 s | 21.1 / 6.3 | 1.19 / 116.84 |
+| French 3:1, fire and manoeuvre (copies keep their escouade's role) | FR Rout: 1, DE Objective: 8, DE Rout: 1 | 1490 s | 42.4 / 9.1 | 2.48 / 164.70 |
+
+3:1 attacks (owner request): on *La Ferté*, France wins 3 of 10 at 3:1 as authored (none at parity); the 3:1 sunken-lane flank still fails. On *Château-Bois*, Germany holds at 3:1 in all 10 seeds and the 3:1 fire-and-manoeuvre plan wins 1 of 10. The owner deferred further balance passes (6 December 2026).
+
+**Final `sim-bench mg-study`** (20 seeds per profile, release, 16 threads):
+
+| Profile | MG Win% | Mean len (s) | Rounds | Eff RPM | Peak Heat | Overheat (s) | Jammed (s) | Atk Cas | Atk Pinned-s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| MG 08 (2-man trained, sustained) | 100.0% | 13.8 | 120.6 | 522.8 | 10.1 | 0.0 | 0.2 | 2.3 | 44 |
+| St-Étienne 1907 (2-man trained, sustained) | 60.0% | 33.1 | 78.0 | 141.6 | 97.5 | 15.2 | 5.7 | 1.8 | 84 |
+| MG 08 (1-man trained vs 16 attackers) | 95.0% | 7.5 | 65.1 | 523.6 | 6.4 | 0.0 | 0.0 | 6.2 | 23 |
+| St-Étienne 1907 (1-man trained vs 16 attackers) | 85.0% | 16.7 | 56.0 | 201.0 | 86.4 | 2.7 | 1.2 | 6.3 | 56 |
+| MG 08 (2-man trained vs 16 attackers) | 100.0% | 7.2 | 62.1 | 518.8 | 6.2 | 0.0 | 0.2 | 6.5 | 22 |
+| MG 08 (2-man UNTRAINED vs 16 attackers) | 95.0% | 26.3 | 79.2 | 180.4 | 2.5 | 0.0 | 1.8 | 6.5 | 79 |
+
+The contrasts hold after fire postures, movement under fire, and the volley cadence: the water-cooled MG 08 never overheats and keeps about 520 effective RPM, while the air-cooled St-Étienne overheats for `15.2 s` under sustained fire and wins `60%` instead of `100%`; an untrained MG 08 crew fires at about a third of the trained rate.
 
 ---
 

@@ -2,7 +2,7 @@
 //!
 //! Invariant:
 //! - Reports copy only stored `ThreatMemory` observations (`enemy_id`, stored position, observed
-//!   `UnitSpec`, original `observed_tick`, `hops`, `error_radius`) â€” never an unseen enemy's live state.
+//!   `UnitSpec`, original `observed_tick`, `hops`, `error_radius`) — never an unseen enemy's live state.
 //! - Ungrouped scenarios (`groups.is_empty()`) perform zero work and consume zero RNG.
 //! - Report generation runs on a staggered per-group cadence over precomputed member index lists
 //!   in deterministic group-ID and unit-ID order.

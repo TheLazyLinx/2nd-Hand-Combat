@@ -5,7 +5,6 @@
 use super::MoraleSystem;
 use crate::{
     definitions::{STEP, TUNING},
-    map,
     spatial::SpatialGrid,
     sustainment,
     terrain::Terrain,
@@ -84,10 +83,10 @@ impl MoraleSystem {
         };
         let allies = count_friends(spec.cohesion_radius);
 
-        let in_cover = u.perception.primary().is_some_and(|t| {
-            1.0 - map::shot_fraction_t(terrain, t.position, pos, t.def, u.def)
-                >= spec.cover_protection_threshold
-        });
+        let in_cover = u
+            .perception
+            .primary()
+            .is_some_and(|t| crate::morale::in_cover_from(terrain, u, t.position, t.def));
 
         let mut bearings = [0.0_f64; 32];
         let mut known = 0usize;
