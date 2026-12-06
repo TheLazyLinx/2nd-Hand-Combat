@@ -139,6 +139,11 @@ async function openMaker(page: Page) {
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
 }
 async function importFile(page: Page, value: unknown) {
+  // A finished import saves the document as a new library record. Wait for that rather than
+  // the name field, which already matches when a same-named document is re-imported while the
+  // unsaved-changes guard has not opened yet.
+  const records = page.locator('.library-item');
+  const before = await records.count();
   await page.locator('input[type=file]').setInputFiles({
     name: 'scenario.json',
     mimeType: 'application/json',
@@ -148,10 +153,11 @@ async function importFile(page: Page, value: unknown) {
     const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
     if (await guard.isVisible())
       await guard.getByRole('button', { name: 'Discard', exact: true }).click();
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
-      (value as { name: string }).name,
-    );
+    await expect(records).toHaveCount(before + 1, { timeout: 500 });
   }).toPass({ timeout: 10_000 });
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+    (value as { name: string }).name,
+  );
   await expect(page.getByText(/Ready to test|Draft can be saved/)).toBeVisible();
 }
 async function exported(page: Page, path: string) {
