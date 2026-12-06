@@ -34,13 +34,20 @@
   <div class="result-grid">
     {#each result.factions as entry (entry.faction)}
       {@const def = factionById(factions, entry.faction)}
+      {@const breakdown = [
+        entry.kia > 0 ? `${entry.kia} KIA` : null,
+        entry.wia > 0 ? `${entry.wia} WIA` : null,
+        entry.surrendered > 0 ? `${entry.surrendered} surrendered` : null,
+      ].filter((part): part is string => part !== null)}
       <div>
         <strong>
           {#if def}<i class="dot" style={`background:${factionColorHex(def.color)}`}></i>{/if}
           {factionName(factions, entry.faction)}
         </strong><span>
-          {entry.survivors} survivors / {entry.casualties} casualties{entry.surrendered > 0
-            ? ` (${entry.surrendered} surrendered)`
+          {entry.survivors} survivors / {entry.casualties} casualties{breakdown.length > 0
+            ? ` (${breakdown.join(', ')})`
+            : ''}{entry.walkingWounded > 0
+            ? ` · ${entry.walkingWounded} walking wounded`
             : ''}{entry.fled > 0 ? ` / ${entry.fled} fled` : ''}
         </span>
       </div>

@@ -14,6 +14,8 @@ mod volley;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod volley_tests;
 
 pub(crate) use slots::project_clear;
 pub(crate) use volley::{
@@ -89,6 +91,7 @@ pub(crate) struct FormationSystem {
     fire_permissions: Vec<FirePermission>,
     lags_scratch: Vec<f64>,
     in_voice_scratch: Vec<usize>,
+    order_scratch: Vec<(f64, usize)>,
 }
 
 impl FormationSystem {
@@ -105,6 +108,7 @@ impl FormationSystem {
                 fire_permissions: vec![FirePermission::Allow; unit_count],
                 lags_scratch: Vec::new(),
                 in_voice_scratch: Vec::new(),
+                order_scratch: Vec::new(),
             };
         }
 
@@ -184,6 +188,7 @@ impl FormationSystem {
             fire_permissions: vec![FirePermission::Allow; unit_count],
             lags_scratch: Vec::new(),
             in_voice_scratch: Vec::new(),
+            order_scratch: Vec::new(),
         }
     }
 
@@ -218,6 +223,14 @@ impl FormationSystem {
             .iter()
             .find(|g| g.group_id == group_id)
             .map(|g| g.heading)
+    }
+
+    /// True when `group_id` is currently paying deployment/wheeling reorganization inertia.
+    pub(crate) fn is_reorganizing(&self, group_id: u32, tick: u32) -> bool {
+        self.groups
+            .iter()
+            .find(|g| g.group_id == group_id)
+            .is_some_and(|g| tick < g.reorg_until_tick)
     }
 
     /// Updates fire discipline (`AtWill` / `Volley`) for direct members of `group_id` (ADR 0021).
@@ -356,18 +369,35 @@ impl FormationSystem {
             let sp = slots::spec(g.active_formation);
             let leader_pos = units[lidx].nav.position;
 
-            // Assign deterministic slots for all combat-effective followers (ascending unit ID).
-            let follower_count = g
-                .members
-                .iter()
-                .filter(|&&idx| idx != lidx && units[idx].is_combat_effective())
-                .count();
-            self.lags_scratch.clear();
-            let mut rank = 0usize;
+            // Assign deterministic slots for all combat-effective followers. For single-rank
+            // `Line`/`SkirmishLine`, order followers by current lateral projection along the
+            // heading's right axis (ties by unit ID) so squads facing west or wheeling 180° never
+            // cross through one another to swap flanks.
+            self.order_scratch.clear();
+            let (rx, ry) = (-g.heading.1, g.heading.0);
+            let sort_lateral = matches!(
+                g.active_formation,
+                Formation::Line | Formation::SkirmishLine
+            );
             for &idx in &g.members {
                 if idx == lidx || !units[idx].is_combat_effective() {
                     continue;
                 }
+                let lat_proj = if sort_lateral {
+                    let p = units[idx].nav.position;
+                    (p.x - leader_pos.x) * rx + (p.y - leader_pos.y) * ry
+                } else {
+                    0.0
+                };
+                self.order_scratch.push((lat_proj, idx));
+            }
+            if sort_lateral {
+                self.order_scratch
+                    .sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+            }
+            let follower_count = self.order_scratch.len();
+            self.lags_scratch.clear();
+            for (rank, &(_, idx)) in self.order_scratch.iter().enumerate() {
                 let spacing = if units[idx].doctrine.formation_spacing > 0.0 {
                     units[idx].doctrine.formation_spacing
                 } else {
@@ -375,9 +405,8 @@ impl FormationSystem {
                 };
                 let (lat, depth) =
                     slots::local_offset(g.active_formation, rank, follower_count, spacing);
-                rank += 1;
                 let raw = slots::world_slot(leader_pos, g.heading, lat, depth);
-                let slot = slots::project_clear(terrain, raw);
+                let slot = slots::project_clear_toward(terrain, raw, leader_pos);
                 self.unit_slots[idx] = Some(slot);
                 let lag = units[idx].nav.position.distance(slot);
                 self.lags_scratch.push(lag);
@@ -462,13 +491,16 @@ impl FormationSystem {
     }
 
     /// Evaluates per-group volley windows once per tick before `item_actions::select`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn step_pre_combat(
         &mut self,
         units: &[Unit],
         spatial: &SpatialGrid,
         terrain: Terrain<'_>,
         post_observations: &[Vec<Sighting>],
+        rng: &mut u64,
         tick: u32,
+        compliance_out: &mut Vec<(usize, ComplianceEventKind)>,
     ) {
         if !self.enabled {
             return;
@@ -489,9 +521,11 @@ impl FormationSystem {
                 spatial,
                 terrain,
                 post_observations,
+                rng,
                 tick,
                 &mut self.in_voice_scratch,
                 &mut self.fire_permissions,
+                compliance_out,
             );
         }
     }

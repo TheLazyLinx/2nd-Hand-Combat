@@ -22,7 +22,7 @@ Autonomous agents can implement features and refactors efficiently within clear 
 3. **Repository-resident guidance and code hygiene.**
    - Record lasting decisions as numbered ADRs under `docs/decisions/`.
    - Maintain concise area guides (`crates/sim-core/AGENTS.md`, `apps/web/AGENTS.md`) with module ownership, invariants, and step-by-step recipes.
-   - Keep source files under ~400 lines where practical, with a brief module-header comment stating ownership and key invariants.
+   - Keep source files under ~400 lines where practical (~500 lines for Rust `mod.rs` module roots; owner amendment, 5 December 2026), with a brief module-header comment stating ownership and key invariants.
 
 ## Consequences
 

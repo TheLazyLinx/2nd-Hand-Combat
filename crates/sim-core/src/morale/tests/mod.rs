@@ -7,10 +7,13 @@
 //! - `invariants`: no unseen-enemy leak, viewer invariance, compact morale byte.
 //! - `casualties`: thresholded casualty shock with the 1914 spec.
 //! - `routing`: routing search bounds (nearest threats only).
+//! - `posture`: fire postures (ADR 0025) with the 1914 specs.
 
+mod approach;
 mod casualties;
 mod invariants;
 mod noise;
+mod posture;
 mod routing;
 mod states;
 mod suppression;
@@ -60,6 +63,7 @@ fn soldier(id: u32, faction: u32, def: &str, p: Point, group: Option<u32>) -> Un
         doctrine: quiet_doctrine(),
         group,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -96,6 +100,7 @@ fn scenario(
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     }

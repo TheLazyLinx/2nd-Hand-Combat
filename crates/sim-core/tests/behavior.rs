@@ -1,3 +1,5 @@
+mod common;
+
 use sim_core::*;
 fn p(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -45,10 +47,13 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     fire_discipline: FireDiscipline::AtWill,
                     initiative: Initiative::High,
                     deployment_inertia: 1.0,
+                    fire_posture: FirePosture::Auto,
+                    fire_while_rushing: true,
                 }
                 .into(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             },
             UnitPlacement {
                 id: 2,
@@ -75,13 +80,17 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     fire_discipline: FireDiscipline::AtWill,
                     initiative: Initiative::High,
                     deployment_inertia: 1.0,
+                    fire_posture: FirePosture::Auto,
+                    fire_while_rushing: true,
                 }
                 .into(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             },
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     }
@@ -119,6 +128,7 @@ fn placement_validation_and_empty_setup() {
         doctrine: catalog().default_doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     s.map.obstacles.push(obstacle(5, 5, 2.4));
     assert!(!validate_scenario(&s, false).valid);
@@ -135,6 +145,7 @@ fn sight_is_blocked_and_not_shared() {
         doctrine: catalog().default_doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     let mut b = Battle::new(s).unwrap();
     b.step();
@@ -193,15 +204,29 @@ fn cover_changes_hit_probability_without_reducing_hit_damage() {
         b.step();
         let next = b.snapshot();
         for (before, after) in previous.units.iter().zip(&next.units) {
-            let damage = before.hp - after.hp;
-            if damage > 0.0 {
-                if before.hp >= rifle_damage {
-                    assert_eq!(damage, rifle_damage);
-                } else {
-                    assert_eq!(after.hp, 0.0);
-                }
-                hit = true;
+            let (Some(wb), Some(wa)) = (before.vitals.as_ref(), after.vitals.as_ref()) else {
+                panic!("infantry carries the wound model");
+            };
+            if wb.last_hit_zone.is_some() {
+                continue;
             }
+            if wa.last_hit_zone.is_none() {
+                // Cover never deals chip damage: an unhit soldier keeps his condition.
+                assert_eq!(
+                    after.hp, before.hp,
+                    "unit {} lost condition unhit",
+                    after.id
+                );
+                continue;
+            }
+            // The 0.9 m wall hides the limb zone, and a round that clears it lands with the full,
+            // unattenuated ADR 0023 §3 trauma of the torso or head it strikes.
+            let zone = common::assert_first_hit(before.hp, wa, rifle_damage, "over cover");
+            assert!(
+                matches!(zone, HitZone::Torso | HitZone::Head),
+                "a 0.9 m wall must stop limb hits, got {zone:?}"
+            );
+            hit = true;
         }
         previous = next;
         if previous.result.is_some() {
@@ -245,6 +270,7 @@ fn patrol_routes_around_wall_without_crossing_it() {
 fn fallback_uses_safer_cover_before_an_ally() {
     let mut s = scenario(p(8.5, 10.5), p(12.5, 10.5));
     s.units[0].doctrine.fallback_hp = Some(100.0);
+    s.units[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
     s.map.obstacles.push(obstacle(5, 8, 2.4));
     s.units.push(UnitPlacement {
         id: 3,
@@ -254,6 +280,7 @@ fn fallback_uses_safer_cover_before_an_ally() {
         doctrine: catalog().default_doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     let mut b = Battle::new(s).unwrap();
     // A solid obstacle requires routing around its footprint before reaching protection.
@@ -333,6 +360,7 @@ fn fallback_moves_toward_safer_ally_when_no_cover() {
         doctrine: catalog().default_doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     let mut b = Battle::new(s).unwrap();
     assert!(run_until(&mut b, 30, |snap| {
@@ -385,6 +413,7 @@ fn fallback_skips_unreachable_cover_for_safer_ally() {
         doctrine: catalog().default_doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     let mut b = Battle::new(s).unwrap();
     assert!(run_until(&mut b, 40, |snap| {
@@ -532,11 +561,16 @@ fn three_faction_battle_continues_until_no_hostile_pair_survives_and_lists_all_f
         doctrine: s.units[0].doctrine.clone(),
         group: None,
         loadout: None,
+        ..Default::default()
     });
     let mut battle = Battle::new(s).unwrap();
     let mut saw_two_alive_continuing = false;
     let finished = run_until(&mut battle, 2000, |snap| {
-        let alive_factions = snap.units.iter().filter(|u| u.hp > 0.0).count();
+        let alive_factions = snap
+            .units
+            .iter()
+            .filter(|u| u.hp > 0.0 && u.behavior != Behavior::Incapacitated)
+            .count();
         if alive_factions == 2 && snap.result.is_none() {
             saw_two_alive_continuing = true;
         }
@@ -703,6 +737,7 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         doctrine: d.clone().into(),
         group: None,
         loadout: None,
+        ..Default::default()
     };
     let covered = UnitPlacement {
         id: 2,
@@ -712,6 +747,7 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         doctrine: d.clone().into(),
         group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+        ..Default::default()
     };
     let exposed = UnitPlacement {
         id: 3,
@@ -721,6 +757,7 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         doctrine: d.into(),
         group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+        ..Default::default()
     };
 
     let mut battle = Battle::new(Scenario {
@@ -731,6 +768,7 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         loadouts: vec![],
         units: vec![shooter, covered, exposed],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })

@@ -3,15 +3,19 @@
  *
  * Keeps high-frequency unit state in its transferred `ArrayBuffer` (`72` bytes/unit) and
  * reconstructs full `UnitSnapshot` objects only on demand for the currently inspected soldier.
- * Byte 71 carries the morale state code (bits 0-2, `0` = none) and the prone bit (bit 3).
+ * Byte 70 carries flags, including the kneeling fire posture (bit 5, ADR 0025). Byte 71 carries
+ * the morale state code (bits 0-2, `0` = none), prone bit (bit 3), injury state (bits 4-5,
+ * ADR 0023), bleeding flag (bit 6), and crewing-a-mount flag (bit 7).
  */
 
 import type {
   BattleResult,
   Behavior,
   ContactSnapshot,
+  EmplacedWeaponSnapshot,
   GroupSnapshot,
   ImpactEvent,
+  InjuryState,
   InventorySnapshot,
   MoraleSnapshot,
   MoraleStateKind,
@@ -22,6 +26,7 @@ import type {
   UnitSnapshot,
   ViewerContact,
   WeaponStatusSnapshot,
+  WoundSnapshot,
 } from './types';
 
 export const COMPACT_UNIT_BYTES = 72;
@@ -31,6 +36,7 @@ const FLAG_HAS_PROTECTION = 1 << 1;
 const FLAG_NUTRITION_SHORTAGE = 1 << 2;
 const FLAG_HYDRATION_SHORTAGE = 1 << 3;
 const FLAG_HAS_TARGET = 1 << 4;
+const FLAG_KNEELING = 1 << 5;
 
 const BEHAVIORS: readonly Behavior[] = [
   'searching',
@@ -46,6 +52,7 @@ const BEHAVIORS: readonly Behavior[] = [
   'fled',
   'charging',
   'melee',
+  'incapacitated',
 ];
 
 const MORALE_STATES: readonly (MoraleStateKind | null)[] = [
@@ -57,6 +64,15 @@ const MORALE_STATES: readonly (MoraleStateKind | null)[] = [
   'surrendered',
 ];
 const MORALE_PRONE = 1 << 3;
+const INJURY_STATES: readonly InjuryState[] = [
+  'healthy',
+  'lightlyWounded',
+  'incapacitated',
+  'killed',
+];
+const INJURY_SHIFT = 4;
+const WOUND_BLEEDING = 1 << 6;
+const CREWING_MOUNT = 1 << 7;
 
 const SURFACES: readonly Surface[] = ['open', 'road', 'mud', 'brush', 'woodland'];
 
@@ -76,6 +92,7 @@ export class CompactSnapshotView {
     readonly objectives: readonly ObjectiveZoneSnapshot[] = [],
     readonly officer: OfficerSnapshot | null = null,
     readonly groups: readonly GroupSnapshot[] = [],
+    readonly emplacedWeapons: readonly EmplacedWeaponSnapshot[] = [],
   ) {
     if (buffer.byteLength < unitCount * COMPACT_UNIT_BYTES) {
       throw new Error('Compact snapshot buffer is smaller than unitCount * COMPACT_UNIT_BYTES.');
@@ -119,6 +136,19 @@ export class CompactSnapshotView {
   prone(index: number): boolean {
     return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & MORALE_PRONE) !== 0;
   }
+  kneeling(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 70) & FLAG_KNEELING) !== 0;
+  }
+  injuryState(index: number): InjuryState {
+    const code = (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) >> INJURY_SHIFT) & 0b11;
+    return INJURY_STATES[code] ?? 'healthy';
+  }
+  bleeding(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & WOUND_BLEEDING) !== 0;
+  }
+  crewingMount(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & CREWING_MOUNT) !== 0;
+  }
   indexOf(id: number): number | undefined {
     return this.idToIndex.get(id);
   }
@@ -149,6 +179,7 @@ export class CompactSnapshotView {
     contacts: ContactSnapshot[] = [],
     morale: MoraleSnapshot | null = null,
     weapon: WeaponStatusSnapshot | null = null,
+    vitals: WoundSnapshot | null = null,
   ): UnitSnapshot | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
@@ -185,6 +216,7 @@ export class CompactSnapshotView {
       contacts,
       morale,
       weapon,
+      vitals,
     };
   }
 }

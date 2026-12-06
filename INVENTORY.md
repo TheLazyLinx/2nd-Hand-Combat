@@ -53,7 +53,7 @@ Medical policies are Never, Out of contact (default), and Low HP. The health thr
 
 ## Persistence and boundaries
 
-Scenario schema version 6 stores faction definitions, recursive `groups`, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, territorial `objectiveZones`, optional `officerMode` setup defaults, and partial faction/group/unit doctrine overrides (including `fireWhileMoving`, `mission`, `chargeDistance`, `bayonet`, `maxShootersPerTarget`, `formation`, `formationSpacing`, `formationOverCover`, `fireDiscipline`, `initiative`, `deploymentInertia`, and `fireAtSuspected`). Version 1–5 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 6. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
+Scenario schema version 7 stores faction definitions, recursive `groups`, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, territorial `objectiveZones`, optional `officerMode` setup defaults, optional heavy MG `emplacedWeapons`, per-unit MG `proficiencies` and starting condition, group standing plans, and partial faction/group/unit doctrine overrides (including `fireWhileMoving`, `mission`, `chargeDistance`, `bayonet`, `maxShootersPerTarget`, `formation`, `formationSpacing`, `formationOverCover`, `fireDiscipline`, `initiative`, `deploymentInertia`, and `fireAtSuspected`). Version 1–6 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 7. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
 
 ### August 1914 catalog
 
@@ -61,9 +61,9 @@ Catalog entries also model 1914 French and German infantry and officers at the s
 
 | Item | Mass as carried | Length | Notes |
 | --- | ---: | ---: | --- |
-| Lebel Mle 1886/93 | 4.24 kg | 1,303 mm | 8-round tube, reloaded one round at a time (2 s); range 400 m; damage 55 |
+| Lebel Mle 1886/93 | 4.24 kg | 1,303 mm | 3.5 s bolt cycle; 8-round tube, reloaded one round at a time (2 s); range 400 m; damage 55 |
 | Épée bayonet Mle 1886 | 0.62 kg | 640 mm | 520 mm projection; fixed reach 1.97 m |
-| Gewehr 98 | 4.09 kg | 1,250 mm | 5-round stripper clip (4.5 s); range 400 m; damage 55 |
+| Gewehr 98 | 4.09 kg | 1,250 mm | 2.7 s bolt cycle; 5-round stripper clip (4.5 s); single-cartridge top-up out of contact (2.0 s each); range 400 m; damage 55 |
 | Seitengewehr 98 (long) | 0.75 kg | 650 mm | 520 mm projection; fixed reach 1.92 m |
 | Modèle 1892 revolver | 0.84 kg | 240 mm | 6 rounds; opening the cylinder (2 s) then each round (1.5 s); range 25 m |
 | Mauser C96 / C96 "Red 9" | 1.13 kg | 312 mm | 10-round charger (6 s); range 50 m; the Red 9 is a deliberate 1914 anachronism |

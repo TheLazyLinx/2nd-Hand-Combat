@@ -139,6 +139,7 @@ fn spawn_sides(per_side: u32, map: &ArenaMap, route_pref: RoutePreference) -> Ve
                     doctrine: doctrine.clone().into(),
                     group: None,
                     loadout: None,
+                    ..Default::default()
                 });
                 id += 1;
                 placed += 1;
@@ -200,6 +201,7 @@ fn spawn_grid(per_side: u32, map: &ArenaMap, route_pref: RoutePreference) -> Vec
                 doctrine: doctrine.clone().into(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             });
             id += 1;
         }
@@ -237,6 +239,7 @@ fn spawn_contact_grid(
                 doctrine: doctrine.clone().into(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             });
             id += 1;
         }
@@ -265,6 +268,7 @@ fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<UnitPlacemen
             doctrine: DoctrineOverrides::default(),
             group: Some(group_id),
             loadout: None,
+            ..Default::default()
         });
         id
     };
@@ -288,6 +292,7 @@ fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<UnitPlacemen
                 route_preference: Some(RoutePreference::Fastest),
                 ..DoctrineOverrides::default()
             },
+            standing_plan: None,
         });
 
         for p_idx in 0..3_usize {
@@ -305,6 +310,7 @@ fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<UnitPlacemen
                 parent: Some(company_id),
                 leader: Some(plt_leader),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             });
 
             for s_idx in 0..3_usize {
@@ -329,6 +335,7 @@ fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<UnitPlacemen
                     parent: Some(platoon_id),
                     leader: sec_leader,
                     doctrine: DoctrineOverrides::default(),
+                    standing_plan: None,
                 });
             }
         }
@@ -362,6 +369,7 @@ pub(crate) fn run_one_with_groups(
         groups,
         loadouts: vec![],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };

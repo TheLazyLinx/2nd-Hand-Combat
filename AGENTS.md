@@ -53,7 +53,7 @@ Pause and obtain explicit human approval before proceeding with any of the follo
 
 ## CODE HYGIENE & VERIFICATION
 
-- Keep source files under ~400 lines where practical, with a short module-header comment stating ownership and key invariants.
+- Keep source files under ~400 lines where practical (~500 lines for Rust `mod.rs` module roots), with a short module-header comment stating ownership and key invariants.
 - Run `npm run verify:fast` on every change and `npm run verify` before merging.
 - After modifying wire types in `crates/sim-core`, regenerate `apps/web/src/generated/sim-types.ts` with `npm run gen:types` (verified by `npm run check:types-sync`).
 

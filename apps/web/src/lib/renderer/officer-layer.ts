@@ -1,15 +1,19 @@
 /**
  * Officer Mode presentation overlay (ADR 0021 Part B, Sprint E Phase 25):
  * renders the active commander halo, attenuated voice/whistle radii, commander move waypoint,
- * active squad maneuver & beaten-zone markers, and in-transit voice/whistle/messenger order
- * arrows with delivery progress.
+ * active squad maneuver & beaten-zone markers, in-transit voice/whistle/messenger order
+ * arrows with delivery progress, and Officer Mode v2 route chains (ADR 0024 §2): the remaining
+ * movement steps of each active squad plan plus the draft plan being recorded.
  *
- * Invariant: reads `OfficerSnapshot` and rendered unit positions read-only; never mutates state.
+ * Invariant: reads `OfficerSnapshot`, rendered unit positions and the draft-plan preview
+ * read-only; never mutates state.
  */
 
 import { Container, Graphics } from 'pixi.js';
+import { routeStops, type RouteStop } from '../order-plan';
 import type { OfficerSnapshot, OrderPayload, OrderTransport, Point } from '../types';
 import type { MapView } from './map-view';
+import { RouteChainPainter } from './route-chains';
 
 const TRANSPORT_COLORS: Record<OrderTransport, number> = {
   selfDirect: 0xf6e3ad,
@@ -29,24 +33,40 @@ function maneuverPoint(payload: OrderPayload | null): { point: Point; color: num
   return null;
 }
 
+const ROUTE_CHAIN_COLOR = 0x8ec97f;
+const PLAN_PREVIEW_COLORS = [0xf6e3ad, 0xe69a4c, 0xd96b3d];
+
 export class OfficerLayer {
   readonly graphics = new Graphics();
 
   private lastOfficer: OfficerSnapshot | null = null;
   private lastTick = 0;
+  private planPreview: readonly (readonly RouteStop[])[] = [];
+  private readonly routes: RouteChainPainter;
 
-  constructor(private readonly mapView: MapView) {}
+  constructor(private readonly mapView: MapView) {
+    this.routes = new RouteChainPainter(mapView);
+  }
 
   get layers(): Container[] {
-    return [this.graphics];
+    return [this.graphics, this.routes.labels];
   }
 
   clear() {
     this.lastOfficer = null;
     this.lastTick = 0;
     this.graphics.clear();
+    this.routes.begin();
     delete this.mapView.host.dataset.activeCommanderId;
     this.mapView.host.dataset.inTransitOrders = '0';
+    this.mapView.host.dataset.routeChains = '0';
+    this.mapView.host.dataset.planPreviewPoints = '0';
+    this.mapView.host.dataset.routeStepLabels = '0';
+  }
+
+  /** Draft plan route chains (main queue first, then Plan B/C), drawn until replaced. */
+  setPlanPreview(chains: readonly (readonly RouteStop[])[]) {
+    this.planPreview = chains;
   }
 
   update(officer: OfficerSnapshot | null | undefined, tick: number, commanderPos: Point | null) {
@@ -57,10 +77,14 @@ export class OfficerLayer {
 
   redraw(commanderPos: Point | null) {
     this.graphics.clear();
+    this.routes.begin();
     const officer = this.lastOfficer;
     if (!this.mapView.ready || !officer) {
       delete this.mapView.host.dataset.activeCommanderId;
       this.mapView.host.dataset.inTransitOrders = '0';
+      this.mapView.host.dataset.routeChains = '0';
+      this.mapView.host.dataset.planPreviewPoints = '0';
+      this.mapView.host.dataset.routeStepLabels = '0';
       return;
     }
 
@@ -137,6 +161,26 @@ export class OfficerLayer {
           .stroke({ color: 0xd96b3d, width: 0.08, alpha: 0.75 });
       }
     }
+
+    // Route chains: remaining movement steps of each squad's stacked plan.
+    let routeChains = 0;
+    for (const active of officer.activeGroupOrders) {
+      const stops = routeStops(active.remainingSteps, '', active.activeStepIndex + 1);
+      if (stops.length < 2) continue;
+      routeChains++;
+      this.routes.draw(this.graphics, stops, ROUTE_CHAIN_COLOR, 0.7);
+    }
+    this.mapView.host.dataset.routeChains = String(routeChains);
+
+    // Draft plan being recorded in the command panel.
+    let previewPoints = 0;
+    this.planPreview.forEach((stops, i) => {
+      previewPoints += stops.length;
+      const color = PLAN_PREVIEW_COLORS[Math.min(i, PLAN_PREVIEW_COLORS.length - 1)];
+      this.routes.draw(this.graphics, stops, color, 0.85);
+    });
+    this.mapView.host.dataset.planPreviewPoints = String(previewPoints);
+    this.mapView.host.dataset.routeStepLabels = String(this.routes.labelCount);
 
     // In-transit voice/whistle/messenger order arrows and moving courier markers.
     for (const item of officer.inTransitOrders) {

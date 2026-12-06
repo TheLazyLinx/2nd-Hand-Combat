@@ -2,7 +2,7 @@
 //! weapon-range closing, and unit-spec geometry (extracted from `battle.rs`, E13).
 
 use super::*;
-use crate::definitions::default_factions;
+use crate::definitions::{default_factions, STEP};
 
 fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
     UnitPlacement {
@@ -30,10 +30,13 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
             fire_discipline: FireDiscipline::AtWill,
             initiative: Initiative::High,
             deployment_inertia: 1.0,
+            fire_posture: FirePosture::Auto,
+            fire_while_rushing: true,
         }
         .into(),
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -67,6 +70,7 @@ fn last_seen_is_individual_and_expires_without_hidden_updates() {
             placement(3, 1, Point { x: 30.5, y: 18.5 }),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -109,6 +113,7 @@ fn test_battle() -> Battle {
             placement(2, 1, Point { x: 28.5, y: 10.5 }),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     })
@@ -134,12 +139,26 @@ fn threshold_crossing_interrupts_engagement() {
     battle.tick = 20;
     battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
     battle.units[0].vitals.hp = 80.0;
-    battle.units[0].doctrine.fallback_hp = 30.0;
+    battle.units[0].doctrine.fallback_hp = 50.0;
     battle.step();
-    assert_eq!(
-        battle.snapshot().units[0].hp,
-        80.0 - crate::definitions::DAMAGE
+    // One point-blank rifle hit (ADR 0023 §3): condition 80 drops by a loss inside the hit zone's
+    // band, below `fallback_hp = 50`, and leaves the soldier upright and walking wounded.
+    let snap = battle.snapshot();
+    let wound = snap.units[0]
+        .vitals
+        .as_ref()
+        .expect("infantry carries the wound model");
+    let zone = wound.last_hit_zone.expect("the point-blank shot must hit");
+    assert_eq!(wound.injury, InjuryState::LightlyWounded);
+    let rifle = crate::catalog().weapons[0].damage;
+    let (lo, hi) =
+        crate::wounds::condition_loss_range(zone, rifle, &crate::wounds::STANDARD_WOUNDS);
+    let loss = 80.0 - snap.units[0].hp;
+    assert!(
+        (lo - 1e-9..=hi + 1e-9).contains(&loss),
+        "{zone:?} hit must cost {lo}..{hi} condition, cost {loss}"
     );
+    assert!(snap.units[0].hp < 50.0, "the hit must cross fallback_hp");
     battle.step();
     assert_eq!(battle.snapshot().units[0].behavior, Behavior::FallingBack);
 }
@@ -167,8 +186,8 @@ fn simultaneous_damage_takes_priority_over_final_tick_timeout() {
     battle.tick = 39;
     battle.units[0].nav.position = Point { x: 3.5, y: 10.5 };
     battle.units[1].nav.position = Point { x: 7.5, y: 10.5 };
-    battle.units[0].vitals.hp = crate::definitions::DAMAGE;
-    battle.units[1].vitals.hp = crate::definitions::DAMAGE;
+    battle.units[0].vitals.hp = 15.0;
+    battle.units[1].vitals.hp = 15.0;
     battle.step();
     let result = battle.snapshot().result.unwrap();
     assert_eq!(result.reason, ResultReason::SimultaneousElimination);
@@ -191,6 +210,7 @@ fn all_seen_threats_retain_individual_last_positions_until_expiry() {
             placement(3, 1, Point { x: 7.5, y: 7.5 }),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     })
@@ -253,7 +273,28 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
     battle.scenario.map.patrol.clear();
     battle.scenario.time_limit = Some(200.0);
     let mut replay = Battle::new(battle.scenario.clone()).unwrap();
+    // Expected condition drain (ADR 0023 §2): each tick, after this tick's sustainment drain, a
+    // shortage below the threshold costs `rate × deficit / threshold` condition per second.
+    let threshold = TUNING.shortage_threshold;
+    let mut expected_loss = vec![0.0; battle.units.len()];
     for _ in 0..4000 {
+        if battle.result.is_none() {
+            for (loss, u) in expected_loss.iter_mut().zip(&battle.units) {
+                let s = &u.sustainment;
+                let nutrition = (s.nutrition - TUNING.nutrition_drain_per_second * STEP).max(0.0);
+                let hydration = (s.hydration - TUNING.hydration_drain_per_second * STEP).max(0.0);
+                let mut drain = 0.0;
+                if nutrition < threshold {
+                    drain += crate::wounds::NUTRITION_CONDITION_DRAIN_PER_S
+                        * ((threshold - nutrition) / threshold);
+                }
+                if hydration < threshold {
+                    drain += crate::wounds::HYDRATION_CONDITION_DRAIN_PER_S
+                        * ((threshold - hydration) / threshold);
+                }
+                *loss += drain * STEP;
+            }
+        }
         battle.step();
         replay.step();
     }
@@ -263,8 +304,16 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
         terminal.result.as_ref().unwrap().reason,
         ResultReason::Timeout
     );
-    for unit in &terminal.units {
-        assert_eq!(unit.hp, 100.0);
+    for (unit, loss) in terminal.units.iter().zip(&expected_loss) {
+        assert!(
+            *loss > 1.0,
+            "the long battle must reach a hydration shortage"
+        );
+        assert!(
+            (unit.hp - (100.0 - loss)).abs() < 1e-9,
+            "condition must fall by exactly the shortage drain {loss}, got {}",
+            unit.hp
+        );
         assert_eq!(unit.shots_fired, 0);
         // Starts at 9,244 g / 6,080 mL (after filling 8-round tube), then consumes 2 rations + 2 waters.
         assert_eq!(unit.inventory.weight_grams, 7244);
@@ -338,6 +387,7 @@ fn short_range_weapon_closes_to_weapon_range_and_fires() {
         loadouts: vec![],
         units: vec![shooter, target],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })
@@ -411,6 +461,7 @@ fn unit_definition_speed_controls_movement_and_routing_arrival() {
             loadouts: vec![],
             units: vec![mover, distant_foe],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(180.0),
         })
@@ -464,6 +515,7 @@ fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
             loadouts: vec![],
             units: vec![a, b],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
         })
@@ -492,6 +544,7 @@ fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
         loadouts: vec![],
         units: vec![scout, inf],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })

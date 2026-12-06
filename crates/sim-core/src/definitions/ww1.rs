@@ -8,7 +8,7 @@
 
 use super::{
     melee::STANDARD_BUTT_STROKE,
-    morale::{prone_posture, prone_spec, STANDARD_MORALE},
+    morale::{kneeling_posture, prone_posture, prone_spec, STANDARD_MORALE},
     BayonetSpec, BladeSpec, Grip, MagazineSpec, MeleeSpec, MoraleSpec, ProneSpec, Reload, UnitSpec,
     WeaponId, WeaponSpec, STANDARD_TACTICS,
 };
@@ -250,7 +250,7 @@ pub(crate) const LEBEL: WeaponSpec = WeaponSpec {
     dispersion_moa: 4.0,
     ammo_item: ITEM_8MM_LEBEL,
     cooldown: 3.5,
-    moving_fire_multiplier: 1.0,
+    moving_fire_multiplier: 2.5,
     melee: Some(STANDARD_BUTT_STROKE),
     compatible_bayonets: &[ITEM_LEBEL_BAYONET],
     magazine: Some(MagazineSpec {
@@ -264,13 +264,14 @@ pub(crate) const LEBEL: WeaponSpec = WeaponSpec {
 pub(crate) const GEWEHR_98: WeaponSpec = WeaponSpec {
     id: "gewehr-98",
     ammo_item: ITEM_792_MAUSER,
-    cooldown: 3.0,
+    cooldown: 2.7,
     compatible_bayonets: &[ITEM_SG_98_BAYONET],
     magazine: Some(MagazineSpec {
         capacity: 5,
         reload: Reload::Clip {
             rounds: 5,
             seconds: 4.5,
+            single_round_seconds: Some(2.0),
         },
     }),
     ..LEBEL
@@ -283,7 +284,7 @@ pub(crate) const M1892: WeaponSpec = WeaponSpec {
     dispersion_moa: 12.0,
     ammo_item: ITEM_8MM_92,
     cooldown: 1.2,
-    moving_fire_multiplier: 1.0,
+    moving_fire_multiplier: 1.5,
     melee: None,
     compatible_bayonets: &[],
     magazine: Some(MagazineSpec {
@@ -307,6 +308,7 @@ pub(crate) const C96: WeaponSpec = WeaponSpec {
         reload: Reload::Clip {
             rounds: 10,
             seconds: 6.0,
+            single_round_seconds: None,
         },
     }),
     ..M1892
@@ -411,6 +413,25 @@ const DE_OFFICER_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_RATION, 1),
     (ITEM_WATER, 1),
 ];
+const FR_MG_CREW_LOADOUT: &[(ItemId, u32)] = &[
+    (ITEM_M1892, 1),
+    (ITEM_8MM_92, 24),
+    (ITEM_8MM_LEBEL, 144),
+    (ITEM_FIELD_DRESSING, 1),
+    (ITEM_RATION, 2),
+    (ITEM_WATER, 2),
+];
+const DE_MG_CREW_LOADOUT: &[(ItemId, u32)] = &[
+    (ITEM_C96, 1),
+    (ITEM_763_MAUSER, 40),
+    (ITEM_792_MAUSER, 250),
+    (ITEM_FIELD_DRESSING, 1),
+    (ITEM_RATION, 2),
+    (ITEM_WATER, 2),
+];
+
+const HEAVY_MG_PROFICIENCIES: &[crate::types::WeaponProficiency] =
+    &[crate::types::WeaponProficiency::HeavyMg];
 
 /// Standing 1914 soldier without the prone link (posture specs copy it; avoids const cycles).
 const FR_INFANTRY_BASE: UnitSpec = UnitSpec {
@@ -440,6 +461,8 @@ const FR_INFANTRY_BASE: UnitSpec = UnitSpec {
     arm_length_m: 0.65,
     // Madder-red trousers and blue greatcoat (provisional).
     conspicuity: 1.25,
+    wounds: Some(&crate::wounds::STANDARD_WOUNDS),
+    default_proficiencies: &[],
 };
 const DE_INFANTRY_BASE: UnitSpec = UnitSpec {
     id: "de-infantry-1914",
@@ -465,15 +488,45 @@ const DE_OFFICER_BASE: UnitSpec = UnitSpec {
     conspicuity: 1.05,
     ..DE_INFANTRY_BASE
 };
+const FR_MG_CREW_BASE: UnitSpec = UnitSpec {
+    id: "fr-mg-crew-1914",
+    name: "French MG crew (1914)",
+    default_loadout: FR_MG_CREW_LOADOUT,
+    default_proficiencies: HEAVY_MG_PROFICIENCIES,
+    ..FR_INFANTRY_BASE
+};
+const DE_MG_CREW_BASE: UnitSpec = UnitSpec {
+    id: "de-mg-crew-1914",
+    name: "German MG crew (1914)",
+    default_loadout: DE_MG_CREW_LOADOUT,
+    default_proficiencies: HEAVY_MG_PROFICIENCIES,
+    ..DE_INFANTRY_BASE
+};
 
 const FR_INFANTRY_PRONE_POSTURE: UnitSpec = prone_posture(FR_INFANTRY_BASE);
+const FR_INFANTRY_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_INFANTRY_BASE);
 const DE_INFANTRY_PRONE_POSTURE: UnitSpec = prone_posture(DE_INFANTRY_BASE);
+const DE_INFANTRY_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_INFANTRY_BASE);
 const FR_OFFICER_PRONE_POSTURE: UnitSpec = prone_posture(FR_OFFICER_BASE);
+const FR_OFFICER_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_OFFICER_BASE);
 const DE_OFFICER_PRONE_POSTURE: UnitSpec = prone_posture(DE_OFFICER_BASE);
-const FR_INFANTRY_PRONE: ProneSpec = prone_spec(&FR_INFANTRY_PRONE_POSTURE);
-const DE_INFANTRY_PRONE: ProneSpec = prone_spec(&DE_INFANTRY_PRONE_POSTURE);
-const FR_OFFICER_PRONE: ProneSpec = prone_spec(&FR_OFFICER_PRONE_POSTURE);
-const DE_OFFICER_PRONE: ProneSpec = prone_spec(&DE_OFFICER_PRONE_POSTURE);
+const DE_OFFICER_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_OFFICER_BASE);
+const FR_MG_CREW_PRONE_POSTURE: UnitSpec = prone_posture(FR_MG_CREW_BASE);
+const FR_MG_CREW_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_MG_CREW_BASE);
+const DE_MG_CREW_PRONE_POSTURE: UnitSpec = prone_posture(DE_MG_CREW_BASE);
+const DE_MG_CREW_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_MG_CREW_BASE);
+const FR_INFANTRY_PRONE: ProneSpec =
+    prone_spec(&FR_INFANTRY_PRONE_POSTURE, &FR_INFANTRY_KNEELING_POSTURE);
+const DE_INFANTRY_PRONE: ProneSpec =
+    prone_spec(&DE_INFANTRY_PRONE_POSTURE, &DE_INFANTRY_KNEELING_POSTURE);
+const FR_OFFICER_PRONE: ProneSpec =
+    prone_spec(&FR_OFFICER_PRONE_POSTURE, &FR_OFFICER_KNEELING_POSTURE);
+const DE_OFFICER_PRONE: ProneSpec =
+    prone_spec(&DE_OFFICER_PRONE_POSTURE, &DE_OFFICER_KNEELING_POSTURE);
+const FR_MG_CREW_PRONE: ProneSpec =
+    prone_spec(&FR_MG_CREW_PRONE_POSTURE, &FR_MG_CREW_KNEELING_POSTURE);
+const DE_MG_CREW_PRONE: ProneSpec =
+    prone_spec(&DE_MG_CREW_PRONE_POSTURE, &DE_MG_CREW_KNEELING_POSTURE);
 
 pub(crate) const FR_INFANTRY: UnitSpec = UnitSpec {
     prone: Some(&FR_INFANTRY_PRONE),
@@ -491,6 +544,14 @@ pub(crate) const DE_OFFICER: UnitSpec = UnitSpec {
     prone: Some(&DE_OFFICER_PRONE),
     ..DE_OFFICER_BASE
 };
+pub(crate) const FR_MG_CREW: UnitSpec = UnitSpec {
+    prone: Some(&FR_MG_CREW_PRONE),
+    ..FR_MG_CREW_BASE
+};
+pub(crate) const DE_MG_CREW: UnitSpec = UnitSpec {
+    prone: Some(&DE_MG_CREW_PRONE),
+    ..DE_MG_CREW_BASE
+};
 
-/// Healing per medical item (field dressing smaller than the legacy kit).
-pub(crate) const FIELD_DRESSING_HEAL: f64 = 10.0;
+/// Healing per medical item (field dressing restores +15 condition and stops bleeding; ADR 0023 §3).
+pub(crate) const FIELD_DRESSING_HEAL: f64 = 15.0;

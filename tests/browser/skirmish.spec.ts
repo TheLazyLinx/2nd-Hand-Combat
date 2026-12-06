@@ -1797,6 +1797,34 @@ test('applying a catalog doctrine preset updates squad controls and starts in re
   await expect.poll(async () => (await latestSnapshot(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
 });
 
+test('fire posture and fire between rushes doctrine edit, show provenance, and start in real WASM', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await place(page, 0, 20.5, 40.5);
+  await place(page, 1, 100.5, 40.5);
+  await page.getByTestId('faction-0').locator('.roster-unit').first().click();
+  await page.getByTestId('squad-doctrine-section').locator('summary').click();
+  await expect(page.getByTestId('fire-posture')).toHaveValue('auto');
+  await expect(page.getByTestId('fire-while-rushing')).toBeChecked();
+  await expect(page.getByTestId('reset-fireWhileRushing')).toHaveCount(0);
+
+  await page.getByTestId('fire-posture').selectOption('kneeling');
+  await page.getByTestId('fire-while-rushing').uncheck();
+  await expect(page.getByTestId('fire-posture')).toHaveValue('kneeling');
+  await expect(page.getByTestId('fire-while-rushing')).not.toBeChecked();
+  await expect(page.getByTestId('reset-fireWhileRushing')).toBeVisible();
+
+  await page.getByTestId('reset-fireWhileRushing').click();
+  await expect(page.getByTestId('fire-while-rushing')).toBeChecked();
+  await page.getByTestId('fire-while-rushing').uncheck();
+
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-clock')).toContainText('LIVE VIEW');
+  await expect.poll(async () => (await latestSnapshot(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
+});
+
 test(
   'Bois-le-Comte 1914 runs in real Chromium WASM with measurable step latency and responsive frames',
   { tag: '@stress' },

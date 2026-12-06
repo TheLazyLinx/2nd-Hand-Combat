@@ -39,6 +39,7 @@ fn soldier(id: u32, faction: u32, at: Point, doctrine: DoctrineOverrides) -> Uni
         doctrine,
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -59,6 +60,7 @@ fn duel(mission: Mission, enemy_at: Point, engagement_distance: f64) -> Scenario
             enemy,
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     }
@@ -85,8 +87,9 @@ fn position_after(scenario: Scenario, seconds: f64) -> (Point, u32) {
 fn hold_stays_at_its_placement_while_patrol_advances_with_the_same_seed() {
     let start = pt(4.5, 10.5);
     let enemy = pt(100.5, 10.5);
-    let (patrol_pos, _) = position_after(duel(Mission::Patrol, enemy, 20.0), 15.0);
-    let (hold_pos, _) = position_after(duel(Mission::Hold, enemy, 20.0), 15.0);
+    // 25 s: in the enemy's view the patrol advances crouched (ADR 0025 §6), at 0.6x walking pace.
+    let (patrol_pos, _) = position_after(duel(Mission::Patrol, enemy, 20.0), 25.0);
+    let (hold_pos, _) = position_after(duel(Mission::Hold, enemy, 20.0), 25.0);
     assert!(
         dist(patrol_pos, start) > 12.0,
         "patrol advances along its route ({patrol_pos:?})"

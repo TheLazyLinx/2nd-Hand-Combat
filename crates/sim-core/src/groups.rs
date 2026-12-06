@@ -155,6 +155,14 @@ fn apply_with_provenance(
         effective.fire_discipline = v;
         provenance.fire_discipline = source.clone();
     }
+    if let Some(v) = overrides.fire_posture {
+        effective.fire_posture = v;
+        provenance.fire_posture = source.clone();
+    }
+    if let Some(v) = overrides.fire_while_rushing {
+        effective.fire_while_rushing = v;
+        provenance.fire_while_rushing = source.clone();
+    }
     if let Some(v) = overrides.initiative {
         effective.initiative = v;
         provenance.initiative = source.clone();

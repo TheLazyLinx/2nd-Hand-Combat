@@ -335,6 +335,7 @@ mod tests {
             doctrine: catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         })
     }
 
@@ -420,6 +421,7 @@ mod tests {
             doctrine: catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         })
     }
 

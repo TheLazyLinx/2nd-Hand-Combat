@@ -1,8 +1,8 @@
-//! Suppression, morale, exertion, and stance (ADR 0014).
+//! Suppression, morale, exertion, and stance (ADR 0014; fire postures, ADR 0025).
 //!
 //! Owns per-unit `MoraleState`, the execution hooks other systems call (`shooter_modifiers`,
-//! `movement_factor`, `cooldown_multiplier`), stance transitions, and re-exports the per-tick
-//! morale stage (`system`) and the decision gate (`gate`).
+//! `movement_factor`, `cooldown_multiplier`), stance transitions, the fire-posture choice
+//! (`posture`), and re-exports the per-tick morale stage (`system`) and the decision gate (`gate`).
 //!
 //! Invariants:
 //! - Units without `UnitSpec.morale` have no `MoraleState`; every hook returns the exact legacy
@@ -10,9 +10,11 @@
 //! - Combat only accumulates `pending_*` inputs; the morale stage consumes them on the next tick.
 //! - Morale reads only the unit's own perception memory, physical events, and friendly state.
 
+pub(crate) mod approach;
 pub(crate) mod events;
 mod gate;
 pub(crate) mod noise;
+pub(crate) mod posture;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -25,7 +27,9 @@ pub(crate) use system::MoraleSystem;
 use crate::{
     definitions::{MoraleSpec, UnitSpec, STEP},
     dispersion::ShooterModifiers,
-    types::{Behavior, MoraleSnapshot, MoraleStateKind, Stance},
+    map,
+    terrain::Terrain,
+    types::{Behavior, MoraleSnapshot, MoraleStateKind, Point, Stance},
     unit::Unit,
 };
 
@@ -76,6 +80,10 @@ pub(crate) struct MoraleState {
     pub awaiting_routing_search: bool,
     /// Tick a hesitating soldier (morale below `broken_below`) breaks, if it has not recovered.
     pub breaking_at: Option<u32>,
+    /// True when the latest morale gather observed solid cover against the unit's primary threat.
+    pub in_cover: bool,
+    /// How the soldier carries himself while moving under a known threat (ADR 0025 §6).
+    pub approach: approach::Approach,
 }
 
 impl MoraleState {
@@ -100,6 +108,8 @@ impl MoraleState {
             routing_planned_tick: None,
             awaiting_routing_search: false,
             breaking_at: None,
+            in_cover: false,
+            approach: approach::Approach::Upright,
         }
     }
 
@@ -142,6 +152,7 @@ impl MoraleState {
 /// `ShooterModifiers::with_moving(moving)` unchanged for units without morale or a fixed bayonet.
 pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterModifiers {
     let mut modifiers = ShooterModifiers::with_moving(moving);
+    modifiers.wounds = crate::wounds::dispersion_multiplier(unit);
     if let Some(bayonet) = crate::melee::fixed_bayonet(unit, tick) {
         modifiers.equipment = bayonet.shooter_multiplier;
     }
@@ -157,9 +168,29 @@ pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterM
         _ => 1.0,
     };
     if m.stance == Stance::Prone {
-        if let Some(prone) = unit.standing_def.prone {
-            modifiers.stance = prone.shooter_multiplier;
+        // Calm prone steadies aim; a Pinned soldier hugging ground under heavy fire does not get
+        // the prone marksmanship bonus on top of being pinned.
+        if !m.pinned {
+            if let Some(prone) = unit.standing_def.prone {
+                modifiers.stance = prone.shooter_multiplier;
+            }
         }
+    } else {
+        let kneeling = match (m.stance, unit.standing_def.prone) {
+            (Stance::Kneeling, Some(prone)) => prone.kneel_shooter_multiplier,
+            _ => 1.0,
+        };
+        let rested = if m.in_cover
+            && !m.pinned
+            && !matches!(
+                unit.combat.behavior,
+                Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating
+            ) {
+            spec.rested_cover_aim_multiplier
+        } else {
+            1.0
+        };
+        modifiers.stance = kneeling.min(rested);
     }
     modifiers
 }
@@ -173,9 +204,9 @@ pub(crate) fn cooldown_multiplier(unit: &Unit) -> f64 {
     }
 }
 
-/// Movement budget multiplier from charging, exertion, Shaken hesitancy, and routing. Exactly
-/// `1.0` for units that neither charge nor have morale. Prone crawl speed comes from the prone
-/// posture spec itself.
+/// Movement budget multiplier from charging, exertion, Shaken hesitancy, routing, and rushes
+/// under fire (`approach`). Exactly `1.0` for units that neither charge nor have morale. Crawl
+/// and crouch speeds come from the posture specs themselves.
 pub(crate) fn movement_factor(unit: &Unit, tick: u32) -> f64 {
     let charge = if unit.combat.behavior == Behavior::Charging {
         charge_speed(unit, tick)
@@ -195,16 +226,28 @@ pub(crate) fn movement_factor(unit: &Unit, tick: u32) -> f64 {
         }
         _ => {}
     }
+    if matches!(
+        unit.combat.behavior,
+        Behavior::Advancing | Behavior::Searching | Behavior::Investigating
+    ) {
+        let changing_stance = m.stance_change.is_some();
+        factor *=
+            approach::movement_multiplier(m.approach, unit.placement.id, tick, changing_stance);
+    }
     factor
 }
 
 /// Charge run multiplier: full only once any bayonet the doctrine wants is fixed, and back to
 /// walking pace once winded (ADR 0015 §8).
 fn charge_speed(unit: &Unit, tick: u32) -> f64 {
+    let winded_cap = crate::wounds::winded_exertion_threshold(
+        unit,
+        crate::definitions::MELEE.charge_winded_exertion,
+    );
     let winded = unit
         .morale
         .as_ref()
-        .is_some_and(|m| m.exertion >= crate::definitions::MELEE.charge_winded_exertion);
+        .is_some_and(|m| m.exertion >= winded_cap);
     let on_charge = unit.doctrine.bayonet == crate::types::BayonetPolicy::OnCharge;
     let blade_pending = crate::melee::carried_blade(unit).is_some()
         && crate::melee::drawn_blade(unit, tick).is_none();
@@ -227,6 +270,10 @@ pub(crate) fn request_stance(unit: &mut Unit, target: Stance, tick: u32) {
     let Some(m) = unit.morale.as_mut() else {
         return;
     };
+    let target = match target {
+        Stance::Kneeling if prone.kneeling.is_none() => Stance::Standing,
+        other => other,
+    };
     let already = m.stance_change.map(|(s, _)| s).unwrap_or(m.stance);
     if already == target {
         return;
@@ -235,9 +282,10 @@ pub(crate) fn request_stance(unit: &mut Unit, target: Stance, tick: u32) {
         m.stance_change = None;
         return;
     }
-    let seconds = match target {
-        Stance::Prone => prone.down_seconds,
-        Stance::Standing => prone.up_seconds,
+    let seconds = match (m.stance, target) {
+        (_, Stance::Prone) => prone.down_seconds,
+        (Stance::Prone, _) => prone.up_seconds,
+        _ => prone.kneel_seconds,
     };
     let ticks = (seconds / STEP).round().max(1.0) as u32;
     m.stance_change = Some((target, tick + ticks));
@@ -273,6 +321,23 @@ pub(crate) fn apply_stance_transitions(units: &mut [Unit], tick: u32) {
 pub(crate) fn posture_def(standing: &'static UnitSpec, stance: Stance) -> &'static UnitSpec {
     match (stance, standing.prone) {
         (Stance::Prone, Some(prone)) => prone.posture,
+        (Stance::Kneeling, Some(prone)) => prone.kneeling.unwrap_or(standing),
         _ => standing,
     }
+}
+
+/// True when `unit` stands in cover from a threat at `threat_pos`: protection (`1 - shot
+/// fraction`) of at least the unit's `cover_protection_threshold`. Shared by the morale cover
+/// input (ADR 0014 §4) and cover-aware disobedience (ADR 0024 §4). `false` without morale.
+#[inline]
+pub(crate) fn in_cover_from(
+    terrain: Terrain<'_>,
+    unit: &Unit,
+    threat_pos: Point,
+    threat_def: &UnitSpec,
+) -> bool {
+    unit.morale.as_ref().is_some_and(|m| {
+        1.0 - map::shot_fraction_t(terrain, threat_pos, unit.nav.position, threat_def, unit.def)
+            >= m.spec.cover_protection_threshold
+    })
 }

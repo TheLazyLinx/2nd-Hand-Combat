@@ -173,6 +173,7 @@ fn sight_notice_is_limited_to_the_soldiers_own_section() {
         parent: None,
         leader: None,
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     };
     let units = vec![
         soldier(1, 0, FRENCH, pt(10.5, 10.5), Some(1)),

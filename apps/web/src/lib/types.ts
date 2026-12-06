@@ -3,6 +3,7 @@
 import type {
   BattleResult,
   Catalog,
+  EmplacedWeaponSnapshot,
   GroupSnapshot,
   ImpactEvent,
   ObjectiveZoneSnapshot,
@@ -25,7 +26,7 @@ export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 6;
+  schemaVersion: 7;
   name: string;
   description: string;
   scenario: Scenario;
@@ -74,6 +75,7 @@ export type WorkerReply =
       viewerContacts: ViewerContact[];
       groups: GroupSnapshot[];
       objectives: ObjectiveZoneSnapshot[];
+      emplacedWeapons: EmplacedWeaponSnapshot[];
       officer: OfficerSnapshot | null;
       inspectedInventory: UnitInventoryUpdate | null;
       inspectedContacts: UnitContactsUpdate | null;

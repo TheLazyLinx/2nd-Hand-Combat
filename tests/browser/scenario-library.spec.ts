@@ -107,7 +107,7 @@ async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
     const defaultFactions = ready.catalog.defaultFactions;
     return {
       ...document,
-      schemaVersion: 6 as const,
+      schemaVersion: 7 as const,
       scenario: {
         ...document.scenario,
         factions: document.scenario.factions.map((id, index) => ({
@@ -139,6 +139,11 @@ async function openMaker(page: Page) {
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
 }
 async function importFile(page: Page, value: unknown) {
+  // A finished import saves the document as a new library record. Wait for that rather than
+  // the name field, which already matches when a same-named document is re-imported while the
+  // unsaved-changes guard has not opened yet.
+  const records = page.locator('.library-item');
+  const before = await records.count();
   await page.locator('input[type=file]').setInputFiles({
     name: 'scenario.json',
     mimeType: 'application/json',
@@ -148,10 +153,11 @@ async function importFile(page: Page, value: unknown) {
     const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
     if (await guard.isVisible())
       await guard.getByRole('button', { name: 'Discard', exact: true }).click();
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
-      (value as { name: string }).name,
-    );
+    await expect(records).toHaveCount(before + 1, { timeout: 500 });
   }).toPass({ timeout: 10_000 });
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+    (value as { name: string }).name,
+  );
   await expect(page.getByText(/Ready to test|Draft can be saved/)).toBeVisible();
 }
 async function exported(page: Page, path: string) {
@@ -517,7 +523,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   const document = await exported(page, info.outputPath('inventory-doctrine-v4.json'));
-  expect(document.schemaVersion).toBe(6);
+  expect(document.schemaVersion).toBe(7);
   expect(document.scenario.timeLimit).toBeNull();
   expect(document.scenario.units[0].doctrine).toMatchObject({
     grenades: { policy: 'clusters', maxDistance: 5.5, minEnemies: 3, safetyMargin: 0.75 },
@@ -556,7 +562,7 @@ test('v4 documents open as v5 with inherited mission defaults and v5 doctrine ro
   const v4 = { ...(await upgraded(page, fixture('Mission doctrine document'))), schemaVersion: 4 };
   await importFile(page, v4);
   const opened = await exported(page, info.outputPath('mission-v4-opened.json'));
-  expect(opened).toEqual({ ...v4, schemaVersion: 6 });
+  expect(opened).toEqual({ ...v4, schemaVersion: 7 });
   expect(opened.scenario.units[0].doctrine).not.toHaveProperty('mission');
 
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
@@ -570,7 +576,7 @@ test('v4 documents open as v5 with inherited mission defaults and v5 doctrine ro
   await expect(page.getByTestId('source-mission')).toHaveText('Soldier override');
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   const document = await exported(page, info.outputPath('mission-v5.json'));
-  expect(document.schemaVersion).toBe(6);
+  expect(document.schemaVersion).toBe(7);
   expect(document.scenario.units[0].doctrine).toMatchObject({
     mission: 'hold',
     chargeDistance: 60,
@@ -728,7 +734,7 @@ test(
             }),
         ),
       )
-      .toBe(6);
+      .toBe(7);
   },
 );
 
@@ -783,7 +789,7 @@ test('opening and importing v2 scenarios upgrades in memory to v5 without mutati
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v2.name);
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   const exportedDoc = await exported(page, info.outputPath('legacy-v2-upgraded-v4.json'));
-  expect(exportedDoc.schemaVersion).toBe(6);
+  expect(exportedDoc.schemaVersion).toBe(7);
   expect(exportedDoc.scenario.factions).toHaveLength(2);
   expect(exportedDoc.scenario.factions[0]).toMatchObject({ id: 0, name: 'North', doctrine: {} });
   expect(exportedDoc.scenario.groups).toEqual([]);
@@ -820,7 +826,7 @@ test('opening and importing v2 scenarios upgrades in memory to v5 without mutati
   importedV2.name = 'Imported v2 JSON';
   await importFile(page, importedV2);
   const importedExport = await exported(page, info.outputPath('imported-v2-upgraded-v4.json'));
-  expect(importedExport.schemaVersion).toBe(6);
+  expect(importedExport.schemaVersion).toBe(7);
   expect(importedExport.scenario.groups).toEqual([]);
   expect(importedExport.scenario.units[0].doctrine.grenades).toEqual(
     v2.scenario.units[0].doctrine.grenades,
@@ -875,7 +881,7 @@ test('opening and importing v3 scenarios upgrades in memory to v5 without mutati
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(v3.name);
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   const exportedDoc = await exported(page, info.outputPath('legacy-v3-upgraded-v4.json'));
-  expect(exportedDoc.schemaVersion).toBe(6);
+  expect(exportedDoc.schemaVersion).toBe(7);
   expect(exportedDoc.scenario.groups).toEqual([]);
   expect(exportedDoc.scenario.factions[0]).toMatchObject({
     id: 0,
@@ -911,7 +917,7 @@ test('opening and importing v3 scenarios upgrades in memory to v5 without mutati
   importedV3.name = 'Imported v3 JSON';
   await importFile(page, importedV3);
   const importedExport = await exported(page, info.outputPath('imported-v3-upgraded-v4.json'));
-  expect(importedExport.schemaVersion).toBe(6);
+  expect(importedExport.schemaVersion).toBe(7);
   expect(importedExport.scenario.groups).toEqual([]);
   expect(importedExport.scenario.units[0].doctrine).toEqual(v3.scenario.units[0].doctrine);
 });
@@ -926,7 +932,7 @@ test('legacy upgrades preserve supplied valid inventory doctrine and fill only a
   await importFile(page, legacy);
   const document = await exported(page, info.outputPath('partly-extended-legacy.json'));
   const defaults = await upgraded(page, fixture());
-  expect(document.schemaVersion).toBe(6);
+  expect(document.schemaVersion).toBe(7);
   expect(document.scenario.units[0].doctrine.grenades).toEqual(grenades);
   expect(document.scenario.units[0].doctrine.medical).toEqual(
     defaults.scenario.units[0].doctrine.medical,
@@ -951,7 +957,7 @@ test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const savedDoc = await exported(page, info.outputPath('max-shooters-v5.json'));
-  expect(savedDoc.schemaVersion).toBe(6);
+  expect(savedDoc.schemaVersion).toBe(7);
   expect(savedDoc.scenario.units[0].doctrine.maxShootersPerTarget).toBe(3);
 
   await page.getByTestId('reset-maxShootersPerTarget').click();
@@ -1028,7 +1034,7 @@ test('opening a stored v4 library record upgrades in memory to v5 without mutati
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
 
   const exportedDoc = await exported(page, info.outputPath('legacy-v4-upgraded-v5.json'));
-  expect(exportedDoc).toEqual({ ...v4, schemaVersion: 6 });
+  expect(exportedDoc).toEqual({ ...v4, schemaVersion: 7 });
 
   const stored = await page.evaluate(
     () =>
@@ -1271,7 +1277,7 @@ test('v5 library record upgrades in memory to v6 without mutating IndexedDB, and
 
   // In-memory upgraded document is schema v6 with objectiveZones: [] and no officerMode injected.
   const upgradedExport = await exported(page, info.outputPath('legacy-v5-upgraded-v6.json'));
-  expect(upgradedExport.schemaVersion).toBe(6);
+  expect(upgradedExport.schemaVersion).toBe(7);
   expect(upgradedExport.scenario.objectiveZones).toEqual([]);
   expect(upgradedExport.scenario).not.toHaveProperty('officerMode');
 

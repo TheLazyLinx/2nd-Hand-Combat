@@ -128,8 +128,12 @@ impl WasmBattle {
             .map_err(js_error)
     }
 
+    pub fn mounts_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.battle.mounts_for_viewer(&self.viewer)).map_err(js_error)
+    }
+
     pub fn officer_json(&self) -> Result<Option<String>, JsValue> {
-        match self.battle.officer_snapshot() {
+        match self.battle.officer_snapshot_for_viewer(&self.viewer) {
             Some(officer) => serde_json::to_string(&officer).map(Some).map_err(js_error),
             None => Ok(None),
         }
@@ -166,7 +170,7 @@ impl WasmBattle {
     }
 
     pub fn unit_contacts_json(&self, unit_id: u32) -> Result<Option<String>, JsValue> {
-        let Some((contacts, morale, weapon)) = self
+        let Some((contacts, morale, weapon, vitals)) = self
             .battle
             .unit_inspection_for_viewer(&self.viewer, unit_id)
         else {
@@ -177,6 +181,7 @@ impl WasmBattle {
             contacts,
             morale,
             weapon,
+            vitals,
         };
         serde_json::to_string(&update).map(Some).map_err(js_error)
     }

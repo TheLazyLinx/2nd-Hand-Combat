@@ -115,6 +115,7 @@ fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_co
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             units,
         ))
@@ -125,6 +126,8 @@ fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_co
                 if u.placement.id >= 20 && u.placement.id < 40 {
                     u.combat.beaten_zone_order = Some((pt(1.0, u.nav.position.y), 0.5));
                     u.combat.set_attack_cooldown((n * 3) % 60);
+                    // Stand to fire, so no fire-posture change (ADR 0025) breaks the stagger.
+                    u.doctrine.fire_posture = FirePosture::Standing;
                     n += 1;
                 }
             }
@@ -211,6 +214,7 @@ fn intense_gunfire_attenuates_leadership_aura_at_borderline_distance() {
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             units,
         ))
@@ -220,6 +224,8 @@ fn intense_gunfire_attenuates_leadership_aura_at_borderline_distance() {
             if u.placement.id >= 10 && u.placement.id < 30 {
                 u.combat.beaten_zone_order = Some((pt(1.0, u.nav.position.y), 0.5));
                 u.combat.set_attack_cooldown((n * 3) % 60);
+                // Stand to fire, so no fire-posture change (ADR 0025) breaks the stagger.
+                u.doctrine.fire_posture = FirePosture::Standing;
                 n += 1;
             }
         }
@@ -261,6 +267,7 @@ fn combat_noise_never_reads_unseen_enemies_and_preserves_viewer_invariance() {
                 parent: None,
                 leader: Some(1),
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             }],
             vec![
                 hold_unit(1, 0, "fr-infantry-1914", pt(10.5, 10.5), Some(1), true),

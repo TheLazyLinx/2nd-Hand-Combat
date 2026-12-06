@@ -17,8 +17,10 @@ use crate::{
     types::*,
 };
 
+mod chateau_bois1914;
 mod encounter1914;
 mod firearms;
+mod la_ferte1914;
 mod melee;
 mod morale;
 mod presets;
@@ -84,7 +86,7 @@ const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     dispersion_moa: 4.0,
     ammo_item: ITEM_RIFLE_AMMO,
     cooldown: 3.5,
-    moving_fire_multiplier: 1.0,
+    moving_fire_multiplier: 2.5,
     melee: Some(melee::STANDARD_BUTT_STROKE),
     compatible_bayonets: &[ITEM_BAYONET],
     magazine: Some(MagazineSpec {
@@ -204,6 +206,10 @@ pub(crate) struct UnitSpec {
     /// How noticeable the uniform is: multiplies an observer's spotting budget against this
     /// unit (ADR 0016 §4). `1.0` for legacy units, so legacy sight is unchanged.
     pub conspicuity: f64,
+    /// Two-layer wound & combat fitness model (ADR 0023); `None` keeps legacy flat HP damage.
+    pub wounds: Option<&'static crate::wounds::WoundSpec>,
+    /// Default weapon proficiency traits for this unit definition (ADR 0022 §4).
+    pub default_proficiencies: &'static [WeaponProficiency],
 }
 
 /// Per-unit-type tactical radii that scale with engagement distances (ADR 0016 §2).
@@ -311,10 +317,14 @@ const INFANTRY_BASE: UnitSpec = UnitSpec {
     shoulder_offset_m: 0.20,
     arm_length_m: 0.65,
     conspicuity: 1.0,
+    wounds: Some(&crate::wounds::STANDARD_WOUNDS),
+    default_proficiencies: &[],
 };
 
 const INFANTRY_PRONE_POSTURE: UnitSpec = morale::prone_posture(INFANTRY_BASE);
-const INFANTRY_PRONE: ProneSpec = morale::prone_spec(&INFANTRY_PRONE_POSTURE);
+const INFANTRY_KNEELING_POSTURE: UnitSpec = morale::kneeling_posture(INFANTRY_BASE);
+const INFANTRY_PRONE: ProneSpec =
+    morale::prone_spec(&INFANTRY_PRONE_POSTURE, &INFANTRY_KNEELING_POSTURE);
 
 pub(crate) const INFANTRY_SPEC: UnitSpec = UnitSpec {
     prone: Some(&INFANTRY_PRONE),
@@ -360,6 +370,8 @@ pub(crate) const TEST_LEGACY_INFANTRY_SPEC: UnitSpec = UnitSpec {
     shoulder_offset_m: 0.20,
     arm_length_m: 0.65,
     conspicuity: 1.0,
+    wounds: None,
+    default_proficiencies: &[],
 };
 
 #[cfg(test)]
@@ -393,6 +405,8 @@ pub(crate) const TEST_SCOUT_SPEC: UnitSpec = UnitSpec {
     shoulder_offset_m: 0.20,
     arm_length_m: 0.65,
     conspicuity: 1.0,
+    wounds: None,
+    default_proficiencies: &[],
 };
 
 /// Test rifleman loadout: the legacy infantry loadout with the test bayonet rifle and a bayonet.
@@ -409,21 +423,25 @@ pub(crate) const TEST_RIFLEMAN_LOADOUT: &[(ItemId, u32)] = &[
 ];
 
 #[cfg(not(test))]
-const UNIT_SPECS: [&UnitSpec; 5] = [
+const UNIT_SPECS: [&UnitSpec; 7] = [
     &INFANTRY_SPEC,
     &ww1::FR_INFANTRY,
     &ww1::DE_INFANTRY,
     &ww1::FR_OFFICER,
     &ww1::DE_OFFICER,
+    &ww1::FR_MG_CREW,
+    &ww1::DE_MG_CREW,
 ];
 
 #[cfg(test)]
-const UNIT_SPECS: [&UnitSpec; 8] = [
+const UNIT_SPECS: [&UnitSpec; 10] = [
     &INFANTRY_SPEC,
     &ww1::FR_INFANTRY,
     &ww1::DE_INFANTRY,
     &ww1::FR_OFFICER,
     &ww1::DE_OFFICER,
+    &ww1::FR_MG_CREW,
+    &ww1::DE_MG_CREW,
     &TEST_SCOUT_SPEC,
     &TEST_RIFLEMAN_SPEC,
     &TEST_LEGACY_INFANTRY_SPEC,
@@ -450,8 +468,6 @@ pub(crate) fn default_unit_spec() -> &'static UnitSpec {
 // Re-export infantry defaults strictly for tests/oracles referencing baseline unit metrics.
 #[cfg(test)]
 pub(crate) const SPEED: f64 = INFANTRY_SPEC.speed;
-#[cfg(test)]
-pub(crate) const DAMAGE: f64 = WEAPONS[0].damage;
 
 /// Centralized simulation tuning constants for decision cadence, tactical radii, sustainment,
 /// and consumables. Keeps gameplay parameters in one place rather than scattered literals.
@@ -736,6 +752,7 @@ fn unit_definitions() -> Vec<UnitDefinition> {
                     quantity,
                 })
                 .collect(),
+            default_proficiencies: u.default_proficiencies.to_vec(),
         })
         .collect()
 }
@@ -786,6 +803,7 @@ pub fn catalog() -> Catalog {
         full_obstacle_height: FULL_OBSTACLE_HEIGHT,
         units: unit_definitions(),
         weapons: weapon_definitions(),
+        emplaced_weapons: crate::mounts::emplaced_weapon_definitions(),
         default_factions: default_factions(),
         default_doctrine: Doctrine {
             engagement_distance: 100.0,
@@ -807,6 +825,8 @@ pub fn catalog() -> Catalog {
             fire_discipline: FireDiscipline::AtWill,
             initiative: Initiative::High,
             deployment_inertia: 1.0,
+            fire_posture: FirePosture::Auto,
+            fire_while_rushing: true,
         },
         doctrine_presets: presets::doctrine_presets(),
         items: crate::inventory::items(),

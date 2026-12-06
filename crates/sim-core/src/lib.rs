@@ -1,6 +1,7 @@
 mod aim;
 mod ballistics;
 mod battle;
+mod battle_timer;
 mod combat;
 mod compact_snapshot;
 mod consumables;
@@ -16,6 +17,7 @@ mod magazine;
 mod map;
 mod melee;
 mod morale;
+mod mounts;
 mod movement;
 mod navigation;
 mod objectives;
@@ -32,12 +34,14 @@ mod terrain;
 mod types;
 mod unit;
 mod validation;
+mod wounds;
 
 pub use battle::{Battle, StepTimings};
 pub use compact_snapshot::{
-    encode_behavior, COMPACT_FLAG_HAS_PROTECTION, COMPACT_FLAG_HAS_TARGET,
-    COMPACT_FLAG_HYDRATION_SHORTAGE, COMPACT_FLAG_NUTRITION_SHORTAGE, COMPACT_FLAG_REVEALED,
-    COMPACT_MORALE_PRONE, COMPACT_UNIT_BYTES,
+    encode_behavior, encode_injury, COMPACT_CREWING_MOUNT, COMPACT_FLAG_HAS_PROTECTION,
+    COMPACT_FLAG_HAS_TARGET, COMPACT_FLAG_HYDRATION_SHORTAGE, COMPACT_FLAG_NUTRITION_SHORTAGE,
+    COMPACT_FLAG_REVEALED, COMPACT_INJURY_MASK, COMPACT_INJURY_SHIFT, COMPACT_MORALE_PRONE,
+    COMPACT_UNIT_BYTES, COMPACT_WOUND_BLEEDING,
 };
 pub use definitions::{catalog, default_factions};
 pub use groups::{

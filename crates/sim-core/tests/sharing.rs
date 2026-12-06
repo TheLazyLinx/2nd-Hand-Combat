@@ -41,6 +41,7 @@ fn unit(id: u32, faction: u32, x: f64, y: f64, group: Option<u32>) -> UnitPlacem
         doctrine: passive_overrides(),
         group,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -58,6 +59,7 @@ fn group(
         parent,
         leader,
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }
 }
 
@@ -96,6 +98,7 @@ fn group_mate_without_los_learns_of_enemy_within_voice_range_and_investigates_wi
             unit(10, 1, 19.5, 4.5, None),   // enemy: visible to 1, hidden from 2 by wall
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -161,6 +164,7 @@ fn out_of_voice_range_group_mate_receives_no_report() {
             unit(10, 1, 50.5, 8.5, None),   // 8 m east of unit 1
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -227,6 +231,7 @@ fn reports_arrive_only_after_delay_and_expire_from_original_observed_tick() {
         loadouts: vec![],
         units: vec![observer, receiver, enemy],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -312,6 +317,7 @@ fn report_relays_from_section_to_platoon_leader_only_when_leaders_are_in_range()
             loadouts: vec![],
             units: vec![u1, u2, u3, enemy],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(180.0),
         }
@@ -432,6 +438,7 @@ fn reported_position_tracks_original_observed_position_never_later_unseen_true_p
         loadouts: vec![],
         units: vec![observer, receiver, enemy, enemy_ally],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -508,6 +515,7 @@ fn same_seed_produces_identical_grouped_snapshots_and_contacts() {
             unit(11, 1, 25.5, 10.5, Some(3)),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(120.0),
     };
@@ -554,6 +562,7 @@ fn reported_contact_drives_protected_routing_around_unseen_threat() {
             loadouts: vec![],
             units: vec![u1, u2, enemy],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(180.0),
         }
@@ -591,7 +600,7 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
     map.obstacles.push(wall(10, 0, 1, 14));
     let mut plt_leader = unit(1, 0, 5.5, 7.5, Some(1));
     plt_leader.loadout = Some(UnitLoadout::Inline { entries: vec![] });
-    // Unit 3 sits safely in a 0.9 m low-wall ring at (13.5, 7.5) with sight to enemies 10..12
+    // Unit 3 sits safely in a 1.45 m wall ring at (13.5, 7.5) with sight to enemies 10..12
     // (10 m away) and within 8 m voice range of Platoon Leader 1.
     for (x, y) in [
         (12, 6),
@@ -608,7 +617,7 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
             y,
             width: 1,
             height: 1,
-            height_metres: 0.9,
+            height_metres: 1.45,
         });
     }
     let mut scout_member = unit(3, 0, 13.5, 7.5, Some(2));
@@ -634,6 +643,7 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
         loadouts: vec![],
         units: vec![plt_leader, scout_member, designated_leader, e1, e2, e3],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     };
@@ -646,7 +656,10 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
     for _ in 0..400 {
         battle.step();
         let snap = battle.snapshot();
-        if leader_died_tick.is_none() && unit_snap(&snap, 5).hp <= 0.0 {
+        let leader5 = unit_snap(&snap, 5);
+        if leader_died_tick.is_none()
+            && (leader5.hp <= 0.0 || leader5.behavior == Behavior::Incapacitated)
+        {
             leader_died_tick = Some(snap.tick);
             assert_eq!(battle.acting_leader(2), Some(3));
         }

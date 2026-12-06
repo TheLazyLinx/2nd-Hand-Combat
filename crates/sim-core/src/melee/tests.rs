@@ -99,9 +99,11 @@ fn battle(width: u32, seed: u32, groups: Vec<GroupDefinition>, soldiers: Vec<Sol
                 doctrine: s.doctrine,
                 group: s.group,
                 loadout: s.loadout,
+                ..Default::default()
             })
             .collect(),
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: None,
     })
@@ -404,6 +406,7 @@ fn defenders_broken(seed: u32, steady_with_leader: bool) -> usize {
         parent: None,
         leader: Some(1),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     let mut b = battle(64, seed, groups, soldiers);
     if !steady_with_leader {
@@ -540,6 +543,7 @@ fn solid_wall_blocks_melee_while_short_wall_and_open_gap_allow_standing_reach() 
                             },
                         ],
                     }),
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 2,
@@ -560,9 +564,11 @@ fn solid_wall_blocks_melee_while_short_wall_and_open_gap_allow_standing_reach() 
                             },
                         ],
                     }),
+                    ..Default::default()
                 },
             ],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(30.0),
         })
@@ -713,9 +719,11 @@ fn broken_soldier_newly_contacted_on_movement_surrenders_without_attacking() {
                 doctrine: s.doctrine,
                 group: s.group,
                 loadout: s.loadout,
+                ..Default::default()
             })
             .collect(),
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })

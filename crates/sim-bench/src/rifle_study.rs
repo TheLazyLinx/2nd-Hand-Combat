@@ -197,6 +197,7 @@ fn build_scenario(
                     loadout: Some(UnitLoadout::Named {
                         name: loadout_name.into(),
                     }),
+                    ..Default::default()
                 });
             }
             groups.push(GroupDefinition {
@@ -206,6 +207,7 @@ fn build_scenario(
                 parent: None,
                 leader,
                 doctrine: DoctrineOverrides::default(),
+                standing_plan: None,
             });
         }
     }
@@ -218,6 +220,7 @@ fn build_scenario(
         loadouts,
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(300.0),
     };
@@ -340,6 +343,7 @@ pub fn format_study(seeds: &[u32], threads: Option<usize>, discipline: FireDisci
     let disc_label = match discipline {
         FireDiscipline::AtWill => "AtWill",
         FireDiscipline::Volley => "Volley",
+        FireDiscipline::HoldFire => "HoldFire",
     };
     let mut out = String::new();
     let _ = writeln!(

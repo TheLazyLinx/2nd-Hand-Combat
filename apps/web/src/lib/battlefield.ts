@@ -8,6 +8,7 @@ import type { LiveFrame } from './compact-snapshot';
 import { BattleLayer } from './renderer/battle-layer';
 import { EditorOverlay, type EditorOptions } from './renderer/editor-overlay';
 import { MapView, type Camera } from './renderer/map-view';
+import type { RouteStop } from './order-plan';
 import type { Catalog, Scenario, ScenarioAnalysis } from './types';
 
 export type { Camera, EditorOptions };
@@ -57,6 +58,11 @@ export class Battlefield {
   ) {
     this.mapView.syncTerrain(scenario, catalog, overlay);
     this.battleLayer.update(scenario, snapshot, selected, showHp, running, catalog, analysis);
+  }
+
+  /** Shows the Officer Mode draft plan's route chains (main queue first, then branches). */
+  setPlanPreview(chains: readonly (readonly RouteStop[])[]) {
+    this.battleLayer.setPlanPreview(chains);
   }
 
   setEditor(options: EditorOptions) {

@@ -128,13 +128,24 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     if !me.withdrawing() {
         return None;
     }
-    let Some(enemy) = ctx.threat else {
+    if ctx.threat.is_none() {
         return Some(Decision::hold(
             Behavior::Defending,
             None,
             me.nav.patrol_index,
         ));
-    };
+    }
+    propose_forced(ctx, scratch)
+}
+
+/// Evaluates withdrawal cover search unconditionally (shared by doctrine withdrawal and active
+/// `UnauthorizedFallback` disobedience under ADR 0024 §4). Returns `None` when no threat is known.
+pub(crate) fn propose_forced(
+    ctx: &DecisionContext<'_>,
+    scratch: &mut SearchScratch,
+) -> Option<Decision> {
+    let me = ctx.input.unit;
+    let enemy = ctx.threat?;
 
     let tol = TUNING.score_tolerance;
     let threats = scored_threats(ctx);

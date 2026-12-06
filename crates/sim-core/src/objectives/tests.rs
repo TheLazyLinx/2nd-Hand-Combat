@@ -36,6 +36,7 @@ fn unarmed_holder(id: u32, faction: u32, x: f64, y: f64, group: Option<u32>) -> 
         },
         group,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+        ..Default::default()
     }
 }
 
@@ -92,6 +93,7 @@ fn holding_neutral_objective_uncontested_wins_by_objective() {
             unarmed_holder(1, 0, 10.0, 10.0, None),
             unarmed_holder(2, 1, 30.0, 10.0, None),
         ],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };
@@ -136,6 +138,7 @@ fn contested_zone_pauses_progress_and_unoccupied_decays_at_half_rate() {
             unarmed_holder(1, 0, 10.0, 10.0, None),
             unarmed_holder(2, 1, 30.0, 10.0, None),
         ],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };
@@ -197,6 +200,7 @@ fn non_combat_effective_units_cannot_capture_or_contest() {
             unarmed_holder(3, 1, 11.0, 10.0, None),
             unarmed_holder(4, 1, 30.0, 10.0, None),
         ],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };
@@ -252,6 +256,7 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
             unarmed_holder(1, 0, 5.0, 10.0, None),
             unarmed_holder(2, 1, 30.0, 10.0, None),
         ],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(10.0),
     };
@@ -302,6 +307,7 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
             parent: None,
             leader: Some(1),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         }],
         loadouts: vec![],
         objective_zones: vec![
@@ -312,6 +318,7 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
             unarmed_holder(1, 0, 5.0, 10.0, Some(1)),
             unarmed_holder(2, 1, 30.0, 10.0, None),
         ],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };
@@ -399,6 +406,7 @@ fn objective_validation_rejects_malformed_and_blocked_zones() {
             unarmed_holder(1, 0, 4.5, 4.5, None),
             unarmed_holder(2, 1, 24.5, 4.5, None),
         ],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };

@@ -81,14 +81,14 @@ pub(crate) fn propose(
     // Already observing the remembered spot from here: nothing to investigate within the post.
     if bounded
         && start_pos.distance(target_pos) <= spotting_range * target_def.conspicuity
-        && map::exposure_t(
+        && map::exposed_t(
             ctx.terrain,
             start_pos,
             target_pos,
             me.def,
             target_def,
             false,
-        ) > 0.0
+        )
     {
         return InvestigateOutcome::None;
     }
@@ -120,7 +120,7 @@ pub(crate) fn propose(
             p.distance(target_pos) <= spotting_range * target_def.conspicuity
                 && p.distance(start_pos) <= max_radius
                 && within_hold(p)
-                && map::exposure_t(ctx.terrain, p, target_pos, me.def, target_def, false) > 0.0
+                && map::exposed_t(ctx.terrain, p, target_pos, me.def, target_def, false)
         },
     ) {
         let route = scratch.route_with_threats(ctx.terrain, goal, params.threats, ctx.preference);

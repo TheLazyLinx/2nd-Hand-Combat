@@ -54,6 +54,7 @@ fn force(
             doctrine: d.clone(),
             group: Some(group),
             loadout: None,
+            ..Default::default()
         });
         id += 1;
         id - 1
@@ -68,6 +69,7 @@ fn force(
         parent: None,
         leader: Some(leader),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     });
     let span = 160.0 / sections as f64;
     for s in 0..sections {
@@ -85,6 +87,7 @@ fn force(
             parent: Some(root),
             leader: section_leader,
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         });
     }
     (groups, units)
@@ -131,6 +134,7 @@ pub fn analysis_timing(runs: usize) -> (f64, f64) {
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(1800.0),
     };

@@ -147,7 +147,7 @@ impl MoraleSystem {
         }
         let mut casualties = std::mem::take(&mut self.pending_casualties);
         for (i, u) in units.iter().enumerate() {
-            if !self.dead_announced[i] && u.vitals.hp <= 0.0 {
+            if !self.dead_announced[i] && (u.is_dead() || u.is_incapacitated()) {
                 self.dead_announced[i] = true;
                 let was_leader =
                     u.placement.group.and_then(|g| self.leader_of(g)) == Some(u.placement.id);

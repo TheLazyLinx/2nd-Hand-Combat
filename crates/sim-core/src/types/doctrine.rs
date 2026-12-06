@@ -4,6 +4,10 @@ fn default_deployment_inertia() -> f64 {
     1.0
 }
 
+fn default_fire_while_rushing() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +59,13 @@ pub struct Doctrine {
     // Multiplier scaling formation-change and wheeling reorganization time; 1.0 = standard 1914 drill.
     #[serde(default = "default_deployment_inertia")]
     pub deployment_inertia: f64,
+    // Posture when stopped to fight: `auto` takes the lowest that still sees the threat (ADR 0025).
+    #[serde(default)]
+    pub fire_posture: FirePosture,
+    // A soldier lying down between rushes under fire shoots from there (ADR 0025 §6); this is
+    // separate from `fire_while_moving`, which governs shooting on the move.
+    #[serde(default = "default_fire_while_rushing")]
+    pub fire_while_rushing: bool,
 }
 
 impl Doctrine {
@@ -116,6 +127,12 @@ impl Doctrine {
         }
         if let Some(v) = overrides.deployment_inertia {
             self.deployment_inertia = v;
+        }
+        if let Some(v) = overrides.fire_posture {
+            self.fire_posture = v;
+        }
+        if let Some(v) = overrides.fire_while_rushing {
+            self.fire_while_rushing = v;
         }
     }
 }
@@ -183,6 +200,12 @@ pub struct DoctrineOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub deployment_inertia: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fire_posture: Option<FirePosture>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fire_while_rushing: Option<bool>,
 }
 
 impl DoctrineOverrides {
@@ -207,6 +230,8 @@ impl DoctrineOverrides {
             fire_discipline: Some(doctrine.fire_discipline),
             initiative: Some(doctrine.initiative),
             deployment_inertia: Some(doctrine.deployment_inertia),
+            fire_posture: Some(doctrine.fire_posture),
+            fire_while_rushing: Some(doctrine.fire_while_rushing),
         }
     }
 
@@ -230,6 +255,8 @@ impl DoctrineOverrides {
             && self.fire_discipline.is_none()
             && self.initiative.is_none()
             && self.deployment_inertia.is_none()
+            && self.fire_posture.is_none()
+            && self.fire_while_rushing.is_none()
     }
 }
 
@@ -296,6 +323,8 @@ pub struct DoctrineProvenance {
     pub fire_discipline: DoctrineSource,
     pub initiative: DoctrineSource,
     pub deployment_inertia: DoctrineSource,
+    pub fire_posture: DoctrineSource,
+    pub fire_while_rushing: DoctrineSource,
 }
 
 impl DoctrineProvenance {
@@ -320,6 +349,8 @@ impl DoctrineProvenance {
             fire_discipline: DoctrineSource::GameDefault,
             initiative: DoctrineSource::GameDefault,
             deployment_inertia: DoctrineSource::GameDefault,
+            fire_posture: DoctrineSource::GameDefault,
+            fire_while_rushing: DoctrineSource::GameDefault,
         }
     }
 }
@@ -452,6 +483,25 @@ pub enum FireDiscipline {
     #[default]
     AtWill,
     Volley,
+    /// Concealed: no aimed, beaten-zone, or grenade fire (heavy MGs included) until an observed
+    /// enemy has fired on the soldier (or on a gun's crew) within `fire_target_memory_seconds` or
+    /// closes within `aim::hold_fire::HOLD_FIRE_CLOSE_RANGE_M`.
+    HoldFire,
+}
+
+/// Posture a soldier takes when stopped to fight (ADR 0025). Pinned soldiers go prone and moving
+/// soldiers stand whatever the setting.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum FirePosture {
+    /// The lowest posture (prone, kneeling, standing) that still sees and can shoot the primary
+    /// known threat, and standing when no threat is known or one is inside charge distance.
+    #[default]
+    Auto,
+    Standing,
+    Kneeling,
+    Prone,
 }
 
 /// Squad tactical initiative (ADR 0018).

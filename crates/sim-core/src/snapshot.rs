@@ -11,6 +11,14 @@ use crate::{
     unit::Unit,
 };
 
+/// Viewer-gated live inspection bundle: contacts, morale, weapon status, and wound vitals.
+pub type UnitInspection = (
+    Vec<ContactSnapshot>,
+    Option<MoraleSnapshot>,
+    Option<WeaponStatusSnapshot>,
+    Option<WoundSnapshot>,
+);
+
 pub(crate) fn build_unit_snapshots(
     units: &[Unit],
     map_data: &ArenaMap,
@@ -60,6 +68,11 @@ pub(crate) fn build_unit_snapshots(
                     None
                 } else {
                     u.weapon_status_snapshot(tick)
+                },
+                vitals: if hide_private {
+                    None
+                } else {
+                    u.wound_snapshot()
                 },
                 terrain: TerrainStatus {
                     surface: map::surface(map_data, u.nav.position),

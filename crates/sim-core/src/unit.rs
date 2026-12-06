@@ -36,8 +36,11 @@ pub(crate) struct ThreatMemory {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Vitals {
+    /// For wound-enabled units (`wounds.is_some()`), `hp` IS Layer 1 `condition` (`0.0..=100.0`,
+    /// ADR 0023 §2); for legacy test dummies (`wounds.is_none()`), flat HP.
     pub hp: f64,
     pub max_hp: f64,
+    pub wounds: Option<crate::wounds::WoundState>,
 }
 
 #[derive(Clone)]
@@ -48,6 +51,8 @@ pub(crate) struct NavigationState {
     pub fallback_goal: Option<Point>,
     pub fallback_threat: Option<Point>,
     pub route: Route,
+    /// Route preference an order set for the current goal, in place of doctrine (ADR 0021 §7).
+    pub route_preference: Option<RoutePreference>,
     pub movement_multiplier: f64,
 }
 
@@ -412,21 +417,76 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
-    /// Alive and still on the battlefield (not fled). Equals `hp > 0.0` without morale.
     #[inline]
-    pub(crate) fn is_present(&self) -> bool {
-        self.vitals.hp > 0.0 && self.morale.as_ref().is_none_or(|m| !m.fled)
+    pub(crate) fn is_dead(&self) -> bool {
+        self.vitals.hp <= 0.0
+            || self
+                .vitals
+                .wounds
+                .as_ref()
+                .is_some_and(|w| w.injury == InjuryState::Killed)
     }
 
-    /// Alive, present, and not surrendered: may perceive, decide, move, and act.
-    /// Equals `hp > 0.0` without morale.
+    #[inline]
+    pub(crate) fn is_incapacitated(&self) -> bool {
+        !self.is_dead()
+            && self
+                .vitals
+                .wounds
+                .as_ref()
+                .is_some_and(|w| w.injury == InjuryState::Incapacitated)
+    }
+
+    #[inline]
+    pub(crate) fn is_lightly_wounded(&self) -> bool {
+        !self.is_dead()
+            && self
+                .vitals
+                .wounds
+                .as_ref()
+                .is_some_and(|w| w.injury == InjuryState::LightlyWounded)
+    }
+
+    #[inline]
+    pub(crate) fn is_bleeding(&self) -> bool {
+        !self.is_dead()
+            && self
+                .vitals
+                .wounds
+                .as_ref()
+                .is_some_and(|w| w.bleeding_rate > 0.0)
+    }
+
+    #[inline]
+    pub(crate) fn injury(&self) -> InjuryState {
+        if self.is_dead() {
+            InjuryState::Killed
+        } else {
+            self.vitals
+                .wounds
+                .as_ref()
+                .map_or(InjuryState::Healthy, |w| w.injury)
+        }
+    }
+
+    #[inline]
+    pub(crate) fn wound_snapshot(&self) -> Option<WoundSnapshot> {
+        self.vitals
+            .wounds
+            .as_ref()
+            .map(|w| w.snapshot(self.vitals.hp))
+    }
+
+    /// Alive, on feet (not KIA or incapacitated WIA), and still on the battlefield (not fled).
+    #[inline]
+    pub(crate) fn is_present(&self) -> bool {
+        !self.is_dead() && !self.is_incapacitated() && self.morale.as_ref().is_none_or(|m| !m.fled)
+    }
+
+    /// Alive, present, on feet, and not surrendered: may perceive, decide, move, and act.
     #[inline]
     pub(crate) fn can_act(&self) -> bool {
-        self.vitals.hp > 0.0
-            && self
-                .morale
-                .as_ref()
-                .is_none_or(|m| !m.fled && !m.surrendered)
+        self.is_present() && self.morale.as_ref().is_none_or(|m| !m.surrendered)
     }
 
     #[inline]
@@ -450,6 +510,20 @@ impl Unit {
     #[inline]
     pub(crate) fn is_combat_effective(&self) -> bool {
         self.can_act() && !self.is_broken()
+    }
+
+    /// True when this soldier has `proficiency` from either its unit definition default or an
+    /// explicit per-unit scenario override (ADR 0022 §4).
+    #[inline]
+    pub(crate) fn has_proficiency(&self, proficiency: WeaponProficiency) -> bool {
+        self.standing_def
+            .default_proficiencies
+            .contains(&proficiency)
+            || self
+                .placement
+                .proficiencies
+                .as_deref()
+                .is_some_and(|list| list.contains(&proficiency))
     }
 
     #[inline]
@@ -586,10 +660,29 @@ impl Unit {
             }
         };
         let combat = CombatState::from_inventory(&inventory);
+        let (wounds, start_hp) = match def.wounds {
+            Some(spec) => {
+                let (state, ceiling) =
+                    crate::wounds::WoundState::new(spec, placement.non_battle_condition);
+                let initial = placement
+                    .starting_condition
+                    .unwrap_or(ceiling)
+                    .clamp(1.0, ceiling.min(def.max_hp));
+                (Some(state), initial)
+            }
+            None => (
+                None,
+                placement
+                    .starting_condition
+                    .unwrap_or(def.max_hp)
+                    .clamp(1.0, def.max_hp),
+            ),
+        };
         let mut unit = Self {
             vitals: Vitals {
-                hp: def.max_hp,
+                hp: start_hp,
                 max_hp: def.max_hp,
+                wounds,
             },
             nav: NavigationState {
                 position: placement.position,
@@ -598,6 +691,7 @@ impl Unit {
                 fallback_goal: None,
                 fallback_threat: None,
                 route: Route::default(),
+                route_preference: None,
                 movement_multiplier: 0.0,
             },
             perception: PerceptionMemory::default(),

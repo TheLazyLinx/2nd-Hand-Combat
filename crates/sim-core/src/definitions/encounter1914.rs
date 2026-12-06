@@ -14,7 +14,15 @@ use crate::types::*;
 
 /// Raises or lowers vertical strips of vertices across `x0..=x1` with smooth `taper`-column
 /// ramps on both sides (so all slopes stay comfortably below the 0.60 passability limit).
-fn grade_columns(m: &mut ArenaMap, x0: u32, x1: u32, taper: u32, height: f64, y0: u32, y1: u32) {
+pub(super) fn grade_columns(
+    m: &mut ArenaMap,
+    x0: u32,
+    x1: u32,
+    taper: u32,
+    height: f64,
+    y0: u32,
+    y1: u32,
+) {
     for vy in y0..=y1.min(H) {
         let y_from_end = (vy - y0).min(y1.min(H) - vy) as f64;
         let y_scale = (y_from_end / taper as f64).min(1.0);
@@ -202,6 +210,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
                 hold_seconds: 30.0,
                 initial_owner: None,
             }],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(1800.0),
         },

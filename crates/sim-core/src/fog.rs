@@ -172,8 +172,9 @@ impl ViewerVisibility {
             // while keeping unseen distant casualties and prisoners hidden.
             let base_range = observer.def.spotting_range;
             for (j, target) in units.iter().enumerate() {
-                let inactive_on_map =
-                    target.vitals.hp <= 0.0 || (target.is_present() && target.is_surrendered());
+                let inactive_on_map = target.is_dead()
+                    || target.is_incapacitated()
+                    || (target.is_present() && target.is_surrendered());
                 if visible_unit[j] || !inactive_on_map || !is_hostile(target.placement.faction, vf)
                 {
                     continue;
@@ -264,7 +265,7 @@ impl ViewerVisibility {
                 continue;
             }
             let enemy = &units[seen_idx];
-            if enemy.vitals.hp <= 0.0 {
+            if enemy.is_dead() || enemy.is_incapacitated() {
                 continue;
             }
             let candidate = ViewerContact {

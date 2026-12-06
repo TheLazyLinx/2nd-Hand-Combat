@@ -126,6 +126,13 @@ pub(crate) fn world_slot(anchor: Point, heading: (f64, f64), lateral: f64, depth
 /// Clamps `raw` inside map bounds and searches concentric rings up to `3.0 m` in deterministic
 /// angle order when the nominal slot falls on a solid obstacle.
 pub(crate) fn project_clear(terrain: Terrain<'_>, raw: Point) -> Point {
+    project_clear_toward(terrain, raw, raw)
+}
+
+/// Like `project_clear`, but biases ring search directions back toward `anchor` (e.g. a squad
+/// leader behind cover) so formation slots hitting a wall project behind cover rather than onto
+/// the enemy side of the obstacle.
+pub(crate) fn project_clear_toward(terrain: Terrain<'_>, raw: Point, anchor: Point) -> Point {
     let max_x = (terrain.map.width as f64 - 0.5).max(0.5);
     let max_y = (terrain.map.height as f64 - 0.5).max(0.5);
     let clamped = Point {
@@ -135,10 +142,26 @@ pub(crate) fn project_clear(terrain: Terrain<'_>, raw: Point) -> Point {
     if !map::blocked_t(terrain, clamped) {
         return clamped;
     }
+    let dx = anchor.x - clamped.x;
+    let dy = anchor.y - clamped.y;
+    let base_angle = if dx.hypot(dy) > 1e-6 {
+        dy.atan2(dx)
+    } else {
+        0.0
+    };
+    const ANGLE_OFFSETS: [f64; 8] = [
+        0.0,
+        FRAC_PI_4,
+        -FRAC_PI_4,
+        2.0 * FRAC_PI_4,
+        -2.0 * FRAC_PI_4,
+        3.0 * FRAC_PI_4,
+        -3.0 * FRAC_PI_4,
+        std::f64::consts::PI,
+    ];
     for &radius in &PROJECT_RADII {
-        for dir in 0..8usize {
-            let angle = dir as f64 * FRAC_PI_4;
-            let (s, c) = angle.sin_cos();
+        for &offset in &ANGLE_OFFSETS {
+            let (s, c) = (base_angle + offset).sin_cos();
             let candidate = Point {
                 x: (clamped.x + radius * c).clamp(0.5, max_x),
                 y: (clamped.y + radius * s).clamp(0.5, max_y),

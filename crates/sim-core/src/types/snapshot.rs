@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Formation, InventorySnapshot, OfficerSnapshot, Point, Surface, Sustainment};
+use super::{
+    EmplacedWeaponSnapshot, Formation, InventorySnapshot, OfficerSnapshot, Point, Surface,
+    Sustainment,
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
@@ -25,6 +28,53 @@ pub enum Behavior {
     Charging,
     // In close-combat contact (ADR 0015).
     Melee,
+    // Downed / WIA: combat-ineffective, bleeding slowly until stabilized (ADR 0023).
+    Incapacitated,
+}
+
+/// Discrete combat injury layer (ADR 0023 §3).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum InjuryState {
+    #[default]
+    Healthy,
+    LightlyWounded,
+    Incapacitated,
+    Killed,
+}
+
+/// Lightweight body hit zone for physical posture & future armor hooks (ADR 0023 §3).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum HitZone {
+    Head,
+    Torso,
+    Limb,
+}
+
+/// Optional non-battle attrition / fitness condition hook (ADR 0023 §2).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum NonBattleCondition {
+    Dysentery,
+    Exhausted,
+    ChronicStress,
+}
+
+/// Live two-layer wound & combat fitness readout for one unit (ADR 0023 §4).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct WoundSnapshot {
+    pub condition: f64,
+    pub injury: InjuryState,
+    pub bleeding: bool,
+    pub stabilized: bool,
+    pub last_hit_zone: Option<HitZone>,
+    pub non_battle_condition: Option<NonBattleCondition>,
 }
 
 /// Morale level of a morale-enabled unit, highest precedence first:
@@ -40,7 +90,7 @@ pub enum MoraleStateKind {
     Surrendered,
 }
 
-/// Physical posture (ADR 0014 §8).
+/// Physical posture (ADR 0014 §8; kneeling, ADR 0025).
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +98,7 @@ pub enum Stance {
     #[default]
     Standing,
     Prone,
+    Kneeling,
 }
 
 /// Live morale readout for one morale-enabled unit (ADR 0014 §11).
@@ -170,19 +221,32 @@ pub struct UnitSnapshot {
     // `None` for unarmed units or private hostile state in non-omniscient views (Phase 18).
     #[serde(default)]
     pub weapon: Option<WeaponStatusSnapshot>,
+    // `None` for units without the two-layer wound model or private hostile state (ADR 0023).
+    #[serde(default)]
+    pub vitals: Option<WoundSnapshot>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
 pub struct FactionResult {
     pub faction: u32,
-    // Alive, still on the map, and not surrendered (Broken units still count).
+    // Combat-capable living soldiers still on the map (`can_act()`, includes walking wounded).
     pub survivors: u32,
-    // Killed plus surrendered (ADR 0014, Sprint D decision D8).
+    // Killed plus incapacitated (WIA) plus surrendered (ADR 0014, ADR 0023).
     pub casualties: u32,
     pub surrendered: u32,
     // Left the map at the retreat edge; neither survivor nor casualty.
     pub fled: u32,
+    // Killed in action (ADR 0023 §4).
+    #[serde(default)]
+    pub kia: u32,
+    // Incapacitated / wounded in action surviving the battle (ADR 0023 §4).
+    #[serde(default)]
+    pub wia: u32,
+    // Lightly wounded soldiers still on their feet (subset of `survivors`, ADR 0023 §4).
+    #[serde(default)]
+    pub walking_wounded: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -303,6 +367,8 @@ pub struct Snapshot {
     pub groups: Vec<GroupSnapshot>,
     #[serde(default)]
     pub objectives: Vec<ObjectiveZoneSnapshot>,
+    #[serde(default)]
+    pub emplaced_weapons: Vec<EmplacedWeaponSnapshot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub officer: Option<OfficerSnapshot>,
@@ -329,4 +395,7 @@ pub struct UnitContactsUpdate {
     // Inspected unit's live weapon/magazine/blade readout for compact-snapshot mode (Phase 18).
     #[serde(default)]
     pub weapon: Option<WeaponStatusSnapshot>,
+    // Inspected unit's live two-layer wound/fitness readout for compact-snapshot mode (ADR 0023).
+    #[serde(default)]
+    pub vitals: Option<WoundSnapshot>,
 }

@@ -130,3 +130,102 @@ fn legacy_unit_has_no_morale_and_unchanged_modifiers() {
     assert_eq!(crate::morale::cooldown_multiplier(&u), 1.0);
     assert_eq!(crate::morale::movement_factor(&u, 0), 1.0);
 }
+
+#[test]
+fn rested_cover_steadies_aim_while_pinned_prone_loses_prone_bonus_and_moving_widens_spread() {
+    let steady = hit_rate(|_| {});
+    let rested = hit_rate(|u| {
+        u.morale.as_mut().unwrap().in_cover = true;
+    });
+    let calm_prone = hit_rate(|u| {
+        u.morale.as_mut().unwrap().stance = Stance::Prone;
+        u.def = crate::morale::posture_def(u.standing_def, Stance::Prone);
+    });
+    let pinned_prone = hit_rate(|u| {
+        let m = u.morale.as_mut().unwrap();
+        m.stance = Stance::Prone;
+        m.pinned = true;
+        u.def = crate::morale::posture_def(u.standing_def, Stance::Prone);
+    });
+    // Use STANDARD_MORALE-backed infantry for rested cover (`0.75`) and moving rifle (`2.5`).
+    let mut inf = Unit::new(soldier(1, 0, "infantry", pt(2.5, 5.5), None));
+    inf.morale.as_mut().unwrap().in_cover = true;
+    let inf_rested = shooter_modifiers(&inf, 1.0, 0).product();
+    assert!(
+        inf_rested < 0.80,
+        "stationary unpinned infantry in cover should get rested-weapon bonus, got {inf_rested}"
+    );
+    let rifle_moving = weapon_spec(WEAPON_RIFLE).moving_fire_multiplier;
+    assert!(
+        rifle_moving > 1.5,
+        "service rifle moving_fire_multiplier should penalize fire on the move, got {rifle_moving}"
+    );
+    assert_eq!(
+        rested, steady,
+        "TEST_MORALE_SPEC keeps rested_cover_aim_multiplier=1.0 for legacy small-arena tests"
+    );
+    assert!(
+        pinned_prone < steady - 0.05 && pinned_prone < calm_prone - 0.08,
+        "pinned prone must degrade aim instead of applying calm-prone bonus (pinned={pinned_prone:.3}, calm_prone={calm_prone:.3}, steady={steady:.3})"
+    );
+}
+
+#[test]
+fn low_wall_qualifies_as_in_cover_for_standing_infantry_against_standing_fire() {
+    let mut map = ArenaMap::flat(40, 12);
+    map.obstacles.push(Obstacle {
+        x: 20,
+        y: 0,
+        width: 1,
+        height: 12,
+        height_metres: crate::definitions::LOW_OBSTACLE_HEIGHT,
+    });
+    let mut s = Scenario {
+        map,
+        seed: 7,
+        factions: default_factions(),
+        groups: vec![],
+        loadouts: vec![],
+        units: vec![
+            UnitPlacement {
+                id: 1,
+                faction: 0,
+                definition_id: "infantry".into(),
+                position: pt(5.5, 6.0),
+                doctrine: DoctrineOverrides {
+                    mission: Some(Mission::Hold),
+                    engagement_distance: Some(5.0),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            UnitPlacement {
+                id: 2,
+                faction: 1,
+                definition_id: "infantry".into(),
+                position: pt(22.0, 6.0),
+                doctrine: DoctrineOverrides {
+                    mission: Some(Mission::Hold),
+                    engagement_distance: Some(5.0),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ],
+        objective_zones: vec![],
+        emplaced_weapons: vec![],
+        officer_mode: None,
+        time_limit: Some(30.0),
+    };
+    s.factions[0].doctrine.mission = Some(Mission::Hold);
+    s.factions[1].doctrine.mission = Some(Mission::Hold);
+    let mut battle = Battle::new(s).unwrap();
+    for _ in 0..3 {
+        battle.step();
+    }
+    let defender = &battle.units_for_test()[1];
+    assert!(
+        defender.morale.as_ref().unwrap().in_cover,
+        "standing infantry behind a 0.9 m low wall must register in_cover against standing fire"
+    );
+}

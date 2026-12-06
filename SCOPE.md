@@ -10,7 +10,7 @@ Source: Game Architecture Options planning discussion, 30 October 2026. This doc
 
 The player primarily configures how units behave, then watches autonomous combat. Doctrine means the rules and parameters that guide that behavior: when to fire, when to move or withdraw, and how to use cover.
 
-The intended presentation is a straightforward browser game: open a link, reach a splash screen, and enter a mode. The current shell offers Skirmish, Map Maker, and Options; Officer Mode is planned for Sprint E; Campaign and Puzzles are unavailable.
+The intended presentation is a straightforward browser game: open a link, reach a splash screen, and enter a mode. The current shell offers Skirmish, Officer Mode, Map Maker, and Options; Campaign and Puzzles are unavailable.
 
 The central gameplay test is whether changing doctrine produces visible, understandable changes in unit behavior.
 
@@ -23,7 +23,7 @@ The central gameplay test is whether changing doctrine produces visible, underst
 - Keep decisions separate from movement and combat execution so future control methods can be added.
 - Allow customization later without implementing a general customization framework in the MVP.
 
-The current slice offers engagement distance, fallback health, position and route preferences, fire on the move, grenade and medical rules, and empty-rifle behavior, configured through optional recursive unit groups with doctrine inheritance (game default → faction → ancestor groups → soldier) as well as per-soldier overrides. See [INVENTORY.md](INVENTORY.md) and [MAP_MAKER.md](MAP_MAKER.md). Broader doctrine presets and behavioral triggers remain open.
+The current slice offers engagement distance, fallback health, position and route preferences, fire on the move, grenade and medical rules, and empty-rifle behavior, configured through optional recursive unit groups with doctrine inheritance (game default → faction → ancestor groups → soldier) as well as per-soldier overrides. See [INVENTORY.md](INVENTORY.md) and [MAP_MAKER.md](MAP_MAKER.md). Sprint E added squad formations, fire discipline, and curated doctrine presets; Sprint F added fire posture, fire between rushes, the `holdFire` discipline, and group standing plans whose Plan B / Plan C contingencies trigger on perceived state. A general behavior-trigger editor remains open.
 
 ## Intended modes
 
@@ -31,7 +31,7 @@ The current slice offers engagement distance, fallback health, position and rout
 | --- | --- | --- |
 | Skirmish | Configure a sandbox battle and experiment with doctrine | Initial slice implemented |
 | Map Maker | Author complete Skirmish scenarios and save or share JSON files | Implemented |
-| Officer Mode | Command the battle as a physical officer on the map, issuing squad-level live orders subject to command delay, morale compliance, and second-in-command succession | Planned ([Sprint E](docs/sprints/SPRINT_E.md)) |
+| Officer Mode | Command the battle as a physical officer on the map, issuing squad-level live orders subject to command delay, morale compliance, and second-in-command succession | Implemented (v1 [Sprint E](docs/sprints/SPRINT_E.md), v2 [Sprint F](docs/sprints/SPRINT_F.md)) |
 | Soldier Mode | Directly control one soldier inside the same battle | Future ([roadmap](docs/sprints/ROADMAP.md)) |
 | Puzzles | Solve constrained combat scenarios through behavior configuration | Future |
 | Campaign | Earn currency and spend it on soldiers and weapons across battles | Future |
@@ -42,7 +42,7 @@ Random maps are part of the intended direction; the current slice uses three han
 
 ## Player control
 
-Autonomous behavior is the core mechanic. Skirmish uses doctrine configured before the battle and has no live micromanagement.
+Autonomous behavior is the core mechanic. Skirmish uses doctrine configured before the battle and has no live micromanagement; groups may follow pre-authored standing plans that run without player input.
 
 Officer Mode permits live orders (direction approved 2 December 2026; see [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) and [docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md)), restricted as follows:
 
@@ -50,6 +50,8 @@ Officer Mode permits live orders (direction approved 2 December 2026; see [docs/
 - Orders reach squads after a physical command delay that depends on the commander's position, voice range, and combat noise.
 - Delivered orders enter the simulation as intentions through the same controller boundary and morale gate as doctrine, so units may hesitate or fail to comply; they never bypass simulation rules.
 - If the commander falls, command passes to the next acting leader instead of ending the battle.
+- Officer experience bounds the command span and how many order steps and Plan B / Plan C contingencies a plan may carry; contingencies trigger only on what the commander's side has perceived.
+- Soldiers may disobey for logical reasons (refusing danger-close fire, balking at a charge, falling back when shaken, wounded, and out of a leader's voice), never by leaving cover, and each refusal is reported.
 
 Direct control of a single soldier (Soldier Mode) is a future direction and not current scope. Whether Campaign and Puzzles permit live orders is unresolved.
 

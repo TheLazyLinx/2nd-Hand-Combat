@@ -1,6 +1,8 @@
 //! End-to-end native simulation tests for Phase 9 two-term angular dispersion,
 //! 3D traced shots, dispersed grenades, and bounded impact events (ADR 0009).
 
+mod common;
+
 use sim_core::*;
 
 fn pt(x: f64, y: f64) -> Point {
@@ -34,6 +36,9 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         fire_discipline: FireDiscipline::AtWill,
         initiative: Initiative::High,
         deployment_inertia: 1.0,
+        // Ballistics trials measure shots between standing soldiers (ADR 0025 fire postures off).
+        fire_posture: FirePosture::Standing,
+        fire_while_rushing: true,
     }
 }
 
@@ -46,6 +51,7 @@ fn armed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> Uni
         doctrine: doctrine.into(),
         group: None,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -69,6 +75,7 @@ fn grenadier_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) ->
                 e("frag-grenade", 2),
             ],
         }),
+        ..Default::default()
     }
 }
 
@@ -81,6 +88,7 @@ fn unarmed_unit(id: u32, faction: u32, position: Point, doctrine: Doctrine) -> U
         doctrine: doctrine.into(),
         group: None,
         loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+        ..Default::default()
     }
 }
 
@@ -97,6 +105,7 @@ fn single_shot_outcome(
         loadouts: vec![],
         units,
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     })
@@ -225,7 +234,10 @@ fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
         assert_eq!(impacts.len(), 1);
         if impacts[0].kind == ImpactKind::Soldier && impacts[0].hit_unit_id == Some(2) {
             assert!(impacts[0].friendly_fire);
-            assert_eq!(snap.units[1].hp, 100.0 - rifle_damage);
+            // The friendly takes a full rifle hit: exact ADR 0023 §3 trauma for the zone struck.
+            let wound = snap.units[1].vitals.as_ref().expect("infantry has wounds");
+            common::assert_first_hit(100.0, wound, rifle_damage, &format!("seed {seed}"));
+            assert_eq!(wound.condition, snap.units[1].hp);
             assert_eq!(snap.units[2].hp, 100.0);
             friendly_hits += 1;
         }
@@ -419,6 +431,7 @@ fn same_seed_produces_identical_impacts_and_incremental_cursor_streams_cleanly()
             armed_unit(2, 1, pt(11.5, 4.5), static_doctrine(12.0)),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(60.0),
     };

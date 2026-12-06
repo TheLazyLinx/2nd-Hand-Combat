@@ -16,6 +16,7 @@ fn unit(id: u32, faction: u32, x: f64, y: f64, group: Option<u32>) -> UnitPlacem
         doctrine: DoctrineOverrides::default(),
         group,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -33,6 +34,7 @@ fn group(
         parent,
         leader,
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }
 }
 
@@ -45,6 +47,7 @@ fn base_scenario() -> Scenario {
         loadouts: vec![],
         units: vec![unit(1, 0, 4.5, 10.5, None), unit(2, 1, 24.5, 10.5, None)],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(180.0),
     }
@@ -601,6 +604,7 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                     }),
                     ..DoctrineOverrides::default()
                 },
+                standing_plan: None,
             }],
             loadouts: vec![],
             units: vec![
@@ -615,6 +619,7 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                     },
                     group: Some(1),
                     loadout: None,
+                    ..Default::default()
                 },
                 UnitPlacement {
                     id: 2,
@@ -638,9 +643,11 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                     group: None,
                     // Unarmed holding target isolates unit 1's inherited vs overridden engagement distance.
                     loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+                    ..Default::default()
                 },
             ],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
         };
@@ -704,6 +711,7 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
                 },
                 group: Some(2),
                 loadout: None,
+                ..Default::default()
             },
             // Units 7 and 3 (direct members of section 2): tucked safely behind a full-height wall.
             UnitPlacement {
@@ -717,6 +725,7 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
                 },
                 group: Some(2),
                 loadout: None,
+                ..Default::default()
             },
             UnitPlacement {
                 id: 3,
@@ -729,6 +738,7 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
                 },
                 group: Some(2),
                 loadout: None,
+                ..Default::default()
             },
             // Three faction-1 riflemen concentrate fire on unit 5 at close range.
             unit(10, 1, 13.5, 6.5, None),
@@ -736,6 +746,7 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
             unit(12, 1, 13.5, 8.5, None),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(120.0),
     };
@@ -777,7 +788,11 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
     for _ in 0..1200 {
         b.step();
         let snap = b.snapshot();
-        if snap.units.iter().any(|u| u.id == 5 && u.hp <= 0.0) {
+        if snap
+            .units
+            .iter()
+            .any(|u| u.id == 5 && (u.hp <= 0.0 || u.behavior == Behavior::Incapacitated))
+        {
             leader_died = true;
             break;
         }
@@ -804,6 +819,7 @@ fn acting_leader_returns_none_when_all_direct_members_are_dead() {
             unit(4, 1, 10.5, 6.5, None),
         ],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: None,
         time_limit: Some(120.0),
     };
@@ -817,7 +833,8 @@ fn acting_leader_returns_none_when_all_direct_members_are_dead() {
     let mut died = false;
     for _ in 0..1200 {
         b.step();
-        if b.snapshot().units[0].hp <= 0.0 {
+        let u0 = &b.snapshot().units[0];
+        if u0.hp <= 0.0 || u0.behavior == Behavior::Incapacitated {
             died = true;
             break;
         }

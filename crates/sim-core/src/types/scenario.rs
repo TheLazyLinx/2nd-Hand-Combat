@@ -3,9 +3,11 @@ use std::collections::BTreeMap;
 
 use super::{
     ArenaMap, Doctrine, DoctrineOverrides, DoctrinePreset, DoctrineRules, EditorRules,
-    InventorySnapshot, ItemDefinition, ItemUseProperties, MapPreset, NamedLoadout,
-    OfficerModeConfig, Point, ResolvedGroupDoctrine, ResolvedUnitDoctrine, SurfaceDefinition,
-    TerrainCellInfo, UnitDefinition, UnitLoadout, WeaponDefinition,
+    EmplacedWeaponDefinition, EmplacedWeaponPlacement, InventorySnapshot, ItemDefinition,
+    ItemUseProperties, MapPreset, NamedLoadout, NonBattleCondition, OfficerExperience,
+    OfficerModeConfig, OrderPlan, Point, ResolvedGroupDoctrine, ResolvedUnitDoctrine,
+    SurfaceDefinition, TerrainCellInfo, UnitDefinition, UnitLoadout, WeaponDefinition,
+    WeaponProficiency,
 };
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -32,7 +34,7 @@ pub struct FactionDefinition {
 
 /// Recursive command/organization group node (ADR 0010).
 /// The same structure represents fireteam, section, platoon, company, and higher echelons.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct GroupDefinition {
@@ -47,6 +49,9 @@ pub struct GroupDefinition {
     pub leader: Option<u32>,
     #[serde(default)]
     pub doctrine: DoctrineOverrides,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub standing_plan: Option<OrderPlan>,
 }
 
 /// Central hostility query between two faction IDs.
@@ -56,7 +61,7 @@ pub fn is_hostile(faction_a: u32, faction_b: u32) -> bool {
     faction_a != faction_b
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct UnitPlacement {
@@ -72,6 +77,18 @@ pub struct UnitPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub loadout: Option<UnitLoadout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub starting_condition: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub non_battle_condition: Option<NonBattleCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub proficiencies: Option<Vec<WeaponProficiency>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub officer_experience: Option<OfficerExperience>,
 }
 
 // A built-in complete scenario: map, factions, groups, loadouts, soldiers, and doctrine.
@@ -173,6 +190,8 @@ pub struct Scenario {
     pub loadouts: Vec<NamedLoadout>,
     #[serde(default)]
     pub objective_zones: Vec<ObjectiveZoneDefinition>,
+    #[serde(default)]
+    pub emplaced_weapons: Vec<EmplacedWeaponPlacement>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub officer_mode: Option<OfficerModeConfig>,
@@ -254,6 +273,13 @@ pub enum IssueCode {
     UnknownObjectiveFaction,
     BlockedObjectiveZone,
     InvalidOfficerMode,
+    DuplicateEmplacedWeaponId,
+    UnknownEmplacedWeaponDefinition,
+    BlockedEmplacedWeapon,
+    UnknownEmplacedWeaponFaction,
+    UnknownEmplacedWeaponGroup,
+    InvalidEmplacedWeapon,
+    InvalidStandingPlan,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -321,6 +347,7 @@ pub struct Catalog {
     pub full_obstacle_height: f64,
     pub units: Vec<UnitDefinition>,
     pub weapons: Vec<WeaponDefinition>,
+    pub emplaced_weapons: Vec<EmplacedWeaponDefinition>,
     pub default_factions: Vec<FactionDefinition>,
     pub default_doctrine: Doctrine,
     pub doctrine_presets: Vec<DoctrinePreset>,

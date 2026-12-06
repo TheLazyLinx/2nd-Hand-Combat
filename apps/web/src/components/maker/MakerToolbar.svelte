@@ -14,6 +14,7 @@
     'patrol',
     'soldier',
     'objective',
+    'emplaced',
   ];
 
   interface Props {
@@ -29,6 +30,7 @@
     unitDefinitionId: string;
     objectiveShape: 'circle' | 'rect';
     objectiveRadius: number;
+    emplacedDefinitionId: string;
     x: number;
     y: number;
     terrainOverlay: boolean;
@@ -52,6 +54,7 @@
     unitDefinitionId = $bindable(),
     objectiveShape = $bindable(),
     objectiveRadius = $bindable(),
+    emplacedDefinitionId = $bindable(),
     x = $bindable(),
     y = $bindable(),
     terrainOverlay = $bindable(),
@@ -103,15 +106,27 @@
         </option>
       </select>
     </label>{/if}
-  {#if tool === 'soldier'}<label>
+  {#if tool === 'soldier' || tool === 'emplaced'}<label>
       Faction <select aria-label="Faction" bind:value={faction}>
         {#each scenario.factions as side (side.id)}<option value={side.id}>
             {side.name}
           </option>{/each}
       </select>
-    </label><label>
+    </label>{/if}
+  {#if tool === 'soldier'}<label>
       Soldier type <select aria-label="Soldier type" bind:value={unitDefinitionId}>
         {#each catalog.units as def (def.id)}<option value={def.id}>
+            {def.name}
+          </option>{/each}
+      </select>
+    </label>{/if}
+  {#if tool === 'emplaced'}<label>
+      Heavy MG <select
+        aria-label="Heavy MG type"
+        data-testid="emplaced-tool-definition"
+        bind:value={emplacedDefinitionId}
+      >
+        {#each catalog.emplacedWeapons as def (def.id)}<option value={def.id}>
             {def.name}
           </option>{/each}
       </select>

@@ -76,14 +76,14 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         max_cost,
         |p| {
             p.distance(enemy.position) <= engagement_distance
-                && map::exposure_t(
+                && map::exposed_t(
                     ctx.terrain,
                     p,
                     enemy.position,
                     me.def,
                     enemy.def,
                     ctx.input.visible_enemy_revealed,
-                ) > 0.0
+                )
         },
     );
     let mut best: Option<ApproachCandidate> = None;

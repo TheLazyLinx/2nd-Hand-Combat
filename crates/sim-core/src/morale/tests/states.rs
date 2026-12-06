@@ -215,7 +215,7 @@ fn first_break_tick(seed: u32, leader_near: bool) -> u32 {
     )];
     for (k, y) in [8.5, 9.5, 10.5, 11.5].into_iter().enumerate() {
         units.push(soldier(2 + k as u32, 0, RIFLEMAN, pt(11.5, y), Some(1)));
-        units.push(soldier(10 + k as u32, 1, "infantry", pt(20.5, y), None));
+        units.push(soldier(10 + k as u32, 1, "test-dummy", pt(20.5, y), None));
     }
     let groups = vec![GroupDefinition {
         id: 1,
@@ -224,6 +224,7 @@ fn first_break_tick(seed: u32, leader_near: bool) -> u32 {
         parent: None,
         leader: Some(1),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     let mut battle = Battle::new(scenario(map, seed, groups, units)).unwrap();
     while !battle.is_finished() && battle.tick() < (120.0 / STEP) as u32 {
@@ -395,6 +396,7 @@ fn acting_leader_surrendering_still_shocks_group_members() {
             parent: None,
             leader: Some(if surrenderer_is_leader { 1 } else { 2 }),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         }];
         let mut battle = Battle::new(scenario(
             map,

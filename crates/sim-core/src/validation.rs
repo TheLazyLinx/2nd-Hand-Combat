@@ -200,6 +200,9 @@ fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static str)> {
         }
     }
     if s.time_limit.is_some_and(|limit| !limit.is_finite())
+        || s.units
+            .iter()
+            .any(|u| u.starting_condition.is_some_and(|c| !c.is_finite()))
         || m.patrol
             .iter()
             .chain(s.units.iter().map(|u| &u.position))
@@ -425,6 +428,15 @@ pub fn validate_scenario_with_rules(
                 Some(u.id),
             );
         }
+        if u.starting_condition
+            .is_some_and(|c| !c.is_finite() || !(1.0..=100.0).contains(&c))
+        {
+            add(
+                IssueCode::InvalidDoctrine,
+                "Unit starting condition must be between 1 and 100.".into(),
+                Some(u.id),
+            );
+        }
         validate_doctrine_overrides(&u.doctrine, Some(u.id), &mut add);
         if let (Some(spec), Some(loadout)) = (spec, &u.loadout) {
             match loadout {
@@ -467,7 +479,9 @@ pub fn validate_scenario_with_rules(
     }
     crate::groups::validate_groups(s, &faction_ids, &validate_doctrine_overrides, &mut add);
     crate::objectives::validate_objectives(s, &faction_ids, &occupied, &mut add);
+    crate::mounts::validation::validate_emplaced_weapons(s, &occupied, &mut add);
     crate::orders::validate_officer_mode(s, &faction_ids, &mut add);
+    crate::orders::validate_standing_plans(s, &mut add);
     for faction in &s.factions {
         let count = s.units.iter().filter(|u| u.faction == faction.id).count();
         if let Some(max) = rules.max_per_faction {
@@ -773,6 +787,7 @@ mod tests {
             units: vec![],
             loadouts: vec![],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(180.0),
         }
@@ -814,6 +829,7 @@ mod tests {
             doctrine: crate::catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         };
         s.units = vec![unit; ENGINE_MAX_UNITS + 1];
         assert!(!analyze_scenario(&s).structural_valid);
@@ -964,6 +980,7 @@ mod tests {
             doctrine: crate::catalog().default_doctrine.into(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         s.units[0].doctrine.grenades.as_mut().unwrap().max_distance = 2.1;
         let invalid = validate_scenario(&s, false);
@@ -1043,6 +1060,7 @@ mod tests {
             loadout: Some(UnitLoadout::Named {
                 name: "Marksman".into(),
             }),
+            ..Default::default()
         });
         assert!(validate_scenario(&s, false).valid);
 
@@ -1106,6 +1124,7 @@ mod tests {
                         },
                     ],
                 }),
+                ..Default::default()
             },
             UnitPlacement {
                 id: 2,
@@ -1115,6 +1134,7 @@ mod tests {
                 doctrine: d.into(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             },
         ];
         assert!(validate_scenario(&s, true).valid);
@@ -1151,6 +1171,7 @@ mod tests {
                 engagement_distance: Some(9.0),
                 ..DoctrineOverrides::default()
             },
+            standing_plan: None,
         }];
         s.units = vec![
             UnitPlacement {
@@ -1172,6 +1193,7 @@ mod tests {
                         },
                     ],
                 }),
+                ..Default::default()
             },
             UnitPlacement {
                 id: 2,
@@ -1181,6 +1203,7 @@ mod tests {
                 doctrine: DoctrineOverrides::default(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             },
         ];
         let analysis = analyze_scenario(&s);
@@ -1206,6 +1229,7 @@ mod tests {
             },
             group: None,
             loadout: None,
+            ..Default::default()
         });
         let nan_analysis = analyze_scenario(&s);
         assert!(!nan_analysis.structural_valid);
@@ -1239,6 +1263,7 @@ mod tests {
             loadouts: vec![],
             units: vec![],
             objective_zones: vec![],
+            emplaced_weapons: vec![],
             officer_mode: None,
             time_limit: Some(60.0),
         };
@@ -1255,6 +1280,7 @@ mod tests {
                 doctrine: DoctrineOverrides::default(),
                 group: None,
                 loadout: None,
+                ..Default::default()
             });
         }
         cap.units.push(UnitPlacement {
@@ -1265,6 +1291,7 @@ mod tests {
             doctrine: DoctrineOverrides::default(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         assert!(validate_skirmish_scenario(&cap, true).valid);
 
@@ -1276,6 +1303,7 @@ mod tests {
             doctrine: DoctrineOverrides::default(),
             group: None,
             loadout: None,
+            ..Default::default()
         });
         let over = validate_skirmish_scenario(&cap, true);
         assert!(!over.valid);

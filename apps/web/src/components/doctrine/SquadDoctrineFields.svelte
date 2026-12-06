@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Squad formation, volley fire, initiative, deployment inertia, suspected-contact fire, and
-   * catalog doctrine preset selector (ADR 0018, ADR 0019) for DoctrineEditor.
+   * Squad formation, volley fire, fire posture and fire between rushes (ADR 0025), initiative,
+   * deployment inertia, suspected-contact fire, and the catalog doctrine preset selector
+   * (ADR 0018, ADR 0019) for DoctrineEditor.
    * Applying a preset writes its `DoctrineOverrides` into the target so scenarios stay portable.
    */
   import { formatDoctrineSource } from '../../lib/doctrine';
@@ -12,6 +13,8 @@
     | 'formationSpacing'
     | 'formationOverCover'
     | 'fireDiscipline'
+    | 'firePosture'
+    | 'fireWhileRushing'
     | 'initiative'
     | 'deploymentInertia'
     | 'fireAtSuspected';
@@ -185,7 +188,52 @@
   >
     <option value="atWill">At will</option>
     <option value="volley">Volley fire</option>
+    <option value="holdFire">Hold fire</option>
   </select>
+
+  {@render head('firePosture', 'fire-posture', 'Fire posture')}
+  <select
+    id={tid('fire-posture')}
+    data-testid={tid('fire-posture')}
+    disabled={busy}
+    value={effective.firePosture}
+    onchange={(e) => onChange('firePosture', e.currentTarget.value as Doctrine['firePosture'])}
+  >
+    <option value="auto">Auto (lowest that still sees)</option>
+    <option value="standing">Standing</option>
+    <option value="kneeling">Kneeling</option>
+    <option value="prone">Prone</option>
+  </select>
+
+  <div class="doctrine-field-head">
+    <label class="toggle" for={tid('fire-while-rushing')}>
+      <span>Fire between rushes</span>
+      <input
+        id={tid('fire-while-rushing')}
+        data-testid={tid('fire-while-rushing')}
+        type="checkbox"
+        disabled={busy}
+        checked={effective.fireWhileRushing}
+        onchange={(e) => onChange('fireWhileRushing', e.currentTarget.checked)}
+      />
+    </label>
+    {#if provenance}
+      <span class="source-tag" data-testid={tid('source-fireWhileRushing')}>
+        {sourceLabel('fireWhileRushing')}
+      </span>
+    {/if}
+    {#if onReset && hasOverride('fireWhileRushing')}
+      <button
+        type="button"
+        class="inherit-btn"
+        data-testid={tid('reset-fireWhileRushing')}
+        disabled={busy}
+        onclick={() => onReset('fireWhileRushing')}
+      >
+        Inherit
+      </button>
+    {/if}
+  </div>
 
   {@render head('initiative', 'initiative', 'Initiative')}
   <select

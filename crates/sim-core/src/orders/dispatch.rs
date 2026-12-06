@@ -1,0 +1,359 @@
+//! Order dispatch & delivery helpers for `OrderSystem` (ADR 0021 §6, ADR 0024 §1–§2).
+//!
+//! Splits physical voice/whistle/messenger dispatch, experience friction/overload calculation,
+//! and delivery application out of `orders/mod.rs` to keep every submodule under 400 lines (F7).
+
+use super::{
+    hierarchy, queue, transport, CommanderSelfState, InTransitOrder, OrderSystem, UnitOrderOverride,
+};
+use crate::{
+    definitions::STEP, formations::FormationSystem, mounts::MountSystem, terrain::Terrain,
+    types::*, unit::Unit,
+};
+
+impl OrderSystem {
+    pub(super) fn dispatch_queued(
+        &mut self,
+        scenario: &Scenario,
+        units: &mut [Unit],
+        terrain: Terrain<'_>,
+        tick: u32,
+    ) {
+        if self.queued.is_empty() {
+            return;
+        }
+        let Some(cmd_idx) = self.active_commander_idx(units) else {
+            self.queued.clear();
+            return;
+        };
+        let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) else {
+            self.queued.clear();
+            return;
+        };
+        let disruption_lag = self.handover_disruption_until.saturating_sub(tick);
+        let exp = self.commander_experience;
+        let queued = std::mem::take(&mut self.queued);
+        for order in queued {
+            match order.target {
+                OrderTarget::CommanderSelf => {
+                    self.apply_commander_self(order.payload, terrain, tick);
+                    units[cmd_idx].needs_decision = true;
+                }
+                OrderTarget::Group { group_id } => {
+                    let Some(leader_id) =
+                        hierarchy::combat_effective_group_leader(scenario, units, group_id)
+                    else {
+                        continue;
+                    };
+                    let Ok(rec_idx) = units.binary_search_by_key(&leader_id, |u| u.placement.id)
+                    else {
+                        continue;
+                    };
+                    let (base_ticks, transport_kind) = if rec_idx == cmd_idx {
+                        (0, OrderTransport::SelfDirect)
+                    } else {
+                        transport::compute_delivery_ticks_with_plan(
+                            &units[cmd_idx],
+                            &units[rec_idx],
+                            Some(&order.payload),
+                            order.plan.as_ref(),
+                            terrain,
+                        )
+                    };
+                    let active_after = if matches!(order.payload, OrderPayload::CancelOrder) {
+                        0
+                    } else {
+                        let already = self
+                            .group_orders
+                            .iter()
+                            .any(|g| g.group_id == group_id && !g.cancelled)
+                            || self.in_transit.iter().any(|t| {
+                                matches!(t.order.target, OrderTarget::Group { group_id: g } if g == group_id)
+                            });
+                        self.active_direct_groups(scenario) + u32::from(!already)
+                    };
+                    let delay = if base_ticks == 0 {
+                        0
+                    } else {
+                        transport::apply_experience_delay(base_ticks, exp, active_after)
+                    };
+                    let deliver_tick = tick.saturating_add(delay).saturating_add(disruption_lag);
+                    self.in_transit.push(InTransitOrder {
+                        order,
+                        deliver_tick,
+                        transport: transport_kind,
+                        origin: units[cmd_idx].nav.position,
+                        destination: units[rec_idx].nav.position,
+                        voice_recipients: Vec::new(),
+                    });
+                }
+                OrderTarget::NearbyVoice { radius_m } => {
+                    let cmd = &units[cmd_idx];
+                    let recipients: Vec<u32> = units
+                        .iter()
+                        .filter(|u| {
+                            u.placement.id != cmd.placement.id
+                                && u.placement.faction == player_faction
+                                && u.is_combat_effective()
+                                && cmd.nav.position.distance(u.nav.position)
+                                    <= crate::morale::noise::effective_voice_range(cmd, u)
+                                        .min(radius_m)
+                                        + 1e-9
+                        })
+                        .map(|u| u.placement.id)
+                        .collect();
+                    if recipients.is_empty() {
+                        continue;
+                    }
+                    let base = (transport::VOICE_ORDER_DELAY_SECONDS / STEP)
+                        .round()
+                        .max(1.0) as u32;
+                    let delay = transport::apply_experience_delay(
+                        base,
+                        exp,
+                        self.active_direct_groups(scenario),
+                    );
+                    let deliver_tick = tick.saturating_add(delay).saturating_add(disruption_lag);
+                    self.in_transit.push(InTransitOrder {
+                        order,
+                        deliver_tick,
+                        transport: OrderTransport::Voice,
+                        origin: cmd.nav.position,
+                        destination: cmd.nav.position,
+                        voice_recipients: recipients,
+                    });
+                }
+            }
+        }
+    }
+
+    fn apply_commander_self(&mut self, payload: OrderPayload, terrain: Terrain<'_>, tick: u32) {
+        match payload {
+            OrderPayload::CommanderMove { destination, route } => {
+                self.commander_self = CommanderSelfState::Move {
+                    destination: crate::formations::project_clear(terrain, destination),
+                    route,
+                    delivered_tick: tick,
+                };
+            }
+            OrderPayload::CommanderFollow {
+                group_id,
+                distance_m,
+            } => {
+                self.commander_self = CommanderSelfState::Follow {
+                    group_id,
+                    distance_m: distance_m.clamp(
+                        transport::MIN_FOLLOW_DISTANCE_M,
+                        transport::MAX_FOLLOW_DISTANCE_M,
+                    ),
+                    delivered_tick: tick,
+                    target_point: None,
+                };
+            }
+            OrderPayload::Hold { position } => {
+                self.commander_self = CommanderSelfState::Hold {
+                    position: position.map(|p| crate::formations::project_clear(terrain, p)),
+                    delivered_tick: tick,
+                };
+            }
+            OrderPayload::CancelOrder => {
+                self.commander_self = CommanderSelfState::None;
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn deliver_due(
+        &mut self,
+        scenario: &Scenario,
+        units: &mut [Unit],
+        formations: &mut FormationSystem,
+        mounts: &mut MountSystem,
+        player_faction: u32,
+        tick: u32,
+    ) {
+        if self.in_transit.is_empty() {
+            return;
+        }
+        let mut due = Vec::new();
+        let mut keep = Vec::with_capacity(self.in_transit.len());
+        for item in self.in_transit.drain(..) {
+            if item.deliver_tick <= tick {
+                due.push(item);
+            } else {
+                keep.push(item);
+            }
+        }
+        self.in_transit = keep;
+        for item in due {
+            match item.order.target {
+                OrderTarget::CommanderSelf => {}
+                OrderTarget::Group { group_id } => {
+                    if let Some(plan) = item.order.plan {
+                        self.install_group_plan(
+                            scenario, units, formations, mounts, group_id, plan, tick,
+                        );
+                    } else {
+                        self.apply_single_group_payload(
+                            scenario,
+                            units,
+                            formations,
+                            mounts,
+                            player_faction,
+                            group_id,
+                            item.order.payload,
+                            tick,
+                        );
+                    }
+                }
+                OrderTarget::NearbyVoice { .. } => {
+                    mounts.apply_order(None, player_faction, item.order.payload);
+                    for uid in item.voice_recipients {
+                        if let Ok(idx) = units.binary_search_by_key(&uid, |u| u.placement.id) {
+                            if !units[idx].is_combat_effective() {
+                                continue;
+                            }
+                            match item.order.payload {
+                                OrderPayload::FireOnBeatenZone { center, radius } => {
+                                    units[idx].combat.beaten_zone_order = Some((center, radius));
+                                }
+                                OrderPayload::SetFireDiscipline { discipline } => {
+                                    units[idx].doctrine.fire_discipline = discipline;
+                                }
+                                OrderPayload::CancelOrder => {
+                                    units[idx].combat.beaten_zone_order = None;
+                                    self.unit_overrides[idx] = None;
+                                }
+                                OrderPayload::MoveAdvance { .. }
+                                | OrderPayload::Hold { .. }
+                                | OrderPayload::AssaultCharge { .. }
+                                | OrderPayload::FallBackRally { .. } => {
+                                    self.unit_overrides[idx] = Some(UnitOrderOverride {
+                                        payload: item.order.payload,
+                                        delivered_tick: tick,
+                                    });
+                                }
+                                _ => {}
+                            }
+                            units[idx].needs_decision = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn install_group_plan(
+        &mut self,
+        scenario: &Scenario,
+        units: &mut [Unit],
+        formations: &mut FormationSystem,
+        mounts: &mut MountSystem,
+        group_id: u32,
+        plan: OrderPlan,
+        tick: u32,
+    ) {
+        let subtree = crate::fog::group_subtree_ids(&scenario.groups, group_id);
+        let idx = self.ensure_group_entry(group_id, scenario, units, tick);
+        let entry = &mut self.group_orders[idx];
+        entry.contingencies = plan.contingencies;
+        entry.active_branch = None;
+        entry.contingency_fired = false;
+        entry.last_officer_contact_tick = tick;
+        queue::install_steps(
+            entry,
+            plan.steps,
+            scenario,
+            &subtree,
+            units,
+            &mut self.unit_overrides,
+            formations,
+            mounts,
+            tick,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_single_group_payload(
+        &mut self,
+        scenario: &Scenario,
+        units: &mut [Unit],
+        formations: &mut FormationSystem,
+        mounts: &mut MountSystem,
+        player_faction: u32,
+        group_id: u32,
+        payload: OrderPayload,
+        tick: u32,
+    ) {
+        let subtree = crate::fog::group_subtree_ids(&scenario.groups, group_id);
+        if matches!(payload, OrderPayload::CancelOrder) {
+            let mut dummy = queue::GroupPlanRuntime::new(group_id, scenario, units, tick);
+            queue::apply_payload_to_group(
+                &mut dummy,
+                &subtree,
+                player_faction,
+                payload,
+                units,
+                &mut self.unit_overrides,
+                formations,
+                mounts,
+                tick,
+            );
+            self.group_orders.retain(|g| !subtree.contains(&g.group_id));
+            return;
+        }
+        let idx = self.ensure_group_entry(group_id, scenario, units, tick);
+        let entry = &mut self.group_orders[idx];
+        entry.last_officer_contact_tick = tick;
+        if matches!(
+            payload,
+            OrderPayload::MoveAdvance { .. }
+                | OrderPayload::Hold { .. }
+                | OrderPayload::AssaultCharge { .. }
+                | OrderPayload::FallBackRally { .. }
+        ) {
+            entry.steps = vec![OrderStep {
+                payload,
+                advance_when: StepCompletion::Immediate,
+            }];
+            entry.step_index = 0;
+            entry.step_started_tick = tick;
+            entry.contingencies.clear();
+            entry.active_branch = None;
+            entry.contingency_fired = false;
+        }
+        queue::apply_payload_to_group(
+            entry,
+            &subtree,
+            player_faction,
+            payload,
+            units,
+            &mut self.unit_overrides,
+            formations,
+            mounts,
+            tick,
+        );
+    }
+
+    fn ensure_group_entry(
+        &mut self,
+        group_id: u32,
+        scenario: &Scenario,
+        units: &[Unit],
+        tick: u32,
+    ) -> usize {
+        if let Some(pos) = self
+            .group_orders
+            .iter()
+            .position(|g| g.group_id == group_id)
+        {
+            pos
+        } else {
+            self.group_orders.push(queue::GroupPlanRuntime::new(
+                group_id, scenario, units, tick,
+            ));
+            self.group_orders.len() - 1
+        }
+    }
+}

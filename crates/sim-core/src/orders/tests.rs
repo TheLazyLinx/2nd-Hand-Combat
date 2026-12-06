@@ -48,6 +48,7 @@ fn soldier(id: u32, faction: u32, def_id: &str, pos: Point, group: Option<u32>) 
         },
         group,
         loadout: None,
+        ..Default::default()
     }
 }
 
@@ -73,6 +74,7 @@ fn base_officer_scenario(
         units,
         loadouts: vec![],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id,
@@ -91,6 +93,7 @@ fn commander_move_applies_with_zero_delay_and_commander_follow_tracks_squad() {
         parent: None,
         leader: Some(2),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     let units = vec![
         soldier(1, 0, "fr-officer-1914", p(10.5, 20.5), None),
@@ -118,6 +121,7 @@ fn commander_move_applies_with_zero_delay_and_commander_follow_tracks_squad() {
                 destination: p(18.5, 20.5),
                 route: Some(RoutePreference::Fastest),
             },
+            plan: None,
         })
         .expect("commander move accepted");
     assert_eq!(seq, 1);
@@ -160,6 +164,7 @@ fn commander_move_applies_with_zero_delay_and_commander_follow_tracks_squad() {
                 destination: p(60.5, 20.5),
                 route: Some(RoutePreference::Fastest),
             },
+            plan: None,
         })
         .expect("group move accepted");
     battle
@@ -169,6 +174,7 @@ fn commander_move_applies_with_zero_delay_and_commander_follow_tracks_squad() {
                 group_id: 10,
                 distance_m: 8.0,
             },
+            plan: None,
         })
         .expect("commander follow accepted");
 
@@ -199,6 +205,7 @@ fn delivery_delay_scales_voice_whistle_messenger_and_attenuates_under_gunfire() 
             parent: None,
             leader: Some(2),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
         GroupDefinition {
             id: 11,
@@ -207,6 +214,7 @@ fn delivery_delay_scales_voice_whistle_messenger_and_attenuates_under_gunfire() 
             parent: None,
             leader: Some(3),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
         GroupDefinition {
             id: 12,
@@ -215,6 +223,7 @@ fn delivery_delay_scales_voice_whistle_messenger_and_attenuates_under_gunfire() 
             parent: None,
             leader: Some(4),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
     ];
     // fr-officer-1914 voice_range = 30 m -> whistle range = 30 * 1.35 = 40.5 m.
@@ -241,12 +250,14 @@ fn delivery_delay_scales_voice_whistle_messenger_and_attenuates_under_gunfire() 
         .queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 10 },
             payload: OrderPayload::Hold { position: None },
+            plan: None,
         })
         .unwrap();
     battle
         .queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 11 },
             payload: OrderPayload::Hold { position: None },
+            plan: None,
         })
         .unwrap();
     battle
@@ -255,12 +266,14 @@ fn delivery_delay_scales_voice_whistle_messenger_and_attenuates_under_gunfire() 
             payload: OrderPayload::FallBackRally {
                 destination: p(15.5, 20.5),
             },
+            plan: None,
         })
         .unwrap();
     battle
         .queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 12 },
             payload: OrderPayload::Hold { position: None },
+            plan: None,
         })
         .unwrap();
 
@@ -318,6 +331,7 @@ fn delivery_delay_scales_voice_whistle_messenger_and_attenuates_under_gunfire() 
             payload: OrderPayload::FallBackRally {
                 destination: p(5.5, 20.5),
             },
+            plan: None,
         })
         .unwrap();
     battle.step();
@@ -348,6 +362,7 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         parent: None,
         leader: Some(2),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     // Place commander and 4 soldiers in group 10 within voice range (5 m); enemy far away so
     // morale stays at injected states for clean verification.
@@ -376,6 +391,7 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
             payload: OrderPayload::AssaultCharge {
                 target_point: p(60.5, 20.5),
             },
+            plan: None,
         })
         .unwrap();
 
@@ -462,10 +478,20 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         Behavior::Charging,
         "Shaken soldier must refuse AssaultCharge"
     );
+    // A Pinned soldier settles one obey/disobey roll for the charge (ADR 0024 §4): refusing, he
+    // stays Pinned in place via morale::gate; obeying, the pin is lifted and he charges.
+    let pinned_obeys = battle
+        .pinned_verdict_for_test(3)
+        .expect("a pinned soldier ordered to charge must settle a verdict");
+    let expected = if pinned_obeys {
+        Behavior::Charging
+    } else {
+        Behavior::Pinned
+    };
     assert_eq!(
         unit_by_id(&snap, 4).behavior,
-        Behavior::Pinned,
-        "Pinned soldier must stay Pinned via morale::gate on AssaultCharge"
+        expected,
+        "Pinned soldier (obeys={pinned_obeys}) must follow his settled verdict on AssaultCharge"
     );
     assert_eq!(
         unit_by_id(&snap, 5).behavior,
@@ -485,6 +511,7 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
             parent: None,
             leader: Some(2),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         }],
         vec![
             soldier(1, 0, "fr-officer-1914", p(10.5, 20.5), None),
@@ -508,6 +535,7 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
             destination: p(55.5, 20.5),
             route: Some(RoutePreference::Fastest),
         },
+        plan: None,
     })
     .unwrap();
     for _ in 0..23 {
@@ -533,10 +561,18 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         Behavior::Advancing,
         "Shaken soldier should hesitate for 2 s right after MoveAdvance delivery"
     );
+    let pinned_obeys = b2
+        .pinned_verdict_for_test(2)
+        .expect("a pinned soldier ordered to advance must settle a verdict");
+    let pinned_expected = if pinned_obeys {
+        Behavior::Advancing
+    } else {
+        Behavior::Pinned
+    };
     assert_eq!(
         unit_by_id(&snap_hesitate, 3).behavior,
-        Behavior::Pinned,
-        "Pinned soldier must refuse MoveAdvance"
+        pinned_expected,
+        "Pinned soldier (obeys={pinned_obeys}) must follow his settled verdict on MoveAdvance"
     );
     for _ in 0..45 {
         set_morale(
@@ -562,9 +598,14 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         "Shaken soldier must execute MoveAdvance after 2 s hesitation"
     );
     assert_eq!(
+        b2.pinned_verdict_for_test(2),
+        Some(pinned_obeys),
+        "one roll per order: the verdict must not change while the order stands"
+    );
+    assert_eq!(
         unit_by_id(&snap_after, 3).behavior,
-        Behavior::Pinned,
-        "Pinned soldier still refuses MoveAdvance"
+        pinned_expected,
+        "Pinned soldier keeps his verdict for the whole MoveAdvance order"
     );
 
     // FallBackRally must pass morale::gate for the Pinned soldier (crawl back).
@@ -573,6 +614,7 @@ fn delivered_orders_pass_through_morale_gate_steady_shaken_pinned_broken() {
         payload: OrderPayload::FallBackRally {
             destination: p(4.5, 22.5),
         },
+        plan: None,
     })
     .unwrap();
     for _ in 0..25 {
@@ -601,6 +643,7 @@ fn commander_pov_delays_squad_reports_and_never_leaks_distant_sightings_or_unsee
         parent: None,
         leader: Some(2),
         doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
     }];
     // Map 220x40 with a tall wall at x=40 separating the rear commander (x=10) from the forward
     // squad (x=110) and enemy (x=145). Commander cannot see the enemy directly (wall + 135 m).
@@ -633,6 +676,7 @@ fn commander_pov_delays_squad_reports_and_never_leaks_distant_sightings_or_unsee
         ],
         loadouts: vec![],
         objective_zones: vec![],
+        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id: Some(1),
@@ -720,6 +764,7 @@ fn commander_casualty_triggers_2ic_handover_with_disruption_lag_without_ending_b
             parent: None,
             leader: Some(1),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
         GroupDefinition {
             id: 2,
@@ -728,6 +773,7 @@ fn commander_casualty_triggers_2ic_handover_with_disruption_lag_without_ending_b
             parent: Some(1),
             leader: Some(3),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
     ];
     let units = vec![
@@ -773,6 +819,7 @@ fn commander_casualty_triggers_2ic_handover_with_disruption_lag_without_ending_b
         .queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 2 },
             payload: OrderPayload::Hold { position: None },
+            plan: None,
         })
         .unwrap();
     battle.step();
@@ -806,6 +853,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
             parent: None,
             leader: Some(2),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
         GroupDefinition {
             id: 20,
@@ -814,6 +862,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
             parent: None,
             leader: Some(50),
             doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
         },
     ];
     let units = vec![
@@ -831,6 +880,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
         run1.queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 20 },
             payload: OrderPayload::Hold { position: None },
+            plan: None,
         })
         .is_err(),
         "ordering enemy group must fail"
@@ -842,6 +892,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
                 destination: p(500.0, 10.0),
                 route: None,
             },
+            plan: None,
         })
         .is_err(),
         "out-of-bounds destination must fail"
@@ -853,6 +904,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
                 destination: p(20.0, 20.0),
                 route: None,
             },
+            plan: None,
         })
         .is_err(),
         "CommanderMove targeting a Group must fail"
@@ -869,6 +921,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
                         destination: p(24.5, 20.5),
                         route: None,
                     },
+                    plan: None,
                 })
                 .unwrap();
             }
@@ -878,6 +931,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
                     payload: OrderPayload::SetFormation {
                         formation: Formation::SkirmishLine,
                     },
+                    plan: None,
                 })
                 .unwrap();
             }
@@ -888,6 +942,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
                         destination: p(42.5, 20.5),
                         route: Some(RoutePreference::Protected),
                     },
+                    plan: None,
                 })
                 .unwrap();
             }
@@ -898,6 +953,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
                         center: p(75.5, 20.5),
                         radius: 6.0,
                     },
+                    plan: None,
                 })
                 .unwrap();
             }
@@ -918,6 +974,7 @@ fn replay_from_scenario_seed_and_order_log_is_bit_identical_and_rejects_invalid_
             run2.queue_order(OrderInput {
                 target: entry.target,
                 payload: entry.payload,
+                plan: None,
             })
             .unwrap();
             log_cursor += 1;
@@ -967,6 +1024,7 @@ fn officer_mode_validation_rejects_invalid_configs_and_vanilla_rejects_orders() 
         .queue_order(OrderInput {
             target: OrderTarget::CommanderSelf,
             payload: OrderPayload::Hold { position: None },
+            plan: None,
         })
         .is_err());
     let _ = catalog(); // ensure catalog compiles cleanly in test module
