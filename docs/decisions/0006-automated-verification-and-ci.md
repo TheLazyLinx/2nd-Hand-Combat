@@ -22,7 +22,7 @@ Enforce structural and quality invariants automatically through approved dev too
 4. **Tiered verification commands.**
    - `npm run verify:fast` (run on every change): Rust fmt/clippy/tests, TS contract sync, web fmt/lint, boundary tests, privacy checks/tests, WASM + Vite build, `svelte-check`/`tsc`, and `@smoke` Playwright tests.
    - `npm run verify` (run before merging and in CI): everything in `verify:fast`, plus `deny:rust`, `bench:rust`, and the full Playwright suite (including `@stress` tests).
-5. **Continuous integration.** Run `npm run verify` in `.github/workflows/verify.yml` using SHA-pinned GitHub Actions and SHA-256-verified tool binaries (`wasm-pack`, `cargo-deny`), keeping the existing `.github/workflows/privacy.yml` workflow intact.
+5. **Continuous integration.** Run `npm run verify` in `.github/workflows/verify.yml` using SHA-pinned GitHub Actions and SHA-256-verified tool binaries (`wasm-pack`, `cargo-deny`), keeping the existing `.github/workflows/privacy.yml` workflow intact. *Amended 6 December 2026 (owner decision): `verify.yml` runs on pull requests, pushes to `main` (which gate the Pages deploy), and manual dispatch; feature-branch pushes run only `privacy.yml`.*
 
 ## Consequences
 

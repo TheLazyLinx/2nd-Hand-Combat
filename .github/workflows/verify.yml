@@ -1,7 +1,10 @@
 name: Verify
 
+# Full verification runs on pull requests and on pushes to main (merges, which gate the Pages
+# deploy in pages.yml). Feature-branch pushes run only the sensitive-information check.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
