@@ -19,7 +19,9 @@ jobs:
   verify:
     name: Build, lint, test, and browser verification
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # A cold run (no Rust cache) takes about 17–22 min and runner speed varies by several minutes;
+    # 25 min cancelled the Sprint G merge run (7 December 2026).
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +48,13 @@ jobs:
           cargo clippy --version
           cargo fmt --version
           rustup target list --installed | grep -qx wasm32-unknown-unknown
+
+      # Restores the Cargo registry and target/ (debug, release, and wasm32 builds), keyed on the
+      # toolchain, Cargo.lock, and Cargo.toml files. Only runs on main save it; pull requests
+      # restore main's cache without writing their own.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install pinned wasm-pack and cargo-deny
         shell: bash
