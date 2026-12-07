@@ -3,14 +3,16 @@
  * choices into an `OrderPlan` (stacked steps plus Plan B/C contingency branches) for one squad.
  *
  * Invariants:
- * - Presentation only. The Rust order system re-validates every plan (`validate_order_plan`);
- *   `planIssues` mirrors those rules so the Send button can explain a refusal before sending.
+ * - Presentation only. Rust owns plan validation (`validate_order_plan`): Officer Mode shows the
+ *   Worker's `checkOrder` dry run, and Map Maker shows the analysis issues. Nothing here repeats it.
  * - Capacity comes from the commander's experience (`OfficerSnapshot.maxQueueSteps` /
  *   `maxContingencies`), capped at the engine maxima below. Drafts are immutable values.
  */
+import { ORDER_PLAN_LIMITS } from '../generated/sim-types';
 import type {
   ContingencyBranch,
   ContingencyTrigger,
+  GroupDefinition,
   OfficerSnapshot,
   OrderInput,
   OrderPayload,
@@ -31,11 +33,11 @@ export type ArmedOrderTool =
   | 'fallBackRally'
   | 'beatenZone';
 
-/** Engine maxima (`ENGINE_MAX_PLAN_STEPS`, `ENGINE_MAX_CONTINGENCIES` and the branch rule). */
-export const ENGINE_MAX_STEPS = 4;
-export const ENGINE_MAX_BRANCHES = 2;
-export const BRANCH_MAX_STEPS = 2;
-export const LABEL_MAX = 48;
+/** Engine maxima, generated from `crates/sim-core/src/orders/experience.rs` (`ORDER_PLAN_LIMITS`). */
+export const ENGINE_MAX_STEPS = ORDER_PLAN_LIMITS.maxSteps;
+export const ENGINE_MAX_BRANCHES = ORDER_PLAN_LIMITS.maxContingencies;
+export const BRANCH_MAX_STEPS = ORDER_PLAN_LIMITS.maxContingencySteps;
+export const LABEL_MAX = ORDER_PLAN_LIMITS.maxLabelLength;
 /** Arrival radius given to movement steps unless the player changes it. */
 export const DEFAULT_ARRIVAL_RADIUS_M = 6;
 
@@ -206,6 +208,7 @@ export const COMPLETION_KINDS: readonly { kind: StepCompletion['kind']; label: s
   { kind: 'onFormationReady', label: 'When formed' },
   { kind: 'afterSeconds', label: 'After seconds' },
   { kind: 'onObjectiveCaptured', label: 'Objective taken' },
+  { kind: 'onGroupStepCompleted', label: "After another squad's step" },
 ];
 
 export const TRIGGER_KINDS: readonly { kind: ContingencyTrigger['kind']; label: string }[] = [
@@ -215,13 +218,30 @@ export const TRIGGER_KINDS: readonly { kind: ContingencyTrigger['kind']; label: 
   { kind: 'officerContactLostSeconds', label: 'No officer contact (s)' },
   { kind: 'objectiveCaptured', label: 'Objective taken' },
   { kind: 'heavyMgJammedOrLost', label: 'Heavy MG jammed or lost' },
+  { kind: 'groupStepCompleted', label: "Another squad's step done" },
 ];
 
-/** A completion of `kind` with a sensible value; objective kinds use the first objective. */
+/**
+ * Squads a plan for `planGroupId` can wait on (ADR 0024 §2a): the other squads of its side.
+ * Rust still checks that the step exists and that waits do not loop.
+ */
+export function waitableGroups(scenario: Scenario, planGroupId: number | null): GroupDefinition[] {
+  const own = scenario.groups.find((g) => g.id === planGroupId);
+  if (!own) return [];
+  return scenario.groups.filter((g) => g.faction === own.faction && g.id !== own.id);
+}
+
+/**
+ * A completion of `kind` with a sensible value; objective kinds use the first objective. The
+ * "another squad's step" kind (ADR 0024 §2a) takes the group as `value` (by default the first
+ * squad `planGroupId` can wait on) and the 0-based `stepIndex`.
+ */
 export function completionOfKind(
   kind: StepCompletion['kind'],
   scenario: Scenario,
   value?: number,
+  stepIndex = 0,
+  planGroupId: number | null = null,
 ): StepCompletion {
   switch (kind) {
     case 'immediate':
@@ -233,14 +253,18 @@ export function completionOfKind(
       return { kind, seconds: value ?? 20 };
     case 'onObjectiveCaptured':
       return { kind, objectiveId: value ?? scenario.objectiveZones[0]?.id ?? -1 };
+    case 'onGroupStepCompleted':
+      return { kind, groupId: value ?? firstWaitable(scenario, planGroupId), stepIndex };
   }
 }
 
-/** A trigger of `kind` with a sensible value; objective kinds use the first objective. */
+/** A trigger of `kind` with a sensible value, as `completionOfKind`. */
 export function triggerOfKind(
   kind: ContingencyTrigger['kind'],
   scenario: Scenario,
   value?: number,
+  stepIndex = 0,
+  planGroupId: number | null = null,
 ): ContingencyTrigger {
   switch (kind) {
     case 'pinnedForSeconds':
@@ -255,7 +279,14 @@ export function triggerOfKind(
       return { kind, objectiveId: value ?? scenario.objectiveZones[0]?.id ?? -1 };
     case 'heavyMgJammedOrLost':
       return { kind };
+    case 'groupStepCompleted':
+      return { kind, groupId: value ?? firstWaitable(scenario, planGroupId), stepIndex };
   }
+}
+
+/** The first squad to wait on, or -1 (which Rust refuses as an unknown group) when none. */
+function firstWaitable(scenario: Scenario, planGroupId: number | null): number {
+  return waitableGroups(scenario, planGroupId)[0]?.id ?? -1;
 }
 
 /** The numeric value a completion or trigger carries, for its editor field. */
@@ -267,43 +298,14 @@ export function conditionValue(c: StepCompletion | ContingencyTrigger): number |
   return null;
 }
 
-/** Why the draft cannot be sent yet (mirrors the Rust plan validation); empty when ready. */
-export function planIssues(draft: PlanDraft, caps: PlanCaps, scenario: Scenario): string[] {
-  const issues: string[] = [];
-  if (draft.steps.length === 0) issues.push('Add at least one step.');
-  if (draft.steps.length > caps.steps) {
-    issues.push(`This commander can queue at most ${caps.steps} step(s).`);
-  }
-  if (draft.contingencies.length > caps.branches) {
-    issues.push(`This commander can prepare at most ${caps.branches} contingency plan(s).`);
-  }
-  const objectiveIds = new Set(scenario.objectiveZones.map((z) => z.id));
-  const conditions: (StepCompletion | ContingencyTrigger)[] = draft.steps.map((s) => s.advanceWhen);
-  for (const b of draft.contingencies) {
-    const label = b.label.trim();
-    if (!label || label.length > LABEL_MAX) {
-      issues.push(`Contingency labels need 1–${LABEL_MAX} characters.`);
-    }
-    if (b.steps.length < 1 || b.steps.length > BRANCH_MAX_STEPS) {
-      issues.push(`${label || 'A contingency'} needs 1–${BRANCH_MAX_STEPS} steps.`);
-    }
-    conditions.push(b.trigger, ...b.steps.map((s) => s.advanceWhen));
-  }
-  for (const c of conditions) {
-    if ('objectiveId' in c && !objectiveIds.has(c.objectiveId)) {
-      issues.push('A condition names an objective this map does not have.');
-    }
-    const v = conditionValue(c);
-    if (v !== null && !Number.isFinite(v)) issues.push('Condition values must be numbers.');
-  }
-  return [...new Set(issues)];
-}
-
-/** The order that sends `draft` to group `groupId`; the first step doubles as the payload. */
+/**
+ * The order that sends `draft` to group `groupId`; the first step doubles as the payload. An
+ * empty draft carries a hold payload so Rust can still check it (and refuse the empty plan).
+ */
 export function planOrder(groupId: number, draft: PlanDraft): OrderInput {
   return {
     target: { kind: 'group', groupId },
-    payload: draft.steps[0].payload,
+    payload: draft.steps[0]?.payload ?? { kind: 'hold' },
     plan: { steps: draft.steps, contingencies: draft.contingencies },
   };
 }

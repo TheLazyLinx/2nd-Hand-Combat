@@ -7,7 +7,7 @@
 //! contingencies for pinning, casualties, a captured objective, or low ammunition.
 
 use super::{
-    la_ferte1914::{emplaced, mg_team},
+    mg_teams1914::{emplaced, mg_team},
     scenarios::{block, command, deployed_line, paint, H, W},
     FULL_OBSTACLE_HEIGHT, LOW_OBSTACLE_HEIGHT,
 };

@@ -1,8 +1,13 @@
-//! WebAssembly adapter for `sim-core`. Keeps browser bindings out of the native core.
+//! WebAssembly adapter for `sim-core`. Keeps browser bindings out of the native core: the
+//! viewer policy (Officer Mode's Commander POV lock and its 2IC handover) is `sim-core`'s, and
+//! this adapter only applies it.
+//!
+//! Invariant: each compact publish or inspection builds one `ViewerFrame`, so the viewer's fog
+//! visibility is computed once per call rather than once per filtered part.
 
 use sim_core::{
     analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, OrderInput, Scenario,
-    UnitContactsUpdate, UnitInventoryUpdate, Viewer, COMPACT_UNIT_BYTES,
+    UnitContactsUpdate, UnitInventoryUpdate, Viewer, ViewerFrame, COMPACT_UNIT_BYTES,
 };
 use wasm_bindgen::prelude::*;
 
@@ -27,6 +32,63 @@ pub fn analyze_scenario_json(json: &str) -> Result<String, JsValue> {
     serde_json::to_string(&analyze_skirmish_scenario(&scenario)).map_err(js_error)
 }
 
+/// Every viewer-filtered part of one compact publish, built from a single visibility pass.
+#[wasm_bindgen(getter_with_clone)]
+pub struct CompactFrame {
+    /// Fixed-stride compact unit records (`COMPACT_UNIT_BYTES` each) for visible units.
+    pub units: Vec<u8>,
+    pub impacts_json: String,
+    pub viewer_contacts_json: String,
+    pub groups_json: String,
+    pub objectives_json: String,
+    pub mounts_json: String,
+    pub officer_json: Option<String>,
+    pub inspection: Inspection,
+}
+
+/// The inspected unit's changed inventory and its contacts readout (`None` when hidden).
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone, Default)]
+pub struct Inspection {
+    pub inventory_json: Option<String>,
+    pub contacts_json: Option<String>,
+}
+
+fn inspection(
+    frame: &ViewerFrame<'_>,
+    unit_id: u32,
+    last_version: u32,
+) -> Result<Inspection, JsValue> {
+    let inventory_json = frame
+        .unit_inventory_if_changed(unit_id, last_version)
+        .map(|(version, inventory)| {
+            serde_json::to_string(&UnitInventoryUpdate {
+                unit_id,
+                version,
+                inventory,
+            })
+        })
+        .transpose()
+        .map_err(js_error)?;
+    let contacts_json = frame
+        .unit_inspection(unit_id)
+        .map(|(contacts, morale, weapon, vitals)| {
+            serde_json::to_string(&UnitContactsUpdate {
+                unit_id,
+                contacts,
+                morale,
+                weapon,
+                vitals,
+            })
+        })
+        .transpose()
+        .map_err(js_error)?;
+    Ok(Inspection {
+        inventory_json,
+        contacts_json,
+    })
+}
+
 #[wasm_bindgen]
 pub struct WasmBattle {
     battle: Battle,
@@ -40,28 +102,21 @@ impl WasmBattle {
     pub fn new(json: &str) -> Result<WasmBattle, JsValue> {
         let scenario: Scenario = serde_json::from_str(json).map_err(js_error)?;
         let battle = Battle::new(scenario).map_err(js_error)?;
-        let viewer = if battle.officer_mode_config().is_some() {
-            battle
-                .active_commander_id()
-                .map(|unit_id| Viewer::Commander { unit_id })
-                .unwrap_or(Viewer::AllSeeing)
-        } else {
-            Viewer::AllSeeing
-        };
+        let viewer = battle.initial_viewer();
         Ok(Self { battle, viewer })
     }
 
     pub fn set_viewer_json(&mut self, json: &str) -> Result<(), JsValue> {
         let requested: Viewer = serde_json::from_str(json).map_err(js_error)?;
-        if let Some(cfg) = self.battle.officer_mode_config() {
-            if !cfg.allow_all_seeing_viewer && !matches!(requested, Viewer::Commander { .. }) {
-                return Err(js_error(
-                    "Officer Mode locks viewer to Commander POV unless All-seeing viewer was enabled before start.",
-                ));
-            }
-        }
-        self.viewer = requested;
+        self.viewer = self.battle.resolve_viewer(requested).map_err(js_error)?;
         Ok(())
+    }
+
+    /// The refusal `issue_order_json` would give for this order, or `None` when it would be
+    /// accepted. Nothing is queued.
+    pub fn check_order_json(&self, json: &str) -> Result<Option<String>, JsValue> {
+        let input: OrderInput = serde_json::from_str(json).map_err(js_error)?;
+        Ok(self.battle.check_order(&input).err())
     }
 
     pub fn issue_order_json(&mut self, json: &str) -> Result<u32, JsValue> {
@@ -78,11 +133,9 @@ impl WasmBattle {
         for _ in 0..steps {
             self.battle.step();
         }
-        if matches!(self.viewer, Viewer::Commander { .. }) {
-            if let Some(cmd_id) = self.battle.active_commander_id() {
-                self.viewer = Viewer::Commander { unit_id: cmd_id };
-            }
-        }
+        self.viewer = self
+            .battle
+            .follow_commander(std::mem::take(&mut self.viewer));
         Ok(())
     }
 
@@ -106,84 +159,51 @@ impl WasmBattle {
         serde_json::to_string(&self.battle.snapshot_for_viewer(&self.viewer)).map_err(js_error)
     }
 
-    pub fn impacts_since_json(&self, after_tick: u32) -> Result<String, JsValue> {
-        serde_json::to_string(
-            &self
-                .battle
-                .impacts_since_for_viewer(&self.viewer, after_tick),
-        )
-        .map_err(js_error)
-    }
-
-    pub fn viewer_contacts_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.viewer_contacts(&self.viewer)).map_err(js_error)
-    }
-
-    pub fn objectives_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.objectives_for_viewer(&self.viewer)).map_err(js_error)
-    }
-
-    pub fn groups_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.group_snapshots_for_viewer(&self.viewer))
-            .map_err(js_error)
-    }
-
-    pub fn mounts_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.mounts_for_viewer(&self.viewer)).map_err(js_error)
-    }
-
-    pub fn officer_json(&self) -> Result<Option<String>, JsValue> {
-        match self.battle.officer_snapshot_for_viewer(&self.viewer) {
-            Some(officer) => serde_json::to_string(&officer).map(Some).map_err(js_error),
-            None => Ok(None),
-        }
-    }
-
     pub fn order_log_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(self.battle.order_log()).map_err(js_error)
     }
 
-    pub fn compact_units_bytes(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(self.battle.unit_count() * COMPACT_UNIT_BYTES);
-        self.battle
-            .write_compact_units_for_viewer(&self.viewer, &mut bytes);
-        bytes
-    }
-
-    pub fn unit_inventory_if_changed_json(
+    /// Every viewer-filtered part of one compact publish from a single visibility pass. Impacts
+    /// are those newer than `after_tick`; `inspected_unit_id` adds that unit's inspection.
+    pub fn publish_frame(
         &self,
-        unit_id: u32,
-        last_version: u32,
-    ) -> Result<Option<String>, JsValue> {
-        let Some((version, inventory)) =
-            self.battle
-                .unit_inventory_if_changed_for_viewer(&self.viewer, unit_id, last_version)
-        else {
-            return Ok(None);
+        after_tick: u32,
+        inspected_unit_id: Option<u32>,
+        inspected_inventory_version: u32,
+    ) -> Result<CompactFrame, JsValue> {
+        let frame = self.battle.viewer_frame(&self.viewer);
+        let mut units = Vec::with_capacity(self.battle.unit_count() * COMPACT_UNIT_BYTES);
+        frame.write_compact_units(&mut units);
+        let inspection = match inspected_unit_id {
+            Some(unit_id) => inspection(&frame, unit_id, inspected_inventory_version)?,
+            None => Inspection::default(),
         };
-        let update = UnitInventoryUpdate {
-            unit_id,
-            version,
-            inventory,
-        };
-        serde_json::to_string(&update).map(Some).map_err(js_error)
+        let officer_json = frame
+            .officer()
+            .map(|officer| serde_json::to_string(&officer))
+            .transpose()
+            .map_err(js_error)?;
+        Ok(CompactFrame {
+            units,
+            impacts_json: serde_json::to_string(&frame.impacts_since(after_tick))
+                .map_err(js_error)?,
+            viewer_contacts_json: serde_json::to_string(&frame.viewer_contacts())
+                .map_err(js_error)?,
+            groups_json: serde_json::to_string(&frame.groups()).map_err(js_error)?,
+            objectives_json: serde_json::to_string(&frame.objectives()).map_err(js_error)?,
+            mounts_json: serde_json::to_string(&frame.mounts()).map_err(js_error)?,
+            officer_json,
+            inspection,
+        })
     }
 
-    pub fn unit_contacts_json(&self, unit_id: u32) -> Result<Option<String>, JsValue> {
-        let Some((contacts, morale, weapon, vitals)) = self
-            .battle
-            .unit_inspection_for_viewer(&self.viewer, unit_id)
-        else {
-            return Ok(None);
-        };
-        let update = UnitContactsUpdate {
+    /// The inspected unit's changed inventory and contacts readout, from one visibility pass.
+    pub fn inspect_unit(&self, unit_id: u32, last_version: u32) -> Result<Inspection, JsValue> {
+        inspection(
+            &self.battle.viewer_frame(&self.viewer),
             unit_id,
-            contacts,
-            morale,
-            weapon,
-            vitals,
-        };
-        serde_json::to_string(&update).map(Some).map_err(js_error)
+            last_version,
+        )
     }
 
     pub fn result_json(&self) -> Result<Option<String>, JsValue> {

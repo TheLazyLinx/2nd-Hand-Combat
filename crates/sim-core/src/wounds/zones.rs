@@ -114,7 +114,6 @@ pub(crate) fn condition_loss_range(zone: HitZone, damage: f64, spec: &WoundSpec)
 }
 
 /// Resolves condition loss, discrete `InjuryState`, and bleeding rate for one hit (ADR 0023 §3).
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_trauma(
     zone: HitZone,
     damage: f64,

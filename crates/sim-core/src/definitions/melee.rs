@@ -4,8 +4,7 @@
 //! the legacy `rifle`) can never strike, fix a bayonet, or charge, so legacy battles never create
 //! a melee pairing and their outcomes stay bit-identical.
 
-#[cfg(test)]
-use crate::inventory::ITEM_TEST_BAYONET;
+use crate::const_table::{join, part_total};
 use crate::inventory::{ItemId, ITEM_BAYONET};
 
 /// How a melee weapon is wielded; reach is derived from it and real lengths (ADR 0017 §8).
@@ -145,39 +144,22 @@ const STANDARD_BAYONET_SPEC: BayonetSpec = BayonetSpec {
     shooter_multiplier: 1.05,
 };
 
-/// Provisional test rifle butt stroke (test-map scale).
 #[cfg(test)]
-pub(crate) const TEST_BUTT_STROKE: MeleeSpec = STANDARD_BUTT_STROKE;
-
-#[cfg(test)]
-const TEST_BAYONET_SPEC: BayonetSpec = BayonetSpec {
-    item: ITEM_TEST_BAYONET,
-    melee: MeleeSpec {
-        grip: Grip::TwoHandThrust,
-        strike_seconds: 1.2,
-        damage: 50.0,
-        attack: 1.0,
-        defence: 1.0,
-    },
-    blade_length_mm: 370,
-    overall_length_mm: 500,
-    projection_mm: 370,
-    fix_seconds: 4.0,
-    shooter_multiplier: 1.05,
-};
-
+const TEST_BAYONETS: &[&BayonetSpec] = &super::test_specs::TEST_BAYONETS;
 #[cfg(not(test))]
-const BAYONETS: [&BayonetSpec; 1] = [&STANDARD_BAYONET_SPEC];
-#[cfg(test)]
-const BAYONETS: [&BayonetSpec; 2] = [&STANDARD_BAYONET_SPEC, &TEST_BAYONET_SPEC];
+const TEST_BAYONETS: &[&BayonetSpec] = &[];
+
+/// Every bayonet: the standard one, the 1914 catalog's, then test bayonets.
+const BAYONET_PARTS: &[&[&BayonetSpec]] = &[
+    &[&STANDARD_BAYONET_SPEC],
+    &super::ww1::BAYONETS,
+    TEST_BAYONETS,
+];
+const BAYONETS: [&BayonetSpec; part_total(BAYONET_PARTS)] = join(BAYONET_PARTS);
 
 /// Bayonet specification for an inventory item, if it is a bayonet.
 pub(crate) fn bayonet_spec(item: ItemId) -> Option<&'static BayonetSpec> {
-    BAYONETS
-        .iter()
-        .copied()
-        .chain(super::ww1::BAYONETS.iter().copied())
-        .find(|b| b.item == item)
+    BAYONETS.iter().copied().find(|b| b.item == item)
 }
 
 /// Blade specification for an inventory item, if it is a sabre or sword.

@@ -548,6 +548,7 @@ fn vanilla_standing_plan_moves_squad_with_its_mg_and_plan_b_fires_on_jam() {
         initial_faction: Some(0),
         ammo_rounds: 250,
         assigned_group: Some(10),
+        ranged_in: None,
     });
     assert!(validate_scenario(&sc, true).valid);
     let mut battle = Battle::new(sc).unwrap();
@@ -636,6 +637,7 @@ fn cancel_while_packed_sets_the_mg_up_where_it_stands() {
         initial_faction: Some(0),
         ammo_rounds: 250,
         assigned_group: Some(10),
+        ranged_in: None,
     });
     let mut battle = Battle::new(sc).unwrap();
     for _ in 0..5 {

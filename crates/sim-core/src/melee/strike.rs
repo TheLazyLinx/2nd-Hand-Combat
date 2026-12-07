@@ -3,21 +3,16 @@
 //! Invariant: one battle-RNG draw per strike in unit-index order; landed damage is only queued
 //! into combat's simultaneous damage pass, never applied here.
 
-use crate::{dispersion, types::*, unit::Unit};
+use crate::{aim::FireContext, dispersion, types::*};
 
 /// Resolves one melee strike (ADR 0015 §4): one battle-RNG draw in the per-unit action loop;
 /// landed damage joins the simultaneous damage pass.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn resolve_strike(
-    units: &mut [Unit],
-    i: usize,
-    target_idx: usize,
-    free: bool,
-    rng: &mut u64,
-    tick: u32,
-    hits: &mut Vec<crate::wounds::IncomingHit>,
-    impacts: &mut Vec<ImpactEvent>,
-) {
+pub(crate) fn resolve_strike(ctx: &mut FireContext<'_>, i: usize, target_idx: usize, free: bool) {
+    let units = &mut *ctx.units;
+    let rng = &mut *ctx.rng;
+    let tick = ctx.tick;
+    let hits = &mut *ctx.hits;
+    let impacts = &mut *ctx.impacts;
     let Some(spec) = super::melee_spec(&units[i], tick) else {
         return;
     };

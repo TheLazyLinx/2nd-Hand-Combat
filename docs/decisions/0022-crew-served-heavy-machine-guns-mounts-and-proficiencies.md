@@ -85,7 +85,8 @@ pub enum WeaponProficiency {
 
 - Every round in a heavy MG burst executes sequentially through existing `ballistics::trace_shot` with deterministic RNG and near-miss suppression collection (producing authentic grazing beaten zones and heavy pinning shock across open fields and hedgerows!).
 - Supports both seen enemies inside the traverse arc (automatic) and ordered `AimTarget::BeatenZone` fire lanes (Officer Mode / standing plans), obeying the exact same `aim::safety` known-friendly reticence and `FireCompliance` gate ([ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md)).
-- **Fog of war (`EmplacedWeaponSnapshot`):** Non-omniscient viewers see own-faction mounts and enemy mounts that are directly visible (`map::detectable_t` or crew visible) or recently revealed by muzzle fire; unspotted enemy mounts never leak into `mounts_json` or `Snapshot.emplaced_weapons`.
+  - **Fix (6 December 2026, Sprint G Phase 35):** the muzzle-obstruction check for an ordered beaten zone uses the mount's `muzzle_height`, the height its rounds are traced from (`aim::muzzle_clear_from`). It used the gunner's body posture, so a gun behind a parapet lower than its muzzle refused to fire whenever its gunner lay prone, although its rounds would have cleared.
+- **Fog of war (`EmplacedWeaponSnapshot`):** Non-omniscient viewers see own-faction mounts and enemy mounts that are directly visible (`map::detectable_t` or crew visible) or recently revealed by muzzle fire; unspotted enemy mounts never leak into the compact frame's `mounts_json` or `Snapshot.emplaced_weapons`.
 
 ### 6. Officer Mode integration
 

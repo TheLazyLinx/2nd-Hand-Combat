@@ -9,6 +9,7 @@
     completionOfKind,
     payloadLabel,
     payloadPoint,
+    waitableGroups,
   } from '../../lib/order-plan';
   import type { OrderStep, Scenario, StepCompletion } from '../../lib/types';
   import PlanConditionField from './PlanConditionField.svelte';
@@ -17,13 +18,16 @@
     scenario: Scenario;
     disabled: boolean;
     steps: readonly OrderStep[];
+    /** The squad whose plan this is (for "after another squad's step"). */
+    planGroupId: number | null;
     onCompletion: (index: number, completion: StepCompletion) => void;
     onRemove: (index: number) => void;
   }
 
-  let { scenario, disabled, steps, onCompletion, onRemove }: Props = $props();
+  let { scenario, disabled, steps, planGroupId, onCompletion, onRemove }: Props = $props();
 
   const hasObjectives = $derived(scenario.objectiveZones.length > 0);
+  const canWait = $derived(waitableGroups(scenario, planGroupId).length > 0);
 
   function stepText(step: OrderStep): string {
     const p = payloadPoint(step.payload);
@@ -48,11 +52,17 @@
             onchange={(e) =>
               onCompletion(
                 i,
-                completionOfKind(e.currentTarget.value as StepCompletion['kind'], scenario),
+                completionOfKind(
+                  e.currentTarget.value as StepCompletion['kind'],
+                  scenario,
+                  undefined,
+                  0,
+                  planGroupId,
+                ),
               )}
           >
             {#each COMPLETION_KINDS as k (k.kind)}
-              {#if k.kind !== 'onObjectiveCaptured' || hasObjectives}
+              {#if (k.kind !== 'onObjectiveCaptured' || hasObjectives) && (k.kind !== 'onGroupStepCompleted' || canWait || step.advanceWhen.kind === k.kind)}
                 <option value={k.kind}>{k.label}</option>
               {/if}
             {/each}
@@ -61,7 +71,12 @@
             {scenario}
             {disabled}
             condition={step.advanceWhen}
-            onChange={(v) => onCompletion(i, completionOfKind(step.advanceWhen.kind, scenario, v))}
+            {planGroupId}
+            onChange={(v, stepIndex) =>
+              onCompletion(
+                i,
+                completionOfKind(step.advanceWhen.kind, scenario, v, stepIndex, planGroupId),
+              )}
           />
           <button
             class="plan-remove"

@@ -256,7 +256,7 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   const path = info.outputPath('grouped-v4.json');
   await (await downloaded).saveAs(path);
   const exportedDoc = JSON.parse(await readFile(path, 'utf8'));
-  expect(exportedDoc.schemaVersion).toBe(7);
+  expect(exportedDoc.schemaVersion).toBe(8);
   expect(exportedDoc.scenario.factions[0].doctrine).toEqual({ routePreference: 'protected' });
   expect(exportedDoc.scenario.groups).toEqual([
     { id: 1, name: '1st Platoon', faction: 0, doctrine: { engagementDistance: 4 } },
@@ -332,7 +332,7 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   const path = info.outputPath('v6-authored.json');
   await (await downloaded).saveAs(path);
   const doc = JSON.parse(await readFile(path, 'utf8'));
-  expect(doc.schemaVersion).toBe(7);
+  expect(doc.schemaVersion).toBe(8);
   expect(doc.scenario.factions[0].doctrine).toMatchObject({
     formation: 'line',
     fireDiscipline: 'volley',
@@ -351,4 +351,36 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
     commanderUnitId: 1,
     allowAllSeeingViewer: false,
   });
+});
+
+test('a scenario authored with Officer Mode defaults runs in Skirmish as a Vanilla battle', async ({
+  page,
+}) => {
+  // BUG-1: Skirmish starts All-seeing, which an Officer Mode battle refuses; the run drops the
+  // Officer Mode block, while the setup keeps it for Reset.
+  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  for (const [factionId, col] of [
+    ['0', '10'],
+    ['1', '30'],
+  ] as const) {
+    await page.getByLabel('Faction', { exact: true }).selectOption(factionId);
+    await page.getByLabel('Edit column', { exact: true }).fill(col);
+    await page.getByLabel('Edit row', { exact: true }).fill('10');
+    await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
+  }
+  await page.getByTestId('maker-officer-enabled').check();
+  await expect(page.getByTestId('maker-officer-allow-all-seeing')).not.toBeChecked();
+  await page.getByTestId('maker-officer-commander').selectOption('1');
+
+  await page.getByRole('button', { name: 'Test battle' }).click();
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
+  await page.getByTestId('viewer-select').selectOption('faction:1');
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
+
+  await page.getByTestId('reset-battle').click();
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
 });

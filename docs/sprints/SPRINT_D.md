@@ -231,7 +231,7 @@ Bring Sprint D's morale, stance, close combat, magazines, and realistic scale fr
 
 ## Post-Sprint-D Review Remediation (1 December 2026)
 
-All 14 findings (`H1`–`H4`, `M1`–`M7`, `L1`–`L3`) from `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` and open items #1 & #4 in `Issue and Bug list.md` were validated and remediated (with explicit owner approval on 1 December 2026 for updated `fingerprints.json` baselines, sibling-group inventory visibility, and melee over low 0.9 m walls):
+All 14 findings (`H1`–`H4`, `M1`–`M7`, `L1`–`L3`) from `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` and open items #1 & #4 in `Issue and Bug list.md` (now [docs/reviews/2026-12-01-issue-and-bug-list.md](../reviews/2026-12-01-issue-and-bug-list.md)) were validated and remediated (with explicit owner approval on 1 December 2026 for updated `fingerprints.json` baselines, sibling-group inventory visibility, and melee over low 0.9 m walls):
 
 - [x] **Perception, fog, melee, morale, and routing correctness (`H1`, `H2`, `H3`, `M1`, `M7`, `L1`, `L2`):**
   - `H1`: Far-tier perception sightings now retain `observed_tick` + `fresh`, re-verify LOS/detectability before firing or publishing live snapshots, and never refresh position behind cover between samples.

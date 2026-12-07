@@ -158,16 +158,21 @@ fn single_shot(
         &mut rng,
         &mut near,
     );
-    let mut scratch = Vec::new();
     events::record_shot(
-        units,
-        &spatial,
-        terrain,
+        &mut crate::aim::FireContext {
+            units,
+            spatial: &spatial,
+            terrain,
+            rng: &mut rng,
+            tick: 0,
+            pads,
+            near_misses: &mut near,
+            suppression_scratch: &mut Vec::new(),
+            hits: &mut Vec::new(),
+            impacts: &mut Vec::new(),
+        },
         0,
         &trace,
-        &near,
-        pads.shot,
-        &mut scratch,
     );
     (trace, near)
 }

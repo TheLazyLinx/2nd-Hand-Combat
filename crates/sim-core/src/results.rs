@@ -3,7 +3,8 @@
 //! Invariant: a battle ends when no faction has a living unit (`simultaneous_elimination`), when
 //! no two factions with living units remain hostile (`elimination`), when no two factions with
 //! combat-effective units remain hostile (`rout`, ADR 0014), when one faction secures territorial
-//! objectives (`objective`, ADR 0020), when `time_limit` is met (`timeout`), or when ended
+//! objectives (`objective`, ADR 0020; `objective_held` when a time-limit winner only kept zones
+//! it owned from the start, BAL-4), when `time_limit` is met (`timeout`), or when ended
 //! explicitly by the player (`stopped`).
 //!
 //! Survivors are alive, present, and not surrendered; casualties are killed plus surrendered;
@@ -50,14 +51,6 @@ fn faction_results(scenario: &Scenario, units: &[Unit]) -> Vec<FactionResult> {
         .collect()
 }
 
-/// True when some pair of the given factions is mutually hostile.
-fn hostile_pair(scenario: &Scenario, factions: &[u32]) -> bool {
-    factions
-        .iter()
-        .enumerate()
-        .any(|(i, &a)| factions[i + 1..].iter().any(|&b| scenario.is_hostile(a, b)))
-}
-
 pub(crate) fn evaluate(
     scenario: &Scenario,
     units: &[Unit],
@@ -83,26 +76,34 @@ pub(crate) fn evaluate(
     let elapsed = tick as f64 * crate::definitions::STEP;
     let (reason, explicit_winner) = if surviving_factions.is_empty() {
         (ResultReason::SimultaneousElimination, None)
-    } else if !hostile_pair(scenario, &surviving_factions)
+    } else if !any_hostile_pair(&surviving_factions)
         && surviving_factions
             .iter()
             .any(|f| effective_factions.contains(f))
     {
         (ResultReason::Elimination, None)
-    } else if !hostile_pair(scenario, &effective_factions) {
+    } else if !any_hostile_pair(&effective_factions) {
         (ResultReason::Rout, None)
     } else if let Some(winner) = objectives.immediate_winner() {
         (ResultReason::Objective, Some(winner))
     } else if scenario.time_limit.is_some_and(|limit| elapsed >= limit) {
         if let Some(winner) = objectives.timeout_winner(scenario) {
-            (ResultReason::Objective, Some(winner))
+            let reason = if objectives.held_from_start(winner) {
+                ResultReason::ObjectiveHeld
+            } else {
+                ResultReason::Objective
+            };
+            (reason, Some(winner))
         } else {
             (ResultReason::Timeout, None)
         }
     } else {
         return None;
     };
-    let winner = if reason == ResultReason::Objective {
+    let winner = if matches!(
+        reason,
+        ResultReason::Objective | ResultReason::ObjectiveHeld
+    ) {
         explicit_winner
     } else {
         let deciding = if reason == ResultReason::Rout {

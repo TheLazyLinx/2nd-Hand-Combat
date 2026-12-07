@@ -100,7 +100,9 @@ pub(crate) fn propose(
     match order.payload {
         OrderPayload::CommanderMove { destination, route } => {
             let goal = order.resolved_point.unwrap_or(destination);
-            let decision = if me.nav.position.distance(goal) <= 0.6 {
+            let decision = if me.nav.position.distance(goal)
+                <= crate::definitions::TUNING.orders.commander_arrive_m
+            {
                 idle_hold(ctx)
             } else {
                 move_with_route(ctx, Behavior::Searching, goal, None, route)
@@ -117,7 +119,9 @@ pub(crate) fn propose(
                     disobedience: None,
                 };
             };
-            let decision = if me.nav.position.distance(goal) <= 1.2 {
+            let decision = if me.nav.position.distance(goal)
+                <= crate::definitions::TUNING.orders.follow_arrive_m
+            {
                 idle_hold(ctx)
             } else {
                 Decision::move_to(Behavior::Searching, goal, None, me.nav.patrol_index, None)
@@ -136,7 +140,11 @@ pub(crate) fn propose(
                 };
             }
             let goal = order.resolved_point.unwrap_or(destination);
-            let arrive_tol = if order.is_group_leader { 1.2 } else { 2.0 };
+            let arrive_tol = if order.is_group_leader {
+                crate::definitions::TUNING.orders.advance_leader_arrive_m
+            } else {
+                crate::definitions::TUNING.orders.advance_member_arrive_m
+            };
             let decision = if me.nav.position.distance(goal) <= arrive_tol {
                 idle_hold(ctx)
             } else {
@@ -176,7 +184,9 @@ pub(crate) fn propose(
                         disobedience: None,
                     };
                 }
-                if me.nav.position.distance(target) > 1.5 {
+                if me.nav.position.distance(target)
+                    > crate::definitions::TUNING.orders.hold_return_m
+                {
                     let beh = if ctx.threat.is_some() {
                         Behavior::Advancing
                     } else {
@@ -213,8 +223,10 @@ pub(crate) fn propose(
                 .threats
                 .iter()
                 .filter(|t| {
-                    t.position.distance(target_point) <= 25.0
-                        || t.position.distance(me.nav.position) <= 15.0
+                    t.position.distance(target_point)
+                        <= crate::definitions::TUNING.orders.charge_target_near_point_m
+                        || t.position.distance(me.nav.position)
+                            <= crate::definitions::TUNING.orders.charge_target_near_self_m
                 })
                 .min_by(|a, b| {
                     a.position
@@ -223,7 +235,9 @@ pub(crate) fn propose(
                 })
                 .map(|t| t.position)
                 .unwrap_or_else(|| order.resolved_point.unwrap_or(target_point));
-            let decision = if me.nav.position.distance(target) <= 1.2 {
+            let decision = if me.nav.position.distance(target)
+                <= crate::definitions::TUNING.orders.charge_arrive_m
+            {
                 idle_hold(ctx)
             } else {
                 Decision::move_to(Behavior::Charging, target, None, me.nav.patrol_index, None)
@@ -235,7 +249,9 @@ pub(crate) fn propose(
         }
         OrderPayload::FallBackRally { destination } => {
             let goal = order.resolved_point.unwrap_or(destination);
-            let decision = if me.nav.position.distance(goal) <= 2.0 {
+            let decision = if me.nav.position.distance(goal)
+                <= crate::definitions::TUNING.orders.rally_arrive_m
+            {
                 idle_hold(ctx)
             } else {
                 move_with_route(
@@ -283,8 +299,8 @@ fn idle_hold(ctx: &DecisionContext<'_>) -> Decision {
 fn local_rear_fallback(ctx: &DecisionContext<'_>) -> Decision {
     let me = ctx.input.unit;
     let dx = match ctx.patrol_direction {
-        PatrolDirection::Forward => -12.0,
-        PatrolDirection::Reverse => 12.0,
+        PatrolDirection::Forward => -crate::definitions::TUNING.orders.rear_fallback_offset_m,
+        PatrolDirection::Reverse => crate::definitions::TUNING.orders.rear_fallback_offset_m,
     };
     let raw = Point {
         x: (me.nav.position.x + dx).clamp(1.0, (ctx.terrain.map.width as f64 - 1.0).max(1.0)),

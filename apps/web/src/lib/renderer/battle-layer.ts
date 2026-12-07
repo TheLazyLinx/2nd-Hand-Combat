@@ -1,6 +1,7 @@
 /**
  * Battle presentation layer: texture-batched unit sprites, batched HP/selection overlay,
- * engagement range indicator, interpolation, and camera viewport culling; composes the tactical,
+ * engagement range indicator, interpolation, and camera viewport culling (per-soldier state from
+ * `unit-state.ts`); composes the tactical,
  * officer, contacts and impact-effects (`effects-layer.ts`) layers.
  *
  * Invariant: consumes snapshots (`Snapshot` or `CompactSnapshotView`) read-only; never changes state.
@@ -11,20 +12,14 @@ import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
 import { resolveUnitDoctrineLocal } from '../doctrine';
 import type { RouteStop } from '../order-plan';
 import { factionColor, resolvedHeldWeaponRange, unitDefinition } from '../factions';
-import type {
-  Behavior,
-  Catalog,
-  MoraleStateKind,
-  Point,
-  Scenario,
-  ScenarioAnalysis,
-} from '../types';
+import type { Catalog, Point, Scenario, ScenarioAnalysis } from '../types';
 import { ContactsLayer } from './contacts-layer';
 import { ImpactEffectsLayer } from './effects-layer';
 import type { MapView } from './map-view';
 import { OfficerLayer } from './officer-layer';
 import { TacticalLayer } from './tactical-layer';
 import { UnitTextureCache, type UnitRole } from './unit-textures';
+import { readUnitState, unitRoleSets } from './unit-state';
 import { drawUnitStatus, syncUnitVisibility, type UnitView } from './unit-view';
 
 const DEAD_COLOR = 0x777368;
@@ -168,89 +163,22 @@ export class BattleLayer {
     const officer = snapshot?.officer ?? null;
     this.activeCommanderId = officer?.activeCommanderId ?? null;
     const snapshotGroups = snapshot?.groups ?? [];
-    const parentGroupIds = new Set<number>();
-    for (const g of scenario.groups) {
-      if (g.parent !== undefined) parentGroupIds.add(g.parent);
-    }
-    const commanderIds = new Set<number>();
-    const leaderIds = new Set<number>();
-    if (this.activeCommanderId !== null) commanderIds.add(this.activeCommanderId);
-    if (snapshotGroups.length > 0) {
-      for (const g of snapshotGroups) {
-        if (g.leaderId === null) continue;
-        if (parentGroupIds.has(g.groupId)) commanderIds.add(g.leaderId);
-        else leaderIds.add(g.leaderId);
-      }
-    } else {
-      for (const g of scenario.groups) {
-        if (g.leader === undefined) continue;
-        if (parentGroupIds.has(g.id)) commanderIds.add(g.leader);
-        else leaderIds.add(g.leader);
-      }
-    }
+    const { commanderIds, leaderIds } = unitRoleSets(
+      scenario,
+      snapshotGroups,
+      this.activeCommanderId,
+    );
     const newTick = snapshot !== null && snapshot.tick !== this.snapshotTick;
     const now = performance.now();
     const allocateLabels = scenario.units.length <= MAX_ALL_UNIT_LABELS;
     const showLabels = allocateLabels && this.mapView.scene.scale.x >= 8;
 
     for (const placement of scenario.units) {
-      let hasState = false;
-      let stateX = placement.position.x;
-      let stateY = placement.position.y;
-      let stateHp = 0;
-      let stateDead = false;
-      let stateIncapacitated = false;
-      let stateLightlyWounded = false;
-      let stateBleeding = false;
-      let stateSurrendered = false;
-      let stateProne = false;
-      let stateKneeling = false;
-      let stateMorale: MoraleStateKind | null = null;
-      let stateBehavior: Behavior | null = null;
-
-      if (compact) {
-        const idx = compact.indexOf(placement.id);
-        if (idx !== undefined) {
-          const behavior = compact.behavior(idx);
-          const injury = compact.injuryState(idx);
-          // Fled soldiers have left the battlefield and are no longer drawn.
-          hasState = behavior !== 'fled';
-          stateX = compact.x(idx);
-          stateY = compact.y(idx);
-          stateHp = compact.hp(idx);
-          stateDead = behavior === 'dead';
-          stateIncapacitated = behavior === 'incapacitated';
-          stateLightlyWounded = !stateDead && !stateIncapacitated && injury === 'lightlyWounded';
-          stateBleeding = !stateDead && compact.bleeding(idx);
-          stateSurrendered = behavior === 'surrendered';
-          stateProne = !stateDead && !stateIncapacitated && compact.prone(idx);
-          stateKneeling = !stateDead && !stateIncapacitated && compact.kneeling(idx);
-          stateMorale = compact.moraleState(idx);
-          stateBehavior = behavior;
-        }
-      } else if (snapshots) {
-        const st = snapshots.get(placement.id);
-        if (st) {
-          hasState = st.behavior !== 'fled';
-          stateX = st.position.x;
-          stateY = st.position.y;
-          stateHp = st.hp;
-          stateDead = st.behavior === 'dead';
-          stateIncapacitated = st.behavior === 'incapacitated';
-          stateLightlyWounded =
-            !stateDead && !stateIncapacitated && st.vitals?.injury === 'lightlyWounded';
-          stateBleeding = !stateDead && (st.vitals?.bleeding ?? false);
-          stateSurrendered = st.behavior === 'surrendered';
-          stateProne = !stateDead && !stateIncapacitated && st.morale?.stance === 'prone';
-          stateKneeling = !stateDead && !stateIncapacitated && st.morale?.stance === 'kneeling';
-          stateMorale = st.morale?.state ?? null;
-          stateBehavior = st.behavior;
-        }
-      }
-
+      const state = readUnitState(placement, compact, snapshots);
+      const { hasState, x: stateX, y: stateY } = state;
       const hiddenByFog = snapshot !== null && !hasState;
       const baseColor = factionColor(scenario.factions, placement.faction);
-      const textureColor = stateDead ? DEAD_COLOR : stateIncapacitated ? WIA_COLOR : baseColor;
+      const textureColor = state.dead ? DEAD_COLOR : state.incapacitated ? WIA_COLOR : baseColor;
       const role: UnitRole =
         commanderIds.has(placement.id) || placement.definitionId.includes('officer')
           ? 'commander'
@@ -274,23 +202,12 @@ export class BattleLayer {
           label,
           from: { x: stateX, y: stateY },
           target: { x: stateX, y: stateY },
-          x: stateX,
-          y: stateY,
           started: now,
           textureKey,
           role,
-          hp: stateHp,
+          // Every UnitState field, including the current x and y.
+          ...state,
           maxHp: unitMaxHp,
-          hasState,
-          dead: stateDead,
-          incapacitated: stateIncapacitated,
-          lightlyWounded: stateLightlyWounded,
-          bleeding: stateBleeding,
-          surrendered: stateSurrendered,
-          prone: stateProne,
-          kneeling: stateKneeling,
-          moraleState: stateMorale,
-          behavior: stateBehavior,
           hiddenByFog,
           visible: !hiddenByFog,
         };
@@ -304,10 +221,10 @@ export class BattleLayer {
         view.sprite.texture = this.unitTextures.get(textureColor, role);
       }
       view.role = role;
-      view.sprite.alpha = stateSurrendered ? 0.65 : stateIncapacitated ? 0.72 : 1;
-      if (stateIncapacitated) {
+      view.sprite.alpha = state.surrendered ? 0.65 : state.incapacitated ? 0.72 : 1;
+      if (state.incapacitated) {
         view.sprite.scale.set(0.011, 0.0065);
-      } else if (stateProne) {
+      } else if (state.prone) {
         view.sprite.scale.set(0.011, 0.007);
       } else {
         view.sprite.scale.set(0.01, 0.01);
@@ -334,18 +251,18 @@ export class BattleLayer {
         view.target.y = stateY;
         view.started = now;
       }
-      view.hp = stateHp;
+      view.hp = state.hp;
       view.maxHp = unitMaxHp;
       view.hasState = hasState;
-      view.dead = stateDead;
-      view.incapacitated = stateIncapacitated;
-      view.lightlyWounded = stateLightlyWounded;
-      view.bleeding = stateBleeding;
-      view.surrendered = stateSurrendered;
-      view.prone = stateProne;
-      view.kneeling = stateKneeling;
-      view.moraleState = stateMorale;
-      view.behavior = stateBehavior;
+      view.dead = state.dead;
+      view.incapacitated = state.incapacitated;
+      view.lightlyWounded = state.lightlyWounded;
+      view.bleeding = state.bleeding;
+      view.surrendered = state.surrendered;
+      view.prone = state.prone;
+      view.kneeling = state.kneeling;
+      view.moraleState = state.moraleState;
+      view.behavior = state.behavior;
       view.hiddenByFog = hiddenByFog;
       syncUnitVisibility(view, this.mapView, showLabels, this.selectedId);
     }

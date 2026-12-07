@@ -1,16 +1,24 @@
 mod doctrine;
+mod doctrine_options;
+mod doctrine_provenance;
 mod inventory;
 mod map;
 mod mounts;
 mod orders;
+mod outcome;
 mod scenario;
 mod snapshot;
+#[cfg(feature = "ts-export")]
+mod ts_constants;
 
 pub use doctrine::*;
+pub use doctrine_options::*;
+pub use doctrine_provenance::*;
 pub use inventory::*;
 pub use map::*;
 pub use mounts::*;
 pub use orders::*;
+pub use outcome::*;
 pub use scenario::*;
 pub use snapshot::*;
 
@@ -62,11 +70,15 @@ pub fn export_typescript_types() -> String {
         out.push_str(decl);
         out.push('\n');
     }
+    out.push('\n');
+    out.push_str(&ts_constants::typescript_constants());
     out
 }
 
 #[cfg(all(test, feature = "ts-export"))]
 mod ts_export_tests;
 
+#[cfg(test)]
+mod doctrine_tests;
 #[cfg(test)]
 mod schema_tests;

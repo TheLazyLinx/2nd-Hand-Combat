@@ -7,7 +7,8 @@
 //! unit gains no threat memory and learns nothing about the shooter's position.
 
 use crate::{
-    ballistics::{self, NearMiss, ShotTrace},
+    aim::FireContext,
+    ballistics::{self, ShotTrace},
     consumables, map,
     spatial::SpatialGrid,
     terrain::Terrain,
@@ -24,17 +25,11 @@ pub(crate) struct SuppressionPads {
 
 /// Records near-miss and nearby-impact suppression for one traced shot. Each unit receives the
 /// larger of its near-miss and impact contributions for this round (never both).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn record_shot(
-    units: &mut [Unit],
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
-    shooter_idx: usize,
-    trace: &ShotTrace,
-    near: &[NearMiss],
-    pad: f64,
-    scratch: &mut Vec<(usize, f64)>,
-) {
+pub(crate) fn record_shot(ctx: &mut FireContext<'_>, shooter_idx: usize, trace: &ShotTrace) {
+    let units = &mut *ctx.units;
+    let (spatial, terrain, pad) = (ctx.spatial, ctx.terrain, ctx.pads.shot);
+    let near = &*ctx.near_misses;
+    let scratch = &mut *ctx.suppression_scratch;
     scratch.clear();
     for nm in near {
         let Some(m) = units[nm.unit_idx].morale.as_ref() else {

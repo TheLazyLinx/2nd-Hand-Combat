@@ -162,6 +162,15 @@ pub enum StepCompletion {
     OnObjectiveCaptured {
         objective_id: u32,
     },
+    /// Word has reached this squad that friendly group `group_id` completed main-plan step
+    /// `step_index` (0-based) of the plan it is following. The report travels with the
+    /// commander-report delay (voice or runner), never at once (ADR 0024 §2a).
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    OnGroupStepCompleted {
+        group_id: u32,
+        step_index: u32,
+    },
 }
 
 /// One sequential step inside an `OrderPlan` or `ContingencyBranch` (ADR 0024 §2).
@@ -208,6 +217,14 @@ pub enum ContingencyTrigger {
         percent: f64,
     },
     HeavyMgJammedOrLost,
+    /// As `StepCompletion::OnGroupStepCompleted`: fires once word arrives that friendly group
+    /// `group_id` completed main-plan step `step_index` (ADR 0024 §2a).
+    #[serde(rename_all = "camelCase")]
+    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
+    GroupStepCompleted {
+        group_id: u32,
+        step_index: u32,
+    },
 }
 
 /// One fallback branch (Plan B / Plan C) evaluated in order and activated once (ADR 0024 §3).
@@ -338,6 +355,19 @@ pub struct ContingencyEvent {
     pub tick: u32,
     pub group_id: u32,
     pub label: String,
+}
+
+/// A squad's report that it completed a main-plan step, sent to one squad waiting on it
+/// (ADR 0024 §2a). Native only for now: `Battle::recent_step_reports` (tests, `report1914`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepReport {
+    /// Tick the reporting group completed the step.
+    pub completed_tick: u32,
+    pub from_group_id: u32,
+    pub step_index: u32,
+    pub to_group_id: u32,
+    /// Tick the word reaches the waiting group's acting leader.
+    pub deliver_tick: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

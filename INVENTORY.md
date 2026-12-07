@@ -45,6 +45,20 @@ Following Sprint D Phase 19 and Sprint E Phase 21a, baseline `infantry` and `rif
 
 At 100 m behind a 0.9 m partial-cover obstacle, these values meaningfully reduce hit rate while producing obstacle impacts on the wall, preserving discrimination across all 7 statistical checks in the standard doctrine suite.
 
+### Aiming time (Sprint G, ADR 0026)
+
+A soldier whose unit definition carries an aim skill (`UnitSpec.aim`; every 1914 soldier, French and German alike) replaces the fixed `marksmanship_moa` with a shooter spread that depends on aiming time ([ADR 0026](docs/decisions/0026-aiming-time-fire-tempo-and-command-paced-volleys.md)). Each shot cycles the action, lines up the sight on the target, then aims. The longer he aims, the tighter the spread: `floor + (snap − floor) · exp(−t / tau)`, where the floor is the larger of the soldier's training floor and the weapon's sight floor. His `fireTempo` doctrine sets how long he aims, and `tempoLatitude` how far he may adapt it to range. Units without an aim skill (the standard infantry) keep the fixed `marksmanship_moa`. Weapon and mechanical dispersion (`dispersion_moa`) still combine in quadrature as above.
+
+| Field | Where | 1914 value | Meaning |
+| --- | --- | ---: | --- |
+| `line_up_factor` | weapon (`lineUpFactor`) | Lebel 0.85, Gewehr 98 1.0, M1892 and C96 0.7 | Multiplies the soldier's line-up time: how quickly the weapon comes onto a target. |
+| `sight_floor_moa` | weapon (`sightFloorMoa`) | Lebel and Gewehr 98 10, M1892 and C96 30 | Best shooter spread the sights allow (50%-circle diameter). |
+| `line_up_new_s` / `line_up_per_100m_s` | aim skill (`lineUpNewS`, `lineUpPer100mS`) | 1.0 s / 1.0 s | Rough sight picture on a new target at 100 m, plus this per further 100 m (nearer targets take less, down to half). |
+| `line_up_follow_s` | aim skill (`lineUpFollowS`) | 0.2 s | Line-up for a follow-up shot on the same target. |
+| `snap_moa` / `floor_moa` / `tau_s` | aim skill (`snapMoa`, `floorMoa`, `tauS`) | 60 MOA / 10 MOA / 1.5 s | Spread with no aiming time, the training floor, and the aiming time constant. |
+
+Every value is provisional (calibrated in Sprint G Phase 42 against the owner's rifle-duel bands). Both service rifles keep the same 4 MOA mechanical dispersion: the Lebel's handicap is its slower bolt and tube reload, and its edge is a quicker line-up. The catalog sends the weapon fields on each `WeaponDefinition`, and the soldier's skill as `aim` on each unit definition (`AimSkillDefinition`, `null` without one).
+
 When rifle ammunition is empty, the soldier withdraws by default; Continue is the alternative doctrine. Stalemates resolve through the battle time limit.
 
 ## Medical doctrine
@@ -53,7 +67,7 @@ Medical policies are Never, Out of contact (default), and Low HP. The health thr
 
 ## Persistence and boundaries
 
-Scenario schema version 7 stores faction definitions, recursive `groups`, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, territorial `objectiveZones`, optional `officerMode` setup defaults, optional heavy MG `emplacedWeapons`, per-unit MG `proficiencies` and starting condition, group standing plans, and partial faction/group/unit doctrine overrides (including `fireWhileMoving`, `mission`, `chargeDistance`, `bayonet`, `maxShootersPerTarget`, `formation`, `formationSpacing`, `formationOverCover`, `fireDiscipline`, `initiative`, `deploymentInertia`, and `fireAtSuspected`). Version 1–6 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 7. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
+Scenario schema version 8 stores faction definitions, recursive `groups`, optional named scenario loadouts and per-unit loadout overrides composed from game-wide catalog items, nullable `timeLimit`, territorial `objectiveZones`, optional `officerMode` setup defaults, optional heavy MG `emplacedWeapons` (with `rangedIn` from version 8), per-unit MG `proficiencies` and starting condition, group standing plans, and partial faction/group/unit doctrine overrides (including `fireWhileMoving`, `mission`, `chargeDistance`, `bayonet`, `maxShootersPerTarget`, `formation`, `formationSpacing`, `formationOverCover`, `fireDiscipline`, `initiative`, `deploymentInertia`, `fireAtSuspected`, and from version 8 `fireTempo` and `tempoLatitude`). Version 1–7 documents normalize in memory using defaults from the Rust catalog; loading does not automatically rewrite records or bump the IndexedDB schema. Save, rename, duplicate, and export produce version 8. Old documents omit custom loadouts and receive the unit type's default loadout. Reset restores the full starting battle state.
 
 ### August 1914 catalog
 

@@ -16,15 +16,11 @@
 use crate::{
     definitions::{UnitSpec, TUNING},
     map,
-    spatial::SpatialGrid,
-    terrain::Terrain,
     types::is_hostile,
     types::Point,
     unit::Unit,
+    world::WorldView,
 };
-
-#[cfg(test)]
-use crate::{terrain::TerrainCache, types::ArenaMap};
 
 /// One enemy sighting held by an observer.
 ///
@@ -84,13 +80,11 @@ impl SightMarks {
     }
 }
 
-/// Whether the pre-movement pass on `tick` checks far pairs fresh for observer `id`.
-/// Uses a multiplier coprime to `sight_far_refresh_ticks` (10) so consecutive unit IDs
-/// assigned per faction interleave fairly across the refresh window instead of clustering.
+/// Whether the pre-movement pass on `tick` checks far pairs fresh for observer `id`, on the shared
+/// per-unit phase (`schedule::due`) so consecutive unit IDs interleave across the refresh window.
 #[inline]
 pub(crate) fn far_sample_due(id: u32, tick: u32) -> bool {
-    tick.wrapping_add(id.wrapping_mul(7))
-        .is_multiple_of(TUNING.sight_far_refresh_ticks)
+    crate::schedule::due(id, tick, TUNING.sight_far_refresh_ticks)
 }
 
 #[inline]
@@ -111,18 +105,16 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
 /// Sight of hostile `j` at `target_pos` by observer `me`. `held` is `Some(previous_sighting)`
 /// when the pass does not sample far pairs fresh; held far sightings retain their earlier sampled
 /// position, posture, and tick instead of disclosing live movement between samples.
-#[allow(clippy::too_many_arguments)]
 #[inline]
 fn sight(
+    world: WorldView<'_>,
     me: &Unit,
-    units: &[Unit],
-    terrain: Terrain<'_>,
     j: usize,
     target_pos: Point,
-    tick: u32,
     revealed: bool,
     held: Option<Option<Sighting>>,
 ) -> Option<Sighting> {
+    let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let target = &units[j];
     // Per-target budget: exactly `range` for conspicuity 1.0 (legacy-identical).
     let r = me.def.spotting_range * target.def.conspicuity;
@@ -172,18 +164,15 @@ fn sight(
 
 /// Full observation pass for one observer. `previous` is the observer's last sight list, held
 /// for far pairs unless `sample` is set (fresh checks for every pair).
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn observe_all_with_grid(
-    units: &[Unit],
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
+    world: WorldView<'_>,
     index: usize,
-    tick: u32,
     previous: &[Sighting],
     sample: bool,
     marks: &mut SightMarks,
     out: &mut Vec<Sighting>,
 ) {
+    let (units, spatial, tick) = (world.units, world.spatial, world.tick);
     out.clear();
     let me = &units[index];
     if !me.can_act() {
@@ -201,12 +190,10 @@ pub(crate) fn observe_all_with_grid(
         let j = entry.index();
         let held = (!sample).then(|| marks.get(j));
         if let Some(s) = sight(
+            world,
             me,
-            units,
-            terrain,
             j,
             entry.position,
-            tick,
             tick < entry.revealed_until,
             held,
         ) {
@@ -218,17 +205,14 @@ pub(crate) fn observe_all_with_grid(
 
 /// Refreshes observations after movement by reusing pre-movement results for stationary pairs
 /// and far pairs, and querying the updated `SpatialGrid` for moved units within spotting range.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn refresh_post_movement(
-    units: &[Unit],
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
-    tick: u32,
+    world: WorldView<'_>,
     pre: &[Vec<Sighting>],
     moved: &[bool],
     marks: &mut SightMarks,
     post: &mut [Vec<Sighting>],
 ) {
+    let (units, spatial, tick) = (world.units, world.spatial, world.tick);
     if !moved.iter().any(|&m| m) {
         for (i, (dst, src)) in post.iter_mut().zip(pre).enumerate() {
             dst.clear();
@@ -246,17 +230,7 @@ pub(crate) fn refresh_post_movement(
             continue;
         }
         if moved[i] {
-            observe_all_with_grid(
-                units,
-                spatial,
-                terrain,
-                i,
-                tick,
-                &pre[i],
-                false,
-                marks,
-                &mut post[i],
-            );
+            observe_all_with_grid(world, i, &pre[i], false, marks, &mut post[i]);
             continue;
         }
         let dst = &mut post[i];
@@ -276,12 +250,10 @@ pub(crate) fn refresh_post_movement(
                 return;
             }
             if let Some(s) = sight(
+                world,
                 u,
-                units,
-                terrain,
                 j,
                 entry.position,
-                tick,
                 tick < entry.revealed_until,
                 Some(marks.get(j)),
             ) {
@@ -296,35 +268,15 @@ pub(crate) fn refresh_post_movement(
 }
 
 #[cfg(test)]
-pub(crate) fn observe_all(units: &[Unit], map: &ArenaMap, index: usize, tick: u32) -> Vec<usize> {
-    let cache = TerrainCache::without_neighbors(map);
-    let mut spatial = SpatialGrid::new(map.width, map.height);
-    spatial.rebuild(units);
-    let mut out = Vec::new();
-    // A sampled pass: every pair is checked fresh (a full pairwise scan).
-    observe_all_with_grid(
-        units,
-        &spatial,
-        cache.view(map),
-        index,
-        tick,
-        &[],
-        true,
-        &mut SightMarks::default(),
-        &mut out,
-    );
-    out.into_iter().map(|s| s.index).collect()
-}
-
+#[path = "perception_test_support.rs"]
+mod test_support;
 #[cfg(test)]
-pub(crate) fn observe(units: &[Unit], map: &ArenaMap, index: usize, tick: u32) -> Option<usize> {
-    observe_all(units, map, index, tick).first().copied()
-}
+pub(crate) use test_support::*;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{definitions::catalog, types::*};
+    use crate::{definitions::catalog, spatial::SpatialGrid, terrain::TerrainCache, types::*};
 
     fn make_unit(id: u32, faction: u32, x: f64, y: f64) -> Unit {
         Unit::new(UnitPlacement {
@@ -370,11 +322,13 @@ mod tests {
         let mut pre = vec![Vec::new(); units.len()];
         for (i, slot) in pre.iter_mut().enumerate() {
             observe_all_with_grid(
-                &units,
-                &spatial,
-                terrain,
+                WorldView {
+                    units: &units,
+                    spatial: &spatial,
+                    terrain,
+                    tick,
+                },
                 i,
-                tick,
                 &[],
                 true,
                 &mut SightMarks::default(),
@@ -392,17 +346,28 @@ mod tests {
         let mut post = vec![Vec::new(); units.len()];
         let mut marks = SightMarks::default();
         refresh_post_movement(
-            &units, &spatial, terrain, tick, &pre, &moved, &mut marks, &mut post,
+            WorldView {
+                units: &units,
+                spatial: &spatial,
+                terrain,
+                tick,
+            },
+            &pre,
+            &moved,
+            &mut marks,
+            &mut post,
         );
 
         for (i, got) in post.iter().enumerate() {
             let mut expected = Vec::new();
             observe_all_with_grid(
-                &units,
-                &spatial,
-                terrain,
+                WorldView {
+                    units: &units,
+                    spatial: &spatial,
+                    terrain,
+                    tick,
+                },
                 i,
-                tick,
                 &[],
                 true,
                 &mut SightMarks::default(),
@@ -448,11 +413,13 @@ mod tests {
         let mut out = Vec::new();
         let mut marks = SightMarks::default();
         observe_all_with_grid(
-            units,
-            &spatial,
-            cache.view(map),
+            WorldView {
+                units,
+                spatial: &spatial,
+                terrain: cache.view(map),
+                tick: 5,
+            },
             0,
-            5,
             previous,
             sample,
             &mut marks,

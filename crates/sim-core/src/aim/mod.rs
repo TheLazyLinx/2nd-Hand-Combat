@@ -9,26 +9,34 @@
 //!   fire commits.
 
 pub(crate) mod hold_fire;
+mod round;
 mod safety;
+pub(crate) mod timing;
+
+pub(crate) use round::FireContext;
 
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+#[path = "spread_tests.rs"]
+mod spread_tests;
+
 pub(crate) use safety::{
-    assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, FireCompliance, FriendlySafety,
-    WithholdReason, BEATEN_ZONE_AIM_HEIGHT_M,
+    assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, muzzle_clear_from,
+    FireCompliance, FriendlySafety, WithholdReason, BEATEN_ZONE_AIM_HEIGHT_M,
 };
 
 use crate::{
-    ballistics::{self, NearMiss, ShotParams},
+    ballistics::{self, ShotParams},
     definitions::{WeaponSpec, REVEAL_TICKS, STEP, TUNING},
-    dispersion, map,
-    morale::{self, events::SuppressionPads},
+    dispersion, map, morale,
     perception::Sighting,
     spatial::SpatialGrid,
     terrain::Terrain,
     types::*,
     unit::Unit,
+    world::WorldView,
 };
 use std::f64::consts::PI;
 
@@ -50,8 +58,13 @@ pub(crate) enum BeatenZoneSource {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AimTarget {
-    /// Existing direct aimed fire at a currently observed hostile unit.
-    Unit { target_idx: usize, aim_height: f64 },
+    /// Direct aimed fire at a currently observed hostile unit; `exposed` is the open share of its
+    /// body samples (ADR 0026 line-up and aim).
+    Unit {
+        target_idx: usize,
+        aim_height: f64,
+        exposed: f64,
+    },
     /// Area/ground/hedgerow fire swept across a world-space disk.
     BeatenZone {
         center: Point,
@@ -79,19 +92,8 @@ pub(crate) struct FireRequest {
     /// True when firing under leaderless/out-of-voice `Initiative::Low` degraded self-defence
     /// (ADR 0018 §4): applies `LOW_INIT_COOLDOWN_MULTIPLIER` (1.5x).
     pub degraded_self_defense: bool,
-}
-
-pub(crate) struct FireContext<'a> {
-    pub units: &'a mut [Unit],
-    pub spatial: &'a SpatialGrid,
-    pub terrain: Terrain<'a>,
-    pub rng: &'a mut u64,
-    pub tick: u32,
-    pub pads: SuppressionPads,
-    pub near_misses: &'a mut Vec<NearMiss>,
-    pub suppression_scratch: &'a mut Vec<(usize, f64)>,
-    pub hits: &'a mut Vec<crate::wounds::IncomingHit>,
-    pub impacts: &'a mut Vec<ImpactEvent>,
+    /// Seconds aimed (ADR 0026 §1); `None` for an unaimed shot (legacy soldiers, point-blank).
+    pub aim_seconds: Option<f64>,
 }
 
 /// Chooses a fire target for a weapon-ready soldier: explicit beaten-zone order first, then
@@ -163,33 +165,32 @@ pub(crate) fn select_fire_with_compliance(
 fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Option<AimTarget> {
     let u = ctx.unit;
     let limit = u.doctrine.max_shooters_per_target;
+    // A soldier already lining up or aiming on a unit stays on it while he can still shoot it
+    // (ADR 0026 §1), rather than restarting as friends' fire shifts the spread. Men who saw the
+    // enemy on the same tick all chose the nearest man, so while still lining up he gives way to
+    // friends ahead of him (lower ID) who already fill `maxShootersPerTarget` on it.
+    if let Some(timing::AimKey::Unit(id)) = u.combat.aim.target {
+        if let Some((s, kept)) = ctx
+            .observed
+            .iter()
+            .find(|s| ctx.units[s.index].placement.id == id)
+            .and_then(|&s| Some((s, direct_candidate(ctx, s, max_range)?)))
+        {
+            let lining_up = ctx.tick < u.combat.aim.aim_from_tick;
+            if !lining_up || limit == 0 || friends_on(ctx, s.index, Ahead::Only) < limit {
+                return Some(kept);
+            }
+        }
+    }
     let mut saturated: Option<AimTarget> = None;
     for &s in ctx.observed {
         let j = s.index;
-        let target = &ctx.units[j];
         if u.nav.position.distance(s.position) > max_range {
             // `ctx.observed` is sorted by ascending observed distance (then unit ID).
             break;
         }
-        let revealed = ctx.tick < target.combat.revealed_until;
-        // A stale sighting must also be in range live. Its live detectability is checked below:
-        // `shot_aim_height_t` applies exactly `detectable_t` (range, sight line, spotting cost).
-        if !s.fresh && u.nav.position.distance(target.nav.position) > max_range {
-            continue;
-        }
-        if let Some(aim_height) = map::shot_aim_height_t(
-            ctx.terrain,
-            u.nav.position,
-            target.nav.position,
-            u.def,
-            target.def,
-            revealed,
-        ) {
-            let candidate = AimTarget::Unit {
-                target_idx: j,
-                aim_height,
-            };
-            if limit == 0 || shooters_on(ctx, j) < limit {
+        if let Some(candidate) = direct_candidate(ctx, s, max_range) {
+            if limit == 0 || friends_on(ctx, j, Ahead::Any) < limit {
                 return Some(candidate);
             }
             saturated.get_or_insert(candidate);
@@ -198,9 +199,46 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Option<AimTarge
     saturated
 }
 
-/// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, read
-/// from friendly state before this tick's fire (simultaneous resolution is kept).
-fn shooters_on(ctx: &AimContext<'_>, j: usize) -> u32 {
+/// `s` as a direct target if the shooter can shoot it now.
+fn direct_candidate(ctx: &AimContext<'_>, s: Sighting, max_range: f64) -> Option<AimTarget> {
+    let u = ctx.unit;
+    let target = &ctx.units[s.index];
+    if u.nav.position.distance(s.position) > max_range {
+        return None;
+    }
+    let revealed = ctx.tick < target.combat.revealed_until;
+    // A stale sighting must also be in range live. Its live detectability is checked below:
+    // `shot_aim_t` applies exactly `detectable_t` (range, sight line, spotting cost).
+    if !s.fresh && u.nav.position.distance(target.nav.position) > max_range {
+        return None;
+    }
+    let (aim_height, exposed) = map::shot_aim_t(
+        ctx.terrain,
+        u.nav.position,
+        target.nav.position,
+        u.def,
+        target.def,
+        revealed,
+    )?;
+    Some(AimTarget::Unit {
+        target_idx: s.index,
+        aim_height,
+        exposed,
+    })
+}
+
+/// Which friends `friends_on` counts: all of them, or only those ahead of the shooter (lower ID).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ahead {
+    Any,
+    Only,
+}
+
+/// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, or who
+/// are lining up or aiming at it now (ADR 0026: a man commits to his target seconds before he
+/// fires, so counting only shots let a whole squad pick the same man). Read from friendly state
+/// before this tick's fire (simultaneous resolution is kept).
+fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
     let u = ctx.unit;
     let target_id = ctx.units[j].placement.id;
     let window = (TUNING.fire_target_memory_seconds / STEP).round() as u32;
@@ -211,13 +249,14 @@ fn shooters_on(ctx: &AimContext<'_>, j: usize) -> u32 {
             let friend = &ctx.units[entry.index()];
             if entry.faction == faction
                 && friend.placement.id != u.placement.id
+                && (ahead == Ahead::Any || friend.placement.id < u.placement.id)
                 && entry.position.distance(pos)
                     <= morale::noise::effective_voice_range(u, friend) + 1e-9
                 && friend.can_act()
-                && friend
-                    .combat
-                    .fire_target
-                    .is_some_and(|(id, t)| id == target_id && ctx.tick.saturating_sub(t) <= window)
+                && (friend.combat.aim.target == Some(timing::AimKey::Unit(target_id))
+                    || friend.combat.fire_target.is_some_and(|(id, t)| {
+                        id == target_id && ctx.tick.saturating_sub(t) <= window
+                    }))
             {
                 n += 1;
             }
@@ -274,17 +313,28 @@ fn check_beaten_zone(
     if !muzzle_ok {
         return evaluate_fire_compliance(ctx.unit, target, false, FriendlySafety::Clear);
     }
+    // An aim-skilled soldier gives a beaten zone the short zone aim (ADR 0026 §1).
+    let shooter_moa = ctx
+        .unit
+        .def
+        .aim
+        .map_or(ctx.unit.def.marksmanship_moa, |skill| {
+            timing::shooter_moa(skill, weapon, timing::RAPID_AIM_SECONDS)
+        });
     let sigma_rad = dispersion::total_sigma_rad(
         weapon.dispersion_moa,
-        ctx.unit.def.marksmanship_moa,
+        shooter_moa,
         morale::shooter_modifiers(ctx.unit, moving_multiplier, ctx.tick),
     );
     let safety = assess_friendly_safety(
         ctx.unit,
         ctx.unit_idx,
-        ctx.units,
-        ctx.spatial,
-        ctx.terrain,
+        WorldView {
+            units: ctx.units,
+            spatial: ctx.spatial,
+            terrain: ctx.terrain,
+            tick: ctx.tick,
+        },
         center,
         radius,
         sigma_rad,
@@ -327,17 +377,22 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
         ctx.units[i].needs_decision = true;
     }
     ctx.units[i].combat.shots += 1;
+    ctx.units[i].combat.aim.fired();
+    // ADR 0026 §5: an aim-skilled soldier's cycle slows with wounds, fatigue, and suppression by
+    // his drill; the legacy pinned multiplier is `cooldown_multiplier` (exactly 1.0 without morale).
+    let condition = if ctx.units[i].def.aim.is_some() {
+        timing::cycle_multiplier(&ctx.units[i])
+    } else {
+        morale::cooldown_multiplier(&ctx.units[i])
+    };
     let cooldown_ticks = match req.target {
         AimTarget::Unit { target_idx, .. } => {
             ctx.units[i].combat.fire_target = Some((ctx.units[target_idx].placement.id, ctx.tick));
-            // `cooldown_multiplier` is exactly 1.0 without morale (legacy-identical ticks).
             if req.degraded_self_defense {
-                (req.weapon.cooldown
-                    * crate::formations::LOW_INIT_COOLDOWN_MULTIPLIER
-                    * morale::cooldown_multiplier(&ctx.units[i])
+                (req.weapon.cooldown * crate::formations::LOW_INIT_COOLDOWN_MULTIPLIER * condition
                     / STEP) as u32
             } else {
-                (req.weapon.cooldown * morale::cooldown_multiplier(&ctx.units[i]) / STEP) as u32
+                (req.weapon.cooldown * condition / STEP) as u32
             }
         }
         AimTarget::BeatenZone {
@@ -345,32 +400,36 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
             ..
         } => {
             ctx.units[i].combat.fire_target = None;
-            (req.weapon.cooldown * morale::cooldown_multiplier(&ctx.units[i]) / STEP) as u32
+            (req.weapon.cooldown * condition / STEP) as u32
         }
         AimTarget::BeatenZone {
             source: BeatenZoneSource::SuspectedContact,
             ..
         } => {
             ctx.units[i].combat.fire_target = None;
-            (req.weapon.cooldown
-                * SUSPECTED_COOLDOWN_MULTIPLIER
-                * morale::cooldown_multiplier(&ctx.units[i])
-                / STEP) as u32
+            (req.weapon.cooldown * SUSPECTED_COOLDOWN_MULTIPLIER * condition / STEP) as u32
         }
     };
     ctx.units[i]
         .combat
         .set_weapon_cooldown(req.entry_id, cooldown_ticks);
     ctx.units[i].combat.revealed_until = ctx.tick + REVEAL_TICKS;
+    // ADR 0026 §1: the shooter term narrows with the time he aimed; unaimed shots keep the
+    // fixed rest-state spread.
+    let shooter_moa = match (ctx.units[i].def.aim, req.aim_seconds) {
+        (Some(skill), Some(t)) => timing::shooter_moa(skill, req.weapon, t),
+        _ => ctx.units[i].def.marksmanship_moa,
+    };
     let sigma_rad = dispersion::total_sigma_rad(
         req.weapon.dispersion_moa,
-        ctx.units[i].def.marksmanship_moa,
+        shooter_moa,
         morale::shooter_modifiers(&ctx.units[i], req.moving_multiplier, ctx.tick),
     );
     let (aim_pos, aim_height) = match req.target {
         AimTarget::Unit {
             target_idx,
             aim_height,
+            ..
         } => (ctx.units[target_idx].nav.position, aim_height),
         AimTarget::BeatenZone { center, radius, .. } => (
             sample_beaten_zone(ctx.terrain.map, center, radius, ctx.rng),
@@ -392,52 +451,5 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
         ctx.rng,
         ctx.near_misses,
     );
-    let shooter_pos = ctx.units[i].nav.position;
-    if ctx.pads.shot > 0.0 {
-        morale::events::record_shot(
-            ctx.units,
-            ctx.spatial,
-            ctx.terrain,
-            i,
-            &trace,
-            ctx.near_misses,
-            ctx.pads.shot,
-            ctx.suppression_scratch,
-        );
-    }
-    morale::noise::record_shot(
-        ctx.units,
-        ctx.spatial,
-        shooter_pos,
-        trace.impact,
-        trace.kind,
-        ctx.suppression_scratch,
-    );
-    let (hit_unit_id, friendly_fire) = if let Some(victim_idx) = trace.hit_unit_idx {
-        ctx.hits.push(crate::wounds::IncomingHit {
-            target_idx: victim_idx,
-            damage: req.weapon.damage,
-            source: crate::wounds::HitSource::Shot,
-            hit_height_above_ground: trace.hit_height_above_ground,
-        });
-        (
-            Some(ctx.units[victim_idx].placement.id),
-            !is_hostile(
-                ctx.units[i].placement.faction,
-                ctx.units[victim_idx].placement.faction,
-            ),
-        )
-    } else {
-        (None, false)
-    };
-    ctx.impacts.push(ImpactEvent {
-        tick: ctx.tick,
-        shooter_id: ctx.units[i].placement.id,
-        source: ImpactSource::Shot,
-        origin: Some(ctx.units[i].nav.position),
-        impact: trace.impact,
-        kind: trace.kind,
-        hit_unit_id,
-        friendly_fire,
-    });
+    ctx.land_round(i, &trace, req.weapon.damage);
 }

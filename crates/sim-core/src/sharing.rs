@@ -8,11 +8,11 @@
 //!   in deterministic group-ID and unit-ID order.
 
 use crate::{
-    definitions::{UnitSpec, STEP, TUNING},
+    definitions::{STEP, TUNING},
     dispersion, map,
     terrain::Terrain,
     types::*,
-    unit::Unit,
+    unit::{ContactReport, Unit},
 };
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -46,13 +46,7 @@ impl GroupRuntime {
 
 #[derive(Clone, Copy, Debug)]
 struct PendingReport {
-    enemy_id: u32,
-    enemy_faction: u32,
-    position: Point,
-    def: &'static UnitSpec,
-    observed_tick: u32,
-    hops: u32,
-    error_radius: f64,
+    report: ContactReport,
     deliver_tick: u32,
 }
 
@@ -169,18 +163,12 @@ impl SharingState {
                 continue;
             }
             self.due_scratch
-                .sort_by_key(|r| (r.enemy_id, r.observed_tick, r.hops));
+                .sort_by_key(|r| (r.report.enemy_id, r.report.observed_tick, r.report.hops));
             for report in self.due_scratch.drain(..) {
-                if units[receiver_idx].perception.receive_report(
-                    tick,
-                    report.enemy_id,
-                    report.enemy_faction,
-                    report.position,
-                    report.def,
-                    report.observed_tick,
-                    report.hops,
-                    report.error_radius,
-                ) {
+                if units[receiver_idx]
+                    .perception
+                    .receive_report(tick, &report.report)
+                {
                     units[receiver_idx].needs_decision = true;
                 }
             }
@@ -275,6 +263,7 @@ impl SharingState {
 
             // Skip if an equal-or-better report for this enemy is already queued in flight.
             if queue.iter().any(|p| {
+                let p = &p.report;
                 p.enemy_id == contact.id
                     && (p.observed_tick > contact.tick
                         || (p.observed_tick == contact.tick && p.hops <= next_hops))
@@ -286,7 +275,7 @@ impl SharingState {
             // when an observer maintains continuous line of sight).
             let same_delivery_slot = queue
                 .iter()
-                .position(|p| p.enemy_id == contact.id && p.deliver_tick == deliver_tick);
+                .position(|p| p.report.enemy_id == contact.id && p.deliver_tick == deliver_tick);
             if same_delivery_slot.is_none() && queue.len() >= MAX_PENDING_PER_UNIT {
                 continue;
             }
@@ -297,13 +286,15 @@ impl SharingState {
             let position =
                 clamp_traversable(terrain, contact.position, radius * cos_a, radius * sin_a);
             let report = PendingReport {
-                enemy_id: contact.id,
-                enemy_faction: contact.faction,
-                position,
-                def: contact.def,
-                observed_tick: contact.tick,
-                hops: next_hops,
-                error_radius: contact.error_radius + err_per_hop,
+                report: ContactReport {
+                    enemy_id: contact.id,
+                    enemy_faction: contact.faction,
+                    position,
+                    def: contact.def,
+                    observed_tick: contact.tick,
+                    hops: next_hops,
+                    error_radius: contact.error_radius + err_per_hop,
+                },
                 deliver_tick,
             };
 
@@ -345,7 +336,7 @@ mod tests {
     use crate::{
         definitions::{catalog, default_factions, default_unit_spec, TUNING},
         types::*,
-        unit::PerceptionMemory,
+        unit::{ContactReport, PerceptionMemory},
         Battle,
     };
 
@@ -355,6 +346,15 @@ mod tests {
         let def = default_unit_spec();
         let seen_pos = Point { x: 10.0, y: 5.0 };
         let reported_pos = Point { x: 11.0, y: 5.0 };
+        let report = |enemy_id, position, observed_tick, hops, error_radius| ContactReport {
+            enemy_id,
+            enemy_faction: 1,
+            position,
+            def,
+            observed_tick,
+            hops,
+            error_radius,
+        };
 
         // Direct sighting at tick 50.
         mem.update_observations(50, &[(9, 1, seen_pos, def, 50)]);
@@ -365,24 +365,24 @@ mod tests {
         // Lose direct sight at tick 51; memory remains Seen(tick=50).
         mem.update_observations(51, &[]);
         // Report with same observed_tick (50) or older (40) must NOT supersede own Seen sighting.
-        assert!(!mem.receive_report(60, 9, 1, reported_pos, def, 50, 1, 1.5));
-        assert!(!mem.receive_report(60, 9, 1, reported_pos, def, 40, 1, 1.5));
+        assert!(!mem.receive_report(60, &report(9, reported_pos, 50, 1, 1.5)));
+        assert!(!mem.receive_report(60, &report(9, reported_pos, 40, 1, 1.5)));
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].position, seen_pos);
 
         // Strictly fresher report (observed_tick = 55 > 50) updates stale memory to Reported.
-        assert!(mem.receive_report(60, 9, 1, reported_pos, def, 55, 2, 3.0));
+        assert!(mem.receive_report(60, &report(9, reported_pos, 55, 2, 3.0)));
         assert_eq!(mem.threats()[0].source, ContactSource::Reported);
         assert_eq!(mem.threats()[0].hops, 2);
         assert_eq!(mem.threats()[0].position, reported_pos);
 
         // Same observed_tick with fewer hops (1 < 2) improves the report.
-        assert!(mem.receive_report(61, 9, 1, seen_pos, def, 55, 1, 1.5));
+        assert!(mem.receive_report(61, &report(9, seen_pos, 55, 1, 1.5)));
         assert_eq!(mem.threats()[0].hops, 1);
 
         // Already-expired report is ignored.
         let expired_tick = 61 + TUNING.memory_expiry_ticks + 1;
-        assert!(!mem.receive_report(expired_tick, 10, 1, reported_pos, def, 55, 1, 1.5));
+        assert!(!mem.receive_report(expired_tick, &report(10, reported_pos, 55, 1, 1.5)));
         assert!(mem.threats().iter().all(|m| m.id != 10));
 
         // Own sighting at tick 62 immediately supersedes Reported back to Seen(hops=0).

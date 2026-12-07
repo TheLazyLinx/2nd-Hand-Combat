@@ -1,10 +1,9 @@
 //! Data-driven formation specs, leader-anchored slot offsets, obstacle projection, and
 //! leader/follower cohesion pacing (ADR 0018 §2).
 //!
-//! Invariant: slot indices are deterministic in ascending follower unit-ID order with zero RNG.
+//! Invariant: slot indices are deterministic (ordered by position, ties by unit ID) with zero RNG.
 
 use crate::{map, terrain::Terrain, types::*, unit::Unit};
-use std::collections::HashSet;
 use std::f64::consts::FRAC_PI_4;
 
 /// Static geometry and movement tuning for one `Formation` variant (ADR 0018 §2).
@@ -26,6 +25,8 @@ const FOLLOWER_CATCHUP_START_LAG_M: f64 = 2.5;
 const FOLLOWER_CATCHUP_SPAN_M: f64 = 6.0;
 const FOLLOWER_CATCHUP_MAX_BONUS: f64 = 0.15;
 const PROJECT_RADII: [f64; 6] = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
+/// A man within this distance of a column's axis stands in neither file (`order_followers`).
+const COLUMN_AXIS_DEADBAND_M: f64 = 0.25;
 
 pub(crate) const fn spec(formation: Formation) -> FormationSpec {
     match formation {
@@ -109,6 +110,73 @@ fn centered_lateral(index: usize, count: usize, spacing: f64) -> f64 {
     }
     let center = (count as f64 - 1.0) * 0.5;
     (index as f64 - center) * spacing
+}
+
+/// Orders a squad's followers for slot assignment, rank 0 first, by where they stand, so nobody
+/// crosses through the squad to reach his slot. `order` holds `(_, unit index)` pairs; ties go
+/// to the lower index (unit ID).
+///
+/// - `Line` / `SkirmishLine`: left to right across the heading, so a squad facing west or
+///   wheeling 180° never swaps flanks.
+/// - `Column` (two files; even ranks the left file, odd ranks the right): each man takes the file
+///   on his side of the column's axis, front to back, so he keeps the file he stands in whichever
+///   way the column faces (Sprint G BAL-3: a column laid with its files the other way round used
+///   to swap files as it moved off). A side with more men than its file holds sends its rearmost
+///   men to the other file; a man on the axis (a single file) joins the shorter file.
+/// - `Loose`: member order (every slot is the leader's position).
+pub(crate) fn order_followers(
+    formation: Formation,
+    heading: (f64, f64),
+    leader_pos: Point,
+    order: &mut [(f64, usize)],
+    position: impl Fn(usize) -> Point,
+) {
+    let (hx, hy) = heading;
+    let (rx, ry) = (-hy, hx);
+    let lateral = |idx: usize| {
+        let p = position(idx);
+        (p.x - leader_pos.x) * rx + (p.y - leader_pos.y) * ry
+    };
+    let by_key = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+    match formation {
+        Formation::Line | Formation::SkirmishLine => {
+            order.iter_mut().for_each(|e| e.0 = lateral(e.1));
+            order.sort_by(by_key);
+        }
+        Formation::Column => {
+            // Front to back first.
+            order.iter_mut().for_each(|e| {
+                let p = position(e.1);
+                e.0 = -((p.x - leader_pos.x) * hx + (p.y - leader_pos.y) * hy);
+            });
+            order.sort_by(by_key);
+            // Then the file on his side, as rank `2k` (left) or `2k + 1` (right).
+            let (left_slots, right_slots) = (order.len().div_ceil(2), order.len() / 2);
+            let (mut left, mut right) = (0usize, 0usize);
+            for e in order.iter_mut() {
+                let side = lateral(e.1);
+                let wants_left = if side.abs() < COLUMN_AXIS_DEADBAND_M {
+                    left <= right
+                } else {
+                    side < 0.0
+                };
+                let goes_left = if wants_left {
+                    left < left_slots
+                } else {
+                    right >= right_slots
+                };
+                e.0 = if goes_left {
+                    left += 1;
+                    (2 * (left - 1)) as f64
+                } else {
+                    right += 1;
+                    (2 * (right - 1) + 1) as f64
+                };
+            }
+            order.sort_by(by_key);
+        }
+        Formation::Loose => {}
+    }
 }
 
 /// Transforms a local `(lateral, depth)` slot offset into world coordinates anchored at `anchor`
@@ -246,26 +314,4 @@ pub(crate) fn compute_heading(leader: &Unit, scenario: &Scenario) -> Option<(f64
     let dy = target.y - pos.y;
     let len = dx.hypot(dy);
     (len > 1e-6).then_some((dx / len, dy / len))
-}
-
-/// Viewer-scoped set of group IDs visible under `Viewer::Group` (group + descendants).
-pub(crate) fn allowed_group_ids(
-    viewer: &Viewer,
-    group_parents: impl Iterator<Item = (u32, Option<u32>)> + Clone,
-) -> Option<HashSet<u32>> {
-    let Viewer::Group { group_id } = viewer else {
-        return None;
-    };
-    let mut set = HashSet::new();
-    set.insert(*group_id);
-    let mut growing = true;
-    while growing {
-        growing = false;
-        for (gid, parent_id) in group_parents.clone() {
-            if parent_id.is_some_and(|p| set.contains(&p)) && set.insert(gid) {
-                growing = true;
-            }
-        }
-    }
-    Some(set)
 }

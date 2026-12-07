@@ -3,7 +3,8 @@
  * the armed map tool, order recipient, route and beaten-zone options, follow settings, and the
  * stacked-plan draft with its recording slot. Map clicks become a commander move, a soldier
  * inspection, a plan step (while recording) or an immediate squad / voice order. Dispatch goes
- * through `LiveBattle.issueOrder`; Rust re-validates every order and plan.
+ * through `LiveBattle.issueOrder`; Rust re-validates every order and plan, and `checkPlan` shows
+ * Rust's refusal for the draft before it is sent.
  */
 import { nearestLiveUnit } from '../../lib/live-frame';
 import {
@@ -33,6 +34,11 @@ export class OfficerOrders {
   followDistance = $state(12);
   planDraft = $state.raw<PlanDraft>(EMPTY_PLAN);
   planRecording = $state<PlanSlot | null>(null);
+  /** Rust's refusal for the current draft (`null` when it would be accepted). */
+  planRefusal = $state<string | null>(null);
+  /** A draft check is in flight; Send waits for it. */
+  planChecking = $state(false);
+  private planCheck = 0;
   /** Soldier shown in the live status card. */
   selectedUnitId = $state<number | null>(null);
 
@@ -60,6 +66,22 @@ export class OfficerOrders {
   selectTarget(target: string) {
     this.selectedTarget = target;
     this.resetPlan();
+  }
+
+  /** Asks Rust whether the current draft would be accepted; a newer check supersedes this one. */
+  async checkPlan() {
+    const check = ++this.planCheck;
+    const groupId = this.planGroupId;
+    if (groupId === null) {
+      this.planRefusal = null;
+      this.planChecking = false;
+      return;
+    }
+    this.planChecking = true;
+    const refusal = await this.battle.checkOrder(planOrder(groupId, this.planDraft));
+    if (check !== this.planCheck) return;
+    this.planRefusal = refusal;
+    this.planChecking = false;
   }
 
   async sendPlan() {

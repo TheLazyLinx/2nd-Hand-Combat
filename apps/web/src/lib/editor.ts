@@ -109,7 +109,7 @@ export function presetDocument(
 ): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 7,
+    schemaVersion: 8,
     name: preset.name,
     description: preset.description,
     scenario: copy(scenario),
@@ -119,7 +119,7 @@ export function presetDocument(
 export function blankDocument(catalog: Catalog, width = 128, height = 80): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 7,
+    schemaVersion: 8,
     name: 'Untitled scenario',
     description: '',
     scenario: {

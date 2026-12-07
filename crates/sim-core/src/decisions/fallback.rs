@@ -238,13 +238,15 @@ pub(crate) fn propose_forced(
     if spacing > 0.0 {
         params.threats = &threats;
         params.coarse_risk = true;
+        let search = &crate::definitions::TUNING.search;
         let risk_budget = if params.preference == RoutePreference::Protected {
-            3.0
+            search.fallback_protected_risk
         } else {
             1.0
         };
-        let max_cost = (radius * 1.5) / me.def.speed.max(0.1) * risk_budget;
-        let max_radius = radius + 12.0;
+        let max_cost =
+            (radius * search.fallback_cost_multiple) / me.def.speed.max(0.1) * risk_budget;
+        let max_radius = radius + search.fallback_radius_margin_m;
 
         // When safer cover exists (`max_prot > current + tol`), any reachable candidate in the
         // highest protection tier wins by lowest travel cost (allies first). Stopping Dijkstra as
@@ -289,14 +291,16 @@ pub(crate) fn propose_forced(
             }
         }
         if best.is_none() {
-            let fallback_cost = (radius * 1.15) / me.def.speed.max(0.1) * risk_budget.min(1.5);
+            let fallback_cost = (radius * search.fallback_retry_cost_multiple)
+                / me.def.speed.max(0.1)
+                * risk_budget.min(search.fallback_retry_risk_cap);
             let targets: Vec<Point> = scored_all.iter().map(|c| c.0).collect();
             scratch.run_dijkstra_bounded_radius(
                 ctx.terrain,
                 &params,
                 &targets,
                 fallback_cost,
-                radius + 4.0,
+                radius + search.fallback_retry_radius_margin_m,
             );
             best = pick_best(scratch, &scored_all);
         }

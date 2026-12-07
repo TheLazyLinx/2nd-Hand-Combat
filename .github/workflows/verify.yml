@@ -34,7 +34,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # rust-toolchain.toml pins the channel, components, and wasm32 target. Install exactly that
+          # instead of relying on the runner image Rust, and fail if another compiler is active.
+          rustup toolchain install
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
           rustc --version
+          rustc --version | grep -q "^rustc ${channel} " || {
+            echo "Active rustc is not the pinned ${channel} from rust-toolchain.toml" >&2
+            exit 1
+          }
           cargo clippy --version
           cargo fmt --version
           rustup target list --installed | grep -qx wasm32-unknown-unknown

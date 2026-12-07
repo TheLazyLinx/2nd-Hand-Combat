@@ -120,7 +120,7 @@ fn doctrine_overrides(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // one positional call per command keeps each order of battle readable
 /// A leader group with child sections. `files` lists each section's soldier positions; the
 /// first soldier of each section leads it. Returns (groups, units) with IDs from `first_id`.
 pub(super) fn command(

@@ -1,13 +1,14 @@
 /**
- * Zero-copy binary snapshot decoder matching `crates/sim-core/src/compact_snapshot.rs`.
+ * Zero-copy binary snapshot decoder for the compact unit record written by
+ * `crates/sim-core/src/compact_snapshot.rs`.
  *
- * Keeps high-frequency unit state in its transferred `ArrayBuffer` (`72` bytes/unit) and
- * reconstructs full `UnitSnapshot` objects only on demand for the currently inspected soldier.
- * Byte 70 carries flags, including the kneeling fire posture (bit 5, ADR 0025). Byte 71 carries
- * the morale state code (bits 0-2, `0` = none), prone bit (bit 3), injury state (bits 4-5,
- * ADR 0023), bleeding flag (bit 6), and crewing-a-mount flag (bit 7).
+ * Keeps high-frequency unit state in its transferred `ArrayBuffer` and reconstructs full
+ * `UnitSnapshot` objects only on demand for the currently inspected soldier. The record layout
+ * (offsets, flag and byte-71 bits, enum code tables) comes from `COMPACT_LAYOUT`, generated from
+ * `crates/sim-core/src/compact_layout.rs` by `npm run gen:types`; nothing here copies it.
  */
 
+import { COMPACT_LAYOUT } from '../generated/sim-types';
 import type {
   BattleResult,
   Behavior,
@@ -29,52 +30,23 @@ import type {
   WoundSnapshot,
 } from './types';
 
-export const COMPACT_UNIT_BYTES = 72;
+export const COMPACT_UNIT_BYTES = COMPACT_LAYOUT.unitBytes;
 
-const FLAG_REVEALED = 1 << 0;
-const FLAG_HAS_PROTECTION = 1 << 1;
-const FLAG_NUTRITION_SHORTAGE = 1 << 2;
-const FLAG_HYDRATION_SHORTAGE = 1 << 3;
-const FLAG_HAS_TARGET = 1 << 4;
-const FLAG_KNEELING = 1 << 5;
+const O = COMPACT_LAYOUT.offset;
+const FLAG = COMPACT_LAYOUT.flag;
+const MORALE = COMPACT_LAYOUT.morale;
+const BEHAVIORS: readonly Behavior[] = COMPACT_LAYOUT.behaviors;
+const MORALE_STATES: readonly (MoraleStateKind | null)[] = COMPACT_LAYOUT.moraleStates;
+const INJURY_STATES: readonly InjuryState[] = COMPACT_LAYOUT.injuryStates;
+const SURFACES: readonly Surface[] = COMPACT_LAYOUT.surfaces;
 
-const BEHAVIORS: readonly Behavior[] = [
-  'searching',
-  'investigating',
-  'advancing',
-  'engaging',
-  'fallingBack',
-  'defending',
-  'dead',
-  'pinned',
-  'routing',
-  'surrendered',
-  'fled',
-  'charging',
-  'melee',
-  'incapacitated',
-];
-
-const MORALE_STATES: readonly (MoraleStateKind | null)[] = [
-  null,
-  'steady',
-  'shaken',
-  'pinned',
-  'broken',
-  'surrendered',
-];
-const MORALE_PRONE = 1 << 3;
-const INJURY_STATES: readonly InjuryState[] = [
-  'healthy',
-  'lightlyWounded',
-  'incapacitated',
-  'killed',
-];
-const INJURY_SHIFT = 4;
-const WOUND_BLEEDING = 1 << 6;
-const CREWING_MOUNT = 1 << 7;
-
-const SURFACES: readonly Surface[] = ['open', 'road', 'mud', 'brush', 'woodland'];
+/** Whether any of the first `unitCount` records has a target (read before the buffer is sent). */
+export function compactHasAnyTarget(bytes: Uint8Array, unitCount: number): boolean {
+  for (let i = 0; i < unitCount; i++) {
+    if ((bytes[i * COMPACT_UNIT_BYTES + O.flags] & FLAG.hasTarget) !== 0) return true;
+  }
+  return false;
+}
 
 export class CompactSnapshotView {
   readonly kind = 'compact' as const;
@@ -99,55 +71,60 @@ export class CompactSnapshotView {
     }
     this.view = new DataView(buffer);
     for (let i = 0; i < unitCount; i++) {
-      this.idToIndex.set(this.view.getUint32(i * COMPACT_UNIT_BYTES + 24, true), i);
+      this.idToIndex.set(this.view.getUint32(i * COMPACT_UNIT_BYTES + O.id, true), i);
     }
   }
 
   x(index: number): number {
-    return this.view.getFloat64(index * COMPACT_UNIT_BYTES, true);
+    return this.view.getFloat64(index * COMPACT_UNIT_BYTES + O.x, true);
   }
   y(index: number): number {
-    return this.view.getFloat64(index * COMPACT_UNIT_BYTES + 8, true);
+    return this.view.getFloat64(index * COMPACT_UNIT_BYTES + O.y, true);
   }
   hp(index: number): number {
-    return this.view.getFloat64(index * COMPACT_UNIT_BYTES + 16, true);
+    return this.view.getFloat64(index * COMPACT_UNIT_BYTES + O.hp, true);
   }
   id(index: number): number {
-    return this.view.getUint32(index * COMPACT_UNIT_BYTES + 24, true);
+    return this.view.getUint32(index * COMPACT_UNIT_BYTES + O.id, true);
   }
   faction(index: number): number {
-    return this.view.getUint32(index * COMPACT_UNIT_BYTES + 28, true);
+    return this.view.getUint32(index * COMPACT_UNIT_BYTES + O.faction, true);
   }
   shotsFired(index: number): number {
-    return this.view.getUint32(index * COMPACT_UNIT_BYTES + 32, true);
+    return this.view.getUint32(index * COMPACT_UNIT_BYTES + O.shotsFired, true);
   }
   targetId(index: number): number | null {
     const base = index * COMPACT_UNIT_BYTES;
-    if ((this.view.getUint8(base + 70) & FLAG_HAS_TARGET) === 0) return null;
-    return this.view.getUint32(base + 36, true);
+    if ((this.view.getUint8(base + O.flags) & FLAG.hasTarget) === 0) return null;
+    return this.view.getUint32(base + O.targetId, true);
   }
   behavior(index: number): Behavior {
-    return BEHAVIORS[this.view.getUint8(index * COMPACT_UNIT_BYTES + 68)] ?? 'dead';
+    return BEHAVIORS[this.view.getUint8(index * COMPACT_UNIT_BYTES + O.behavior)] ?? 'dead';
   }
   /** Morale state from byte 71, or `null` for units without a morale model (or private). */
   moraleState(index: number): MoraleStateKind | null {
-    return MORALE_STATES[this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & 0b111] ?? null;
+    return (
+      MORALE_STATES[this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.stateMask] ??
+      null
+    );
   }
   prone(index: number): boolean {
-    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & MORALE_PRONE) !== 0;
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.prone) !== 0;
   }
   kneeling(index: number): boolean {
-    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 70) & FLAG_KNEELING) !== 0;
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.kneeling) !== 0;
   }
   injuryState(index: number): InjuryState {
-    const code = (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) >> INJURY_SHIFT) & 0b11;
+    const code =
+      (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.injuryMask) >>
+      MORALE.injuryShift;
     return INJURY_STATES[code] ?? 'healthy';
   }
   bleeding(index: number): boolean {
-    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & WOUND_BLEEDING) !== 0;
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.bleeding) !== 0;
   }
   crewingMount(index: number): boolean {
-    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + 71) & CREWING_MOUNT) !== 0;
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.crewingMount) !== 0;
   }
   indexOf(id: number): number | undefined {
     return this.idToIndex.get(id);
@@ -184,35 +161,37 @@ export class CompactSnapshotView {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
     const base = index * COMPACT_UNIT_BYTES;
-    const flags = this.view.getUint8(base + 70);
+    const flags = this.view.getUint8(base + O.flags);
     return {
-      id: this.view.getUint32(base + 24, true),
-      faction: this.view.getUint32(base + 28, true),
+      id: this.view.getUint32(base + O.id, true),
+      faction: this.view.getUint32(base + O.faction, true),
       position: {
-        x: this.view.getFloat64(base, true),
-        y: this.view.getFloat64(base + 8, true),
+        x: this.view.getFloat64(base + O.x, true),
+        y: this.view.getFloat64(base + O.y, true),
       },
-      hp: this.view.getFloat64(base + 16, true),
-      behavior: BEHAVIORS[this.view.getUint8(base + 68)] ?? 'dead',
+      hp: this.view.getFloat64(base + O.hp, true),
+      behavior: BEHAVIORS[this.view.getUint8(base + O.behavior)] ?? 'dead',
       targetId: this.targetId(index),
-      shotsFired: this.view.getUint32(base + 32, true),
+      shotsFired: this.view.getUint32(base + O.shotsFired, true),
       terrain: {
-        surface: SURFACES[this.view.getUint8(base + 69)] ?? 'open',
-        elevation: this.view.getFloat32(base + 40, true),
-        movementMultiplier: this.view.getFloat32(base + 44, true),
-        revealed: (flags & FLAG_REVEALED) !== 0,
+        surface: SURFACES[this.view.getUint8(base + O.surface)] ?? 'open',
+        elevation: this.view.getFloat32(base + O.elevation, true),
+        movementMultiplier: this.view.getFloat32(base + O.movementMultiplier, true),
+        revealed: (flags & FLAG.revealed) !== 0,
         protection:
-          (flags & FLAG_HAS_PROTECTION) !== 0 ? this.view.getFloat32(base + 48, true) : null,
+          (flags & FLAG.hasProtection) !== 0
+            ? this.view.getFloat32(base + O.protection, true)
+            : null,
       },
       inventory,
       sustainment: {
-        nutrition: this.view.getFloat32(base + 56, true),
-        hydration: this.view.getFloat32(base + 60, true),
-        needsFactor: this.view.getFloat32(base + 64, true),
-        nutritionShortage: (flags & FLAG_NUTRITION_SHORTAGE) !== 0,
-        hydrationShortage: (flags & FLAG_HYDRATION_SHORTAGE) !== 0,
+        nutrition: this.view.getFloat32(base + O.nutrition, true),
+        hydration: this.view.getFloat32(base + O.hydration, true),
+        needsFactor: this.view.getFloat32(base + O.needsFactor, true),
+        nutritionShortage: (flags & FLAG.nutritionShortage) !== 0,
+        hydrationShortage: (flags & FLAG.hydrationShortage) !== 0,
       },
-      mobilityFactor: this.view.getFloat32(base + 52, true),
+      mobilityFactor: this.view.getFloat32(base + O.mobilityFactor, true),
       contacts,
       morale,
       weapon,

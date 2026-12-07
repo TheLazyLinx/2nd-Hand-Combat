@@ -1,0 +1,68 @@
+/* Narrow-screen overrides for the files above; must load after them. */
+@media (max-width: 900px) {
+  .battle-layout {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .sidebar-head,
+  .editor {
+    grid-column: 1/-1;
+  }
+  .faction:first-of-type {
+    border-right: 1px solid #deded0;
+  }
+  .landing:after {
+    opacity: 0.4;
+  }
+  .map-hint {
+    width: 100%;
+    margin: 0;
+  }
+  .topbar {
+    padding: 0 20px;
+  }
+}
+@media (max-width: 540px) {
+  .landing {
+    padding: 24px;
+  }
+  .landing-content {
+    margin-top: 12vh;
+  }
+  .landing h1 {
+    font-size: 70px;
+  }
+  .landing-top span:last-child,
+  .landing-foot {
+    display: none;
+  }
+  .battle-layout {
+    padding: 20px 14px;
+  }
+  .field-heading h1 {
+    font-size: 30px;
+  }
+  .sidebar {
+    display: block;
+  }
+  .faction:first-of-type {
+    border-right: 0;
+  }
+  .action-bar {
+    align-items: start;
+    flex-direction: column;
+  }
+  .brand {
+    font-size: 10px;
+  }
+  .topbar {
+    height: 58px;
+  }
+  .options-card {
+    margin: 30px 15px;
+    padding: 25px;
+  }
+}

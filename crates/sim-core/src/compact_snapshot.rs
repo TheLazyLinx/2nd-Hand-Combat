@@ -1,107 +1,10 @@
-//! Fixed-stride little-endian binary snapshot encoder for high-frequency unit state.
+//! Fixed-stride little-endian binary snapshot encoder for high-frequency unit state. The record
+//! layout, flags, and enum codes live in `compact_layout.rs`.
 //!
-//! Layout (`COMPACT_UNIT_BYTES = 72` bytes per unit, naturally aligned):
-//! - `0..8`:   `x: f64`
-//! - `8..16`:  `y: f64`
-//! - `16..24`: `hp: f64`
-//! - `24..28`: `id: u32`
-//! - `28..32`: `faction: u32`
-//! - `32..36`: `shots_fired: u32`
-//! - `36..40`: `target_id: u32` (`0` when `None`; see `COMPACT_FLAG_HAS_TARGET`)
-//! - `40..44`: `elevation: f32`
-//! - `44..48`: `movement_multiplier: f32`
-//! - `48..52`: `protection: f32` (`0.0` when `None`; see `COMPACT_FLAG_HAS_PROTECTION`)
-//! - `52..56`: `mobility_factor: f32`
-//! - `56..60`: `nutrition: f32`
-//! - `60..64`: `hydration: f32`
-//! - `64..68`: `needs_factor: f32`
-//! - `68`:     `behavior: u8` (`0..=13`)
-//! - `69`:     `surface: u8` (`0..=4`)
-//! - `70`:     `flags: u8` (bit 0 revealed, bit 1 has_protection, bit 2 nutrition_shortage, bit 3 hydration_shortage, bit 4 has_target, bit 5 kneeling (`0` when private))
-//! - `71`:     `morale: u8` (bits 0-2 `MoraleStateKind` code, `0` = none or private; bit 3 prone; bits 4-5 `InjuryState`; bit 6 bleeding; bit 7 crewing a mount)
+//! Invariant: `write_units` writes the fields in `COMPACT_FIELDS` order, so the layout's
+//! compile-time tiling check also covers this writer.
 
-use crate::{
-    map,
-    terrain::{Terrain, TerrainCache},
-    types::*,
-    unit::Unit,
-};
-
-pub const COMPACT_UNIT_BYTES: usize = 72;
-
-pub const COMPACT_FLAG_REVEALED: u8 = 1 << 0;
-pub const COMPACT_FLAG_HAS_PROTECTION: u8 = 1 << 1;
-pub const COMPACT_FLAG_NUTRITION_SHORTAGE: u8 = 1 << 2;
-pub const COMPACT_FLAG_HYDRATION_SHORTAGE: u8 = 1 << 3;
-pub const COMPACT_FLAG_HAS_TARGET: u8 = 1 << 4;
-/// Kneeling fire posture (ADR 0025); private like the prone bit in byte 71.
-pub const COMPACT_FLAG_KNEELING: u8 = 1 << 5;
-
-#[inline]
-pub const fn encode_behavior(behavior: &Behavior) -> u8 {
-    match behavior {
-        Behavior::Searching => 0,
-        Behavior::Investigating => 1,
-        Behavior::Advancing => 2,
-        Behavior::Engaging => 3,
-        Behavior::FallingBack => 4,
-        Behavior::Defending => 5,
-        Behavior::Dead => 6,
-        Behavior::Pinned => 7,
-        Behavior::Routing => 8,
-        Behavior::Surrendered => 9,
-        Behavior::Fled => 10,
-        Behavior::Charging => 11,
-        Behavior::Melee => 12,
-        Behavior::Incapacitated => 13,
-    }
-}
-
-pub const COMPACT_MORALE_PRONE: u8 = 1 << 3;
-pub const COMPACT_INJURY_SHIFT: u8 = 4;
-pub const COMPACT_INJURY_MASK: u8 = 0b11 << COMPACT_INJURY_SHIFT;
-pub const COMPACT_WOUND_BLEEDING: u8 = 1 << 6;
-pub const COMPACT_CREWING_MOUNT: u8 = 1 << 7;
-
-#[inline]
-pub const fn encode_injury(injury: InjuryState) -> u8 {
-    match injury {
-        InjuryState::Healthy => 0,
-        InjuryState::LightlyWounded => 1,
-        InjuryState::Incapacitated => 2,
-        InjuryState::Killed => 3,
-    }
-}
-
-/// Encodes byte 71: `0` without a morale model, else `1..=5` for the morale state plus the
-/// prone bit.
-#[inline]
-pub const fn encode_morale(state: Option<MoraleStateKind>, prone: bool) -> u8 {
-    let code = match state {
-        None => 0,
-        Some(MoraleStateKind::Steady) => 1,
-        Some(MoraleStateKind::Shaken) => 2,
-        Some(MoraleStateKind::Pinned) => 3,
-        Some(MoraleStateKind::Broken) => 4,
-        Some(MoraleStateKind::Surrendered) => 5,
-    };
-    if prone {
-        code | COMPACT_MORALE_PRONE
-    } else {
-        code
-    }
-}
-
-#[inline]
-pub const fn encode_surface(surface: Surface) -> u8 {
-    match surface {
-        Surface::Open => 0,
-        Surface::Road => 1,
-        Surface::Mud => 2,
-        Surface::Brush => 3,
-        Surface::Woodland => 4,
-    }
-}
+use crate::{compact_layout::*, map, terrain::Terrain, types::*, unit::Unit};
 
 #[inline]
 pub(crate) fn find_living_unit_by_id(units: &[Unit], id: u32) -> Option<&Unit> {
@@ -114,11 +17,8 @@ pub(crate) fn find_living_unit_by_id(units: &[Unit], id: u32) -> Option<&Unit> {
         .find(|other| other.placement.id == id && other.is_present())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn write_units(
     units: &[Unit],
-    map_data: &ArenaMap,
-    terrain_cache: &TerrainCache,
     terrain: Terrain<'_>,
     tick: u32,
     visible_filter: Option<&[bool]>,
@@ -138,8 +38,8 @@ pub(crate) fn write_units(
         let hide_private = viewer_unit_mask.is_some_and(|m| !m.get(idx).copied().unwrap_or(false));
         let needs_factor = u.needs_factor();
         let mobility_factor = u.inventory.load_factor() * needs_factor;
-        let surface = map::surface(map_data, u.nav.position);
-        let elevation = terrain_cache.ground_height(map_data, u.nav.position);
+        let surface = map::surface(terrain.map, u.nav.position);
+        let elevation = terrain.cache.ground_height(terrain.map, u.nav.position);
         let revealed = tick < u.combat.revealed_until;
         let protection = if hide_private {
             None
@@ -473,6 +373,7 @@ mod tests {
                 initial_faction: Some(0),
                 ammo_rounds: 0,
                 assigned_group: None,
+                ranged_in: None,
             }],
             officer_mode: None,
             time_limit: Some(60.0),

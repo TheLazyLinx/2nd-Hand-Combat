@@ -39,7 +39,7 @@ Pause and obtain explicit human approval before proceeding with any of the follo
 5. **Use fixed simulation steps and seeded randomness.** Rendering frequency must not affect outcomes. Repeatability within one test environment matters; cross-platform determinism is not yet guaranteed.
 6. **Keep world and screen coordinates separate.** Use entity IDs and data-driven definitions for units, weapons, and doctrine. Avoid unnecessary inheritance and one-off hardcoding.
 7. **Use one simulation Worker initially.** Pass commands and snapshots in batches. Do not make per-unit WASM calls every frame or add threads, shared memory, or a backend without a measured need.
-8. **The MVP is infantry Sandbox combat.** A few soldiers, weapons, obstacles, doctrine controls, autonomous fighting, and results. See `MVP.md` for details.
+8. **The MVP is complete; work is now towards production.** The infantry Sandbox MVP (`MVP.md`) is done. Current work builds the game towards a production release. Active scope and the roadmap live in `docs/sprints/ROADMAP.md`.
 9. **Do not implement future features by default.** No campaign economy, puzzles, vehicles, multiplayer, map importers, LLM controllers, advanced doctrine editors, or division-scale systems unless explicitly requested.
 10. **The core gameplay test is doctrine.** With the same scenario and seed, changing doctrine must produce an observable, understandable difference in unit behavior.
 11. **Keep code modular.** Do not put unrelated logic in entry points, UI components, render loops, or large catch-all files. Reuse existing code before creating new abstractions.

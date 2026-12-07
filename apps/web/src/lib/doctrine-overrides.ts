@@ -31,6 +31,8 @@ const FIELDS: ReadonlyArray<readonly [keyof DoctrineOverrides, Shape, string]> =
   ['fireWhileRushing', 'boolean', 'Fire while rushing doctrine must be a boolean.'],
   ['initiative', 'string', 'Unknown initiative doctrine.'],
   ['deploymentInertia', 'number', 'Deployment inertia doctrine must be a number.'],
+  ['fireTempo', 'string', 'Unknown fire tempo doctrine.'],
+  ['tempoLatitude', 'string', 'Unknown tempo latitude doctrine.'],
 ];
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

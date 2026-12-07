@@ -9,15 +9,14 @@
  */
 import { blankDocument, copy, fingerprint, presetDocument } from '../../lib/editor';
 import {
-  MAX_DOCUMENT_BYTES,
   deleteScenario,
   downloadScenario,
   listScenarios,
-  parseScenarioDocument,
   renameScenario,
   saveScenario,
   type SavedScenario,
 } from '../../lib/scenario-library';
+import { MAX_DOCUMENT_BYTES, parseScenarioDocument } from '../../lib/scenario-document';
 import type { ScenarioDocument } from '../../lib/types';
 import type { MakerSession } from './maker-session.svelte';
 

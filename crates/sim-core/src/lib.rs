@@ -3,7 +3,9 @@ mod ballistics;
 mod battle;
 mod battle_timer;
 mod combat;
+mod compact_layout;
 mod compact_snapshot;
+mod const_table;
 mod consumables;
 mod decisions;
 mod definitions;
@@ -26,6 +28,7 @@ mod oracles;
 mod orders;
 mod perception;
 mod results;
+mod schedule;
 mod sharing;
 mod snapshot;
 mod spatial;
@@ -34,15 +37,12 @@ mod terrain;
 mod types;
 mod unit;
 mod validation;
+mod viewer_policy;
+mod world;
 mod wounds;
 
-pub use battle::{Battle, StepTimings};
-pub use compact_snapshot::{
-    encode_behavior, encode_injury, COMPACT_CREWING_MOUNT, COMPACT_FLAG_HAS_PROTECTION,
-    COMPACT_FLAG_HAS_TARGET, COMPACT_FLAG_HYDRATION_SHORTAGE, COMPACT_FLAG_NUTRITION_SHORTAGE,
-    COMPACT_FLAG_REVEALED, COMPACT_INJURY_MASK, COMPACT_INJURY_SHIFT, COMPACT_MORALE_PRONE,
-    COMPACT_UNIT_BYTES, COMPACT_WOUND_BLEEDING,
-};
+pub use battle::{Battle, StepTimings, ViewerFrame};
+pub use compact_layout::*;
 pub use definitions::{catalog, default_factions};
 pub use groups::{
     resolve_group_doctrine, resolve_unit_doctrine, ENGINE_MAX_GROUPS, ENGINE_MAX_GROUP_DEPTH,

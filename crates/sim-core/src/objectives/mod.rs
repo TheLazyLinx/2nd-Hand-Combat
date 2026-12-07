@@ -20,7 +20,7 @@ use crate::{
     definitions::STEP, fog::ViewerVisibility, map, perception::Sighting, terrain::Terrain,
     types::*, unit::Unit,
 };
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 pub(crate) const OBJECTIVE_DECAY_FACTOR: f64 = 0.5;
 const PROGRESS_EPS: f64 = 1e-9;
@@ -35,6 +35,8 @@ struct ObjectiveZoneRuntime {
     capturing_faction: Option<u32>,
     progress: f64,
     contested: bool,
+    /// The zone has had an owner other than its initial one at some point (BAL-4).
+    changed_hands: bool,
     /// Last owner observed by each faction `(faction_id, known_owner)` for fog-of-war privacy.
     known_owner_by_faction: Vec<(u32, Option<u32>)>,
     /// Last owner observed by each group subtree `(group_id, known_owner)`.
@@ -43,7 +45,7 @@ struct ObjectiveZoneRuntime {
 
 pub(crate) struct ObjectiveSystem {
     zones: Vec<ObjectiveZoneRuntime>,
-    group_subtrees: Vec<(u32, HashSet<u32>)>,
+    group_subtrees: Vec<(u32, BTreeSet<u32>)>,
     present_scratch: Vec<u32>,
 }
 
@@ -56,10 +58,15 @@ impl ObjectiveSystem {
                 present_scratch: Vec::new(),
             };
         }
-        let group_subtrees: Vec<(u32, HashSet<u32>)> = scenario
+        let group_subtrees: Vec<(u32, BTreeSet<u32>)> = scenario
             .groups
             .iter()
-            .map(|g| (g.id, crate::fog::group_subtree_ids(&scenario.groups, g.id)))
+            .map(|g| {
+                (
+                    g.id,
+                    crate::groups::group_subtree_ids(&scenario.groups, g.id),
+                )
+            })
             .collect();
         let zones = scenario
             .objective_zones
@@ -73,6 +80,7 @@ impl ObjectiveSystem {
                 capturing_faction: None,
                 progress: 0.0,
                 contested: false,
+                changed_hands: false,
                 known_owner_by_faction: scenario
                     .factions
                     .iter()
@@ -95,7 +103,6 @@ impl ObjectiveSystem {
     /// Advances capture/contest state for all objective zones and updates observed owners.
     pub(crate) fn step(
         &mut self,
-        scenario: &Scenario,
         units: &[Unit],
         terrain: Terrain<'_>,
         post_observations: &[Vec<Sighting>],
@@ -123,7 +130,7 @@ impl ObjectiveSystem {
                         z.capturing_faction = None;
                     }
                 }
-            } else if has_hostile_pair(scenario, &self.present_scratch) {
+            } else if any_hostile_pair(&self.present_scratch) {
                 z.contested = true;
             } else {
                 z.contested = false;
@@ -147,6 +154,7 @@ impl ObjectiveSystem {
                     z.progress = (z.progress + rate).min(1.0);
                     if z.progress >= 1.0 - PROGRESS_EPS {
                         z.owner = Some(f);
+                        z.changed_hands = true;
                         z.progress = 0.0;
                         z.capturing_faction = None;
                     }
@@ -226,13 +234,22 @@ impl ObjectiveSystem {
             let strictly_ahead = scenario
                 .factions
                 .iter()
-                .filter(|o| scenario.is_hostile(f.id, o.id))
+                .filter(|o| is_hostile(f.id, o.id))
                 .all(|o| mine > owned_count(o.id));
             if strictly_ahead {
                 return Some(f.id);
             }
         }
         None
+    }
+
+    /// Whether every zone `winner` owns was its own from the start and never changed hands, so a
+    /// time-limit win is reported as held rather than captured (BAL-4).
+    pub(crate) fn held_from_start(&self, winner: u32) -> bool {
+        self.zones
+            .iter()
+            .filter(|z| z.owner == Some(winner))
+            .all(|z| z.initial_owner == Some(winner) && !z.changed_hands)
     }
 
     /// Last-observed objective owners for `group_id` (used by Officer Mode squad report pipeline).
@@ -341,13 +358,6 @@ impl ObjectiveSystem {
             })
             .collect()
     }
-}
-
-fn has_hostile_pair(scenario: &Scenario, factions: &[u32]) -> bool {
-    factions
-        .iter()
-        .enumerate()
-        .any(|(i, &a)| factions[i + 1..].iter().any(|&b| scenario.is_hostile(a, b)))
 }
 
 fn unit_observes_zone(observer: &Unit, shape: ObjectiveZoneShape, terrain: Terrain<'_>) -> bool {

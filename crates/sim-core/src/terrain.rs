@@ -18,7 +18,7 @@ pub(crate) const DIRS: [(i32, i32); 8] = [
     (1, -1),
 ];
 
-/// Maximum combined surface and slope speed multiplier (`1.3` cap in `map.rs`).
+/// Maximum combined surface and slope speed multiplier (`1.3` cap in `map`).
 pub(crate) const MAX_TERRAIN_SPEED_MULTIPLIER: f64 = 1.3;
 
 /// Coarse chunk size (cells per side) for ADR 0012 §4 height/obstacle/vegetation bounds.
@@ -64,12 +64,6 @@ pub(crate) struct TerrainCache {
     pub chunk_uniform_surface: Vec<Option<CellSurface>>,
     pub chunk_max_ground: Vec<f64>,
     pub chunk_max_obstacle_top: Vec<f64>,
-    #[cfg(test)]
-    source_obstacles: Vec<(u32, u32, u32, u32, f64)>,
-    #[cfg(test)]
-    source_surfaces: Vec<Surface>,
-    #[cfg(test)]
-    source_elevations: Vec<f64>,
 }
 
 impl TerrainCache {
@@ -125,7 +119,7 @@ impl TerrainCache {
 
         let flat_elevation = map.elevations.first().copied().unwrap_or(0.0);
         let is_flat = map.elevations.iter().all(|&e| e == flat_elevation);
-        // Downhill multiplier in `map.rs` peaks at 1.15 (20% descent), capped at 1.30 overall.
+        // Downhill multiplier in `map` peaks at 1.15 (20% descent), capped at 1.30 overall.
         let max_speed_multiplier = if is_flat {
             max_move_mult.clamp(0.01, MAX_TERRAIN_SPEED_MULTIPLIER)
         } else {
@@ -229,16 +223,6 @@ impl TerrainCache {
             chunk_uniform_surface,
             chunk_max_ground,
             chunk_max_obstacle_top,
-            #[cfg(test)]
-            source_obstacles: map
-                .obstacles
-                .iter()
-                .map(|o| (o.x, o.y, o.width, o.height, o.height_metres))
-                .collect(),
-            #[cfg(test)]
-            source_surfaces: map.surfaces.clone(),
-            #[cfg(test)]
-            source_elevations: map.elevations.clone(),
         }
     }
 
@@ -314,25 +298,5 @@ impl TerrainCache {
     #[inline]
     pub(crate) fn neighbor_distances(&self, index: usize) -> &[f64; 8] {
         &self.neighbor_distance[index]
-    }
-
-    #[cfg(test)]
-    pub(crate) fn sync_if_mutated(&mut self, map: &ArenaMap) {
-        let same_obstacles = self.source_obstacles.len() == map.obstacles.len()
-            && self
-                .source_obstacles
-                .iter()
-                .zip(&map.obstacles)
-                .all(|(&(x, y, w, h, hm), o)| {
-                    x == o.x && y == o.y && w == o.width && h == o.height && hm == o.height_metres
-                });
-        if self.width != map.width as usize
-            || self.height != map.height as usize
-            || !same_obstacles
-            || self.source_surfaces != map.surfaces
-            || self.source_elevations != map.elevations
-        {
-            *self = Self::new(map);
-        }
     }
 }

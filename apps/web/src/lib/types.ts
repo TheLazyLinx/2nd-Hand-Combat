@@ -26,7 +26,7 @@ export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 7;
+  schemaVersion: 8;
   name: string;
   description: string;
   scenario: Scenario;
@@ -49,6 +49,8 @@ export type WorkerCommand =
   | { type: 'setSpeed'; battleId: number; speed: PlaybackSpeed }
   | { type: 'setPauseOnContact'; battleId: number; enabled: boolean }
   | { type: 'issueOrder'; requestId: number; battleId: number; order: OrderInput }
+  /** Dry run of `issueOrder`: Rust's refusal, if any, without queuing the order. */
+  | { type: 'checkOrder'; requestId: number; battleId: number; order: OrderInput }
   | { type: 'inspect'; battleId: number; unitId: number | null }
   | { type: 'pause' | 'resume' | 'stop' | 'reset'; battleId: number };
 
@@ -82,6 +84,7 @@ export type WorkerReply =
       stepTiming?: WorkerStepTiming;
     }
   | { type: 'orderIssued'; requestId: number; battleId: number; seq: number }
+  | { type: 'orderChecked'; requestId: number; battleId: number; refusal: string | null }
   | { type: 'unitInventory'; battleId: number; update: UnitInventoryUpdate }
   | { type: 'unitContacts'; battleId: number; update: UnitContactsUpdate }
   | { type: 'performance'; battleId: number; behindRealTime: boolean }

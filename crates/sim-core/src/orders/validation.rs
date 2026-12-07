@@ -1,11 +1,16 @@
 //! Validation for live Officer Mode v1/v2 `OrderInput`s, `OrderPlan` queues, Plan B/C
 //! contingencies, and scenario `GroupDefinition.standing_plan`s (ADR 0021, ADR 0024).
 //!
-//! Invariant: all coordinate, duration, percentage, objective-ID, and officer-capacity bounds
-//! are validated before enqueueing or starting a battle; invalid inputs are rejected cleanly.
+//! Invariant: all coordinate, duration, percentage, objective-ID, and officer-capacity bounds,
+//! and every wait on another squad's step (`coordination_checks.rs`), are validated before enqueueing
+//! or starting a battle; invalid inputs are rejected cleanly.
 
-use super::experience::{
-    profile, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS, ENGINE_MAX_PLAN_STEPS,
+use super::{
+    coordination_checks::{self, PlanLookup},
+    experience::{
+        profile, CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS,
+        ENGINE_MAX_PLAN_STEPS,
+    },
 };
 use crate::types::*;
 
@@ -20,12 +25,14 @@ fn validate_point(map: &ArenaMap, p: Point, label: &str) -> Result<(), String> {
 }
 
 /// Validates a live `OrderInput` (single v1 payload or v2 `OrderPlan`) against the scenario and
-/// active commander's `OfficerExperience` capacity limits.
+/// active commander's `OfficerExperience` capacity limits. `plans` gives the plan each other
+/// group will be following, for steps that wait on it.
 pub(crate) fn validate_order_input(
     input: &OrderInput,
     scenario: &Scenario,
     player_faction: u32,
     exp: OfficerExperience,
+    plans: &PlanLookup<'_>,
 ) -> Result<(), String> {
     let cap = profile(exp);
     match input.target {
@@ -74,9 +81,10 @@ pub(crate) fn validate_order_input(
             if let Some(plan) = &input.plan {
                 validate_order_plan(
                     plan,
+                    group_id,
                     scenario,
-                    cap.max_queue_steps as usize,
-                    cap.max_contingencies as usize,
+                    (cap.max_queue_steps as usize, cap.max_contingencies as usize),
+                    plans,
                 )?;
             } else {
                 validate_squad_payload(&input.payload, &scenario.map)?;
@@ -143,7 +151,7 @@ pub(crate) fn validate_squad_payload(payload: &OrderPayload, map: &ArenaMap) -> 
     }
 }
 
-fn validate_step(step: &OrderStep, scenario: &Scenario) -> Result<(), String> {
+fn validate_step(step: &OrderStep, owner: u32, scenario: &Scenario) -> Result<(), String> {
     validate_squad_payload(&step.payload, &scenario.map)?;
     match step.advance_when {
         StepCompletion::Immediate | StepCompletion::OnFormationReady => Ok(()),
@@ -171,10 +179,18 @@ fn validate_step(step: &OrderStep, scenario: &Scenario) -> Result<(), String> {
             }
             Ok(())
         }
+        StepCompletion::OnGroupStepCompleted {
+            group_id,
+            step_index,
+        } => coordination_checks::check_reference(owner, group_id, step_index, scenario),
     }
 }
 
-fn validate_trigger(trigger: &ContingencyTrigger, scenario: &Scenario) -> Result<(), String> {
+fn validate_trigger(
+    trigger: &ContingencyTrigger,
+    owner: u32,
+    scenario: &Scenario,
+) -> Result<(), String> {
     match *trigger {
         ContingencyTrigger::PinnedForSeconds { seconds }
         | ContingencyTrigger::OfficerContactLostSeconds { seconds } => {
@@ -203,49 +219,61 @@ fn validate_trigger(trigger: &ContingencyTrigger, scenario: &Scenario) -> Result
             Ok(())
         }
         ContingencyTrigger::HeavyMgJammedOrLost => Ok(()),
+        ContingencyTrigger::GroupStepCompleted {
+            group_id,
+            step_index,
+        } => coordination_checks::check_reference(owner, group_id, step_index, scenario),
     }
 }
 
-/// Validates an `OrderPlan` against maximum step count and contingency branch count.
+/// Validates group `owner`'s `OrderPlan` against the `(steps, contingencies)` limits and, for
+/// steps that wait on another squad, the plans those squads follow (`plans`).
 pub(crate) fn validate_order_plan(
     plan: &OrderPlan,
+    owner: u32,
     scenario: &Scenario,
-    max_steps: usize,
-    max_contingencies: usize,
+    (max_steps, max_contingencies): (usize, usize),
+    plans: &PlanLookup<'_>,
 ) -> Result<(), String> {
-    if plan.steps.is_empty() || plan.steps.len() > max_steps.min(ENGINE_MAX_PLAN_STEPS) {
+    // The messages are player-facing: Officer Mode shows them while a plan is drafted.
+    if plan.steps.is_empty() {
+        return Err("Add at least one step.".into());
+    }
+    let max_steps = max_steps.min(ENGINE_MAX_PLAN_STEPS);
+    if plan.steps.len() > max_steps {
         return Err(format!(
-            "Order plan requires 1..={} steps for this commander (got {}).",
-            max_steps.min(ENGINE_MAX_PLAN_STEPS),
+            "This commander can queue at most {max_steps} step(s); the plan has {}.",
             plan.steps.len()
         ));
     }
     for step in &plan.steps {
-        validate_step(step, scenario)?;
+        validate_step(step, owner, scenario)?;
     }
-    if plan.contingencies.len() > max_contingencies.min(ENGINE_MAX_CONTINGENCIES) {
+    let max_contingencies = max_contingencies.min(ENGINE_MAX_CONTINGENCIES);
+    if plan.contingencies.len() > max_contingencies {
         return Err(format!(
-            "Commander experience permits at most {} contingency branch(es) (got {}).",
-            max_contingencies.min(ENGINE_MAX_CONTINGENCIES),
+            "This commander can prepare at most {max_contingencies} contingency plan(s); the plan has {}.",
             plan.contingencies.len()
         ));
     }
     for branch in &plan.contingencies {
-        if branch.label.trim().is_empty() || branch.label.len() > 48 {
-            return Err("Contingency label must be non-empty and at most 48 characters.".into());
+        if branch.label.trim().is_empty() || branch.label.len() > CONTINGENCY_LABEL_MAX {
+            return Err(format!(
+                "Contingency labels need 1–{CONTINGENCY_LABEL_MAX} characters."
+            ));
         }
-        validate_trigger(&branch.trigger, scenario)?;
+        validate_trigger(&branch.trigger, owner, scenario)?;
         if branch.steps.is_empty() || branch.steps.len() > ENGINE_MAX_CONTINGENCY_STEPS {
             return Err(format!(
-                "Contingency '{}' must contain 1..={ENGINE_MAX_CONTINGENCY_STEPS} steps.",
-                branch.label
+                "{} needs 1–{ENGINE_MAX_CONTINGENCY_STEPS} steps.",
+                branch.label.trim()
             ));
         }
         for step in &branch.steps {
-            validate_step(step, scenario)?;
+            validate_step(step, owner, scenario)?;
         }
     }
-    Ok(())
+    coordination_checks::check_plan_references(owner, plan, scenario, plans)
 }
 
 /// Validates all `GroupDefinition.standing_plan` entries during `validate_scenario`.
@@ -253,11 +281,20 @@ pub(crate) fn validate_standing_plans(
     s: &Scenario,
     add: &mut dyn FnMut(IssueCode, String, Option<u32>),
 ) {
+    let standing = |g: u32| {
+        s.group(g)
+            .and_then(|d| d.standing_plan.as_ref())
+            .map(|p| p.steps.as_slice())
+    };
     for group in &s.groups {
         if let Some(plan) = &group.standing_plan {
-            if let Err(msg) =
-                validate_order_plan(plan, s, ENGINE_MAX_PLAN_STEPS, ENGINE_MAX_CONTINGENCIES)
-            {
+            if let Err(msg) = validate_order_plan(
+                plan,
+                group.id,
+                s,
+                (ENGINE_MAX_PLAN_STEPS, ENGINE_MAX_CONTINGENCIES),
+                &standing,
+            ) {
                 add(
                     IssueCode::InvalidStandingPlan,
                     format!("Group '{}' standing plan: {msg}", group.name),

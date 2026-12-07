@@ -36,6 +36,7 @@ pub(crate) const BROKE_DISCIPLINE_PROB_PER_SECOND: f64 = 0.25;
 const DEDUP_WINDOW_SECONDS: f64 = 5.0;
 const MAX_RECENT_COMPLIANCE: usize = 32;
 const MAX_RECENT_CONTINGENCIES: usize = 32;
+const MAX_RECENT_STEP_REPORTS: usize = 64;
 
 /// True when `unit_idx` is its own squad's acting leader or within attenuated voice range of a
 /// combat-effective squad acting leader or active faction commander.
@@ -150,6 +151,7 @@ pub(crate) fn resolve_danger_close(
         target,
         moving_multiplier,
         weapon,
+        aim_seconds,
     }) = action
     else {
         return action;
@@ -165,6 +167,7 @@ pub(crate) fn resolve_danger_close(
         moving_multiplier,
         weapon,
         degraded_self_defense: false,
+        aim_seconds,
     })
 }
 
@@ -173,6 +176,7 @@ pub(crate) fn resolve_danger_close(
 pub(crate) struct EventLog {
     compliance: Vec<ComplianceEvent>,
     contingencies: Vec<ContingencyEvent>,
+    step_reports: Vec<StepReport>,
     last_dedup: Vec<(Option<u32>, ComplianceEventKind, u32)>,
 }
 
@@ -208,6 +212,15 @@ impl EventLog {
             let excess = self.contingencies.len() - MAX_RECENT_CONTINGENCIES;
             self.contingencies.drain(..excess);
         }
+    }
+
+    pub(crate) fn push_step_report(&mut self, report: StepReport) {
+        self.step_reports.push(report);
+        trim_oldest(&mut self.step_reports, MAX_RECENT_STEP_REPORTS);
+    }
+
+    pub(crate) fn step_reports(&self) -> &[StepReport] {
+        &self.step_reports
     }
 
     pub(crate) fn compliance(&self) -> &[ComplianceEvent] {
@@ -280,10 +293,13 @@ fn trim_oldest<T>(items: &mut Vec<T>, cap: usize) {
     }
 }
 
+/// The tick a report sent by `sender` at `tick` reaches `commander`: `report_delay_seconds`
+/// within attenuated voice range, otherwise a runner (distance over running speed; terrain is
+/// not read yet, as for orders).
 fn report_deliver_tick(
     sender: Option<&Unit>,
     commander: Option<&Unit>,
-    terrain: crate::terrain::Terrain<'_>,
+    _terrain: crate::terrain::Terrain<'_>,
     tick: u32,
 ) -> u32 {
     let (Some(s), Some(cmd)) = (sender, commander) else {
@@ -292,13 +308,10 @@ fn report_deliver_tick(
     if s.placement.id == cmd.placement.id {
         return tick;
     }
-    let dist = s.nav.position.distance(cmd.nav.position);
-    let voice_r = noise::effective_voice_range(s, cmd);
-    if dist <= voice_r + 1e-9 {
-        let ticks = (s.def.report_delay_seconds / STEP).round().max(1.0) as u32;
-        tick.saturating_add(ticks)
-    } else {
-        let delay = super::transport::compute_delivery_ticks(s, cmd, None, terrain).0;
-        tick.saturating_add(delay)
-    }
+    let delay = super::transport::report_delay_ticks(
+        s.nav.position.distance(cmd.nav.position),
+        noise::effective_voice_range(s, cmd),
+        s.def.report_delay_seconds,
+    );
+    tick.saturating_add(delay)
 }

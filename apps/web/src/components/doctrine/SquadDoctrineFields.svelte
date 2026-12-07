@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Squad formation, volley fire, fire posture and fire between rushes (ADR 0025), initiative,
+   * Squad formation, volley fire, fire posture and fire between rushes (ADR 0025), fire tempo and
+   * tempo latitude (ADR 0026 §3), initiative,
    * deployment inertia, suspected-contact fire, and the catalog doctrine preset selector
    * (ADR 0018, ADR 0019) for DoctrineEditor.
    * Applying a preset writes its `DoctrineOverrides` into the target so scenarios stay portable.
@@ -14,6 +15,8 @@
     | 'formationOverCover'
     | 'fireDiscipline'
     | 'firePosture'
+    | 'fireTempo'
+    | 'tempoLatitude'
     | 'fireWhileRushing'
     | 'initiative'
     | 'deploymentInertia'
@@ -203,6 +206,32 @@
     <option value="standing">Standing</option>
     <option value="kneeling">Kneeling</option>
     <option value="prone">Prone</option>
+  </select>
+
+  {@render head('fireTempo', 'fire-tempo', 'Fire tempo')}
+  <select
+    id={tid('fire-tempo')}
+    data-testid={tid('fire-tempo')}
+    disabled={busy}
+    value={effective.fireTempo}
+    onchange={(e) => onChange('fireTempo', e.currentTarget.value as Doctrine['fireTempo'])}
+  >
+    <option value="rapid">Rapid (snap shots)</option>
+    <option value="aimed">Aimed (until on the target)</option>
+    <option value="deliberate">Deliberate (slow, careful)</option>
+  </select>
+
+  {@render head('tempoLatitude', 'tempo-latitude', 'Tempo latitude')}
+  <select
+    id={tid('tempo-latitude')}
+    data-testid={tid('tempo-latitude')}
+    disabled={busy}
+    value={effective.tempoLatitude}
+    onchange={(e) => onChange('tempoLatitude', e.currentTarget.value as Doctrine['tempoLatitude'])}
+  >
+    <option value="strict">Strict (always this tempo)</option>
+    <option value="limited">Limited (one step for range or a charge)</option>
+    <option value="free">Free (soldier's own choice)</option>
   </select>
 
   <div class="doctrine-field-head">

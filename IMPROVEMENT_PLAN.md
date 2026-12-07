@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 4 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation (including ADR 0012 §4 coarse height bounds), and Sprint E Phases 20–24 (Officer Mode v1 + consolidated schema v6 bump, Checkpoint 2 approved 4 December 2026) are complete; Phases 25–26 are next; 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md), [docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), and [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 7 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation, Sprint E Phases 20–26, and Sprint F Phases 27–33 are complete and merged. **Sprint G (Phases 34–43, health, balance & fire discipline) is complete on its branch**, driven by the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md). 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) and [docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md); earlier plans are in [SPRINT_E.md](docs/sprints/SPRINT_E.md) and [SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -409,7 +409,7 @@ Sprite-sheet rendering (`assets/sprites/1914/`) is skipped for Sprint D and defe
 
 ### Post-Sprint-D Review Remediation (1 December 2026; complete)
 
-- [x] Remediated all 14 validated findings (`H1`–`H4`, `M1`–`M7`, `L1`–`L3`) from `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` and open items #1 & #4 in `Issue and Bug list.md` (with owner approval on 1 December 2026 for the updated `fingerprints.json` baselines, sibling-group inventory visibility, and melee over low 0.9 m walls).
+- [x] Remediated all 14 validated findings (`H1`–`H4`, `M1`–`M7`, `L1`–`L3`) from `CODE_ARCHITECTURE_REVIEW_2026-12-01.md` and open items #1 & #4 in `Issue and Bug list.md` (archived as [docs/reviews/2026-12-01-issue-and-bug-list.md](docs/reviews/2026-12-01-issue-and-bug-list.md)) (with owner approval on 1 December 2026 for the updated `fingerprints.json` baselines, sibling-group inventory visibility, and melee over low 0.9 m walls).
 - [x] Implemented ADR 0012 §4 8×8 coarse height/obstacle/uniform-surface chunk bounds (`terrain.rs`, `map.rs`), row-clipped obstacle ray checks, lazy `BestMatching` approach search (`decisions/engage.rs`), exact straight-line `Fastest` shortcut + tight admissible A* speed bound (`navigation.rs`), top-protection-tier `BestTarget` early exit in `decisions/fallback.rs`, closed-list `2.5×` weighted coarse Protected A* + staggered mid-route threat replans (`navigation.rs`, `movement.rs`), flat adjacency bitmask in `validation.rs`, explicit `PASS`/`FAIL`/`ACCEPTED EXCEPTION` budget reporting (`sim-bench bench --check-budgets` / `npm run bench:rust:check`), and real Worker step-latency measurement in Playwright `@stress` tests.
 - [x] Compact snapshot layout note: byte 70 bit 4 (`COMPACT_FLAG_HAS_TARGET = 1 << 4`) now gates unsigned `u32` `target_id` at bytes `36..40` (72-byte stride unchanged).
 - [x] Native release benchmark sweep (`npm run bench:rust:check`, 1 December 2026, before = Phase 19 `5c24960` → after):
@@ -539,7 +539,7 @@ Contrasts: On *Bois-le-Comte*, enabling 1914 Volley fire base + Skirmish Line fl
 Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) (three modes on one deterministic engine — Vanilla Doctrine, Officer Mode, and later Soldier Mode — progressing chronologically from August 1914 toward modern warfare).
 
 - **Sprint E — *1914 Command & Cohesion* ([docs/sprints/SPRINT_E.md](docs/sprints/SPRINT_E.md), Phases 20–26, complete — 4 December 2026):** All seven phases implemented, verified, and merged (`6c74d55`).
-- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), Phases 27–33, complete pending review — 6 December 2026):**
+- **Sprint F — *1914 Firepower, Flesh & Contingencies* ([docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md), Phases 27–33, complete and merged — 6 December 2026):**
   - [x] Phase 27: refined [docs/sprints/SPRINT_F.md](docs/sprints/SPRINT_F.md) into Phases 27–33; [ADR 0022](docs/decisions/0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](docs/decisions/0023-two-layer-wound-and-combat-fitness-model.md), and [ADR 0024](docs/decisions/0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) **Accepted** by the owner on 4 December 2026 together with the phase plan and schema v7 field set.
   - [x] Phase 28: two-layer wound & combat fitness model (`wounds/`); Checkpoint 3 approved and `fingerprints.json` refreshed.
   - [x] Phase 29: crew-served MG 08 and St-Étienne Mle 1907 on physical mounts (`mounts/`), `WeaponProficiency::HeavyMg`, fog-filtered mounts, procedural rendering, and the `mg-study` benchmark (results below).
@@ -547,6 +547,7 @@ Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROAD
   - [x] Phase 31: Checkpoint 2 approved 5 December 2026; single `schemaVersion` 6 → 7 bump with in-memory v1–v6 → v7 migration (v6 changes only its version), Map Maker authoring of heavy MGs (`emplaced` tool), soldier MG training/condition/illness/officer experience, and group standing plans with numbered route stops, plus a per-battle commander experience choice in the Officer Mode briefing. Tests: Rust `types/schema_tests.rs`; browser `tests/browser/schema-v7.spec.ts`.
   - [x] Phase 32 (5–6 December 2026): the two new built-in scenarios, the extended `report1914`, and the bridge congestion fix are done (`10.3 ms` on seed 1, owner-accepted; `9.18 ms` over seeds 1–3), and emplaced MGs now answer whoever fires on their crew first (owner request). A third fire discipline, `holdFire`, keeps squads and guns silent until fired upon or an enemy closes within 25 m (owner request; within the unreleased schema v7). Fire postures and kneeling, movement under fire (`fireWhileRushing`), the Gewehr 98 single-cartridge top-up and 2.7 s bolt, and the sustained volley cadence followed (owner requests, ADR 0025, ADR 0016 and ADR 0018 amendments; tables below). The 3:1 tests are recorded; *Château-Bois* still favours the defender, and further balance passes are deferred by the owner. Also split the oversized Svelte screens into rune controllers (`components/live-battle.svelte.ts`, `skirmish/skirmish-setup.svelte.ts`, `officer/officer-orders.svelte.ts`, `maker/maker-{session,library}.svelte.ts`, `maker/maker-{gestures,edits}.ts`) with no behaviour change beyond the fixes listed in the handoff.
   - [x] Phase 33 (6 December 2026): full verification, unloaded benchmarks, `report1914` (10 seeds, all four scenarios), `mg-study`, real Chromium WASM `@stress` checks, the order-route fix below, F7 file caps, and the documentation sweep. Checkpoint 5 approved 6 December 2026; `MVP.md` and `SCOPE.md` now describe Sprint F.
+- **Sprint G — *Health, Balance & Fire Discipline* ([docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md), Phases 34–43; complete on the branch, 7 December 2026; BAL-1 left for a manual balance pass):** remediation of the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md), the *La Ferté* flank fix, the squad-arrival plan condition, [ADR 0026](docs/decisions/0026-aiming-time-fire-tempo-and-command-paced-volleys.md) (Accepted), one schema v8 bump, and calibration to the owner targets (3:1 wins 25–33%; rifle duel 55–60% at 100 m, 50–55% beyond). Plan approved 6 December 2026 (Checkpoint G0). Checklists live in the sprint file.
 
 **Phase 32 bridge congestion (*Vaux-sur-Semois*, Loose Skirmish control, seed 1, `report1914 --variant "Loose Skirmish" --seeds 1 --threads 1`, release, unloaded, 5 December 2026):**
 
@@ -740,6 +741,129 @@ After the Phase 32 self-defence priority (same command, 5 December 2026) the two
 | MG 08 (2-man UNTRAINED vs 16 attackers) | 95.0% | 26.3 | 79.2 | 180.4 | 2.5 | 0.0 | 1.8 | 6.5 | 79 |
 
 The contrasts hold after fire postures, movement under fire, and the volley cadence: the water-cooled MG 08 never overheats and keeps about 520 effective RPM, while the air-cooled St-Étienne overheats for `15.2 s` under sustained fire and wins `60%` instead of `100%`; an untrained MG 08 crew fires at about a third of the trained rate.
+
+### Sprint G Phase 42 — Calibration and balance (7 December 2026; Checkpoint G2 approved)
+
+**Checkpoint G2 (owner, 7 December 2026):**
+- The outcome changes below are approved; `fingerprints.json` is unchanged.
+- BAL-1 stays open for a separate manual balance pass.
+- The *Vaux* German edge and the 275 m wall at-will rifle cell are accepted for now.
+
+**Final provisional values** (ADR 0026, Sprint G Phase 42 checklist):
+
+| Value | Setting | Where |
+| --- | --- | --- |
+| Heavy MG ranging error (σ) | 10% of range along the line of fire, halved for each burst whose strike the gunner sees | `mounts/lay.rs` `RANGING_ERROR_FRACTION` |
+| `ranging_time_s` | 120 s idle on a facing to range it in (up to 4 facings, 10 m deep) | `RANGING_TIME_SECONDS`, `MAX_RANGED_FACINGS`, `RANGED_IN_DEPTH_M` |
+| Heavy MG lay | 0.5 s on a new target in the arc, 1.0 s after a pivot, ×2 untrained, × stress | `MG_LAY_NEW_SECONDS`, `MG_LAY_FULL_SECONDS`, `MG_UNTRAINED_LAY_MULT` |
+| Volley break-step probability | `min(1, (1 − drill) · (1 + suppression / 100))` per unready man per order (1914 line infantry drill 0.85) | `formations/volley.rs` `break_step_probability` |
+| Volley cadence | `2.7 s` drill cadence `+ aim + 1.0 s` margin, whatever the rifles (owner decision); commands 2.0 s new target, 0.8 s repeat, × (1 + 0.5 · suppression / 100) × din | `VOLLEY_DRILL_CYCLE_SECONDS`, `VOLLEY_MARGIN_SECONDS`, `VOLLEY_*_COMMAND_SECONDS` |
+| Line infantry aim (`LINE_INFANTRY_AIM`) | line-up 1.0 s new + 1.0 s per 100 m beyond 100 m (at least half the new time), 0.2 s follow-up; snap 60 MOA, floor 10 MOA, τ 1.5 s | `definitions/units.rs` |
+| Rifles | Lebel: cycle 3.5 s, `line_up_factor` 0.85, sight floor 10 MOA. Gewehr 98: 2.7 s, 1.0, 10 MOA. M1892 revolver: 0.7, 30 MOA | `definitions/ww1/arms.rs` |
+| Fire tempo | rapid 0.3 s aim; aimed until the spread is half the target's angular height, at most 4 s; deliberate 3 τ; latitude between 50 m and 300 m | `aim/timing.rs` |
+| Cycling under strain | fatigue up to ×1.3; suppression × `(1 − drill)` × 1.0 | `FATIGUE_CYCLE_MAX`, `SUPPRESSION_CYCLE_FACTOR` |
+
+**Engine fixes found by the calibration (both owner-approved, 7 December 2026):**
+
+- **Fire spreading under aiming time** ([ADR 0026 amendment](docs/decisions/0026-aiming-time-fire-tempo-and-command-paced-volleys.md)). `maxShootersPerTarget` counted only friends who had fired at a target, but a man commits to his target seconds before he fires, so every man lined up on the nearest enemy. Friends lining up or aiming now count, and men who chose on the same tick give way by ID. Test: `aim/spread_tests.rs` (fails without the fix: 4 and 0 instead of 2 and 2).
+- **Column file order** ([ADR 0018 amendment](docs/decisions/0018-1914-squad-formations-volley-inertia-and-presets.md)). A column took its files from member order, so the *Vaux-sur-Semois* road columns, laid the same way for both sides, made every French follower swap files as the march began and no German. Mirroring the map swapped which side did it. `slots::order_followers` now gives each man the file on his side. Tests: `formations/column_order_tests.rs`.
+
+Both leave `fingerprints.json` unchanged: the standard doctrine scenarios use neither aim-skilled soldiers nor columns.
+
+**Rifle duel** (`rifle-study --seeds 400`, G98 win %, bands 55–60% at 100 m and 50–55% beyond):
+
+| Profile | 100 m open | 200 m open | 275 m open | 200 m wall | 275 m wall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| At will | 57.0 | 53.0 | 48.8 | 54.0 | **60.8** |
+| Volley | 54.0 | 51.5 | 57.5 | 56.3 | 54.3 |
+
+Before Sprint G (6 December, 20 seeds) the G98 won 80–90% in volley and 50–85% at will. Every cell is within 2.5 points of its band (standard error about 2.5) except 275 m behind the wall at will, 5.75 points high.
+
+**Balance targets (30 seeds each):**
+
+| Check | Result | Target |
+| --- | --- | --- |
+| *Bois-le-Comte* "no fire base" | France 28 → 0 | swing at least Phase 33's 8 → 1 (met) |
+| *Bois-le-Comte* "no fire spreading" | France 28 → 28; 128 → 190 s; French casualties 19.1 → 23.4 | swing at least Phase 33's 8 → 3; owner accepted the cost-based swing |
+| *Vaux-sur-Semois* as authored / mirrored (before the column fix) | France 16 / 10, Germany 13 / 19 | mirroring no longer swings the result |
+| *Vaux-sur-Semois* as authored / mirrored (after) | France 9 / 9, Germany 16 / 19, draws 5 / 2 | then a very slight German edge (not met: Germany 53–63%) |
+| *La Ferté* 3:1 as authored (frontal) | France 16 of 30 (53%) | 25–33% (too strong) |
+| *La Ferté* 3:1 sunken-lane flank, St-Étienne covering | France 0 of 30 | 25–33% (too weak) |
+| *Château-Bois* 3:1 fire and manoeuvre on arrival | France 5 of 30 (17%) | 25–33% (too weak) |
+
+*Vaux*: equalising the lieutenants' engagement distances (France 25 m, Germany 50 m) changed nothing, seed for seed. **BAL-1 diagnosis:** both manoeuvres are carried out. On *La Ferté* the flank escouades now wait for each other on the assault line and charge together (`report1914_flank.rs`). The St-Étienne, silent until the flank is halfway down the lane, knocks out the northern MG 08's crew before the charge in every traced seed. The charge still breaks 34–48 m short under the southern MG 08's crossing beaten zone and the rifle Gruppe behind the wall. Covering fire from the crest escouades was tried first: from the wood the trees stop their rounds, and on the forward crest the MG 08s cut them down before they fire.
+
+**`report1914 --seeds 10`** (release, 16 threads; Phase 33 table above for before):
+
+
+**Bois-le-Comte, 22 August 1914**
+
+| Variant | Outcomes | Mean length | Casualties FR / DE |
+| --- | --- | ---: | --- |
+| as authored (1914 Fire Base Volley + Skirmish Line assault) | FR Rout: 10 | 131 s | 17.9 / 28.8 |
+| Loose Skirmish control (no 1914 formations or volley) | FR Rout: 10 | 101 s | 21.9 / 28.6 |
+| French Close Order assault (Line + formation over cover) | FR Rout: 9, DE Rout: 1 | 133 s | 22.4 / 28.7 |
+| no fire spreading (both sides) | FR Rout: 9, DE Rout: 1 | 198 s | 23.8 / 29.6 |
+| no fire base (all French advance firing) | DE Rout: 10 | 92 s | 28.3 / 7.2 |
+
+**Vaux-sur-Semois, 22 August 1914 (Encounter)**
+
+| Variant | Outcomes | Mean length | Casualties FR / DE |
+| --- | --- | ---: | --- |
+| as authored (Column -> SkirmishLine, Low initiative) | FR Rout: 2, DE Rout: 6, draw Timeout: 2 | 725 s | 16.0 / 10.3 |
+| Loose Skirmish control (High initiative, no inertia) | FR Rout: 8, DE Rout: 1, draw Timeout: 1 | 932 s | 12.0 / 16.0 |
+| French Loose vs German 1914 Column/Volley | DE Captured: 1, DE Rout: 9 | 148 s | 21.1 / 5.4 |
+| both sides Synchronized Volley | FR Rout: 4, DE Rout: 4, draw Timeout: 2 | 781 s | 16.9 / 16.0 |
+| map mirrored north-south (flank balance check, BAL-3) | FR Rout: 6, DE Captured: 1, DE Rout: 2, draw Timeout: 1 | 632 s | 13.2 / 14.8 |
+
+**La Ferté Ridge, September 1914**
+
+| Variant | Outcomes | Mean length | Casualties FR / DE |
+| --- | --- | ---: | --- |
+| as authored (two MG 08 vs Skirmish Line + St-Étienne support) | DE Held: 5, DE Rout: 5 | 968 s | 34.5 / 7.3 |
+| no MG 08 (German riflemen and crews only) | FR Elimination: 2, FR Rout: 8 | 121 s | 4.1 / 17.9 |
+| no St-Étienne support | FR Elimination: 1, FR Rout: 1, DE Held: 3, DE Rout: 5 | 631 s | 30.8 / 5.5 |
+| French Close Order assault (Line + Volley) | DE Held: 7, DE Rout: 3 | 1301 s | 34.8 / 7.4 |
+| 1re escouade flanks through the sunken lane; the others hold the crest | DE Held: 10 | 1800 s | 9.5 / 6.3 |
+| French 3:1 (rifle escouades copied; as authored) | FR Elimination: 2, FR Rout: 3, DE Held: 3, DE Rout: 2 | 637 s | 34.0 / 13.2 |
+| French 3:1, all reinforcements join the sunken-lane flank; the St-Étienne covers the charge | DE Held: 10 | 1800 s | 23.7 / 7.8 |
+
+**Château-Bois Counterattack, September 1914**
+
+| Variant | Outcomes | Mean length | Casualties FR / DE |
+| --- | --- | ---: | --- |
+| as authored (standing plans with Plan B / Plan C) | DE Held: 9, DE Rout: 1 | 1643 s | 21.6 / 4.4 |
+| Plan A only (no contingencies) | DE Rout: 10 | 244 s | 25.5 / 3.0 |
+| no standing plans (doctrine only) | DE Rout: 10 | 242 s | 23.8 / 3.6 |
+| no MG 08 in the park | DE Held: 9, DE Rout: 1 | 1642 s | 20.6 / 5.6 |
+| French 3:1 (escouades copied with their standing plans) | DE Held: 10 | 1800 s | 45.7 / 7.8 |
+| fire and manoeuvre (base of fire and assault escouades swap on a timed bound) | DE Held: 9, DE Rout: 1 | 1642 s | 22.2 / 4.7 |
+| French 3:1, fire and manoeuvre (copies keep their escouade's role) | FR Rout: 3, DE Held: 7 | 1361 s | 41.8 / 8.1 |
+| fire and manoeuvre on arrival (each bound waits for word the other element is in place) | DE Held: 10 | 1800 s | 21.4 / 3.9 |
+| French 3:1, fire and manoeuvre on arrival (copies keep their escouade's role) | DE Held: 10 | 1800 s | 47.3 / 7.3 |
+
+The *La Ferté* 3:1 flank row is the new covered, joint-charge plan; *Vaux* gains the mirrored row. Every "Objective" result from the time limit on objectives a side owned from the start now reads "Held" (BAL-4).
+
+**`mg-study`** (20 seeds per profile): the MG 08 keeps about 500 effective RPM sustained and never overheats; the St-Étienne overheats for 12.5 s and wins 60%. Against 16 attackers, a trained MG 08 now fires about 270–285 effective RPM (Phase 33: about 520), a change that arrived with the Phase 40 lay times (ADR 0026 §4: a lay on each new target); an untrained crew fires 137 RPM.
+
+| Profile | MG Win% | Mean len (s) | Rounds | Eff RPM | Peak Heat | Overheat (s) | Jammed (s) | Atk Cas | Atk Pinned-s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| MG 08 (2-man trained, sustained) | 100.0% | 13.1 | 109.5 | 501.9 | 9.3 | 0.0 | 0.2 | 2.4 | 40 |
+| St-Étienne 1907 (2-man trained, sustained) | 60.0% | 29.0 | 72.4 | 149.6 | 96.7 | 12.5 | 4.4 | 1.7 | 75 |
+| MG 08 (1-man trained vs 16 attackers) | 100.0% | 9.0 | 42.6 | 285.3 | 2.7 | 0.0 | 0.0 | 6.2 | 24 |
+| St-Étienne 1907 (1-man trained vs 16 attackers) | 95.0% | 16.0 | 43.8 | 164.6 | 65.4 | 0.0 | 0.6 | 6.3 | 38 |
+| MG 08 (2-man trained vs 16 attackers) | 100.0% | 9.8 | 44.1 | 269.7 | 2.7 | 0.0 | 0.4 | 6.1 | 26 |
+| MG 08 (2-man UNTRAINED vs 16 attackers) | 95.0% | 33.9 | 77.1 | 136.5 | 2.5 | 0.0 | 5.0 | 6.6 | 84 |
+
+### Sprint G Phase 43 — Full verification, benchmarks & documentation (7 December 2026)
+
+- `npm run verify` (full) passed in `1097.7 s`: format and clippy, 447 Rust tests, `cargo deny`, the benchmark sweep, types sync, web lint, boundaries, privacy, build, type check, and **81/81** Playwright tests including every `@stress` check. `serde_json` was patched 1.0.154 → 1.0.157 in `Cargo.lock` for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (no new crate).
+- **Unloaded native `npm run bench:rust:check`:** all budgeted scenarios **PASS**; `1914-fr48-vs-de32` **`2.946 ms`** mean / `6.47 ms` p99 / `12.91 ms` worst (accepted exception `<= 40 ms`); `1914-vaux-loose` **`8.444 ms`** / `40.50 ms` / `46.16 ms` (accepted exception `<= 50 ms`, PERF-1); 384×256 Map Maker analysis `8.1 ms` mean / `8.8 ms` worst.
+- **Real desktop Chromium WASM** (run alone): *Bois-le-Comte* `19.9` ticks/s, step mean **`11.55 ms`**, p95 `20.50 ms`, p99 `25.45 ms`, worst batch `32.90 ms`, `0` behind events (Sprint F `9.08 / 20.95 / 54.20 ms`); *La Ferté* `20.0` ticks/s, step mean **`4.61 ms`**, p95 `9.60 ms`, p99 `13.15 ms`, worst batch `34.40 ms`, `0` behind. Inside the `verify` run: `9.86` and `2.92 ms` means.
+- **Final tables:** the Phase 42 `report1914 --seeds 10`, `rifle-study --seeds 400`, and `mg-study` tables above are final. Check: `report1914 --seeds 10` rerun after this phase's code moves matches the G2 run line for line in every outcome, casualty, morale, melee, MG, and contingency figure; only step timings differ.
+- **File caps:** every ARCH-1 file is under its cap. Five files that grew during Sprint G were split by pure moves. The files still over the cap, with reasons, are listed in [SPRINT_G.md](docs/sprints/SPRINT_G.md) Phase 43.
+- **Review closed:** all 27 findings in the [code health review](docs/reviews/2026-12-06-code-health-review.md#resolution-sprint-g-closed-7-december-2026) are fixed or deferred with a reason; BAL-1 stays open for a manual balance pass (owner, G2).
+- **Checkpoint G3 (owner, 7 December 2026):** `MVP.md` and `SCOPE.md` describe Sprint G.
 
 ---
 

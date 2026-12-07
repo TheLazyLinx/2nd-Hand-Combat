@@ -107,7 +107,6 @@ impl CommanderIntel {
 
     /// Delivers matured reports, expires stale commander intel (> 90 s), and dispatches new
     /// squad reports back to `commander_idx` on first contact, heavy loss, or every 15 s.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn step(
         &mut self,
         scenario: &Scenario,

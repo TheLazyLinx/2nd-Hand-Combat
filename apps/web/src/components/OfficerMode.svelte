@@ -151,6 +151,19 @@
 
   $effect(() => battle.inspect(orders.selectedUnitId));
 
+  /** What Rust's plan check depends on besides the draft: the live commander and his capacity. */
+  const planCheckKey = $derived(
+    officer
+      ? `${officer.activeCommanderId}:${officer.maxQueueSteps}:${officer.maxContingencies}`
+      : '',
+  );
+  $effect(() => {
+    void planCheckKey;
+    void orders.planDraft;
+    void orders.planGroupId;
+    if (battle.live) void orders.checkPlan();
+  });
+
   async function start() {
     if (!scenario) return;
     const configured = withOfficerConfig(
@@ -341,6 +354,8 @@
           recording={orders.planRecording}
           onDraftChange={(d) => (orders.planDraft = d)}
           onRecordingChange={(slot) => (orders.planRecording = slot)}
+          issues={orders.planRefusal ? [orders.planRefusal] : []}
+          checking={orders.planChecking}
           onSend={() => void orders.sendPlan()}
         />
         <OfficerEventLog catalog={battle.catalog} {scenario} {officer} />

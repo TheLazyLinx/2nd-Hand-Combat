@@ -9,6 +9,9 @@ use crate::{
     Battle, ENGINE_MAX_OBJECTIVE_ZONES,
 };
 
+#[path = "result_tests.rs"]
+mod result_tests;
+
 fn pt(x: f64, y: f64) -> Point {
     Point { x, y }
 }
@@ -262,7 +265,8 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
     };
 
     // Case A: Defender (faction 1) starts owning the only zone -> does NOT auto-win at tick 1,
-    // and holding until time_limit yields ResultReason::Objective (not Timeout!).
+    // and holding until time_limit yields an objective victory (not Timeout!), reported as held
+    // because the zone was its own from the start and never changed hands (BAL-4).
     let mut defense = Battle::new(base.clone()).unwrap();
     defense.step();
     assert!(
@@ -273,7 +277,7 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
         defense.step();
     }
     let def_res = defense.result().expect("should finish at 10 s time limit");
-    assert_eq!(def_res.reason, ResultReason::Objective);
+    assert_eq!(def_res.reason, ResultReason::ObjectiveHeld);
     assert_eq!(def_res.winner, Some(1));
 
     // Case B: Attacker (faction 0) pushes into the pre-owned zone and holds for 5 s -> wins immediately!

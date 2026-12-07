@@ -42,10 +42,13 @@ pub(crate) fn contact_action(
                     target: AimTarget::Unit {
                         target_idx: j,
                         aim_height,
+                        exposed: 1.0,
                     },
                     moving_multiplier: 1.0,
                     weapon,
                     degraded_self_defense: false,
+                    // Point-blank: no time to aim (ADR 0026 applies to aimed fire only).
+                    aim_seconds: None,
                 });
             }
         }

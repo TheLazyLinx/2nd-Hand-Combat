@@ -62,6 +62,8 @@ export function defaultProvenance(): DoctrineProvenance {
     fireWhileRushing: src,
     initiative: src,
     deploymentInertia: src,
+    fireTempo: src,
+    tempoLatitude: src,
   };
 }
 
@@ -155,6 +157,14 @@ function applyOverrides(
   if (overrides.deploymentInertia !== undefined) {
     effective.deploymentInertia = overrides.deploymentInertia;
     provenance.deploymentInertia = source;
+  }
+  if (overrides.fireTempo !== undefined) {
+    effective.fireTempo = overrides.fireTempo;
+    provenance.fireTempo = source;
+  }
+  if (overrides.tempoLatitude !== undefined) {
+    effective.tempoLatitude = overrides.tempoLatitude;
+    provenance.tempoLatitude = source;
   }
 }
 

@@ -110,6 +110,7 @@ pub(crate) enum FireCompliance {
 
 - In Sprint E, `evaluate_fire_compliance(unit, target, safety)` returns `Withhold(FriendlyInZone | FriendlyInCorridor)` whenever `assess_friendly_safety` flags a known friendly on a `BeatenZone` shot, cleanly withholding fire even on an Officer Mode `FireOnBeatenZone` order (surfacing a `Withheld — friendlies near target` status cue in Phase 24/25).
 - In Sprint F, this exact seam expands to active disobedience (e.g., refusing danger-close orders under `Shaken` morale, firing without authorization, or overriding reticence under ruthless doctrine) without changing `item_actions.rs`, `combat.rs`, or `ballistics.rs`.
+- **Update (6 December 2026, Sprint G Phase 36):** Sprint F shipped disobedience through `orders::compliance` (ADR 0024) instead, so the unused `MoraleRefusal` variant was removed. `WithholdReason` keeps the three safety reasons.
 
 ### 6. Wire contract and snapshots
 

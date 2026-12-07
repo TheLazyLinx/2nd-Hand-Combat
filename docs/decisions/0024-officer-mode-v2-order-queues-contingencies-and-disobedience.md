@@ -1,6 +1,6 @@
 # ADR 0024: Officer Mode v2 — Experience-Scaled Capacity, Order Queues, Plan B/C Conditionals, and Active Disobedience
 
-- **Status:** Accepted (approved 2026-12-04; Q1 = Yes both modes, Q2 = Yes seeded 25%/s roll). Amended 2026-12-05: §4 disobedience follows cover and stress (owner decision; replaces the unreachable suppression `>= 45` / `>= 65` branches); `Pinned` obedience is one seeded roll per order, not certain refusal (owner decision).
+- **Status:** Accepted (approved 2026-12-04; Q1 = Yes both modes, Q2 = Yes seeded 25%/s roll). Amended 2026-12-05: §4 disobedience follows cover and stress (owner decision; replaces the unreachable suppression `>= 45` / `>= 65` branches); `Pinned` obedience is one seeded roll per order, not certain refusal (owner decision). Amended 2026-12-06 (Sprint G Phase 39): §2a, a plan can wait on another squad completing a step of its plan; word of it travels with the commander-report delay (owner decision).
 - **Target phase:** Sprint F Phase 30 (simulation & Officer Mode v2 UI) & Phase 31 (schema v7 standing plans & Map Maker authoring) ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
 - **Related:** [SCOPE.md](../../SCOPE.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0020](0020-objective-zones-and-territorial-victory.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
 
@@ -59,6 +59,24 @@ pub struct OrderPlan {
   2. `SetFormation(SkirmishLine)` (`OnFormationReady`)
   3. `AssaultCharge(bridge)` (`OnObjectiveCaptured { objective_id: 1 }`)
 - Add `OrderPayload::ExecutePlan(OrderPlan)` (or `OrderInput::plan: Option<OrderPlan>`) so every v1 `OrderInput` remains 100% backward-compatible and recorded in `order_log`.
+
+### 2a. Waiting on another squad (amendment, 2026-12-06)
+
+Fire and manoeuvre needs "bound when the other squad is in position", not a timer ([review BAL-1](../reviews/2026-12-06-code-health-review.md#bal-1)). A step completion and a Plan B/C trigger name a friendly group and a step of the plan it is following:
+
+```rust
+StepCompletion::OnGroupStepCompleted { group_id: u32, step_index: u32 } // 0-based; shown as "step 1"
+ContingencyTrigger::GroupStepCompleted { group_id: u32, step_index: u32 }
+```
+
+- **What completes a step:** the named group's own step completion rule (`OnArrival`, `OnFormationReady`, and so on), now also checked on the final step, which records its completion without advancing. Only **main-plan** steps count: once a group's Plan B/C branch fires, it completes nothing others can wait on. A new live plan for a group restarts its step numbering.
+- **Word is not known at once (owner decision):** each completion is recorded once, with the tick and the completing group's acting leader (position, voice, noise). Word of it reaches a waiting squad's acting leader directly, not through the commander, at that tick plus the delay commander reports use (ADR 0021 §8): `report_delay_seconds` within attenuated voice range, otherwise a runner (`transport::report_delay_ticks`, 2 s dispatch plus the run at 3.1 m/s). The waiting squad acts only once the word reaches it. A step completed while its group had no combat-effective leader is never told; a squad without one hears nothing until it has one again.
+- **The runner passes the word on (owner decision, 2026-12-06):** a squad that starts waiting after the completion (a later live order, or a Plan B/C branch) still hears of it: the word reaches it at the completion tick plus the runner's time from where the reporting leader stood to where the waiting leader stands now. If that time has passed, it knows at once.
+- **No enemy reads:** the condition reads only a friendly group's plan state and the two leaders' positions.
+- **A destroyed or diverted squad's condition never fires.** The waiting plan's own Plan B/C (pinned, casualties, contact lost, and so on) is what moves it on.
+- **Validation (`orders/coordination_checks.rs`):** refused with a player-facing message are a wait on the squad's own plan, an unknown or hostile group, a step the named group's plan does not have (standing plans: its standing plan; live orders: the latest plan issued to it, else the one it is running, else its standing plan), and a loop of main-plan steps waiting on each other. Crossed waits that can both complete (A's step 2 waits on B's step 1 while B's step 2 waits on A's step 1) are accepted.
+- **Events:** each report is logged as a `StepReport { completed_tick, from_group_id, step_index, to_group_id, deliver_tick }` (`Battle::recent_step_reports`, native only until the Phase 41 UI). Live plans carrying the condition are recorded in `order_log` like any plan, so replay stays exact.
+- **Schema:** portable documents gain the condition in the `schemaVersion` 8 bump (Sprint G Phase 41), together with its authoring UI.
 
 ### 3. Plan B / Plan C Conditionals (`ContingencyBranch`)
 

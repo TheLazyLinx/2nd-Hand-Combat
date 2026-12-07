@@ -120,3 +120,20 @@ fn rifleman_moves_into_the_lee_of_a_low_wall_and_kneels_there() {
     );
     assert_eq!(french_stance(&b), Stance::Kneeling);
 }
+
+#[test]
+fn soldier_starts_the_battle_in_his_forced_doctrine_posture() {
+    // Before the first step: a forced posture is already taken, and his body is that posture's;
+    // `auto` starts standing and chooses once the battle runs.
+    for (posture, expected) in [
+        (FirePosture::Prone, Stance::Prone),
+        (FirePosture::Kneeling, Stance::Kneeling),
+        (FirePosture::Auto, Stance::Standing),
+    ] {
+        let b = duel(140.5, vec![], |d| d.fire_posture = Some(posture));
+        let me = unit_by_id(&b, FRENCH);
+        assert_eq!(french_stance(&b), expected, "{posture:?}");
+        let lowered = me.def.eye_height < me.standing_def.eye_height;
+        assert_eq!(lowered, expected != Stance::Standing, "{posture:?} body");
+    }
+}

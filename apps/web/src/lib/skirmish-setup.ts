@@ -1,8 +1,9 @@
 /**
  * Pure Skirmish setup helpers: the empty scenario for a built-in map, soldier placement on a
  * cell centre, per-soldier patches and doctrine edits, soldier removal (clearing group leader
- * links), time-limit parsing, and the battle clock label. Each returns a new scenario; Rust
- * validates placements and starting setups before they are kept or started.
+ * links), the scenario a Skirmish battle runs, time-limit parsing, and the battle clock label.
+ * Each returns a new scenario; Rust validates placements and starting setups before they are
+ * kept or started.
  */
 import { copy } from './editor';
 import type {
@@ -89,6 +90,18 @@ export function withoutUnit(scenario: Scenario, id: number): Scenario {
     }),
     units: scenario.units.filter((unit) => unit.id !== id),
   };
+}
+
+/**
+ * The scenario a Skirmish battle runs for `setup`: a Vanilla run without its Officer Mode block.
+ * Skirmish has no order screen and offers every viewer, while an Officer Mode battle locks the
+ * viewer to the commander, so a scenario authored with Officer Mode defaults could not start here.
+ * The setup itself keeps the block, for Reset and for opening it in Map Maker.
+ */
+export function skirmishRun(setup: Scenario): Scenario {
+  const run = { ...setup };
+  delete run.officerMode;
+  return run;
 }
 
 /** Seconds for a minutes input, or `null` outside 1 second … 60 minutes. */

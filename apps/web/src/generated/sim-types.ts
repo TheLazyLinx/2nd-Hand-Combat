@@ -11,6 +11,14 @@ export type ActiveGroupOrderSnapshot = {
   activeBranch: string | null;
   remainingSteps: Array<OrderStep>;
 };
+export type AimSkillDefinition = {
+  lineUpNewS: number;
+  lineUpPer100mS: number;
+  lineUpFollowS: number;
+  snapMoa: number;
+  floorMoa: number;
+  tauS: number;
+};
 export type AnalysisIssue = {
   code: IssueCode;
   severity: IssueSeverity;
@@ -112,7 +120,8 @@ export type ContingencyTrigger =
   | { kind: 'objectiveCaptured'; objectiveId: number }
   | { kind: 'officerContactLostSeconds'; seconds: number }
   | { kind: 'ammoBelowPercent'; percent: number }
-  | { kind: 'heavyMgJammedOrLost' };
+  | { kind: 'heavyMgJammedOrLost' }
+  | { kind: 'groupStepCompleted'; groupId: number; stepIndex: number };
 export type Doctrine = {
   engagementDistance: number;
   fallbackHp: number;
@@ -135,6 +144,8 @@ export type Doctrine = {
   deploymentInertia: number;
   firePosture: FirePosture;
   fireWhileRushing: boolean;
+  fireTempo: FireTempo;
+  tempoLatitude: TempoLatitude;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -158,6 +169,8 @@ export type DoctrineOverrides = {
   deploymentInertia?: number;
   firePosture?: FirePosture;
   fireWhileRushing?: boolean;
+  fireTempo?: FireTempo;
+  tempoLatitude?: TempoLatitude;
 };
 export type DoctrinePreset = {
   id: string;
@@ -187,6 +200,8 @@ export type DoctrineProvenance = {
   deploymentInertia: DoctrineSource;
   firePosture: DoctrineSource;
   fireWhileRushing: DoctrineSource;
+  fireTempo: DoctrineSource;
+  tempoLatitude: DoctrineSource;
 };
 export type DoctrineRules = {
   engagementDistance: Rule;
@@ -244,6 +259,7 @@ export type EmplacedWeaponPlacement = {
   initialFaction?: number;
   ammoRounds: number;
   assignedGroup?: number;
+  rangedIn?: boolean;
 };
 export type EmplacedWeaponSnapshot = {
   id: number;
@@ -285,6 +301,7 @@ export type FactionResult = {
 };
 export type FireDiscipline = 'atWill' | 'volley' | 'holdFire';
 export type FirePosture = 'auto' | 'standing' | 'kneeling' | 'prone';
+export type FireTempo = 'rapid' | 'aimed' | 'deliberate';
 export type Formation = 'loose' | 'line' | 'skirmishLine' | 'column';
 export type GrenadeDoctrine = {
   policy: GrenadePolicy;
@@ -549,7 +566,13 @@ export type ResolvedUnitInventory = {
   heldWeaponRange: number | null;
 };
 export type ResultReason =
-  'elimination' | 'simultaneous_elimination' | 'timeout' | 'stopped' | 'rout' | 'objective';
+  | 'elimination'
+  | 'simultaneous_elimination'
+  | 'timeout'
+  | 'stopped'
+  | 'rout'
+  | 'objective'
+  | 'objective_held';
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };
 export type Scenario = {
@@ -593,7 +616,8 @@ export type StepCompletion =
   | { kind: 'onArrival'; radiusM: number }
   | { kind: 'onFormationReady' }
   | { kind: 'afterSeconds'; seconds: number }
-  | { kind: 'onObjectiveCaptured'; objectiveId: number };
+  | { kind: 'onObjectiveCaptured'; objectiveId: number }
+  | { kind: 'onGroupStepCompleted'; groupId: number; stepIndex: number };
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
 export type SurfaceDefinition = {
   id: Surface;
@@ -611,6 +635,7 @@ export type Sustainment = {
   nutritionShortage: boolean;
   hydrationShortage: boolean;
 };
+export type TempoLatitude = 'strict' | 'limited' | 'free';
 export type TerrainCellInfo = {
   surface: Surface;
   elevation: number;
@@ -645,6 +670,8 @@ export type UnitDefinition = {
   voiceRange: number;
   reportDelaySeconds: number;
   marksmanshipMoa: number;
+  aim: AimSkillDefinition | null;
+  drill: number;
   movingFireMultiplier: number;
   maxWeightGrams: number;
   maxStowedVolumeMl: number;
@@ -711,6 +738,8 @@ export type WeaponDefinition = {
   ammoItemId: string;
   cooldown: number;
   movingFireMultiplier: number;
+  lineUpFactor: number;
+  sightFloorMoa: number;
 };
 export type WeaponProficiency = 'heavyMg';
 export type WeaponStatusSnapshot = {
@@ -731,3 +760,71 @@ export type WoundSnapshot = {
   lastHitZone: HitZone | null;
   nonBattleCondition: NonBattleCondition | null;
 };
+
+/** Compact unit record layout (`crates/sim-core/src/compact_layout.rs`). */
+export const COMPACT_LAYOUT = {
+  unitBytes: 72,
+  offset: {
+    x: 0,
+    y: 8,
+    hp: 16,
+    id: 24,
+    faction: 28,
+    shotsFired: 32,
+    targetId: 36,
+    elevation: 40,
+    movementMultiplier: 44,
+    protection: 48,
+    mobilityFactor: 52,
+    nutrition: 56,
+    hydration: 60,
+    needsFactor: 64,
+    behavior: 68,
+    surface: 69,
+    flags: 70,
+    morale: 71,
+  },
+  flag: {
+    revealed: 1,
+    hasProtection: 2,
+    nutritionShortage: 4,
+    hydrationShortage: 8,
+    hasTarget: 16,
+    kneeling: 32,
+  },
+  morale: {
+    stateMask: 7,
+    prone: 8,
+    injuryShift: 4,
+    injuryMask: 48,
+    bleeding: 64,
+    crewingMount: 128,
+  },
+  behaviors: [
+    'searching',
+    'investigating',
+    'advancing',
+    'engaging',
+    'fallingBack',
+    'defending',
+    'dead',
+    'pinned',
+    'routing',
+    'surrendered',
+    'fled',
+    'charging',
+    'melee',
+    'incapacitated',
+  ],
+  moraleStates: [null, 'steady', 'shaken', 'pinned', 'broken', 'surrendered'],
+  injuryStates: ['healthy', 'lightlyWounded', 'incapacitated', 'killed'],
+  surfaces: ['open', 'road', 'mud', 'brush', 'woodland'],
+} as const;
+
+/** Officer Mode plan limits enforced by `validate_order_plan` (`orders/experience.rs`). */
+export const ORDER_PLAN_LIMITS = {
+  maxSteps: 4,
+  maxContingencies: 2,
+  maxContingencySteps: 2,
+  maxLabelLength: 48,
+} as const;

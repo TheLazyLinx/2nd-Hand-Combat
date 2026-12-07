@@ -4,14 +4,14 @@
    * branches for one squad. Officer Mode sends the draft as one `OrderInput.plan` (`onSend`,
    * capacity from the commander's experience); Map Maker edits a group's standing plan in place
    * (no `onSend`, engine capacity). Map clicks append steps while a slot is recording (wired by
-   * the parent); this panel edits completions, triggers and labels. Rust re-validates every plan.
+   * the parent); this panel edits completions, triggers and labels. Rust validates every plan: the
+   * parent passes Rust's `issues` (Officer Mode's order check); this panel never repeats them.
    */
   import {
     addBranch,
     appendStep,
     BRANCH_MAX_STEPS,
     LABEL_MAX,
-    planIssues,
     removeBranch,
     removeStep,
     setStepCompletion,
@@ -19,6 +19,7 @@
     TRIGGER_KINDS,
     triggerOfKind,
     updateBranch,
+    waitableGroups,
     type PlanCaps,
     type PlanDraft,
     type PlanSlot,
@@ -40,6 +41,10 @@
     recording: PlanSlot | null;
     onDraftChange: (draft: PlanDraft) => void;
     onRecordingChange: (slot: PlanSlot | null) => void;
+    /** Rust's refusals for the draft; Send stays disabled while there are any. */
+    issues?: readonly string[];
+    /** A check of the current draft is in flight; Send waits for it. */
+    checking?: boolean;
     /** Sends the draft as an order; omitted where the draft is the document itself. */
     onSend?: () => void;
   }
@@ -55,11 +60,12 @@
     recording,
     onDraftChange,
     onRecordingChange,
+    issues = [],
+    checking = false,
     onSend,
   }: Props = $props();
-
-  const issues = $derived(planIssues(draft, caps, scenario));
   const hasObjectives = $derived(scenario.objectiveZones.length > 0);
+  const canWait = $derived(waitableGroups(scenario, groupId).length > 0);
 
   /** Standing steps added without a map click. */
   const QUICK_STEPS: readonly { key: string; label: string; payload: OrderPayload }[] = [
@@ -164,6 +170,7 @@
       {scenario}
       {disabled}
       steps={draft.steps}
+      planGroupId={groupId}
       onCompletion={(i, c) => changeCompletion('main', i, c)}
       onRemove={(i) => onDraftChange(removeStep(draft, 'main', i))}
     />
@@ -198,11 +205,17 @@
             onchange={(e) =>
               changeTrigger(
                 bi,
-                triggerOfKind(e.currentTarget.value as ContingencyTrigger['kind'], scenario),
+                triggerOfKind(
+                  e.currentTarget.value as ContingencyTrigger['kind'],
+                  scenario,
+                  undefined,
+                  0,
+                  groupId,
+                ),
               )}
           >
             {#each TRIGGER_KINDS as k (k.kind)}
-              {#if k.kind !== 'objectiveCaptured' || hasObjectives}
+              {#if (k.kind !== 'objectiveCaptured' || hasObjectives) && (k.kind !== 'groupStepCompleted' || canWait || branch.trigger.kind === k.kind)}
                 <option value={k.kind}>{k.label}</option>
               {/if}
             {/each}
@@ -211,7 +224,12 @@
             {scenario}
             {disabled}
             condition={branch.trigger}
-            onChange={(v) => changeTrigger(bi, triggerOfKind(branch.trigger.kind, scenario, v))}
+            planGroupId={groupId}
+            onChange={(v, stepIndex) =>
+              changeTrigger(
+                bi,
+                triggerOfKind(branch.trigger.kind, scenario, v, stepIndex, groupId),
+              )}
           />
         </div>
         <button
@@ -228,6 +246,7 @@
           {scenario}
           {disabled}
           steps={branch.steps}
+          planGroupId={groupId}
           onCompletion={(i, c) => changeCompletion(bi, i, c)}
           onRemove={(i) => onDraftChange(removeStep(draft, bi, i))}
         />
@@ -264,7 +283,7 @@
       <button
         class="plan-send"
         data-testid="plan-send"
-        disabled={disabled || issues.length > 0}
+        disabled={disabled || checking || issues.length > 0}
         onclick={onSend}
       >
         Send plan

@@ -10,6 +10,7 @@
 
 use super::{
     encounter1914::grade_columns,
+    mg_teams1914::{emplaced, mg_team},
     scenarios::{block, command, deployed_line, paint, H, W},
     LOW_OBSTACLE_HEIGHT,
 };
@@ -29,16 +30,13 @@ fn la_ferte_map() -> ArenaMap {
     // low knoll (+1 m) on top for the St-Étienne section.
     grade_columns(&mut m, 60, 124, 16, 4.0, 0, H);
     grade_columns(&mut m, 88, 112, 6, 1.0, 116, 140);
-    // Sunken lane on the northern flank (-1.4 m, banks grade 0.35) with hedged banks.
-    grade_columns(&mut m, 56, 300, 4, -1.4, 34, 46);
-    paint(&mut m, 56, 37, 300, 43, Surface::Road);
-    paint(&mut m, 56, 33, 300, 35, Surface::Brush);
-    paint(&mut m, 56, 45, 300, 47, Surface::Brush);
-
     // French jump-off wood, orchard patches on the slope, and the German reverse-slope copse.
     paint(&mut m, 0, 60, 44, 200, Surface::Woodland);
-    // Copse on the crest knoll concealing and partly shielding the St-Étienne section.
+    // Copse on the crest knoll concealing the St-Étienne section, with an earth parapet low
+    // enough for the gun (muzzle 0.7 m) to fire over and high enough to shield a prone crew.
     paint(&mut m, 94, 118, 108, 139, Surface::Woodland);
+    block(&mut m, 106, 124, 1, 9, ST_ETIENNE_PARAPET_M);
+    sunken_lane(&mut m);
     paint(&mut m, 180, 84, 212, 106, Surface::Brush);
     paint(&mut m, 180, 150, 212, 172, Surface::Brush);
     paint(&mut m, 344, 60, W, 200, Surface::Woodland);
@@ -59,68 +57,97 @@ fn la_ferte_map() -> ArenaMap {
     m
 }
 
-#[allow(clippy::too_many_arguments)]
-/// A three-man crew squad (leader on the gun, two behind at `behind_x`) under `parent`.
-pub(super) fn mg_team(
-    faction: u32,
-    group_id: u32,
-    parent: u32,
-    first_id: u32,
-    name: &str,
-    crew: &str,
-    at: Point,
-    behind_x: f64,
-) -> (GroupDefinition, Vec<UnitPlacement>) {
-    let units: Vec<UnitPlacement> = [(0.0, 0.0), (behind_x, -1.0), (behind_x, 1.0)]
-        .iter()
-        .enumerate()
-        .map(|(k, &(dx, dy))| UnitPlacement {
-            id: first_id + k as u32,
-            faction,
-            definition_id: crew.into(),
-            position: Point {
-                x: at.x + dx,
-                y: at.y + dy,
-            },
-            group: Some(group_id),
-            ..Default::default()
-        })
-        .collect();
-    let group = GroupDefinition {
-        id: group_id,
-        name: name.into(),
-        faction,
-        parent: Some(parent),
-        leader: Some(first_id),
-        doctrine: DoctrineOverrides {
-            mission: Some(Mission::Hold),
-            ..DoctrineOverrides::default()
-        },
-        standing_plan: None,
-    };
-    (group, units)
+/// Sunken lane (holloway) on the northern flank: three straight legs from inside the French
+/// wood, up the western crest's slope, over its low northern shoulder, and east to the German
+/// left. No leg points at the German guns, so the hedged banks screen it (a straight lane was
+/// enfiladed).
+pub(super) const SUNKEN_LANE: [Point; 4] = [
+    Point { x: 36.0, y: 66.0 },
+    Point { x: 84.0, y: 10.0 },
+    Point { x: 136.0, y: 6.0 },
+    Point { x: 292.0, y: 40.0 },
+];
+/// The first legs, through the western crest, run in a cutting whose floor stays at the valley's
+/// level: a lane cut only `LANE_DEPTH_M` into the crest would climb into the terraces' view and
+/// lose its cover down the forward slope.
+const LANE_CUTTING_LEGS: usize = 2;
+const LANE_FLOOR_HALF_WIDTH_M: f64 = 2.0;
+const LANE_DEPTH_M: f64 = 3.0;
+/// Bank grade, under the 0.60 passability limit so the lane's ends can be walked out of.
+const LANE_BANK_GRADE: f64 = 0.55;
+const ST_ETIENNE_PARAPET_M: f64 = 0.6;
+/// How long the St-Étienne stays silent before opening fire: about the time the section takes
+/// to reach the crest.
+const ST_ETIENNE_SILENT_SECONDS: f64 = 40.0;
+
+/// Cuts `SUNKEN_LANE` into the map: full depth across the floor, tapering over banks of grade
+/// `LANE_BANK_GRADE` (wider where the cutting is deeper). The floor is road; the banks are
+/// hedged, with woodland hedgerows over the crest.
+fn sunken_lane(m: &mut ArenaMap) {
+    let uncut = m.elevations.clone();
+    for vy in 0..=H {
+        for vx in 0..=W {
+            let idx = (vy * (W + 1) + vx) as usize;
+            let p = Point {
+                x: vx as f64,
+                y: vy as f64,
+            };
+            let (cut, _) = lane_cut(p, m.elevations[idx]);
+            m.elevations[idx] -= cut;
+        }
+    }
+    for y in 0..H {
+        for x in 0..W {
+            let centre = Point {
+                x: x as f64 + 0.5,
+                y: y as f64 + 0.5,
+            };
+            let d = SUNKEN_LANE
+                .windows(2)
+                .map(|leg| segment_distance(centre, leg[0], leg[1]))
+                .fold(f64::INFINITY, f64::min);
+            let (_, on_bank) = lane_cut(centre, uncut[(y * (W + 1) + x) as usize]);
+            let surface = if d <= LANE_FLOOR_HALF_WIDTH_M {
+                Surface::Road
+            } else if on_bank && (56..=136).contains(&x) {
+                Surface::Woodland
+            } else if on_bank {
+                Surface::Brush
+            } else {
+                continue;
+            };
+            m.surfaces[(y * W + x) as usize] = surface;
+        }
+    }
 }
 
-/// An emplaced heavy MG held and crewed from the start.
-pub(super) fn emplaced(
-    id: u32,
-    definition: &str,
-    at: Point,
-    facing_rad: f64,
-    faction: u32,
-    group: u32,
-    ammo: u32,
-) -> EmplacedWeaponPlacement {
-    EmplacedWeaponPlacement {
-        id,
-        definition_id: definition.into(),
-        position: at,
-        facing_rad,
-        initial_state: MountStateKind::Emplaced,
-        initial_faction: Some(faction),
-        ammo_rounds: ammo,
-        assigned_group: Some(group),
+/// Depth the lane cuts at `p`, whose uncut ground stands at `ground`, and whether `p` lies within
+/// a metre of the lane's banks. Each leg cuts its own profile; where legs meet, the deeper wins.
+fn lane_cut(p: Point, ground: f64) -> (f64, bool) {
+    let mut cut: f64 = 0.0;
+    let mut on_bank = false;
+    for (i, leg) in SUNKEN_LANE.windows(2).enumerate() {
+        let depth = if i < LANE_CUTTING_LEGS {
+            LANE_DEPTH_M + ground.max(0.0)
+        } else {
+            LANE_DEPTH_M
+        };
+        let bank = depth / LANE_BANK_GRADE;
+        let outer = LANE_FLOOR_HALF_WIDTH_M + bank;
+        let d = segment_distance(p, leg[0], leg[1]);
+        if d < outer {
+            cut = cut.max(depth * ((outer - d) / bank).min(1.0));
+        }
+        on_bank |= d <= outer + 1.0;
     }
+    (cut, on_bank)
+}
+
+fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
+    (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
 pub(crate) fn la_ferte_1914() -> ScenarioPreset {
@@ -176,9 +203,10 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_files,
     );
-    // St-Étienne Mle 1907 section emplaced in the crest copse; its standing plan sweeps the
-    // 1. Gruppe's wall with a beaten zone from the first tick.
-    let st_etienne_at = Point { x: 102.5, y: 128.5 };
+    // St-Étienne Mle 1907 section emplaced in the crest copse behind its parapet, crew prone.
+    // It stays silent and concealed while the section crosses the crest, then sweeps the
+    // 1. Gruppe's wall with a beaten zone (a gun that opened at once was killed within 5 s).
+    let st_etienne_at = Point { x: 104.5, y: 128.5 };
     let (mut st_group, st_units) = mg_team(
         0,
         6,
@@ -189,14 +217,43 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         st_etienne_at,
         -1.5,
     );
+    // Loader and number two lie at their crew spots (0.9 m behind the gun, 0.8 m to either
+    // side), so nobody stands up to change places in view of the MG 08s.
+    let mut st_units = st_units;
+    for (u, side) in st_units.iter_mut().skip(1).zip([1.0, -1.0]) {
+        u.position = Point {
+            x: st_etienne_at.x - 0.9,
+            y: st_etienne_at.y + 0.8 * side,
+        };
+    }
+    st_group.doctrine.fire_posture = Some(FirePosture::Prone);
+    st_group.doctrine.fire_discipline = Some(FireDiscipline::HoldFire);
+    let st_step = |payload, advance_when| OrderStep {
+        payload,
+        advance_when,
+    };
     st_group.standing_plan = Some(OrderPlan {
-        steps: vec![OrderStep {
-            payload: OrderPayload::FireOnBeatenZone {
-                center: Point { x: 250.5, y: 92.5 },
-                radius: 10.0,
-            },
-            advance_when: StepCompletion::Immediate,
-        }],
+        steps: vec![
+            st_step(
+                OrderPayload::Hold { position: None },
+                StepCompletion::AfterSeconds {
+                    seconds: ST_ETIENNE_SILENT_SECONDS,
+                },
+            ),
+            st_step(
+                OrderPayload::SetFireDiscipline {
+                    discipline: FireDiscipline::AtWill,
+                },
+                StepCompletion::Immediate,
+            ),
+            st_step(
+                OrderPayload::FireOnBeatenZone {
+                    center: Point { x: 250.5, y: 92.5 },
+                    radius: 10.0,
+                },
+                StepCompletion::Immediate,
+            ),
+        ],
         contingencies: vec![],
     });
     groups.push(st_group);

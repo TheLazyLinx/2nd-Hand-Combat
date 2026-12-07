@@ -10,6 +10,7 @@
 import { nearestLiveUnit } from '../../lib/live-frame';
 import {
   emptySkirmishScenario,
+  skirmishRun,
   timeLimitSeconds,
   withoutUnit,
   withPlacedUnit,
@@ -45,6 +46,8 @@ export class SkirmishSetup {
   );
 
   private startingMapId = '';
+  /** The setup as it stood when the battle started, Officer Mode defaults included. */
+  private startingSetup: Scenario | null = null;
   private lastNumericTimeLimit = 600;
 
   constructor(private readonly battle: LiveBattle) {}
@@ -210,16 +213,19 @@ export class SkirmishSetup {
   async start() {
     if (!this.scenario) return;
     const mapAtStart = this.mapId;
-    if (!(await this.battle.start(structuredClone(this.scenario), this.viewer))) return;
+    const setup = this.scenario;
+    if (!(await this.battle.start(structuredClone(skirmishRun(setup)), this.viewer))) return;
     this.startingMapId = mapAtStart;
+    this.startingSetup = setup;
     this.selected = null;
     this.placement = null;
   }
 
   reset() {
-    const restored = this.battle.reset();
-    if (!restored) return;
-    this.scenario = restored;
+    if (!this.battle.reset() || !this.startingSetup) return;
+    // The battle ran `skirmishRun(setup)`; setup gets back the scenario as it was, Officer Mode
+    // defaults included.
+    this.scenario = structuredClone(this.startingSetup);
     this.mapId = this.startingMapId;
     this.selected = null;
     this.placement = null;

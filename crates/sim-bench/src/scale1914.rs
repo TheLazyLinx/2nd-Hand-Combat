@@ -29,7 +29,7 @@ fn doctrine(mission: Mission, charge_distance: f64) -> DoctrineOverrides {
 }
 
 /// Two-level tree: a leader group with `sections` child groups of `per_section` soldiers.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // one positional call per force keeps the benchmark roster readable
 fn force(
     faction: u32,
     first_id: u32,

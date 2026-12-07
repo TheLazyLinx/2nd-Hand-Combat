@@ -1,0 +1,231 @@
+# ADR 0026: Aiming Time, Fire Tempo, and Command-Paced Volleys
+
+- **Status:** Accepted by the owner on 2026-12-06, together with the `schemaVersion` 8 bump and the doctrine-meaning change ([ADR 0007](0007-agent-workflow-and-human-checkpoints.md)). Drafted the same day from the owner decisions recorded in [docs/reviews/2026-12-06-code-health-review.md](../reviews/2026-12-06-code-health-review.md#owner-decisions-6-december-2026). Outcome fingerprints are still refreshed only with approval at implementation time, with before/after reports.
+- **Target phase:** post-Sprint F balance phase
+- **Related:** [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md) (two-term dispersion, extended here), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md) §4 (volley cadence, partly superseded here), [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md), [ADR 0025](0025-fire-postures-and-kneeling.md)
+
+## Context
+
+Today a rifleman's time between shots is his weapon's bolt cycle (`WeaponSpec::cooldown`: Lebel 3.5 s, Gewehr 98 2.7 s), multiplied only by `pinned_cooldown_multiplier` ([aim/mod.rs](../../crates/sim-core/src/aim/mod.rs)). His spread is a fixed `marksmanship_moa` (20 MOA for 1914 infantry), combined in quadrature with the rifle's 4 MOA. Three problems follow:
+
+1. **The bolt is always the bottleneck.** G98 squads put out about 30% more fire at every range. The rifle duel gives the G98 16–18 of 20 in volley and 10–17 of 20 at will (`rifle-study --seeds 20`, 6 December 2026). The owner wants 55–60% at 100 m and 50–55% beyond (§8).
+2. **No reaction time.** A gunner engages a target revealed on the previous tick. On *La Ferté*, both MG 08s and the German riflemen hit the French St-Étienne crew on tick 2 at 150–200 m. The French base of fire is gone within 5 s in every variant.
+3. **Volley pace comes from rifle mechanics.** ADR 0018 §4 (amendment) paces volleys by the mean sustained rifle cycle. In practice the section leader sets the pace.
+
+The owner also wants this to be a lever for doctrine, weapons, and training, with these differences:
+- The Lebel is quicker to line up a shot, but the G98 is better for precision.
+- Wounds and fatigue slow cycling.
+- Suppression slows cycling only for poorly drilled soldiers.
+
+## Decision
+
+### 1. A shot takes three phases
+
+`interval = cycle + line_up + aim`, each phase evaluated per shot in execution (`aim::execute_fire` and its successor), never in decisions:
+
+- **Cycle:** working the bolt, or the reload when the magazine is empty (`magazine.rs`), as today, scaled by §5.
+- **Line up:** getting a rough sight picture on the target:
+  - `line_up_new` for a target he has not just fired on;
+  - `line_up_follow` for a follow-up shot on the same target.
+
+  Both scale by the rifle's `line_up_factor` and by target difficulty: range, the exposed fraction already computed for aiming, and vegetation concealment. They also scale by the shooter's stress (§5).
+- **Aim:** trades time for precision. The shooter term of the dispersion narrows from a snap value toward a floor:
+
+  `shooter_moa(t) = floor + (snap − floor) · exp(−t / tau)`
+
+  `floor = max(unit training floor, rifle sight floor)`. The existing `ShooterModifiers` (moving, stance, fatigue, suppression, morale, equipment, wounds) keep multiplying the result. The rifle's mechanical MOA stays separate and unchanged, combined in quadrature as today.
+
+The time already spent on a phase is kept in per-soldier `AimState` (target ID, phase, ready tick). A target change resets line-up. A posture change, reload, or move interrupts aiming (the ADR 0025 transition times still apply). There are no new rays: target size and exposure reuse what target selection already computes.
+
+**Why this gives the owner's curve.** Close in, the target is large, little aim is needed, and the interval is dominated by cycle and reload: the G98's mechanical edge shows. At range, aim dominates, the Lebel's faster line-up offsets the G98's tighter floor, and training and doctrine count most.
+
+### 2. Rifle and unit data (catalog, not scenario)
+
+- `WeaponSpec` gains `line_up_factor` and `sight_floor_moa`. Mechanical `dispersion_moa` stays 4.0 for both rifles (owner decision).
+- `UnitSpec` gains:
+  - `aim: AimSkill { line_up_new_s, line_up_follow_s, snap_moa, floor_moa, tau_s }`, replacing the fixed `marksmanship_moa` (kept as the rest-state value for grenades and legacy test specs);
+  - `drill` (0–1).
+- French and German line infantry are **equal** for now (owner decision). Per-soldier rifle training comes later as a `WeaponProficiency`, like `HeavyMg`.
+
+Provisional starting values, to be calibrated against §8:
+
+| Value | Lebel | Gewehr 98 |
+| --- | --- | --- |
+| `line_up_factor` | 0.85 | 1.0 |
+| `sight_floor_moa` | 14 | 10 |
+
+Line infantry: `line_up_new` 1.2 s at 100 m (+0.6 s per further 100 m), `line_up_follow` 0.4 s, `snap` 60 MOA, `floor` 10 MOA, `tau` 1.0 s, `drill` 0.85.
+
+### 3. Doctrine: fire tempo and latitude
+
+Two new doctrine fields, inherited like the others (faction → groups → soldier):
+
+- **`fireTempo`: `rapid` | `aimed` | `deliberate`** (default `aimed`). It is the aiming rule:
+  - `rapid` aims a fixed short time (about 0.3 s);
+  - `aimed` aims until the shooter spread is about half the target's angular height, capped at 4 s;
+  - `deliberate` aims to near the floor (about 3 × `tau`).
+- **`tempoLatitude`: `strict` | `limited` | `free`** (default `limited`). It sets how far the soldier may depart from `fireTempo` by himself:
+  - `strict` never departs;
+  - `limited` moves one step (to `rapid` within 50 m or against a charging enemy, to `deliberate` beyond 300 m);
+  - `free` picks the tempo from range and target size.
+
+The new fields arrive with **scenario `schemaVersion` 8** (owner decision; see §7). Defaults for the built-in doctrine presets (owner decision):
+
+| Preset | `fireTempo` | `tempoLatitude` |
+| --- | --- | --- |
+| 1914 Fire Base | `aimed` | `limited` |
+| 1914 Close Order (volleys) | `aimed` | `strict` |
+| Loose Skirmish | `aimed` | `free` |
+| 1914 Skirmish Line, 1914 March Column | default (`aimed`) | default (`limited`) |
+
+### 4. Heavy machine guns: easy inside the arc, slow to re-lay
+
+Inside the traverse arc, the gun aims easily (owner decision):
+- A new target costs a short lay, `mg_lay_new` of about 0.5 s (doubled for an untrained crew), plus the existing burst timing.
+- Walking bursts onto the same target or zone costs nothing extra.
+
+Outside the arc, the existing pivot (`pivot_seconds`: 4.0 s MG 08, 3.5 s St-Étienne) is followed by a full lay of about 1.0 s. The gun no longer engages a target revealed on the previous tick at full accuracy. §5's stress scaling applies to the lay.
+
+### 4a. Ranged-in sectors (owner decision)
+
+Given time in position, a crew ranges its gun on the ground it covers. The scenario states whether that has happened:
+
+- **Data:** `EmplacedWeaponPlacement` gains `rangedIn` (boolean, schema v8). When true, the traverse arc around the placement's initial facing is **ranged in** at the start of the battle. Map Maker defaults it to true for guns placed `Emplaced`. Migrating a v7 document sets it to true for `Emplaced` placements and false otherwise.
+- **Inside a ranged-in sector:** bursts are centred on the target. Only the §4 lay and normal dispersion apply.
+- **Outside one:** the first bursts carry a **ranging error**. This covers a gun turned beyond its arc, one just moved or re-emplaced, or one placed with `rangedIn` false.
+  - The beaten zone's centre is offset along the line of fire by an error drawn from the battle RNG in execution (provisional σ = 10% of range).
+  - Each burst whose strike the gunner can see halves the error.
+  - Once the error is below the gun's normal beaten-zone depth, the current arc is recorded as ranged in for the rest of the battle.
+- **Given time:** a gun that stays emplaced and idle in one facing ranges in its current arc after `ranging_time_s` (provisional 120 s). This is the scenario presumption, applied during the battle.
+- **Storage:** each mount keeps a small fixed list of ranged-in facings (provisionally 4) with no per-tick allocation. Moving the gun clears the list.
+
+The same seam is meant for indirect fire later (registered targets for artillery). Artillery is not part of this ADR.
+
+### 5. Condition slows cycling and aiming
+
+- **Wounds:** cycle and reload scale by the ADR 0023 fitness hook (the same curve as `wounds::dispersion_multiplier`). Line-up scales by the same.
+- **Fatigue:** above 50 exertion, cycle and reload slow up to 1.3× at 100, matching `exertion_move_penalty`'s shape.
+- **Suppression:** cycle and reload slow by `1 + k · suppression / 100 · (1 − drill)`. A well-drilled soldier (`drill` near 1) works the bolt by reflex and is barely slowed; a poorly drilled one, such as a later partisan, is. Suppression also lengthens line-up and raises the aim floor for everyone, through the existing `suppression` modifier slot.
+- `pinned_cooldown_multiplier` is **removed**. Its effect is now covered by the pinned soldier's suppression and posture.
+
+### 6. Volleys are timed by the leader, not by his men (supersedes the ADR 0018 §4 volley cadence)
+
+The leader does not check that each man is ready (owner decision). He paces the volleys from his training and from what he sees at the target.
+
+**Drill interval (owner decision):** the time from one fire command to the next is just enough for a soldier to open the action, load a round, and fire, plus one second:
+
+`volley_interval = cycle + aim + 1.0 s`
+
+- **`cycle`:** ~~the rifle's catalog cycle (`WeaponSpec::cooldown`) … the slowest is used~~ **Amended 7 December 2026 (owner decision, Sprint G Phase 42):** one drill cadence for all 1914 line infantry, `VOLLEY_DRILL_CYCLE_SECONDS` = 2.7 s, whatever rifles the squad carries. See [Amendment: common drill cadence](#amendment-common-drill-cadence-7-december-2026).
+- **`aim`:** the aim time the squad's `fireTempo` gives at the current range and target (§3).
+- **1.0 s:** the margin (`VOLLEY_MARGIN_SECONDS`).
+
+The interval does not include reloading. A man who must reload an empty magazine misses commands until he is loaded again.
+
+Within that interval the leader:
+
+1. **Observes** the effect on the target. If the target is gone or out of sight, he picks a new one.
+2. **Commands:** about 2.0 s for a new target and range, 0.8 s to repeat on the same target. Scaled by the leader's stress and by voice range under noise (ADR 0021). A new-target command that does not fit the interval lengthens that one interval to `command + aim`.
+3. **Gives the fire order:** the men aim together at the squad's `fireTempo` and fire on the order, with the existing 0.40 s ripple.
+
+A man who is **not ready** at the fire command (still cycling, reloading, or changing posture) acts on his **fire discipline**:
+
+- **Correct:** he holds and fires with the next command.
+- **Incorrect:** he fires as soon as he is ready, on his own, breaking the cadence. That shot is not part of the volley. He may again be out of step for the next command.
+
+Which he does is drawn per man and per command from the battle RNG in execution. Provisionally, P(break) = `(1 − drill) × (1 + suppression / 100)`, capped at 1. Line infantry (`drill` 0.85) mostly hold.
+
+The existing ready-fraction wait and readiness hold (`VOLLEY_READY_FRACTION`, `VOLLEY_MAX_HOLD_SECONDS`) and the sustained-cycle gate are removed. Rifle mechanics now decide how many men are ready for each command, not when the command comes. Members outside voice range keep their existing ADR 0018 behaviour: they fire at will, or in degraded self-defence under `Initiative::Low`. The rest of ADR 0018 is unchanged.
+
+### 7. Scenario schema v8 (owner decision)
+
+`schemaVersion` goes from 7 to 8 for:
+- the two doctrine fields (§3);
+- `rangedIn` on emplaced weapons (§4a).
+
+Version 8 adds fields only. The in-memory migration in `scenario-library.ts` fills the defaults: `aimed` and `limited`, and `rangedIn` true for `Emplaced` placements.
+
+### 8. Calibration targets (owner decisions)
+
+`rifle-study`, identical line infantry, only the rifle swapped:
+
+| Range | G98 win rate, at will and volley |
+| --- | --- |
+| 100 m open | 55–60% |
+| 200 m and beyond (open and low-wall cover) | 50–55% |
+
+The owner set these bands on 6 December 2026, replacing the first proposal of about 60% and about 55%.
+
+Doctrine and posture differences must still dominate rifle differences. In *Bois-le-Comte*, the existing "no fire base" and "no fire spreading" variant swings should stay at least this large.
+
+## Consequences
+
+- Fire becomes slower and more accurate at range and stays fast close in. Engagements at 200–400 m lengthen, and casualties per minute fall. Time limits on built-in scenarios may need review.
+- Reaction and lay time protects the first seconds of an exposure. Bases of fire, such as the *La Ferté* St-Étienne, can survive long enough to matter. Scenario fixes for *La Ferté* (concealment and cover for the French gun, out of the MG 08s' initial view, prone crew, lane bent behind the crest) are separate data changes in the same phase.
+- Outcome fingerprints change for every standard doctrine scenario and every 1914 report. They are refreshed only with approval. `report1914` and `mg-study` are re-run and recorded.
+- Wire:
+  - Two doctrine fields, two `WeaponDefinition` fields, the `UnitDefinition` aim and drill fields, and `rangedIn` reach TypeScript through `gen:types`.
+  - `DoctrineEditor` gains two controls whose bounds come from the catalog, and `doctrine-overrides.ts` gains two rows.
+  - Map Maker's emplaced-weapon panel gains a "Ranged in" checkbox.
+  - The schema goes to v8, with a v7 → v8 migration and tests.
+- Volleys become less tidy: men who miss a command fall out of step, and poorly drilled squads lose their cadence under fire. Close-order volleys gain a reason to keep good drill.
+- Performance: per-shot arithmetic only, with no new terrain rays. `AimState` adds about 16 bytes per unit. The benchmark budgets must still pass.
+- Determinism: phase times are deterministic functions of state. Any jitter, if added, is drawn from the battle RNG in execution only.
+
+## Tests
+
+- **Native:**
+  - A target revealed on tick *t* is not hit before *t* plus line-up, for riflemen and MGs.
+  - An MG inside its arc engages a new target within `mg_lay_new`; outside its arc it takes pivot plus lay.
+  - `rapid` fires more and hits less than `deliberate` at 300 m; at 50 m the difference is small.
+  - Each `tempoLatitude` setting departs from `fireTempo` only as specified.
+  - Volley fire orders come `cycle + aim + 1.0 s` apart on a repeated target, using the slowest rifle in voice range, whether or not every man is ready. A new target lengthens only that interval when the command does not fit.
+  - A man reloading an empty magazine misses commands until he is loaded.
+  - A man unready at the command holds for the next one at `drill` 1.0. At `drill` 0.0, some unready men fire out of turn, and they do so more under suppression.
+  - An emplaced, ranged-in gun's first burst on a target inside its arc is centred on it. After a pivot outside the arc, or with `rangedIn` false, the first burst is offset and later bursts close in.
+  - An idle emplaced gun ranges in its current arc after `ranging_time_s`.
+  - Wounds and fatigue slow cycling. Suppression slows cycling for `drill` 0.3 and barely for `drill` 0.9.
+  - Same seed gives identical outcomes.
+- **Rifle study:** within §8 targets over 100 seeds per range.
+- **Browser:** the two doctrine fields and `rangedIn` round-trip through Map Maker JSON and IndexedDB and reach the Worker. A v7 document migrates to v8 with the stated defaults.
+
+## Resolved questions (owner, 2026-12-06)
+
+1. **First-burst ranging:** yes, through ranged-in sectors (§4a), so that artillery can reuse it later.
+2. **Schema:** bump to v8 (§7).
+3. **Preset defaults:** as proposed (§3 table).
+4. **ADR 0009:** rewritten as [0009-ballistic-dispersion-and-traced-shots.md](0009-ballistic-dispersion-and-traced-shots.md).
+5. **Volley readiness:** the leader fires on his own timing; unready men hold or break according to discipline (§6).
+6. **Discipline value:** `drill` covers both bolt reflexes under suppression (§5) and volley fire discipline (§6) for now. A separate `fire_discipline` value may come later, alongside per-soldier rifle proficiency, if the two need to differ (for example, steady but slow reservists).
+7. **Volley interval:** open the action, load a round, fire, plus one second (§6).
+
+## Provisional numbers
+
+Set during §8 calibration and recorded in `IMPROVEMENT_PLAN.md`:
+- ranging error σ of 10% of range;
+- `ranging_time_s` of 120 s;
+- the break-probability formula;
+- the aim values: line-up 1.0 s on a new target at 100 m plus 1.0 s per further 100 m (never below 0.5 s), 0.2 s on a follow-up; snap 60 MOA, training floor 10 MOA, τ 1.5 s; Lebel `line_up_factor` 0.85 and both rifles' `sight_floor_moa` 10 MOA;
+- the volley drill cadence of 2.7 s.
+
+## Amendment: common drill cadence (7 December 2026)
+
+**Context.** Calibration (Sprint G Phase 42, `rifle-study`, 100–400 seeds per range) found the §6 rule could not meet the §8 bands in volley. Both squads fire their first volley together, and at 100 m the second volley, which hits 50–75% after the long aim between orders, decides the fight. With `cycle` the slowest rifle's catalog cycle, the G98 squad's second volley always came first (11.9 s against 12.7 s at 100 m), so the G98 won 81% at 100 m and 64–79% at 200–275 m in the open. Line-up, floor, and τ cannot move the order times. Even a 0.3 s gap gave the G98 73–80%.
+
+**Decision (owner).** The leader paces volleys from one drill cadence common to 1914 line infantry, not from his men's rifles: `volley_interval = 2.7 s + aim + 1.0 s`. Each rifle keeps its own catalog cycle for readiness, reloading, and fire at will. A man whose bolt is slower than the cadence still makes the order, because the aim and the margin come after it; one who is not ready holds or breaks step as in §6.
+
+**Consequences.** Within the interval, a man with the slower bolt has less time left to aim (§1 phases run in order), so the G98 keeps a small accuracy edge in volleys at range. The tighter G98 sight floor of §2 was dropped in the same calibration: it alone gave the G98 84–98% at 200 m and beyond. Measured at 400 seeds per range with the values above, the G98 wins, at will, 57.3 / 53.0 / 49.0 / 52.5 / 58.8% (100 m open, 200 m open, 275 m open, 200 m wall, 275 m wall), and in volley 53.8 / 50.3 / 56.5 / 58.0 / 52.0%. Every value is within 3.75 points of its band (standard error about 2.5 points).
+
+## Amendment: fire spreading counts men who are aiming (7 December 2026)
+
+**Context.** `maxShootersPerTarget` counted friends in voice range who had *fired* at a target within `fire_target_memory_seconds`. Under §1 a man commits to his target when he starts lining up, seconds before he fires, and keeps it until he fires. At first contact nobody had fired yet, so every man lined up on the nearest enemy and stayed there: the doctrine had stopped spreading fire. In the Phase 42 `report1914 --seeds 10`, *Bois-le-Comte* "no fire spreading" gave the same result as authored (France 9 of 10 each).
+
+**Decision.** This is a fix that restores the doctrine's meaning, not a new rule:
+
+- A friend counts against a target's limit while he is lining up or aiming at it, as well as for `fire_target_memory_seconds` after he fires at it.
+- Men who see the enemy on the same tick all choose before any of them is counted. So while still lining up, a man gives way when friends ahead of him (lower ID) already fill the limit on his target. Lower IDs keep their target, so the choice settles in one tick and never oscillates.
+- Soldiers without an aiming skill (the legacy fire model) never line up, so nothing changes for them.
+
+**Tests.** `aim/spread_tests.rs`: four riflemen and two enemies. With no limit, all four line up on the nearest enemy. With a limit of 2, they split 2 and 2 before anyone fires; this fails without the fix (4 and 0).
+
+**Consequence (owner decision, 7 December 2026).** With the fix, *Bois-le-Comte* "no fire spreading" no longer changes who wins (France 28 of 30 either way), but it costs France: battles run 128 → 190 s and French casualties rise 19.1 → 23.4. Under §1 a man whose target falls before he fires simply lines up on another, so concentrated aimed fire wastes few rounds, and spreading now shows as a faster, cheaper win rather than a different winner. The owner accepted this cost-based swing for the "doctrine still dominates" check (§8). "No fire base" still swings the outcome harder than in Phase 33 (France 28 → 0 of 30).

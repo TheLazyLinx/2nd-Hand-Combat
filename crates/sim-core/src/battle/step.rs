@@ -1,0 +1,237 @@
+//! The fixed-step pipeline (review ARCH-2). `Battle::step_with` runs each tick as named stages in
+//! a fixed order: sustainment, perception, decisions (`decide.rs`), movement, combat, conclusion.
+//!
+//! Invariants:
+//! - The stage order, and the order of work inside each stage, decides every outcome and is
+//!   pinned by the outcome fingerprints. Never reorder, merge, or skip work across stages.
+//! - Each stage takes its own `Terrain` view. A view is two references, so re-deriving it costs
+//!   nothing, and it lets every stage borrow battle fields freely.
+//! - RNG draws happen only where they did before the split: wounds, sharing, morale, and combat.
+
+use super::{Battle, StepTimer, IMPACT_RETENTION_TICKS, MAX_RECENT_IMPACTS};
+use crate::{
+    combat::CombatStage, morale, orders::OrderSubjects, perception, unit::Unit, world::WorldView,
+};
+
+impl Battle {
+    pub(super) fn step_with<T: StepTimer>(&mut self, timer: &mut T) {
+        if self.result.is_some() {
+            return;
+        }
+        self.sustain();
+        timer.mark_sustainment();
+        self.perceive();
+        timer.mark_perception();
+        self.decide();
+        timer.mark_decisions();
+        self.move_units();
+        timer.mark_movement();
+        self.resolve_combat(timer);
+        self.conclude();
+        timer.mark_results();
+    }
+
+    /// Advances the tick, then sustainment, wounds, noise decay, and stance transitions.
+    fn sustain(&mut self) {
+        self.tick += 1;
+        for u in &mut self.units {
+            crate::sustainment::advance(u);
+        }
+        crate::wounds::step_tick(&mut self.units, self.tick, &mut self.rng);
+        morale::noise::decay(&mut self.units);
+        if self.morale.enabled() {
+            // Stance changes land before perception so pre- and post-movement sight agree.
+            morale::apply_stance_transitions(&mut self.units, self.tick);
+        }
+    }
+
+    /// Sight, contact memory, contact sharing, morale, and the pre-decision steps of orders,
+    /// mounts, and formations.
+    fn perceive(&mut self) {
+        let terrain = self.terrain.view(&self.scenario.map);
+        self.spatial.rebuild(&self.units);
+        // Sight is refreshed every tick for each living unit via the spatial grid; far pairs are
+        // sampled on a staggered cadence and otherwise hold last tick's result (perception.rs).
+        let world = WorldView {
+            units: &self.units,
+            spatial: &self.spatial,
+            terrain,
+            tick: self.tick,
+        };
+        for i in 0..self.units.len() {
+            perception::observe_all_with_grid(
+                world,
+                i,
+                &self.post_observations[i],
+                perception::far_sample_due(self.units[i].placement.id, self.tick),
+                &mut self.sight_marks,
+                &mut self.pre_observations[i],
+            );
+        }
+        update_contact_memories(
+            &mut self.units,
+            &self.pre_observations,
+            self.tick,
+            &mut self.contact_scratch,
+        );
+        self.sharing
+            .step(&mut self.units, terrain, self.tick, &mut self.rng);
+        if self.morale.update(
+            &mut self.units,
+            &self.spatial,
+            terrain,
+            &self.scenario,
+            self.tick,
+            &self.moved,
+            &self.pre_observations,
+            &mut self.rng,
+        ) {
+            // A fled unit leaves the spatial grid immediately so same-tick ally/combat queries
+            // never see it even if no unit moves this tick.
+            self.spatial.rebuild(&self.units);
+        }
+        self.orders.step_pre_decisions(
+            &self.scenario,
+            terrain,
+            &self.pre_observations,
+            &self.objectives,
+            &mut OrderSubjects {
+                units: &mut self.units,
+                formations: &mut self.formations,
+                mounts: &mut self.mounts,
+                tick: self.tick,
+            },
+        );
+        self.mounts.step_pre_decisions(&mut self.units, self.tick);
+        self.formations.step_pre_decisions(
+            &mut self.units,
+            &self.scenario,
+            terrain,
+            &self.pre_observations,
+            self.tick,
+        );
+    }
+
+    /// Hands this stage's disobedience and compliance events to the order system, in order.
+    pub(super) fn record_compliance(&mut self) {
+        let terrain = self.terrain.view(&self.scenario.map);
+        for (u_idx, kind) in self.compliance_scratch.drain(..) {
+            self.orders.record_compliance(
+                u_idx,
+                kind,
+                &self.scenario,
+                &self.units,
+                terrain,
+                self.tick,
+            );
+        }
+    }
+
+    /// Movement at formation and mount speed, then the mounts follow their crews.
+    fn move_units(&mut self) {
+        let terrain = self.terrain.view(&self.scenario.map);
+        let speed_mults = self
+            .mounts
+            .combine_speed_multipliers(self.formations.speed_multipliers());
+        crate::movement::execute_with(
+            &mut self.units,
+            terrain,
+            &mut self.scratch,
+            &mut self.threats_buf,
+            self.tick,
+            speed_mults,
+            &mut self.moved,
+        );
+        self.mounts.sync_after_movement(&self.units);
+    }
+
+    /// Post-movement sight, item actions, fire, and close combat; then compliance events and the
+    /// bounded impact log.
+    fn resolve_combat<T: StepTimer>(&mut self, timer: &mut T) {
+        let terrain = self.terrain.view(&self.scenario.map);
+        let tick = self.tick;
+        self.recent_impacts
+            .retain(|event| event.tick.saturating_add(IMPACT_RETENTION_TICKS) > tick);
+        let pads = self.morale.pads();
+        let formations = self.formations.enabled().then_some(&mut self.formations);
+        let mounts = self.mounts.enabled().then_some(&mut self.mounts);
+        crate::combat::execute_with_context(
+            CombatStage {
+                units: &mut self.units,
+                spatial: &mut self.spatial,
+                terrain,
+                rng: &mut self.rng,
+                tick: self.tick,
+                pre_observations: &self.pre_observations,
+                moved: &self.moved,
+                observations: &mut self.post_observations,
+                sight_marks: &mut self.sight_marks,
+                impacts: &mut self.recent_impacts,
+                pads,
+                melee_radius: self.melee_radius,
+                morale: Some(&mut self.morale),
+                formations,
+                mounts,
+                compliance_out: &mut self.compliance_scratch,
+                scratch: &mut self.combat_scratch,
+            },
+            timer,
+        );
+        self.record_compliance();
+        if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
+            let excess = self.recent_impacts.len() - MAX_RECENT_IMPACTS;
+            self.recent_impacts.drain(..excess);
+        }
+    }
+
+    /// Objective control from post-movement sight, then victory evaluation.
+    fn conclude(&mut self) {
+        let terrain = self.terrain.view(&self.scenario.map);
+        self.objectives
+            .step(&self.units, terrain, &self.post_observations);
+        self.result =
+            crate::results::evaluate(&self.scenario, &self.units, &self.objectives, self.tick);
+    }
+}
+
+/// Folds this tick's sightings into each acting soldier's contact memory and flags a new
+/// decision when the picture changed.
+/// One sighting as contact memory records it: unit ID, faction, position, spec, observed tick.
+pub(super) type ContactObservation = (
+    u32,
+    u32,
+    crate::types::Point,
+    &'static crate::definitions::UnitSpec,
+    u32,
+);
+
+fn update_contact_memories(
+    units: &mut [Unit],
+    pre_observations: &[Vec<perception::Sighting>],
+    tick: u32,
+    contacts: &mut Vec<ContactObservation>,
+) {
+    for (i, seen) in pre_observations.iter().enumerate() {
+        if !units[i].can_act() {
+            continue;
+        }
+        contacts.clear();
+        contacts.extend(seen.iter().map(|s| {
+            let u = &units[s.index];
+            (
+                u.placement.id,
+                u.placement.faction,
+                s.position,
+                s.def,
+                s.observed_tick,
+            )
+        }));
+        let had_target = units[i].perception.target.is_some();
+        let changed = units[i].perception.update_observations(tick, contacts);
+        // Option R: tactics may ignore a switch between visible targets (cadence decides).
+        let retarget = had_target && !contacts.is_empty();
+        if changed && (units[i].def.tactics.decide_on_retarget || !retarget) {
+            units[i].needs_decision = true;
+        }
+    }
+}

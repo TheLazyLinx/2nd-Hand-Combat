@@ -1,0 +1,325 @@
+//! The decision stage of the fixed-step pipeline (review ARCH-2): staggered tactical decisions
+//! behind the morale gate (ADR 0014), the protected routing-search budget (M7), the wide
+//! investigation-search budget (PERF-1), and the application of each decision to its soldier.
+//!
+//! Invariants: soldiers decide in unit-index order, and routing searches and deferred
+//! investigation turns are granted round-robin from cursors that persist across ticks, so the
+//! order here is part of every outcome. Only `decide` is called from the pipeline.
+
+use super::Battle;
+use crate::{
+    decisions::{self, Decision, InvestigationSearch},
+    definitions::{INVESTIGATION_SEARCHES_PER_TICK, ROUTING_SEARCHES_PER_TICK, TUNING},
+    morale, schedule,
+    types::*,
+    unit::{ThreatInfo, Unit},
+};
+
+/// The wide investigation-search budget (PERF-1): at most `INVESTIGATION_SEARCHES_PER_TICK` per
+/// tick. A soldier refused one waits, carrying on meanwhile; waiting soldiers take turns
+/// round-robin from a persistent cursor, and the one whose turn it is decides that tick, so none
+/// waits forever and nobody re-decides early just to ask again.
+#[derive(Default)]
+pub(super) struct InvestigationBudget {
+    left: u32,
+    /// The waiting soldier whose turn it is this tick; until he decides, nobody else searches.
+    turn: Option<usize>,
+    cursor: usize,
+    /// Per unit: refused a wide search and waiting for a turn.
+    waiting: Vec<bool>,
+}
+
+impl InvestigationBudget {
+    fn start_tick(&mut self, units: &[Unit]) {
+        let n = units.len();
+        self.waiting.resize(n, false);
+        self.left = INVESTIGATION_SEARCHES_PER_TICK;
+        self.turn = None;
+        let start = if n == 0 { 0 } else { self.cursor % n };
+        for i in (0..n).map(|offset| (start + offset) % n) {
+            if self.waiting[i] && units[i].can_act() {
+                self.turn = Some(i);
+                self.cursor = (i + 1) % n;
+                break;
+            }
+        }
+    }
+
+    fn allows(&self, i: usize) -> bool {
+        self.left > 0 && self.turn.is_none_or(|turn| turn == i)
+    }
+
+    /// True when it is soldier `i`'s turn: he decides this tick even if not otherwise due.
+    fn is_turn(&self, i: usize) -> bool {
+        self.turn == Some(i)
+    }
+
+    fn record(&mut self, i: usize, search: InvestigationSearch) {
+        if search == InvestigationSearch::Ran {
+            self.left = self.left.saturating_sub(1);
+        }
+        self.waiting[i] = search == InvestigationSearch::Deferred;
+        if self.turn == Some(i) {
+            self.turn = None;
+        }
+    }
+}
+
+impl Battle {
+    /// Tactical decisions behind the morale gate, then their application to each soldier.
+    pub(super) fn decide(&mut self) {
+        let n_units = self.units.len();
+        self.routing_planned.clear();
+        self.routing_planned.resize(n_units, false);
+        self.routing_awaiting.clear();
+        self.routing_awaiting.resize(n_units, false);
+        self.last_step_routing_searches = 0;
+        self.grant_routing_searches();
+        self.investigation_budget.start_tick(&self.units);
+        self.compliance_scratch.clear();
+        self.decision_scratch.clear();
+        for i in 0..n_units {
+            let decision = self.decide_unit(i, self.routing_granted[i]);
+            self.decision_scratch.push(decision);
+        }
+        self.record_compliance();
+        let decisions = self.decision_scratch.drain(..);
+        for (i, (u, decision)) in self.units.iter_mut().zip(decisions).enumerate() {
+            if let Some(decision) = decision {
+                apply_decision(
+                    u,
+                    decision,
+                    self.routing_planned[i],
+                    self.routing_awaiting[i],
+                    self.tick,
+                );
+            }
+        }
+    }
+
+    /// Protected routing searches left this tick (option I), granted with fair round-robin
+    /// service across ticks (M7).
+    fn grant_routing_searches(&mut self) {
+        let n_units = self.units.len();
+        self.routing_granted.clear();
+        self.routing_granted.resize(n_units, false);
+        if n_units == 0 || ROUTING_SEARCHES_PER_TICK == 0 {
+            return;
+        }
+        let mut remaining = ROUTING_SEARCHES_PER_TICK;
+        let start = self.routing_search_cursor % n_units;
+        for offset in 0..n_units {
+            if remaining == 0 {
+                break;
+            }
+            let i = (start + offset) % n_units;
+            let u = &self.units[i];
+            if !u.can_act() || !u.is_broken() || morale::keeps_routing_route(u, self.tick) {
+                continue;
+            }
+            if schedule::first_decision_deferred(u.def.tactics, u.placement.id, self.tick) {
+                continue;
+            }
+            self.routing_granted[i] = true;
+            remaining -= 1;
+            self.routing_search_cursor = (i + 1) % n_units;
+        }
+    }
+
+    /// One soldier's decision this tick, or `None` when he is not due to decide. `granted` says
+    /// whether he holds one of this tick's protected routing searches.
+    fn decide_unit(&mut self, i: usize, granted: bool) -> Option<Decision> {
+        let unit = &self.units[i];
+        let tactics = unit.def.tactics;
+        if schedule::first_decision_deferred(tactics, unit.placement.id, self.tick)
+            && !self
+                .orders
+                .has_immediate_order(i, &self.units, &self.scenario)
+        {
+            return None;
+        }
+        let pos = unit.nav.position;
+        let in_contact = self.pre_observations[i]
+            .first()
+            .is_some_and(|s| s.position.distance(pos) <= tactics.contact_radius);
+        let interval = if in_contact {
+            TUNING.decision_interval_ticks
+        } else {
+            tactics.quiet_decision_interval_ticks
+        };
+        let cadence_due = schedule::due(unit.placement.id, self.tick, interval);
+        // A broken soldier without a current route (a stage reached, or stale) asks at once, and
+        // a soldier whose wide-investigation turn has come decides now (PERF-1).
+        let routing_due = unit.is_broken() && !morale::keeps_routing_route(unit, self.tick);
+        let investigation_turn = self.investigation_budget.is_turn(i);
+        if !unit.can_act()
+            || (!cadence_due && !unit.needs_decision && !routing_due && !investigation_turn)
+        {
+            return None;
+        }
+        if unit.is_broken() {
+            return self.decide_routing(i, granted);
+        }
+        let patrol_direction = self
+            .scenario
+            .faction(unit.placement.faction)
+            .map(|f| f.patrol_direction)
+            .unwrap_or_default();
+        let visible_enemy = self.pre_observations[i].first().map(|s| ThreatInfo {
+            position: s.position,
+            def: s.def,
+        });
+        self.gather_fallback_allies(i);
+        let unit = &self.units[i];
+        let terrain = self.terrain.view(&self.scenario.map);
+        let outcome = decisions::decide_with_compliance(
+            &decisions::DecisionInput {
+                unit,
+                visible_enemy,
+                visible_enemy_revealed: self.pre_observations[i].first().is_some_and(|s| {
+                    s.fresh && self.tick < self.units[s.index].combat.revealed_until
+                }),
+                tick: self.tick,
+                allies: &self.allies_buf,
+                formation: self.formations.directive(i, &self.units, self.tick),
+                order: self
+                    .orders
+                    .directive(i, &self.units, &self.scenario, terrain),
+                mount: self.mounts.directive(i, &self.units, terrain),
+                investigation_search_allowed: self.investigation_budget.allows(i),
+            },
+            terrain,
+            &mut self.scratch,
+            &mut self.threats_buf,
+            patrol_direction,
+        );
+        if let Some(kind) = outcome.disobedience {
+            self.compliance_scratch.push((i, kind));
+        }
+        self.investigation_budget.record(i, outcome.investigation);
+        // Morale decides whether this soldier complies (ADR 0014 §10), unless a pinned soldier
+        // settled to obey his order (ADR 0024 §4).
+        Some(if outcome.pin_overridden {
+            outcome.decision
+        } else {
+            morale::gate(outcome.decision, unit)
+        })
+    }
+
+    /// A broken soldier's routing decision: a full protected plan when `granted` a search this
+    /// tick, otherwise an interim fastest retreat or a hold pending a budgeted turn (M7).
+    fn decide_routing(&mut self, i: usize, granted: bool) -> Option<Decision> {
+        let terrain = self.terrain.view(&self.scenario.map);
+        let unit = &self.units[i];
+        if morale::keeps_routing_route(unit, self.tick) {
+            return None;
+        }
+        let edge = self.morale.retreat_edge(unit.placement.faction);
+        if !granted {
+            // Wait for a budgeted search: keep any route still being followed, else run straight
+            // back on a fastest route; if straight-back is blocked, hold pending a budgeted turn
+            // without falling through into an uncapped search (M7).
+            if unit.combat.behavior == Behavior::Routing
+                && unit
+                    .nav
+                    .goal
+                    .is_some_and(|g| unit.nav.route.is_following(g))
+            {
+                return None;
+            }
+            if let Some(decision) =
+                morale::interim_routing_decision(unit, edge, self.tick, terrain, &mut self.scratch)
+            {
+                return Some(decision);
+            }
+            self.routing_awaiting[i] = true;
+            return Some(Decision::hold(
+                Behavior::Routing,
+                None,
+                unit.nav.patrol_index,
+            ));
+        }
+        self.routing_planned[i] = true;
+        self.last_step_routing_searches += 1;
+        Some(morale::routing_decision(
+            unit,
+            edge,
+            self.tick,
+            terrain,
+            &mut self.scratch,
+            &mut self.threats_buf,
+        ))
+    }
+
+    /// Fills `allies_buf` with the friendly positions a withdrawing soldier falls back on, in
+    /// unit-index order; leaves it empty for anyone else.
+    fn gather_fallback_allies(&mut self, i: usize) {
+        self.allies_buf.clear();
+        let unit = &self.units[i];
+        if !unit.withdrawing() {
+            return;
+        }
+        self.allies_scratch.clear();
+        let my_pos = unit.nav.position;
+        let my_faction = unit.placement.faction;
+        let my_id = unit.placement.id;
+        let radius = unit.def.tactics.fallback_radius;
+        self.spatial
+            .query_ally_radius(my_pos, radius, my_faction, |entry| {
+                if entry.id != my_id
+                    && !is_hostile(entry.faction, my_faction)
+                    && my_pos.distance(entry.position) <= radius
+                {
+                    self.allies_scratch.push((entry.index(), entry.position));
+                }
+            });
+        self.allies_scratch.sort_by_key(|&(idx, _)| idx);
+        self.allies_buf
+            .extend(self.allies_scratch.iter().map(|&(_, p)| p));
+    }
+}
+
+/// Writes one soldier's decision into his navigation and morale state. `planned` and `awaiting`
+/// are his routing-search outcome this tick.
+fn apply_decision(u: &mut Unit, decision: Decision, planned: bool, awaiting: bool, tick: u32) {
+    let fallback = decision.fallback_goal;
+    let old_fallback = u.nav.fallback_goal;
+    u.combat.behavior = decision.behavior;
+    if let Some(m) = u.morale.as_mut() {
+        if u.combat.behavior == Behavior::Routing {
+            if planned {
+                m.routing_planned_tick = Some(tick);
+                m.awaiting_routing_search = false;
+            } else {
+                m.awaiting_routing_search = awaiting;
+            }
+        } else {
+            m.awaiting_routing_search = false;
+        }
+    }
+    u.nav.goal = decision.goal;
+    u.nav.fallback_goal = fallback;
+    u.nav.patrol_index = decision.patrol_index;
+    u.nav.route_preference = decision.route_preference;
+    if let Some(route) = decision.route {
+        u.nav.route = route;
+    }
+    if decision.mark_investigated {
+        u.perception.mark_primary_unreachable();
+    }
+    // A soldier waiting for this tick's search budget (interim fastest retreat or held on a
+    // blocked straight-back edge) keeps asking; a full plan holds until replan.
+    u.needs_decision =
+        u.combat.behavior == Behavior::Routing && ((u.nav.goal.is_some() && !planned) || awaiting);
+    u.nav.fallback_threat = if fallback.is_some() && fallback == old_fallback {
+        u.nav.fallback_threat
+    } else if fallback.is_some() {
+        u.perception.primary().map(|m| m.position)
+    } else {
+        None
+    };
+}
+
+#[cfg(test)]
+#[path = "decide_tests.rs"]
+mod tests;

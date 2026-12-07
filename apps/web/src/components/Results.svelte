@@ -24,12 +24,14 @@
         : result.reason === 'simultaneous_elimination'
           ? 'All sides eliminated'
           : result.reason === 'objective'
-            ? 'Objectives secured'
-            : result.reason === 'rout'
-              ? result.winner === null
-                ? 'All sides routed'
-                : 'Opposing forces routed'
-              : 'Opposing forces eliminated'} &middot; {result.elapsed.toFixed(1)} seconds
+            ? 'Objectives captured'
+            : result.reason === 'objective_held'
+              ? 'Objectives held to the time limit'
+              : result.reason === 'rout'
+                ? result.winner === null
+                  ? 'All sides routed'
+                  : 'Opposing forces routed'
+                : 'Opposing forces eliminated'} &middot; {result.elapsed.toFixed(1)} seconds
   </p>
   <div class="result-grid">
     {#each result.factions as entry (entry.faction)}

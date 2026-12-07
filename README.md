@@ -70,7 +70,7 @@ As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), comp
 - Paint surfaces, sculpt vertex elevations, place low and full-height obstacles, place territorial objective zones (circle or rectangle), and order patrol routes with undo/redo and live Rust connectivity and slope validation.
 - Configure arbitrary factions, organize soldiers into recursive groups with acting leaders, apply curated doctrine presets or per-field overrides with provenance, set Officer Mode defaults, and set custom battle time limits (or unlimited battles with **End battle**).
 - Click **Test battle** to launch a detached Skirmish copy; returning to Map Maker restores your draft, history, selection, and camera.
-- Save drafts in your browser's local IndexedDB scenario library, or export/import versioned JSON files to back up or share scenarios (schema v1–v6 files upgrade in memory to v7 automatically).
+- Save drafts in your browser's local IndexedDB scenario library, or export/import versioned JSON files to back up or share scenarios (schema v1–v7 files upgrade in memory to v8 automatically).
 
 ![In Map Maker, a woodland brush paints a strip of trees on Ridge and Hollow, then a narrow road branches from the main crossing through the new woodland.](docs/screenshots/map-maker.gif)
 

@@ -104,6 +104,8 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
     assert_json_keys_match_ts(&decls, "Point", &cat.maps[0].map.patrol[0], false);
     assert_json_keys_match_ts(&decls, "SurfaceDefinition", &cat.surfaces[0], false);
     assert_json_keys_match_ts(&decls, "UnitDefinition", &cat.units[0], false);
+    let aim = cat.units.iter().find_map(|u| u.aim.as_ref());
+    assert_json_keys_match_ts(&decls, "AimSkillDefinition", aim.expect("1914 aim"), false);
     assert_json_keys_match_ts(&decls, "WeaponDefinition", &cat.weapons[0], false);
     assert_json_keys_match_ts(
         &decls,
@@ -343,6 +345,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             initial_faction: Some(0),
             ammo_rounds: 500,
             assigned_group: Some(1),
+            ranged_in: Some(true),
         },
         false,
     );
@@ -755,6 +758,20 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
 
     assert_enum_variants_match_ts(
         &decls,
+        "FireTempo",
+        &[FireTempo::Rapid, FireTempo::Aimed, FireTempo::Deliberate],
+    );
+    assert_enum_variants_match_ts(
+        &decls,
+        "TempoLatitude",
+        &[
+            TempoLatitude::Strict,
+            TempoLatitude::Limited,
+            TempoLatitude::Free,
+        ],
+    );
+    assert_enum_variants_match_ts(
+        &decls,
         "Surface",
         &[
             Surface::Open,
@@ -910,6 +927,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             ResultReason::Stopped,
             ResultReason::Rout,
             ResultReason::Objective,
+            ResultReason::ObjectiveHeld,
         ],
     );
     assert_enum_variants_match_ts(

@@ -73,6 +73,11 @@ pub struct EmplacedWeaponPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub assigned_group: Option<u32>,
+    // Whether the crew has ranged the arc around `facing_rad` before the battle (ADR 0026 §4a);
+    // absent, a gun placed `Emplaced` is ranged in and a packed one is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub ranged_in: Option<bool>,
 }
 
 /// Live or fog-filtered snapshot of one physical emplaced weapon mount (ADR 0022 §5).

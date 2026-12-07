@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { latestSnapshot, observeWorkers, openSkirmish, place } from './helpers';
+import {
+  expectNoFramesWhilePaused,
+  latestSnapshot,
+  observeWorkers,
+  openSkirmish,
+  place,
+} from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -57,7 +63,7 @@ test(
         .toBe(true);
       await page.screenshot({ path: info.outputPath(`inventory-${width}.png`), fullPage: true });
     }
-    await page.waitForTimeout(350);
+    await expectNoFramesWhilePaused(page);
     expect(await latestSnapshot(page)).toEqual(paused);
     await page.getByTestId('reset-battle').click();
     await page

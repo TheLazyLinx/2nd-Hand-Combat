@@ -44,7 +44,7 @@ Each line reflects the owner's agreed direction from the 2 December 2026 plannin
 | E10 | Playback speed boundary | Playback multipliers (`0.5×`, `1×`, `2×`, `4×`, plus optional UI pause-on-contact) live purely in Worker/presentation scheduling and **never** alter deterministic Rust simulation steps or outcomes. | — |
 | E11 | Flagship scenarios | Two playable 1914 showcases at sprint end: upgraded *Bois-le-Comte, 22 August 1914* (with objective zones + 1914 squad doctrine) and one **new 1914 Encounter Battle** (French and German columns advancing into fog of war to seize a crossroads/bridge). Both playable in Vanilla Doctrine Mode and Officer Mode. | — |
 | E12 | Deterministic live orders | Live orders are applied only at simulation tick boundaries, stamped with their tick, and recorded in an order log. The same scenario, seed, and order log reproduce the same outcome. | ADR 0021 |
-| E13 | Oversized files do not grow | `combat.rs` (806 lines), `item_actions.rs` (507), and `battle.rs` (1,364) already exceed the ~400-line guideline. New Sprint E logic goes into new modules, and code is extracted from those files where Sprint E touches them. | — |
+| E13 | Oversized files do not grow | `combat.rs` (806 lines), `item_actions.rs` (507), and `battle.rs` (1,364) already exceed the ~400-line guideline at the start of Sprint E. New Sprint E logic goes into new modules, and code is extracted from those files where Sprint E touches them. Sizes at the Sprint E merge (`6c74d55`): 758, 472, and 945 lines. At the start of Sprint G (`3530a5b`): 295, 444, and 890. | — |
 
 ---
 
