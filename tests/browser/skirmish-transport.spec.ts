@@ -121,8 +121,10 @@ test('behind-real-time indicator surfaces Worker lag and clears when caught up o
   page,
 }) => {
   await openSkirmish(page);
+  // Opposite corners of the 128 x 80 m map: the duel lasts about 43 s of battle time, longer than
+  // this test's timeout, so it is still running at the Pause click. At 31 m it ended at 1.4 s.
   await place(page, 0, 2.5, 2.5);
-  await place(page, 1, 29.5, 17.5);
+  await place(page, 1, 125.5, 77.5);
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
   await expect(page.getByTestId('behind-realtime')).toHaveCount(0);

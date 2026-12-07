@@ -86,8 +86,10 @@ test('time limit defaults to 10 minutes, supports no time limit, and End battle 
   await expect(page.getByTestId('time-limit-minutes')).toBeDisabled();
   await expect(page.getByTestId('battle-clock')).toContainText('NO LIMIT');
 
+  // Opposite corners of the 128 x 80 m map, so the pause below lands before any casualty (at 31 m
+  // the duel ended at 1.4 s of battle time, racing the pause on slow runners).
   await place(page, 0, 2.5, 2.5);
-  await place(page, 1, 29.5, 17.5);
+  await place(page, 1, 125.5, 77.5);
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
   const startScenario = await page.evaluate(() => {
