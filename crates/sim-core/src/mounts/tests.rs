@@ -129,6 +129,7 @@ fn mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry() 
         initial_faction: Some(0),
         ammo_rounds: 500,
         assigned_group: Some(1),
+        ranged_in: None,
     }];
     let mut sc = mg_scenario(map, 7, units, groups, mounts, None);
     sc.factions[1].patrol_direction = PatrolDirection::Reverse;
@@ -234,6 +235,7 @@ fn loader_replaces_fallen_gunner_after_takeover_delay_and_resumes_fire() {
         initial_faction: Some(0),
         ammo_rounds: 250,
         assigned_group: Some(1),
+        ranged_in: None,
     }];
     let mut sc = mg_scenario(map, 11, units, groups, mounts, None);
     sc.factions[1].doctrine.mission = Some(Mission::Hold);
@@ -317,6 +319,7 @@ fn untrained_gunner_cannot_clear_jam_while_trained_crewman_clears_and_resumes_fi
             initial_faction: Some(0),
             ammo_rounds: 250,
             assigned_group: Some(1),
+            ranged_in: None,
         }];
         let mut sc = mg_scenario(map, 17, units, groups, mounts, None);
         sc.factions[1].doctrine.mission = Some(Mission::Hold);
@@ -388,6 +391,7 @@ fn st_etienne_heats_and_overheats_faster_than_water_cooled_mg_08() {
             initial_faction: Some(0),
             ammo_rounds: 600,
             assigned_group: Some(1),
+            ranged_in: None,
         }];
         let mut sc = mg_scenario(map, 29, units, groups, mounts, None);
         sc.factions[1].doctrine.mission = Some(Mission::Hold);
@@ -503,6 +507,7 @@ fn orient_and_relocate_orders_pivot_pack_drag_and_setup_mount() {
         initial_faction: Some(0),
         ammo_rounds: 250,
         assigned_group: Some(2),
+        ranged_in: None,
     }];
     let mut sc = mg_scenario(
         map,
@@ -615,6 +620,7 @@ fn overrunning_unguarded_mg_captures_turns_and_fires_on_former_owners() {
         initial_faction: Some(0),
         ammo_rounds: 250,
         assigned_group: None,
+        ranged_in: None,
     }];
     let mut sc = mg_scenario(map, 23, units, vec![], mounts, None);
     sc.factions[0].doctrine.engagement_distance = Some(5.0);
@@ -679,6 +685,7 @@ fn fog_of_war_hides_unspotted_enemy_mount_and_masks_hostile_internals() {
         initial_faction: Some(1),
         ammo_rounds: 250,
         assigned_group: None,
+        ranged_in: None,
     }];
     let mut sc = mg_scenario(map.clone(), 31, units.clone(), vec![], mounts.clone(), None);
     sc.factions[1].doctrine.mission = Some(Mission::Hold);

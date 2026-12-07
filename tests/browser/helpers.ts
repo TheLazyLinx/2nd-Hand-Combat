@@ -87,3 +87,32 @@ export async function latestSnapshot(page: Page): Promise<Snapshot | null> {
     return latest?.type === 'snapshot' ? latest.snapshot : null;
   });
 }
+
+/** Snapshot and compact frames the page has received from the newest Worker. */
+async function receivedFrames(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      (window.observedWorkers.at(-1)?.received ?? []).filter(
+        (m) => m.type === 'snapshot' || m.type === 'compactSnapshot',
+      ).length,
+  );
+}
+
+/**
+ * Asserts a paused battle stays frozen: the Worker sends no new frame while the page renders
+ * `frames` animation frames. Proving that nothing happens needs a window; counting the page's
+ * own frames, instead of sleeping a fixed time, stretches the window on a slow runner.
+ */
+export async function expectNoFramesWhilePaused(page: Page, frames = 20) {
+  const before = await receivedFrames(page);
+  await page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        let left = count;
+        const next = () => (--left <= 0 ? resolve() : requestAnimationFrame(next));
+        requestAnimationFrame(next);
+      }),
+    frames,
+  );
+  expect(await receivedFrames(page)).toBe(before);
+}

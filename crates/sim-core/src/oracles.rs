@@ -1,6 +1,6 @@
 //! Frozen test-only reference oracles for terrain geometry and weighted grid search.
 //!
-//! Phase 1+ optimizations in `map.rs` and `navigation.rs` (terrain caches, grid ray traversal,
+//! Phase 1+ optimizations in `map` and `navigation` (terrain caches, grid ray traversal,
 //! precomputed travel-time tables, allocation-free breaks, A* search) must match these
 //! unoptimized reference implementations on randomized queries and boundary cases.
 

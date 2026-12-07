@@ -7,26 +7,6 @@ use crate::{
     unit::{ThreatInfo, Unit},
 };
 
-#[cfg(test)]
-use crate::terrain::TerrainCache;
-
-#[cfg(test)]
-pub(crate) fn execute(units: &mut [Unit], map: &ArenaMap, tick: u32) {
-    let cache = TerrainCache::new(map);
-    let mut scratch = SearchScratch::new(cache.width, cache.height);
-    let mut threats = Vec::new();
-    let mut moved = vec![false; units.len()];
-    execute_with(
-        units,
-        cache.view(map),
-        &mut scratch,
-        &mut threats,
-        tick,
-        &[],
-        &mut moved,
-    );
-}
-
 pub(crate) fn execute_with(
     units: &mut [Unit],
     terrain: Terrain<'_>,
@@ -64,9 +44,11 @@ pub(crate) fn execute_with(
             // A routing soldier follows its planned route; the routing decision replans it.
             if !(routing && u.nav.route.is_following(goal)) {
                 let allow_threat_replan = u.def.tactics.reposition_sample_spacing <= 0.0
-                    || tick
-                        .wrapping_add(u.placement.id.wrapping_mul(7))
-                        .is_multiple_of(crate::definitions::TUNING.decision_interval_ticks);
+                    || crate::schedule::due(
+                        u.placement.id,
+                        tick,
+                        crate::definitions::TUNING.decision_interval_ticks,
+                    );
                 u.nav.route.prepare_with(
                     terrain,
                     scratch,
@@ -122,6 +104,12 @@ pub(crate) fn execute_with(
         };
     }
 }
+
+#[cfg(test)]
+#[path = "movement_test_support.rs"]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::*;
 
 #[cfg(test)]
 mod tests {

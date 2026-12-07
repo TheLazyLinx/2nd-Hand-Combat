@@ -1,7 +1,10 @@
 //! Investigation proposal: moves to observe a remembered last-seen threat position within a
 //! bounded search cost/radius, and marks unreachable memories investigated so units never stall.
+//!
+//! Invariant: a wide search (A* or the bounded Dijkstra) runs only when the decision input holds
+//! one of this tick's investigation searches; otherwise the proposal defers (PERF-1).
 
-use super::{scored_threats, Decision, DecisionContext};
+use super::{scored_threats, Decision, DecisionContext, InvestigationSearch};
 use crate::{map, navigation::SearchScratch, types::*};
 
 pub(crate) enum InvestigateOutcome {
@@ -10,9 +13,21 @@ pub(crate) enum InvestigateOutcome {
     None,
 }
 
+/// Claims this tick's wide search for the caller, or reports it deferred when none is held.
+fn claim_search(ctx: &DecisionContext<'_>, search: &mut InvestigationSearch) -> bool {
+    if ctx.input.investigation_search_allowed {
+        *search = InvestigationSearch::Ran;
+        true
+    } else {
+        *search = InvestigationSearch::Deferred;
+        false
+    }
+}
+
 pub(crate) fn propose(
     ctx: &DecisionContext<'_>,
     scratch: &mut SearchScratch,
+    search: &mut InvestigationSearch,
 ) -> InvestigateOutcome {
     let me = ctx.input.unit;
     let Some(memory) = me.perception.primary() else {
@@ -52,6 +67,9 @@ pub(crate) fn propose(
                 me.nav.patrol_index,
                 None,
             ));
+        }
+        if !claim_search(ctx, search) {
+            return InvestigateOutcome::None;
         }
         scratch.run_astar(ctx.terrain, &params, memory.position);
         if scratch.cost(memory.position).is_some() {
@@ -93,24 +111,40 @@ pub(crate) fn propose(
         return InvestigateOutcome::None;
     }
     let max_cost = if bounded {
-        // Three times the straight-line time across the hold radius.
-        tactics
-            .investigate_max_cost
-            .min(3.0 * 2.0 * tactics.reposition_radius / me.def.speed.max(1e-6))
+        // A multiple of the straight-line time across the hold radius (its diameter).
+        tactics.investigate_max_cost.min(
+            crate::definitions::TUNING
+                .search
+                .investigate_hold_cost_multiple
+                * 2.0
+                * tactics.reposition_radius
+                / me.def.speed.max(1e-6),
+        )
     } else if tactics.reposition_sample_spacing > 0.0
         && ctx.preference == RoutePreference::Protected
     {
-        tactics.investigate_max_cost.min(30.0)
+        tactics.investigate_max_cost.min(
+            crate::definitions::TUNING
+                .search
+                .investigate_protected_max_cost,
+        )
     } else {
         tactics.investigate_max_cost
     };
     let search_radius = if tactics.reposition_sample_spacing > 0.0
         && ctx.preference == RoutePreference::Protected
     {
-        max_radius.min(28.0)
+        max_radius.min(
+            crate::definitions::TUNING
+                .search
+                .investigate_protected_max_radius_m,
+        )
     } else {
         max_radius
     };
+    if !claim_search(ctx, search) {
+        return InvestigateOutcome::None;
+    }
     if let Some(goal) = scratch.run_dijkstra_first_matching_radius(
         ctx.terrain,
         &params,

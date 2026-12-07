@@ -4,6 +4,10 @@
 
 use sim_core::*;
 
+/// Eastern end of the *La Ferté* sunken lane, where the flanking squad forms for its charge on
+/// the northern MG 08.
+pub const LA_FERTE_ASSAULT_LINE: Point = Point { x: 292.0, y: 40.0 };
+
 pub struct Variant {
     pub name: &'static str,
     pub apply: fn(&mut Scenario),
@@ -105,7 +109,7 @@ fn french_rifle_squads(s: &Scenario) -> Vec<u32> {
 /// Reinforces the French attacker to at least three soldiers per defender by copying whole
 /// escouades from `sources` in turn: members, leader, doctrine, and standing plan. Each copy
 /// round forms up 8 m farther back in the assembly wood, so copies start out of sight too.
-fn reinforce_three_to_one(s: &mut Scenario, sources: &[u32]) {
+pub(crate) fn reinforce_three_to_one(s: &mut Scenario, sources: &[u32]) {
     let defenders = s.units.iter().filter(|u| u.faction != 0).count();
     let mut next_group = s.groups.iter().map(|g| g.id).max().unwrap_or(0) + 1;
     let mut next_unit = s.units.iter().map(|u| u.id).max().unwrap_or(0) + 1;
@@ -219,13 +223,39 @@ pub fn encounter_variants() -> Vec<Variant> {
                 }
             },
         },
+        Variant {
+            name: "map mirrored north-south (flank balance check, BAL-3)",
+            apply: mirror_north_south,
+        },
     ]
 }
 
-fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
-    OrderStep {
-        payload,
-        advance_when,
+/// Mirrors terrain, obstacles, the patrol route, soldiers, and objectives about the map's
+/// east-west centre line, so each side's flanks swap. Cell diagonals keep their NW-SE direction,
+/// so smooth slopes are mirrored to within the triangulation.
+fn mirror_north_south(s: &mut Scenario) {
+    let (w, h) = (s.map.width as usize, s.map.height as usize);
+    let flip_y = |p: &mut Point| p.y = h as f64 - p.y;
+    let cells: Vec<Surface> = s.map.surfaces.clone();
+    for y in 0..h {
+        let row = &cells[(h - 1 - y) * w..(h - y) * w];
+        s.map.surfaces[y * w..(y + 1) * w].clone_from_slice(row);
+    }
+    let vertices = s.map.elevations.clone();
+    for y in 0..=h {
+        let row = &vertices[(h - y) * (w + 1)..(h - y + 1) * (w + 1)];
+        s.map.elevations[y * (w + 1)..(y + 1) * (w + 1)].copy_from_slice(row);
+    }
+    for o in &mut s.map.obstacles {
+        o.y = h as u32 - o.y - o.height;
+    }
+    s.map.patrol.iter_mut().for_each(flip_y);
+    s.units.iter_mut().for_each(|u| flip_y(&mut u.position));
+    for z in &mut s.objective_zones {
+        match &mut z.shape {
+            ObjectiveZoneShape::Circle { center, .. } => flip_y(center),
+            ObjectiveZoneShape::Rect { y, height, .. } => *y = h as f64 - *y - *height,
+        }
     }
 }
 
@@ -253,7 +283,7 @@ pub fn la_ferte_variants() -> Vec<Variant> {
         },
         Variant {
             name: "1re escouade flanks through the sunken lane; the others hold the crest",
-            apply: sunken_lane_flank,
+            apply: crate::report1914_flank::apply,
         },
         Variant {
             name: "French 3:1 (rifle escouades copied; as authored)",
@@ -263,48 +293,10 @@ pub fn la_ferte_variants() -> Vec<Variant> {
             },
         },
         Variant {
-            name: "French 3:1, all reinforcements join the sunken-lane flank",
-            apply: |s| {
-                sunken_lane_flank(s);
-                reinforce_three_to_one(s, &[2]);
-            },
+            name: "French 3:1, all reinforcements join the sunken-lane flank; the St-Étienne covers the charge",
+            apply: crate::report1914_flank::apply_three_to_one,
         },
     ]
-}
-
-/// The 1re escouade (group 2) turns the guns through the sunken lane's dead ground while the
-/// other escouades hold the crest.
-fn sunken_lane_flank(s: &mut Scenario) {
-    for g in s.groups.iter_mut().filter(|g| (3..=5).contains(&g.id)) {
-        g.doctrine.mission = Some(Mission::Hold);
-    }
-    let lane = |x: f64| Point { x, y: 40.5 };
-    let g = s.groups.iter_mut().find(|g| g.id == 2).unwrap();
-    g.standing_plan = Some(OrderPlan {
-        steps: vec![
-            step(
-                OrderPayload::MoveAdvance {
-                    destination: lane(60.5),
-                    route: Some(RoutePreference::Protected),
-                },
-                StepCompletion::OnArrival { radius_m: 6.0 },
-            ),
-            step(
-                OrderPayload::MoveAdvance {
-                    destination: lane(290.5),
-                    route: Some(RoutePreference::Fastest),
-                },
-                StepCompletion::OnArrival { radius_m: 6.0 },
-            ),
-            step(
-                OrderPayload::AssaultCharge {
-                    target_point: Point { x: 300.5, y: 96.5 },
-                },
-                StepCompletion::Immediate,
-            ),
-        ],
-        contingencies: vec![],
-    });
 }
 
 pub fn chateau_bois_variants() -> Vec<Variant> {
@@ -348,6 +340,18 @@ pub fn chateau_bois_variants() -> Vec<Variant> {
             name: "French 3:1, fire and manoeuvre (copies keep their escouade's role)",
             apply: |s| {
                 crate::report1914_fire_manoeuvre::apply(s);
+                let squads = french_rifle_squads(s);
+                reinforce_three_to_one(s, &squads);
+            },
+        },
+        Variant {
+            name: "fire and manoeuvre on arrival (each bound waits for word the other element is in place)",
+            apply: crate::report1914_fire_manoeuvre::apply_on_arrival,
+        },
+        Variant {
+            name: "French 3:1, fire and manoeuvre on arrival (copies keep their escouade's role)",
+            apply: |s| {
+                crate::report1914_fire_manoeuvre::apply_on_arrival(s);
                 let squads = french_rifle_squads(s);
                 reinforce_three_to_one(s, &squads);
             },

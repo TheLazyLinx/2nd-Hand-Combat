@@ -6,9 +6,7 @@
 //! out-of-voice allies.
 
 use super::AimTarget;
-use crate::{
-    definitions::UnitSpec, map, spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit,
-};
+use crate::{definitions::UnitSpec, map, terrain::Terrain, types::*, unit::Unit, world::WorldView};
 
 // Provisional constants (ADR 0019 §2, §4).
 pub(crate) const BEATEN_ZONE_AIM_HEIGHT_M: f64 = 0.75;
@@ -29,8 +27,6 @@ pub(crate) enum WithholdReason {
     FriendlyInZone,
     FriendlyInCorridor,
     MuzzleObstructed,
-    #[allow(dead_code)] // Sprint F disobedience seam (ADR 0019 §5).
-    MoraleRefusal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,23 +43,28 @@ pub(crate) fn muzzle_clear(
     shooter_def: &UnitSpec,
     center: Point,
 ) -> bool {
+    muzzle_clear_from(terrain, shooter_pos, shooter_def.muzzle_height, center)
+}
+
+/// `muzzle_clear` from an explicit muzzle height above ground: an emplaced gun fires from its
+/// mount's muzzle (ADR 0022), whatever posture its gunner is in.
+pub(crate) fn muzzle_clear_from(
+    terrain: Terrain<'_>,
+    shooter_pos: Point,
+    muzzle_height: f64,
+    center: Point,
+) -> bool {
     let dist = shooter_pos.distance(center);
     if dist <= map::EPS {
         return false;
     }
-    let z0 = terrain.cache.ground_height(terrain.map, shooter_pos) + shooter_def.muzzle_height;
+    let z0 = terrain.cache.ground_height(terrain.map, shooter_pos) + muzzle_height;
     let z_target = terrain.cache.ground_height(terrain.map, center) + BEATEN_ZONE_AIM_HEIGHT_M;
     let frac = dist.min(MIN_CLEAR_MUZZLE_M) / dist;
     let probe = map::point(shooter_pos, center, frac);
     let z_probe = z0 + (z_target - z0) * frac;
     let probe_height = z_probe - terrain.cache.ground_height(terrain.map, probe);
-    map::visible_t(
-        terrain,
-        shooter_pos,
-        probe,
-        shooter_def.muzzle_height,
-        probe_height,
-    )
+    map::visible_t(terrain, shooter_pos, probe, muzzle_height, probe_height)
 }
 
 /// True when `shooter` knows `ally`'s presence by voice proximity or direct sight (ADR 0019 §4).
@@ -86,17 +87,15 @@ pub(crate) fn is_known_friendly(terrain: Terrain<'_>, shooter: &Unit, ally: &Uni
 
 /// Checks whether any known living friendly unit lies inside the beaten-zone safety margin or the
 /// firing corridor (respecting overhead clearance for elevated fire bases; ADR 0019 §4).
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn assess_friendly_safety(
     shooter: &Unit,
     shooter_idx: usize,
-    units: &[Unit],
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
+    world: WorldView<'_>,
     center: Point,
     radius: f64,
     sigma_rad: f64,
 ) -> FriendlySafety {
+    let (units, spatial, terrain) = (world.units, world.spatial, world.terrain);
     let a = shooter.nav.position;
     let faction = shooter.placement.faction;
     let zone_radius = radius + FRIENDLY_ZONE_MARGIN_M;
@@ -170,7 +169,8 @@ pub(crate) fn assess_friendly_safety(
     }
 }
 
-/// Pure compliance gate shared with future Officer Mode / Sprint F disobedience (ADR 0019 §5).
+/// Pure fire-compliance gate (ADR 0019 §5). Disobedience is decided in `orders::compliance`
+/// (ADR 0024), not here.
 pub(crate) fn evaluate_fire_compliance(
     unit: &Unit,
     target: AimTarget,

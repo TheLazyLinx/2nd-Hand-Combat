@@ -1,6 +1,26 @@
 //! Native tests for physical combat noise and voice attenuation under fire (ADR 0021 Part A).
 
 use super::*;
+use crate::aim::{
+    timing::{key_of, AimState},
+    AimTarget, BeatenZoneSource,
+};
+
+/// The rifleman is already in action on his ordered beaten zone when the test starts: lined up
+/// and aimed (ADR 0026 §1), so the din around him builds from the first ticks as it did before
+/// aiming time existed.
+fn already_firing_on_zone(u: &mut crate::unit::Unit) {
+    let (center, radius) = u.combat.beaten_zone_order.expect("zone ordered");
+    let zone = AimTarget::BeatenZone {
+        center,
+        radius,
+        source: BeatenZoneSource::Order,
+    };
+    u.combat.aim = AimState {
+        target: Some(key_of(zone, &[])),
+        ..AimState::default()
+    };
+}
 use crate::morale::noise::{
     self, BLAST_NOISE, BLAST_NOISE_RADIUS_M, MAX_VOICE_ATTENUATION, NOISE_DECAY_PER_SECOND,
     NOISE_RADIUS_M, SHOT_ORIGIN_NOISE,
@@ -125,6 +145,7 @@ fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_co
             for u in battle.units_mut_for_test().iter_mut() {
                 if u.placement.id >= 20 && u.placement.id < 40 {
                     u.combat.beaten_zone_order = Some((pt(1.0, u.nav.position.y), 0.5));
+                    already_firing_on_zone(u);
                     u.combat.set_attack_cooldown((n * 3) % 60);
                     // Stand to fire, so no fire-posture change (ADR 0025) breaks the stagger.
                     u.doctrine.fire_posture = FirePosture::Standing;
@@ -193,16 +214,21 @@ fn intense_gunfire_attenuates_leadership_aura_at_borderline_distance() {
                 true,
             ));
         }
-        // Enemy riflemen at 185 m apply sustained suppression onto unit 2 (and nearby men).
+        // Enemy riflemen at 185 m apply sustained suppression onto unit 2 (and nearby men). They
+        // fire `rapid` (ADR 0026 §3): suppressing fire, which rarely wounds at that range, so a
+        // hit does not swamp the leadership comparison.
         for k in 0..12_u32 {
-            units.push(hold_unit(
+            let mut enemy = hold_unit(
                 40 + k,
                 1,
                 "de-infantry-1914",
                 pt(200.5, 4.0 + k as f64 * 1.5),
                 None,
                 true,
-            ));
+            );
+            enemy.doctrine.fire_tempo = Some(FireTempo::Rapid);
+            enemy.doctrine.tempo_latitude = Some(TempoLatitude::Strict);
+            units.push(enemy);
         }
         let mut battle = Battle::new(scenario(
             map,
@@ -223,6 +249,7 @@ fn intense_gunfire_attenuates_leadership_aura_at_borderline_distance() {
         for u in battle.units_mut_for_test().iter_mut() {
             if u.placement.id >= 10 && u.placement.id < 30 {
                 u.combat.beaten_zone_order = Some((pt(1.0, u.nav.position.y), 0.5));
+                already_firing_on_zone(u);
                 u.combat.set_attack_cooldown((n * 3) % 60);
                 // Stand to fire, so no fire-posture change (ADR 0025) breaks the stagger.
                 u.doctrine.fire_posture = FirePosture::Standing;

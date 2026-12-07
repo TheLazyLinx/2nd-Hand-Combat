@@ -1,5 +1,6 @@
 //! Portable scenario schema compatibility (MAP_MAKER.md): older documents deserialize with
-//! defaults that keep their behaviour, and the schema v7 Sprint F fields round-trip and validate.
+//! defaults that keep their behaviour, and the schema v7 Sprint F and v8 (ADR 0026) fields
+//! round-trip and validate.
 
 use super::*;
 
@@ -188,4 +189,79 @@ fn v7_fields_with_invalid_values_are_reported() {
             "missing {expected:?} in {codes:?}"
         );
     }
+}
+
+/// `v7_document` with every schema v8 field (ADR 0026 §3, §4a) authored at each level.
+fn v8_document() -> serde_json::Value {
+    let mut doc = v7_document();
+    doc["factions"][0]["doctrine"]["fireTempo"] = "deliberate".into();
+    doc["groups"][0]["doctrine"]["tempoLatitude"] = "strict".into();
+    doc["units"][1]["doctrine"]["fireTempo"] = "rapid".into();
+    doc["emplacedWeapons"][0]["rangedIn"] = true.into();
+    doc
+}
+
+#[test]
+fn v7_scenario_json_deserializes_with_v8_defaults() {
+    let scenario: Scenario = serde_json::from_value(v7_document()).expect("v7 JSON must load");
+    assert_eq!(scenario.emplaced_weapons[0].ranged_in, None);
+    for unit in &scenario.units {
+        let (eff, _) = crate::groups::resolve_unit_doctrine(&scenario, unit);
+        assert_eq!(eff.fire_tempo, FireTempo::Aimed);
+        assert_eq!(eff.tempo_latitude, TempoLatitude::Limited);
+    }
+    assert!(crate::validate_scenario(&scenario, true).valid);
+}
+
+#[test]
+fn v8_fields_inherit_load_validate_and_round_trip_unchanged() {
+    let scenario: Scenario = serde_json::from_value(v8_document()).expect("v8 JSON must load");
+    assert_eq!(scenario.emplaced_weapons[0].ranged_in, Some(true));
+    let resolved = |i: usize| {
+        let (eff, _) = crate::groups::resolve_unit_doctrine(&scenario, &scenario.units[i]);
+        (eff.fire_tempo, eff.tempo_latitude)
+    };
+    // Faction → group → soldier: the leader keeps France's tempo under the squad's latitude, the
+    // soldier overrides the tempo, and the German soldier keeps the catalog defaults.
+    assert_eq!(resolved(0), (FireTempo::Deliberate, TempoLatitude::Strict));
+    assert_eq!(resolved(1), (FireTempo::Rapid, TempoLatitude::Strict));
+    assert_eq!(resolved(2), (FireTempo::Aimed, TempoLatitude::Limited));
+    assert!(
+        crate::validate_scenario(&scenario, true).valid,
+        "{:?}",
+        issue_codes(&scenario)
+    );
+
+    let written = serde_json::to_value(&scenario).expect("serialize");
+    for path in [
+        "/factions/0/doctrine/fireTempo",
+        "/groups/0/doctrine/tempoLatitude",
+        "/units/1/doctrine/fireTempo",
+        "/emplacedWeapons/0/rangedIn",
+    ] {
+        assert_eq!(
+            written.pointer(path),
+            v8_document().pointer(path),
+            "{path} changed on save"
+        );
+    }
+    // A placement without `rangedIn` writes none back.
+    let v7: Scenario = serde_json::from_value(v7_document()).expect("v7 JSON must load");
+    let v7_written = serde_json::to_value(&v7).expect("serialize");
+    assert_eq!(v7_written.pointer("/emplacedWeapons/0/rangedIn"), None);
+}
+
+#[test]
+fn unknown_fire_tempo_or_latitude_values_are_refused() {
+    for (path, value) in [("fireTempo", "snap"), ("tempoLatitude", "loose")] {
+        let mut doc = v7_document();
+        doc["units"][0]["doctrine"][path] = value.into();
+        assert!(
+            serde_json::from_value::<Scenario>(doc).is_err(),
+            "{path} = {value} was accepted"
+        );
+    }
+    let mut doc = v7_document();
+    doc["emplacedWeapons"][0]["rangedIn"] = "yes".into();
+    assert!(serde_json::from_value::<Scenario>(doc).is_err());
 }

@@ -2,11 +2,13 @@
  * Schema v7 (Sprint F Phase 31) browser coverage: Map Maker authoring of heavy MGs, soldier
  * training and condition, and group standing plans through export, the IndexedDB library and a
  * real WASM test battle; the v6 -> v7 in-memory upgrade that leaves stored records alone; and the
- * Officer Mode briefing choice of commander experience (ADR 0024 §1).
+ * Officer Mode briefing choice of commander experience (ADR 0024 §1). Documents now export as the
+ * current schema (v8, ADR 0026 §7); the v8 fields have their own coverage in `schema-v8.spec.ts`.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { latestSnapshot, observeWorkers } from './helpers';
+import { applyAt, openFromLibrary, storedSchemaVersion, storeRecord } from './library-helpers';
 
 async function openMaker(page: Page) {
   await page.goto('/');
@@ -14,56 +16,11 @@ async function openMaker(page: Page) {
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
 }
 
-async function applyAt(page: Page, column: number, row: number) {
-  await page.getByLabel('Edit column', { exact: true }).fill(String(column));
-  await page.getByLabel('Edit row', { exact: true }).fill(String(row));
-  await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
-}
-
 async function exported(page: Page, path: string) {
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   await (await downloaded).saveAs(path);
   return JSON.parse(await readFile(path, 'utf8'));
-}
-
-async function openFromLibrary(page: Page, name: string) {
-  await page
-    .locator('.library-item')
-    .filter({ hasText: name })
-    .getByRole('button', { name: 'Open', exact: true })
-    .click();
-  const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
-  await expect(async () => {
-    if (await guard.isVisible())
-      await guard.getByRole('button', { name: 'Discard', exact: true }).click();
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(name);
-  }).toPass({ timeout: 10_000 });
-}
-
-/** Reads the stored IndexedDB record's schema version without going through the app. */
-function storedSchemaVersion(page: Page, id: string) {
-  return page.evaluate(
-    (recordId) =>
-      new Promise<number>((resolve, reject) => {
-        const request = indexedDB.open('2nd-hand-combat', 1);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const tx = db.transaction('scenarios', 'readonly');
-          const entry = tx.objectStore('scenarios').get(recordId);
-          tx.oncomplete = () => {
-            db.close();
-            resolve(entry.result.document.schemaVersion);
-          };
-          tx.onerror = () => {
-            db.close();
-            reject(tx.error);
-          };
-        };
-      }),
-    id,
-  );
 }
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
@@ -121,7 +78,7 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const doc = await exported(page, info.outputPath('mg-post-v7.json'));
-  expect(doc.schemaVersion).toBe(7);
+  expect(doc.schemaVersion).toBe(8);
   expect(doc.scenario.emplacedWeapons).toEqual([
     {
       id: 1,
@@ -129,6 +86,7 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
       position: { x: 12.5, y: 10.5 },
       facingRad: expect.any(Number),
       initialState: 'emplaced',
+      rangedIn: true,
       ammoRounds: 500,
       initialFaction: 0,
       assignedGroup: 1,
@@ -194,7 +152,7 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
     .toEqual({ state: 'emplaced', faction: 0, group: 1 });
 });
 
-test('a stored v6 record and a v6 file open as v7 unchanged without rewriting IndexedDB', async ({
+test('a stored v6 record and a v6 file open as v8 unchanged without rewriting IndexedDB', async ({
   page,
 }, info) => {
   await openMaker(page);
@@ -211,38 +169,14 @@ test('a stored v6 record and a v6 file open as v7 unchanged without rewriting In
   const v6 = structuredClone(current);
   v6.schemaVersion = 6;
   delete v6.scenario.emplacedWeapons;
-  await page.evaluate(
-    (document) =>
-      new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('2nd-hand-combat', 1);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const tx = db.transaction('scenarios', 'readwrite');
-          tx.objectStore('scenarios').put({
-            id: 'legacy-v6-record',
-            updatedAt: '2026-12-05T00:00:00.000Z',
-            document,
-          });
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => {
-            db.close();
-            reject(tx.error);
-          };
-        };
-      }),
-    v6,
-  );
+  await storeRecord(page, 'legacy-v6-record', v6, '2026-12-05T00:00:00.000Z');
   await page.reload();
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
   await openFromLibrary(page, 'Legacy v6 scenario');
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
 
   // Only the version changes: no mounts, condition or standing plans are injected.
-  const upgraded = { ...v6, schemaVersion: 7 };
+  const upgraded = { ...v6, schemaVersion: 8 };
   expect(await exported(page, info.outputPath('v6-record-upgraded.json'))).toEqual(upgraded);
   expect(await storedSchemaVersion(page, 'legacy-v6-record')).toBe(6);
 
@@ -261,7 +195,7 @@ test('a stored v6 record and a v6 file open as v7 unchanged without rewriting In
   }).toPass({ timeout: 10_000 });
   expect(await exported(page, info.outputPath('v6-file-upgraded.json'))).toEqual({
     ...file,
-    schemaVersion: 7,
+    schemaVersion: 8,
   });
 });
 

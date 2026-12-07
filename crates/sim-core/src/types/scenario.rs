@@ -54,11 +54,20 @@ pub struct GroupDefinition {
     pub standing_plan: Option<OrderPlan>,
 }
 
-/// Central hostility query between two faction IDs.
-/// Hook for a future diplomacy/relations table; currently all distinct factions are mutually hostile.
+/// The single hostility predicate between two faction IDs, called by every system that tells
+/// friend from foe. Currently all distinct factions are mutually hostile. A future diplomacy or
+/// relations table changes this function (and gains the data it needs) in one place.
 #[inline]
 pub fn is_hostile(faction_a: u32, faction_b: u32) -> bool {
     faction_a != faction_b
+}
+
+/// True when some pair of `factions` is mutually hostile (`is_hostile`).
+pub(crate) fn any_hostile_pair(factions: &[u32]) -> bool {
+    factions
+        .iter()
+        .enumerate()
+        .any(|(i, &a)| factions[i + 1..].iter().any(|&b| is_hostile(a, b)))
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -199,11 +208,6 @@ pub struct Scenario {
 }
 
 impl Scenario {
-    #[inline]
-    pub fn is_hostile(&self, faction_a: u32, faction_b: u32) -> bool {
-        is_hostile(faction_a, faction_b)
-    }
-
     pub fn faction(&self, id: u32) -> Option<&FactionDefinition> {
         self.factions.iter().find(|f| f.id == id)
     }

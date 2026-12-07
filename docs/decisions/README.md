@@ -14,6 +14,8 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0006](0006-automated-verification-and-ci.md) | Automated verification, generated contracts, and CI | Accepted | 0A, 0B, 0C |
 | [0007](0007-agent-workflow-and-human-checkpoints.md) | Agent-maintained workflow and human-approval checkpoints | Accepted | 0D |
 | [0008](0008-scaling-spatial-grid-and-storage-layout.md) | Spatial grid, compact binary snapshots, and storage layout evaluation | Accepted | 6 |
+| [0009](0009-ballistic-dispersion-and-traced-shots.md) | Ballistic dispersion and traced shots (recorded retrospectively) | Accepted | 9 |
+| [0010](0010-recursive-groups-doctrine-inheritance-and-acting-leaders.md) | Recursive groups, doctrine inheritance, and acting leaders (recorded retrospectively) | Accepted | 10 |
 | [0011](0011-contact-sharing-and-fog-of-war.md) | Contact sharing along the group tree and fog of war | Accepted | 11, 12 |
 | [0012](0012-world-scale-and-terrain-resolution.md) | World scale and terrain resolution | Proposed | Post-Sprint C |
 | [0013](0013-time-compression-for-multi-day-sequences.md) | Time compression for multi-day sequences | Proposed | Post-Sprint C |
@@ -29,6 +31,7 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0023](0023-two-layer-wound-and-combat-fitness-model.md) | Two-layer wound and combat fitness model | Accepted | Sprint F 28, 31 |
 | [0024](0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) | Officer Mode v2: experience-scaled capacity, order queues, Plan B/C conditionals, and active disobedience | Accepted | Sprint F 30, 31 |
 | [0025](0025-fire-postures-and-kneeling.md) | Fire postures and kneeling; movement under fire | Accepted | Sprint F 32 |
+| [0026](0026-aiming-time-fire-tempo-and-command-paced-volleys.md) | Aiming time, fire tempo, and command-paced volleys | Accepted | Post-Sprint F balance |
 
 ## Adding or updating records
 

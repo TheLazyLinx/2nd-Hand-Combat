@@ -2,23 +2,23 @@
 //!
 //! Invariant: ZERO unseen-enemy leaks. Every trigger reads only local squad member morale/wounds,
 //! local squad ammo, squad-observed objective owners (`ObjectiveSystem::group_known_owners`),
-//! squad voice-contact timestamps, or assigned emplaced weapon state.
+//! squad voice-contact timestamps, assigned emplaced weapon state, or delivered reports of a
+//! friendly group's completed plan step (`coordination.rs`).
 
 use super::queue::GroupPlanRuntime;
 use crate::{
     definitions::STEP, morale::noise, mounts::MountSystem, objectives::ObjectiveSystem, types::*,
     unit::Unit,
 };
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// Updates per-group continuous contingency counters (pinned streak & last officer contact tick)
 /// once per simulation tick before checking Plan B / Plan C triggers.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn update_group_trackers(
     plan: &mut GroupPlanRuntime,
     scenario: &Scenario,
     units: &[Unit],
-    subtree: &HashSet<u32>,
+    subtree: &BTreeSet<u32>,
     active_commander_idx: Option<usize>,
     officer_mode: bool,
     tick: u32,
@@ -88,12 +88,11 @@ pub(crate) fn update_group_trackers(
 
 /// Evaluates `plan.contingencies` in priority order (Plan B, then Plan C). Returns the index of
 /// the first triggered branch if none has fired yet; strictly one-shot per active plan.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn evaluate_trigger(
     plan: &GroupPlanRuntime,
     scenario: &Scenario,
     units: &[Unit],
-    subtree: &HashSet<u32>,
+    subtree: &BTreeSet<u32>,
     objectives: &ObjectiveSystem,
     mounts: &MountSystem,
     tick: u32,
@@ -156,6 +155,10 @@ pub(crate) fn evaluate_trigger(
             ContingencyTrigger::HeavyMgJammedOrLost => {
                 mounts.group_mg_jammed_or_lost(group_faction, subtree, units)
             }
+            ContingencyTrigger::GroupStepCompleted {
+                group_id,
+                step_index,
+            } => plan.has_heard(group_id, step_index, tick),
         };
         if matched {
             return Some(idx);

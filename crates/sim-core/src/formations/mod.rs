@@ -9,9 +9,16 @@
 //!   own `Seen`/`Reported` memories — never unseen enemy positions.
 //! - Zero RNG is consumed by formation geometry or volley cadence.
 
+mod corridor;
 mod slots;
+mod view;
 mod volley;
+mod volley_target;
 
+#[cfg(test)]
+mod column_order_tests;
+#[cfg(test)]
+mod corridor_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -23,8 +30,8 @@ pub(crate) use volley::{
 };
 
 use crate::{
-    definitions::STEP, map, perception::Sighting, spatial::SpatialGrid, terrain::Terrain, types::*,
-    unit::Unit,
+    definitions::STEP, map, perception::Sighting, terrain::Terrain, types::*, unit::Unit,
+    world::WorldView,
 };
 use std::collections::HashMap;
 use volley::VolleyState;
@@ -369,33 +376,32 @@ impl FormationSystem {
             let sp = slots::spec(g.active_formation);
             let leader_pos = units[lidx].nav.position;
 
-            // Assign deterministic slots for all combat-effective followers. For single-rank
-            // `Line`/`SkirmishLine`, order followers by current lateral projection along the
-            // heading's right axis (ties by unit ID) so squads facing west or wheeling 180° never
-            // cross through one another to swap flanks.
+            // Assign deterministic slots for all combat-effective followers, ordered by where
+            // they stand so nobody crosses through the squad to reach his slot.
             self.order_scratch.clear();
-            let (rx, ry) = (-g.heading.1, g.heading.0);
-            let sort_lateral = matches!(
-                g.active_formation,
-                Formation::Line | Formation::SkirmishLine
+            self.order_scratch.extend(
+                g.members
+                    .iter()
+                    .filter(|&&idx| idx != lidx && units[idx].is_combat_effective())
+                    .map(|&idx| (0.0, idx)),
             );
-            for &idx in &g.members {
-                if idx == lidx || !units[idx].is_combat_effective() {
-                    continue;
-                }
-                let lat_proj = if sort_lateral {
-                    let p = units[idx].nav.position;
-                    (p.x - leader_pos.x) * rx + (p.y - leader_pos.y) * ry
-                } else {
-                    0.0
-                };
-                self.order_scratch.push((lat_proj, idx));
-            }
-            if sort_lateral {
-                self.order_scratch
-                    .sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-            }
+            slots::order_followers(
+                g.active_formation,
+                g.heading,
+                leader_pos,
+                &mut self.order_scratch,
+                |idx| units[idx].nav.position,
+            );
             let follower_count = self.order_scratch.len();
+            // A moving squad closes up into files inside a corridor too narrow for it.
+            let half_width =
+                slots::local_offset(g.active_formation, 0, follower_count, g.spacing_override)
+                    .0
+                    .abs();
+            let corridor = units[lidx]
+                .nav
+                .goal
+                .and_then(|_| corridor::detect(terrain, leader_pos, g.heading, half_width));
             self.lags_scratch.clear();
             for (rank, &(_, idx)) in self.order_scratch.iter().enumerate() {
                 let spacing = if units[idx].doctrine.formation_spacing > 0.0 {
@@ -403,8 +409,10 @@ impl FormationSystem {
                 } else {
                     g.spacing_override
                 };
-                let (lat, depth) =
-                    slots::local_offset(g.active_formation, rank, follower_count, spacing);
+                let (lat, depth) = match corridor {
+                    Some(c) => corridor::local_offset(c, rank, follower_count),
+                    None => slots::local_offset(g.active_formation, rank, follower_count, spacing),
+                };
                 let raw = slots::world_slot(leader_pos, g.heading, lat, depth);
                 let slot = slots::project_clear_toward(terrain, raw, leader_pos);
                 self.unit_slots[idx] = Some(slot);
@@ -491,15 +499,11 @@ impl FormationSystem {
     }
 
     /// Evaluates per-group volley windows once per tick before `item_actions::select`.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn step_pre_combat(
         &mut self,
-        units: &[Unit],
-        spatial: &SpatialGrid,
-        terrain: Terrain<'_>,
+        world: WorldView<'_>,
         post_observations: &[Vec<Sighting>],
         rng: &mut u64,
-        tick: u32,
         compliance_out: &mut Vec<(usize, ComplianceEventKind)>,
     ) {
         if !self.enabled {
@@ -510,61 +514,15 @@ impl FormationSystem {
             if g.members.is_empty() {
                 continue;
             }
-            let leader_idx = g.combat_effective_leader(units);
-            let reorganizing = tick < g.reorg_until_tick;
             volley::step_group(
-                &g.members,
-                leader_idx,
-                reorganizing,
-                &mut g.volley,
-                units,
-                spatial,
-                terrain,
+                g,
+                world,
                 post_observations,
                 rng,
-                tick,
                 &mut self.in_voice_scratch,
                 &mut self.fire_permissions,
                 compliance_out,
             );
         }
-    }
-
-    /// Presentation-only group cues filtered for `viewer` (never leaks enemy formations under fog).
-    pub(crate) fn group_snapshots_for_viewer(
-        &self,
-        viewer: &Viewer,
-        units: &[Unit],
-        tick: u32,
-    ) -> Vec<GroupSnapshot> {
-        if self.groups.is_empty() {
-            return Vec::new();
-        }
-        let allowed = slots::allowed_group_ids(
-            viewer,
-            self.groups.iter().map(|g| (g.group_id, g.parent_id)),
-        );
-        self.groups
-            .iter()
-            .filter(|g| match viewer {
-                Viewer::AllSeeing => true,
-                Viewer::Faction { faction_id } => g.faction == *faction_id,
-                Viewer::Group { .. } => allowed.as_ref().is_some_and(|s| s.contains(&g.group_id)),
-                Viewer::Commander { unit_id } => units
-                    .binary_search_by_key(unit_id, |u| u.placement.id)
-                    .ok()
-                    .is_some_and(|idx| units[idx].placement.faction == g.faction),
-            })
-            .map(|g| GroupSnapshot {
-                group_id: g.group_id,
-                formation: g.active_formation,
-                heading_rad: g.heading.1.atan2(g.heading.0),
-                leader_id: g
-                    .combat_effective_leader(units)
-                    .map(|idx| units[idx].placement.id),
-                reorganizing: tick < g.reorg_until_tick,
-                volley_active: g.volley.is_active(tick),
-            })
-            .collect()
     }
 }

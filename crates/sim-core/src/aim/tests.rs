@@ -2,7 +2,7 @@
 //! fire, friendly-fire reticence, overhead clearance, and muzzle obstruction (ADR 0019).
 
 use super::{safety::*, *};
-use crate::{catalog, combat, perception, terrain::TerrainCache};
+use crate::{catalog, combat, perception, terrain::TerrainCache, world::WorldView};
 
 fn infantry(id: u32, faction: u32, pos: Point) -> Unit {
     let mut u = Unit::new(UnitPlacement {
@@ -32,6 +32,14 @@ fn hedgerow_map() -> ArenaMap {
     map
 }
 
+fn view<'a>(units: &'a [Unit], spatial: &'a SpatialGrid, terrain: Terrain<'a>) -> WorldView<'a> {
+    WorldView {
+        units,
+        spatial,
+        terrain,
+        tick: 0,
+    }
+}
 #[test]
 fn beaten_zone_fire_through_hedgerow_suppresses_unseen_enemy_without_perception_leak() {
     let map = hedgerow_map();
@@ -193,9 +201,7 @@ fn friendly_fire_reticence_withholds_for_zone_voice_and_corridor_and_resumes_whe
         assess_friendly_safety(
             &units[0],
             0,
-            &units,
-            &spatial,
-            terrain,
+            view(&units, &spatial, terrain),
             zone_center,
             2.0,
             0.003
@@ -229,9 +235,7 @@ fn friendly_fire_reticence_withholds_for_zone_voice_and_corridor_and_resumes_whe
         assess_friendly_safety(
             &units[0],
             0,
-            &units,
-            &spatial,
-            terrain,
+            view(&units, &spatial, terrain),
             zone_center,
             2.0,
             0.003
@@ -251,9 +255,7 @@ fn friendly_fire_reticence_withholds_for_zone_voice_and_corridor_and_resumes_whe
         assess_friendly_safety(
             &units[0],
             0,
-            &units,
-            &spatial,
-            terrain,
+            view(&units, &spatial, terrain),
             zone_center,
             2.0,
             0.003
@@ -396,12 +398,10 @@ fn elevated_fire_base_fires_over_known_ally_in_sunken_lane_when_overhead_clearan
         assess_friendly_safety(
             &deep_units[0],
             0,
-            &deep_units,
-            &spatial,
-            deep_terrain,
+            view(&deep_units, &spatial, deep_terrain),
             zone_center,
             2.0,
-            0.003,
+            0.003
         ),
         FriendlySafety::Clear
     );
@@ -422,12 +422,10 @@ fn elevated_fire_base_fires_over_known_ally_in_sunken_lane_when_overhead_clearan
         assess_friendly_safety(
             &shallow_units[0],
             0,
-            &shallow_units,
-            &spatial,
-            shallow_terrain,
+            view(&shallow_units, &spatial, shallow_terrain),
             zone_center,
             2.0,
-            0.003,
+            0.003
         ),
         FriendlySafety::FriendlyInCorridor
     );
@@ -572,13 +570,15 @@ fn suspected_contact_doctrine_respects_toggle_recency_ammo_reserve_cadence_and_d
     rep_unit.doctrine.engagement_distance = 350.0;
     rep_unit.perception.receive_report(
         20,
-        99,
-        1,
-        remembered,
-        crate::definitions::default_unit_spec(),
-        18,
-        3,
-        4.5,
+        &crate::unit::ContactReport {
+            enemy_id: 99,
+            enemy_faction: 1,
+            position: remembered,
+            def: crate::definitions::default_unit_spec(),
+            observed_tick: 18,
+            hops: 3,
+            error_radius: 4.5,
+        },
     );
     let cache = TerrainCache::without_neighbors(&map);
     let terrain = cache.view(&map);

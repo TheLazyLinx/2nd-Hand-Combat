@@ -4,12 +4,11 @@
 //! and delivery application out of `orders/mod.rs` to keep every submodule under 400 lines (F7).
 
 use super::{
-    hierarchy, queue, transport, CommanderSelfState, InTransitOrder, OrderSystem, UnitOrderOverride,
+    hierarchy,
+    queue::{self, OrderSubjects},
+    transport, CommanderSelfState, InTransitOrder, OrderSystem, UnitOrderOverride,
 };
-use crate::{
-    definitions::STEP, formations::FormationSystem, mounts::MountSystem, terrain::Terrain,
-    types::*, unit::Unit,
-};
+use crate::{definitions::STEP, terrain::Terrain, types::*, unit::Unit};
 
 impl OrderSystem {
     pub(super) fn dispatch_queued(
@@ -166,12 +165,10 @@ impl OrderSystem {
     pub(super) fn deliver_due(
         &mut self,
         scenario: &Scenario,
-        units: &mut [Unit],
-        formations: &mut FormationSystem,
-        mounts: &mut MountSystem,
+        subj: &mut OrderSubjects<'_>,
         player_faction: u32,
-        tick: u32,
     ) {
+        let tick = subj.tick;
         if self.in_transit.is_empty() {
             return;
         }
@@ -190,38 +187,35 @@ impl OrderSystem {
                 OrderTarget::CommanderSelf => {}
                 OrderTarget::Group { group_id } => {
                     if let Some(plan) = item.order.plan {
-                        self.install_group_plan(
-                            scenario, units, formations, mounts, group_id, plan, tick,
-                        );
+                        self.install_group_plan(scenario, subj, group_id, plan);
                     } else {
                         self.apply_single_group_payload(
                             scenario,
-                            units,
-                            formations,
-                            mounts,
+                            subj,
                             player_faction,
                             group_id,
                             item.order.payload,
-                            tick,
                         );
                     }
                 }
                 OrderTarget::NearbyVoice { .. } => {
-                    mounts.apply_order(None, player_faction, item.order.payload);
+                    subj.mounts
+                        .apply_order(None, player_faction, item.order.payload);
                     for uid in item.voice_recipients {
-                        if let Ok(idx) = units.binary_search_by_key(&uid, |u| u.placement.id) {
-                            if !units[idx].is_combat_effective() {
+                        if let Ok(idx) = subj.units.binary_search_by_key(&uid, |u| u.placement.id) {
+                            if !subj.units[idx].is_combat_effective() {
                                 continue;
                             }
                             match item.order.payload {
                                 OrderPayload::FireOnBeatenZone { center, radius } => {
-                                    units[idx].combat.beaten_zone_order = Some((center, radius));
+                                    subj.units[idx].combat.beaten_zone_order =
+                                        Some((center, radius));
                                 }
                                 OrderPayload::SetFireDiscipline { discipline } => {
-                                    units[idx].doctrine.fire_discipline = discipline;
+                                    subj.units[idx].doctrine.fire_discipline = discipline;
                                 }
                                 OrderPayload::CancelOrder => {
-                                    units[idx].combat.beaten_zone_order = None;
+                                    subj.units[idx].combat.beaten_zone_order = None;
                                     self.unit_overrides[idx] = None;
                                 }
                                 OrderPayload::MoveAdvance { .. }
@@ -235,7 +229,7 @@ impl OrderSystem {
                                 }
                                 _ => {}
                             }
-                            units[idx].needs_decision = true;
+                            subj.units[idx].needs_decision = true;
                         }
                     }
                 }
@@ -243,67 +237,56 @@ impl OrderSystem {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn install_group_plan(
         &mut self,
         scenario: &Scenario,
-        units: &mut [Unit],
-        formations: &mut FormationSystem,
-        mounts: &mut MountSystem,
+        subj: &mut OrderSubjects<'_>,
         group_id: u32,
         plan: OrderPlan,
-        tick: u32,
     ) {
-        let subtree = crate::fog::group_subtree_ids(&scenario.groups, group_id);
-        let idx = self.ensure_group_entry(group_id, scenario, units, tick);
+        let tick = subj.tick;
+        let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
+        let idx = self.ensure_group_entry(group_id, scenario, subj.units, tick);
         let entry = &mut self.group_orders[idx];
         entry.contingencies = plan.contingencies;
         entry.active_branch = None;
         entry.contingency_fired = false;
         entry.last_officer_contact_tick = tick;
+        entry.start_main_plan();
         queue::install_steps(
             entry,
             plan.steps,
             scenario,
             &subtree,
-            units,
             &mut self.unit_overrides,
-            formations,
-            mounts,
-            tick,
+            subj,
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn apply_single_group_payload(
         &mut self,
         scenario: &Scenario,
-        units: &mut [Unit],
-        formations: &mut FormationSystem,
-        mounts: &mut MountSystem,
+        subj: &mut OrderSubjects<'_>,
         player_faction: u32,
         group_id: u32,
         payload: OrderPayload,
-        tick: u32,
     ) {
-        let subtree = crate::fog::group_subtree_ids(&scenario.groups, group_id);
+        let tick = subj.tick;
+        let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
         if matches!(payload, OrderPayload::CancelOrder) {
-            let mut dummy = queue::GroupPlanRuntime::new(group_id, scenario, units, tick);
+            let mut dummy = queue::GroupPlanRuntime::new(group_id, scenario, subj.units, tick);
             queue::apply_payload_to_group(
                 &mut dummy,
                 &subtree,
                 player_faction,
                 payload,
-                units,
                 &mut self.unit_overrides,
-                formations,
-                mounts,
-                tick,
+                subj,
             );
             self.group_orders.retain(|g| !subtree.contains(&g.group_id));
             return;
         }
-        let idx = self.ensure_group_entry(group_id, scenario, units, tick);
+        let idx = self.ensure_group_entry(group_id, scenario, subj.units, tick);
         let entry = &mut self.group_orders[idx];
         entry.last_officer_contact_tick = tick;
         if matches!(
@@ -322,17 +305,15 @@ impl OrderSystem {
             entry.contingencies.clear();
             entry.active_branch = None;
             entry.contingency_fired = false;
+            entry.start_main_plan();
         }
         queue::apply_payload_to_group(
             entry,
             &subtree,
             player_faction,
             payload,
-            units,
             &mut self.unit_overrides,
-            formations,
-            mounts,
-            tick,
+            subj,
         );
     }
 

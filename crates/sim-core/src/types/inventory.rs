@@ -19,6 +19,9 @@ pub struct UnitDefinition {
     pub voice_range: f64,
     pub report_delay_seconds: f64,
     pub marksmanship_moa: f64,
+    // Aiming skill (ADR 0026 §1–2); absent for soldiers on the legacy fire model.
+    pub aim: Option<AimSkillDefinition>,
+    pub drill: f64,
     pub moving_fire_multiplier: f64,
     pub max_weight_grams: u32,
     pub max_stowed_volume_ml: u32,
@@ -39,6 +42,21 @@ pub struct WeaponDefinition {
     pub ammo_item_id: String,
     pub cooldown: f64,
     pub moving_fire_multiplier: f64,
+    pub line_up_factor: f64,
+    pub sight_floor_moa: f64,
+}
+
+/// A soldier's aiming skill as the catalog reports it (ADR 0026 §1–2).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct AimSkillDefinition {
+    pub line_up_new_s: f64,
+    pub line_up_per_100m_s: f64,
+    pub line_up_follow_s: f64,
+    pub snap_moa: f64,
+    pub floor_moa: f64,
+    pub tau_s: f64,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

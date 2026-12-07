@@ -36,6 +36,8 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         fire_discipline: FireDiscipline::AtWill,
         initiative: Initiative::High,
         deployment_inertia: 1.0,
+        fire_tempo: Default::default(),
+        tempo_latitude: Default::default(),
         // Ballistics trials measure shots between standing soldiers (ADR 0025 fire postures off).
         fire_posture: FirePosture::Standing,
         fire_while_rushing: true,

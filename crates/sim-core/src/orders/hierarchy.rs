@@ -161,7 +161,7 @@ pub(crate) fn combat_effective_group_leader(
     {
         return Some(u.placement.id);
     }
-    let subtree = crate::fog::group_subtree_ids(&scenario.groups, group_id);
+    let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
     units
         .iter()
         .find(|u| {

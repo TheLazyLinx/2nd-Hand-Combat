@@ -9,14 +9,13 @@
 
 use crate::{
     definitions::{STEP, TUNING},
-    groups::ENGINE_MAX_GROUP_DEPTH,
     map,
     perception::Sighting,
     terrain::Terrain,
     types::*,
     unit::Unit,
 };
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 /// Confirms whether a held sighting is currently physically detectable before exposing live
 /// enemy state to a non-omniscient viewer (H1). Fresh sightings already passed `detectable_t`
@@ -101,7 +100,7 @@ impl ViewerVisibility {
                     };
                 };
                 let vf = Some(root.faction);
-                let subtree = group_subtree_ids(&scenario.groups, *group_id);
+                let subtree = crate::groups::group_subtree_ids(&scenario.groups, *group_id);
                 let indices = units
                     .iter()
                     .enumerate()
@@ -368,26 +367,4 @@ fn is_fresher(candidate: &ViewerContact, existing: &ViewerContact) -> bool {
         return candidate.source == ContactSource::Seen;
     }
     candidate.hops < existing.hops
-}
-
-/// Collects `root_group_id` and every descendant group ID in `groups`.
-pub(crate) fn group_subtree_ids(groups: &[GroupDefinition], root_group_id: u32) -> HashSet<u32> {
-    let mut ids = HashSet::new();
-    ids.insert(root_group_id);
-    for g in groups {
-        let mut cursor = g.parent;
-        let mut steps = 0usize;
-        while let Some(pid) = cursor {
-            if pid == root_group_id {
-                ids.insert(g.id);
-                break;
-            }
-            steps += 1;
-            if steps > ENGINE_MAX_GROUP_DEPTH {
-                break;
-            }
-            cursor = groups.iter().find(|p| p.id == pid).and_then(|p| p.parent);
-        }
-    }
-    ids
 }

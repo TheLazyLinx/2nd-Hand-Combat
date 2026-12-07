@@ -143,3 +143,25 @@ pub(crate) fn fire_stance(
     )
     .map_or(Stance::Standing, |(stance, _)| stance)
 }
+
+/// Starts a soldier whose doctrine forces `kneeling` or `prone` in that posture: he took up his
+/// position before the battle opened, so he does not spend its first second getting down in view.
+/// Units without a prone spec or morale keep standing; `auto` and `standing` are unchanged.
+pub(crate) fn start_in_doctrine_posture(u: &mut Unit) {
+    let stance = match u.doctrine.fire_posture {
+        FirePosture::Prone => Stance::Prone,
+        FirePosture::Kneeling => Stance::Kneeling,
+        FirePosture::Auto | FirePosture::Standing => return,
+    };
+    let Some(prone) = u.standing_def.prone else {
+        return;
+    };
+    let Some(m) = u.morale.as_mut() else {
+        return;
+    };
+    m.stance = match stance {
+        Stance::Kneeling if prone.kneeling.is_none() => return,
+        other => other,
+    };
+    u.def = posture_def(u.standing_def, m.stance);
+}

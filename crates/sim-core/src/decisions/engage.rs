@@ -59,13 +59,14 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     let max_cost = if me.def.tactics.reposition_sample_spacing > 0.0 {
         params.threats = &threats;
         params.coarse_risk = true;
+        let search = &crate::definitions::TUNING.search;
         let risk_budget = if params.preference == RoutePreference::Protected {
-            2.5
+            search.engage_protected_risk
         } else {
             1.0
         };
-        let approach = (distance - engagement_distance).max(16.0);
-        (approach * 2.0) / me.def.speed.max(0.1) * risk_budget
+        let approach = (distance - engagement_distance).max(search.engage_min_approach_m);
+        (approach * search.engage_cost_multiple) / me.def.speed.max(0.1) * risk_budget
     } else {
         f64::INFINITY
     };

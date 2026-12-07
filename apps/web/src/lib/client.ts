@@ -40,6 +40,8 @@ export class BattleClient {
         this.take(message.requestId)?.resolve(message.analysis as never);
       } else if (message.type === 'orderIssued') {
         this.take(message.requestId)?.resolve(message.seq as never);
+      } else if (message.type === 'orderChecked') {
+        this.take(message.requestId)?.resolve(message.refusal as never);
       } else if (message.type === 'error' && message.requestId !== undefined) {
         this.take(message.requestId)?.reject(new Error(message.message));
       } else {
@@ -148,6 +150,20 @@ export class BattleClient {
       }, 10_000);
       this.pending.set(requestId, { resolve, reject, timer });
       this.send({ type: 'issueOrder', requestId, battleId: this.battleId, order });
+    });
+  }
+
+  /** Rust's refusal for `order` (`null` when it would be accepted); nothing is queued. */
+  checkOrder(order: OrderInput): Promise<string | null> {
+    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
+    if (this.battleId === 0) return Promise.reject(new Error('No battle has been started.'));
+    const requestId = ++this.requestId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.take(requestId)?.reject(new Error('The simulation did not check the order.'));
+      }, 10_000);
+      this.pending.set(requestId, { resolve, reject, timer });
+      this.send({ type: 'checkOrder', requestId, battleId: this.battleId, order });
     });
   }
 

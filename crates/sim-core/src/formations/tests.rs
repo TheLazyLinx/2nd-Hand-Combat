@@ -5,7 +5,7 @@
 use super::*;
 use crate::{catalog, default_factions, Battle};
 
-fn make_squad_scenario(
+pub(super) fn make_squad_scenario(
     map: ArenaMap,
     seed: u32,
     f0_doctrine: DoctrineOverrides,
@@ -812,7 +812,8 @@ fn volley_supports_beaten_zones_and_leaderless_low_initiative_degrades_self_defe
         }
     }
     let mut saw_volley = false;
-    for _ in 0..40 {
+    // The leader's first fire order comes after his 2.0 s command (ADR 0026 §6).
+    for _ in 0..80 {
         b_bz.step();
         if b_bz
             .group_snapshots_for_viewer(&Viewer::AllSeeing)
@@ -1072,7 +1073,7 @@ fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadl
         (13, Point { x: 201.5, y: 21.5 }),
         (14, Point { x: 201.5, y: 24.0 }),
     ];
-    let sc = make_squad_scenario(
+    let mut sc = make_squad_scenario(
         map,
         11,
         DoctrineOverrides {
@@ -1092,6 +1093,13 @@ fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadl
             ..Default::default()
         },
     );
+    // The lone enemy is unarmed: his fire would cut down a teammate before the leader's first
+    // order (ADR 0026 §6), and is not what this test is about.
+    for u in &mut sc.units {
+        if u.faction == 0 {
+            u.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+        }
+    }
     let mut battle = Battle::new(sc).unwrap();
     // Pin the leader (idx 1) and two followers (idx 2, 3) prone behind the 1.15 m wall.
     for idx in [1usize, 2, 3] {
@@ -1102,9 +1110,10 @@ fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadl
         m.stance = Stance::Prone;
         u.def = crate::morale::posture_def(u.standing_def, Stance::Prone);
     }
-    // Run 30 ticks (1.5 s < 5.0 s VOLLEY_MAX_HOLD_SECONDS): the 2 standing teammates must fire
-    // immediately at the 181 m enemy without dropping to 150 m DegradedSelfDefense or stalling 5 s.
-    for _ in 0..30 {
+    // Run 80 ticks (4 s): the Pinned leader's first-target command (2.0 s, slowed by his
+    // suppression, ADR 0026 §6) is given, and the 2 standing teammates fire at the 181 m enemy on
+    // it without dropping to 150 m DegradedSelfDefense or waiting on their blind Pinned mates.
+    for _ in 0..80 {
         battle.step();
     }
     let standing_shots: u32 = battle

@@ -47,6 +47,8 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     fire_discipline: FireDiscipline::AtWill,
                     initiative: Initiative::High,
                     deployment_inertia: 1.0,
+                    fire_tempo: Default::default(),
+                    tempo_latitude: Default::default(),
                     fire_posture: FirePosture::Auto,
                     fire_while_rushing: true,
                 }
@@ -80,6 +82,8 @@ fn scenario(a: Point, b: Point) -> Scenario {
                     fire_discipline: FireDiscipline::AtWill,
                     initiative: Initiative::High,
                     deployment_inertia: 1.0,
+                    fire_tempo: Default::default(),
+                    tempo_latitude: Default::default(),
                     fire_posture: FirePosture::Auto,
                     fire_while_rushing: true,
                 }

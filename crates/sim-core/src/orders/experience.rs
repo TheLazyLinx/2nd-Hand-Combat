@@ -15,6 +15,8 @@ pub(crate) const ENGINE_MAX_PLAN_STEPS: usize = 4;
 pub(crate) const ENGINE_MAX_CONTINGENCIES: usize = 2;
 /// Maximum steps allowed inside a single `ContingencyBranch` (ADR 0024 §3).
 pub(crate) const ENGINE_MAX_CONTINGENCY_STEPS: usize = 2;
+/// Maximum length of a contingency branch label (`str::len`, so bytes of UTF-8).
+pub(crate) const CONTINGENCY_LABEL_MAX: usize = 48;
 
 /// Command capacity metrics for an `OfficerExperience` tier (ADR 0024 §1).
 #[derive(Clone, Copy, Debug, PartialEq)]

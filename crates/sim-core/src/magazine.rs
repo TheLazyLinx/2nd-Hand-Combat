@@ -172,6 +172,14 @@ pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan, tick: u32) {
         return;
     };
     let weapon = weapon_spec(unit.combat.weapons[idx].weapon);
+    // ADR 0026 §5: an aim-skilled soldier reloads slower when wounded, tired, or (by his drill)
+    // suppressed, and the reload takes his rifle off the target.
+    let ticks = if unit.def.aim.is_some() {
+        unit.combat.aim.interrupt();
+        (f64::from(plan.ticks) * crate::aim::timing::cycle_multiplier(unit)).round() as u32
+    } else {
+        plan.ticks
+    };
     let mut moved = 0;
     while moved < plan.rounds
         && unit
@@ -185,14 +193,14 @@ pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan, tick: u32) {
     let capacity = magazine(weapon).map_or(0, |m| m.capacity);
     let state = &mut unit.combat.weapons[idx];
     state.loaded += moved;
-    state.reload_until = tick + plan.ticks;
+    state.reload_until = tick + ticks;
     if plan.with_setup {
         state.reload_in_progress = true;
     }
     if state.loaded >= capacity || carried == 0 {
         state.reload_in_progress = false;
     }
-    unit.combat.set_attack_cooldown(plan.ticks);
+    unit.combat.set_attack_cooldown(ticks);
 }
 
 #[cfg(test)]

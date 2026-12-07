@@ -11,15 +11,14 @@
 use super::{crew::angle_diff, spec::UNTRAINED_DISPERSION_MULT, MountRuntime};
 use crate::{
     aim::{
-        self, assess_friendly_safety, evaluate_fire_compliance, hold_fire, muzzle_clear, AimTarget,
-        BeatenZoneSource, FireCompliance,
+        self, assess_friendly_safety, evaluate_fire_compliance, hold_fire, muzzle_clear_from,
+        AimTarget, BeatenZoneSource, FireCompliance,
     },
     dispersion, map, morale,
     perception::Sighting,
-    spatial::SpatialGrid,
-    terrain::Terrain,
     types::*,
     unit::Unit,
+    world::WorldView,
 };
 
 pub(super) enum BurstTarget {
@@ -35,19 +34,16 @@ pub(super) enum TargetDecision {
     None,
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn select_beaten_zone_target(
     mount: &MountRuntime,
     g_idx: usize,
-    units: &[Unit],
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
+    world: WorldView<'_>,
     center: Point,
     raw_radius: f64,
     half_arc: f64,
     trained: bool,
-    tick: u32,
 ) -> TargetDecision {
+    let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let dist = mount.position.distance(center);
     if dist <= map::EPS || dist > mount.spec.range {
         return TargetDecision::None;
@@ -63,7 +59,7 @@ pub(super) fn select_beaten_zone_target(
         radius,
         source: BeatenZoneSource::Order,
     };
-    if !muzzle_clear(terrain, mount.position, gunner.def, center) {
+    if !muzzle_clear_from(terrain, mount.position, mount.spec.muzzle_height, center) {
         return TargetDecision::None;
     }
     let mut mods = morale::shooter_modifiers(gunner, 1.0, tick);
@@ -72,9 +68,7 @@ pub(super) fn select_beaten_zone_target(
     }
     let sigma_rad =
         dispersion::total_sigma_rad(mount.spec.dispersion_moa, gunner.def.marksmanship_moa, mods);
-    let safety = assess_friendly_safety(
-        gunner, g_idx, units, spatial, terrain, center, radius, sigma_rad,
-    );
+    let safety = assess_friendly_safety(gunner, g_idx, world, center, radius, sigma_rad);
     match evaluate_fire_compliance(gunner, target, true, safety) {
         FireCompliance::Allow => TargetDecision::Fire(BurstTarget::BeatenZone { center, radius }),
         FireCompliance::Withhold(
@@ -107,17 +101,15 @@ pub(super) fn holding_fire(
         )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn select_direct_target(
     mount: &MountRuntime,
     g_idx: usize,
-    units: &[Unit],
-    terrain: Terrain<'_>,
+    world: WorldView<'_>,
     observed: &[Sighting],
     half_arc: f64,
-    tick: u32,
     threats_only: bool,
 ) -> TargetDecision {
+    let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let gunner = &units[g_idx];
     let max_range = mount.spec.range;
     // Self-defence: the enemy recently fired on the gunner or a crewman.

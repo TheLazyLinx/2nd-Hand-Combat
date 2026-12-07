@@ -157,10 +157,14 @@ export class LiveBattle {
       });
   }
 
-  /** One-off structural analysis (e.g. of a saved record) that supersedes setup analysis. */
+  /**
+   * One-off structural analysis of a candidate (e.g. a saved record) before it replaces the setup.
+   * It leaves setup analysis alone: if the candidate is refused, the setup keeps its own analysis,
+   * even one still in flight (BUG-3). If accepted, the new setup is analysed as any edit is.
+   */
   checkStructure(candidate: Scenario): Promise<ScenarioAnalysis> {
     if (!this.client) return Promise.reject(new Error('Simulation is not ready.'));
-    return this.client.analyze(candidate, ++this.analysisRevision);
+    return this.client.analyze(candidate, this.analysisRevision);
   }
 
   private finish(result: BattleResult) {
@@ -256,6 +260,16 @@ export class LiveBattle {
       this.orderNotice = `Order #${seq} dispatched.`;
     } catch (e) {
       this.orderError = message(e);
+    }
+  }
+
+  /** Rust's refusal for `order` without sending it (`null` when it would be accepted). */
+  async checkOrder(order: OrderInput): Promise<string | null> {
+    if (!this.client || !this.live) return 'The battle is not running.';
+    try {
+      return await this.client.checkOrder(order);
+    } catch (e) {
+      return message(e);
     }
   }
 

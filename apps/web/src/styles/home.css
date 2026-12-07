@@ -1,0 +1,94 @@
+/* Home splash and main menu (App.svelte). */
+.landing {
+  min-height: 100vh;
+  background: #eae5d5;
+  position: relative;
+  padding: 34px 7vw 25px;
+  overflow: hidden;
+}
+.landing:after {
+  content: '';
+  position: absolute;
+  right: -10vw;
+  top: 13%;
+  width: 56vw;
+  height: 56vw;
+  border: 1px solid #b7b9a0;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 5vw #eae5d5,
+    0 0 0 calc(5vw + 1px) #c9c9b3,
+    0 0 0 10vw #eae5d5,
+    0 0 0 calc(10vw + 1px) #d0cfbc;
+  pointer-events: none;
+}
+.landing-top,
+.landing-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  color: #747969;
+}
+.landing-content {
+  max-width: 650px;
+  margin: 9vh auto 7vh;
+  position: relative;
+  z-index: 1;
+}
+.landing h1 {
+  font-size: clamp(70px, 10vw, 135px);
+  line-height: 0.88;
+  letter-spacing: -0.06em;
+  margin: 25px 0;
+}
+.landing h1 em {
+  font-weight: 700;
+}
+.intro {
+  font-size: 16px;
+  color: #6d7264;
+  line-height: 1.6;
+  margin: 0 0 35px;
+}
+.menu {
+  border-top: 1px solid #bdbfae;
+  max-width: 520px;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #bdbfae;
+  background: transparent;
+  text-align: left;
+  padding: 18px 4px;
+  color: #31392d;
+}
+.menu button span {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #a45a37;
+  width: 50px;
+}
+.menu button strong {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 22px;
+  flex: 1;
+}
+.menu button b {
+  font-size: 21px;
+}
+.menu button small {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+.menu button:not(:disabled):hover {
+  padding-left: 12px;
+  color: #a45938;
+}
+.landing-foot span {
+  color: #c66f43;
+}

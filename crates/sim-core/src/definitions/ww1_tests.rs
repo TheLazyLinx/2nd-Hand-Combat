@@ -163,9 +163,11 @@ fn gewehr_98_clip_reloads_after_five_and_lebel_loads_round_by_round() {
         "8-round Lebel empties later than 5-round G98"
     );
     // Sustained fire differs: the G98's charger keeps it firing faster once magazines run dry.
+    // Each aimed shot at 100 m takes the cycle, a 0.4 s follow-up line-up, and about 1 s of aim
+    // (ADR 0026 §1–3).
     assert_ne!(g98_shots, lebel_shots);
     assert!(
-        g98_shots >= 14 && lebel_shots >= 12,
+        g98_shots >= 12 && lebel_shots >= 11,
         "g98 {g98_shots}, lebel {lebel_shots}"
     );
 }

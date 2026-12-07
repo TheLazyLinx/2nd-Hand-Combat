@@ -147,6 +147,14 @@ Add `ResultReason::Objective` (serialized as `"objective"` in `snake_case`, matc
 - **Fog privacy & viewer invariance:** non-omniscient viewer hides live enemy capture/contest state in an unobserved zone, and changing viewer leaves battle outcomes bit-identical.
 - Validation rejects duplicate IDs, out-of-bounds shapes, invalid `hold_seconds`, unknown `initial_owner`, and fully blocked zones.
 
+## Amendment: "held" vs "captured" (Sprint G Phase 42, BAL-4, 7 December 2026)
+
+Owner decision. The rule that decides the winner is unchanged; only the reported reason changes.
+
+- At the time limit, a winner whose zones were all its own from the start (`initial_owner`) and never changed hands is reported `ResultReason::ObjectiveHeld` (serialized `"objective_held"`; the results screen says "Objectives held to the time limit").
+- Any other objective win (an immediate capture, or a time-limit win on a zone that was neutral, enemy-owned, or lost and retaken) stays `ResultReason::Objective` ("Objectives captured").
+- `ObjectiveSystem` records `changed_hands` on each zone when its owner is set. Tests: `objectives/result_tests.rs`.
+
 ## Open Questions
 
 - Whether multi-objective scenarios later need weighted `victory_points` or ticket-bleed mechanics (like *Company of Heroes* victory points). Not needed for Sprint E's 1–3 zone scenarios; adding an optional `#[serde(default)]` weight later is straightforward.

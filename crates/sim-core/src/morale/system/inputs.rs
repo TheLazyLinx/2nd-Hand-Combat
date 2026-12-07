@@ -5,11 +5,10 @@
 use super::MoraleSystem;
 use crate::{
     definitions::{STEP, TUNING},
-    spatial::SpatialGrid,
     sustainment,
-    terrain::Terrain,
     types::*,
     unit::Unit,
+    world::WorldView,
 };
 
 #[derive(Default)]
@@ -49,17 +48,15 @@ impl MoraleSystem {
                 <= crate::morale::noise::effective_voice_range(u, l)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn gather(
         &self,
         i: usize,
-        units: &[Unit],
-        spatial: &SpatialGrid,
-        terrain: Terrain<'_>,
-        tick: u32,
+        world: WorldView<'_>,
         moved: &[bool],
         seen: &[Vec<crate::perception::Sighting>],
     ) -> Inputs {
+        let (units, spatial, terrain, tick) =
+            (world.units, world.spatial, world.terrain, world.tick);
         let u = &units[i];
         let Some(m) = u.morale.as_ref() else {
             return Inputs::default();

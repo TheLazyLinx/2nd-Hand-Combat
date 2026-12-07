@@ -6,6 +6,8 @@
 //!   doctrine, squad structure, and terrain) — only rifle, ammo, and bayonet loadouts differ.
 //! - Odd and even seeds alternate west/east placement and faction IDs to eliminate directional bias.
 //! - Each battle runs single-threaded on its own seed, preserving deterministic outcomes.
+//!
+//! The duel scenario itself is built in `rifle_study_scenario.rs`.
 
 use sim_core::*;
 use std::collections::BTreeMap;
@@ -13,12 +15,9 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use crate::rifle_study_scenario::build_scenario;
+
 const STEP_SECONDS: f64 = 0.05;
-const MAP_WIDTH: u32 = 360;
-const MAP_HEIGHT: u32 = 96;
-const SOLDIERS_PER_SQUAD: u32 = 8;
-const LOADOUT_LEBEL: &str = "Lebel 1886";
-const LOADOUT_GEWEHR: &str = "Gewehr 98";
 
 #[derive(Clone, Copy)]
 pub struct RangeProfile {
@@ -76,157 +75,6 @@ pub struct StudyRun {
     pub gewehr: SideStats,
 }
 
-fn rifle_loadout(name: &str, rifle: &str, ammo: &str, bayonet: &str) -> NamedLoadout {
-    let e = |id: &str, quantity: u32| LoadoutEntry {
-        item_id: id.into(),
-        quantity,
-    };
-    NamedLoadout {
-        name: name.into(),
-        entries: vec![
-            e(rifle, 1),
-            e(ammo, 120),
-            e(bayonet, 1),
-            e("entrenching-tool", 1),
-            e("field-dressing", 1),
-            e("ration", 2),
-            e("water", 2),
-        ],
-    }
-}
-
-fn build_scenario(
-    profile: RangeProfile,
-    seed: u32,
-    discipline: FireDiscipline,
-) -> (Scenario, u32, u32) {
-    let mut map = ArenaMap::flat(MAP_WIDTH, MAP_HEIGHT);
-    let mid_x = MAP_WIDTH as f64 / 2.0;
-    let half = (profile.distance_m / 2.0).round();
-    let x_west = (mid_x - half).floor() + 0.5;
-    let x_east = (mid_x + half).floor() + 0.5;
-
-    if profile.low_wall_cover {
-        // Symmetric 0.9 m stone walls placed 1 m in front of each platoon's firing line.
-        for wall_x in [(x_west.floor() as u32) + 1, (x_east.floor() as u32) - 1] {
-            map.obstacles.push(Obstacle {
-                x: wall_x,
-                y: 16,
-                width: 1,
-                height: 64,
-                height_metres: 0.9,
-            });
-        }
-    }
-    map.patrol = vec![Point { x: x_west, y: 47.5 }, Point { x: x_east, y: 47.5 }];
-
-    let lebel_is_west = seed % 2 == 1;
-    let (lebel_faction, gewehr_faction) = if lebel_is_west { (0, 1) } else { (1, 0) };
-    let (west_name, east_name) = if lebel_is_west {
-        (LOADOUT_LEBEL, LOADOUT_GEWEHR)
-    } else {
-        (LOADOUT_GEWEHR, LOADOUT_LEBEL)
-    };
-    let (west_color, east_color) = if lebel_is_west {
-        (0x3b5ba5, 0x6b6f5a)
-    } else {
-        (0x6b6f5a, 0x3b5ba5)
-    };
-
-    let doctrine = DoctrineOverrides {
-        mission: Some(Mission::Hold),
-        engagement_distance: Some(400.0),
-        fallback_hp: Some(0.0),
-        charge_distance: Some(0.0),
-        fire_while_moving: Some(false),
-        position_preference: Some(if profile.low_wall_cover {
-            PositionPreference::Cover
-        } else {
-            PositionPreference::Balanced
-        }),
-        out_of_ammo_behavior: Some(OutOfAmmoBehavior::ContinueDoctrine),
-        max_shooters_per_target: Some(3),
-        fire_discipline: Some(discipline),
-        ..DoctrineOverrides::default()
-    };
-
-    let factions = vec![
-        FactionDefinition {
-            id: 0,
-            name: west_name.into(),
-            color: west_color,
-            patrol_direction: PatrolDirection::Forward,
-            doctrine: doctrine.clone(),
-        },
-        FactionDefinition {
-            id: 1,
-            name: east_name.into(),
-            color: east_color,
-            patrol_direction: PatrolDirection::Reverse,
-            doctrine,
-        },
-    ];
-    let loadouts = vec![
-        rifle_loadout(LOADOUT_LEBEL, "lebel-1886", "8mm-lebel", "lebel-bayonet"),
-        rifle_loadout(LOADOUT_GEWEHR, "gewehr-98", "792-mauser", "sg-98-bayonet"),
-    ];
-
-    let mut groups = Vec::new();
-    let mut units = Vec::new();
-    let mut next_id = 1u32;
-    for (faction, x_pos, loadout_name, group_base) in
-        [(0u32, x_west, west_name, 1u32), (1, x_east, east_name, 100)]
-    {
-        for (s_idx, &y0) in [20.5_f64, 40.5, 60.5].iter().enumerate() {
-            let gid = group_base + s_idx as u32;
-            let mut leader = None;
-            for k in 0..SOLDIERS_PER_SQUAD {
-                let id = next_id;
-                next_id += 1;
-                leader.get_or_insert(id);
-                units.push(UnitPlacement {
-                    id,
-                    faction,
-                    definition_id: "de-infantry-1914".into(),
-                    position: Point {
-                        x: x_pos,
-                        y: y0 + k as f64 * 2.0,
-                    },
-                    doctrine: DoctrineOverrides::default(),
-                    group: Some(gid),
-                    loadout: Some(UnitLoadout::Named {
-                        name: loadout_name.into(),
-                    }),
-                    ..Default::default()
-                });
-            }
-            groups.push(GroupDefinition {
-                id: gid,
-                name: format!("Squad {faction}.{}", s_idx + 1),
-                faction,
-                parent: None,
-                leader,
-                doctrine: DoctrineOverrides::default(),
-                standing_plan: None,
-            });
-        }
-    }
-
-    let scenario = Scenario {
-        map,
-        seed,
-        factions,
-        groups,
-        loadouts,
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: Some(300.0),
-    };
-    (scenario, lebel_faction, gewehr_faction)
-}
-
 pub fn run_one(profile: RangeProfile, seed: u32, discipline: FireDiscipline) -> StudyRun {
     let (scenario, lebel_faction, gewehr_faction) = build_scenario(profile, seed, discipline);
     let mut battle = Battle::new(scenario).expect("rifle-study scenario validates");
@@ -238,21 +86,31 @@ pub fn run_one(profile: RangeProfile, seed: u32, discipline: FireDiscipline) -> 
         battle.step();
         battle.write_compact_units(&mut compact_buf);
         for rec in compact_buf.as_chunks::<COMPACT_UNIT_BYTES>().0 {
-            let hp = f64::from_le_bytes(rec[16..24].try_into().unwrap());
-            if hp <= 0.0 || rec[68] == behavior_fled {
+            let hp = f64::from_le_bytes(
+                rec[COMPACT_OFFSET_HP..COMPACT_OFFSET_HP + 8]
+                    .try_into()
+                    .unwrap(),
+            );
+            if hp <= 0.0 || rec[COMPACT_OFFSET_BEHAVIOR] == behavior_fled {
                 continue;
             }
-            let faction = u32::from_le_bytes(rec[28..32].try_into().unwrap());
+            let faction = u32::from_le_bytes(
+                rec[COMPACT_OFFSET_FACTION..COMPACT_OFFSET_FACTION + 4]
+                    .try_into()
+                    .unwrap(),
+            );
             let side = if faction == lebel_faction {
                 &mut run.lebel
             } else {
                 &mut run.gewehr
             };
-            match rec[71] & 0x07 {
-                1 => side.steady_s += STEP_SECONDS,
-                2 => side.shaken_s += STEP_SECONDS,
-                3 => side.pinned_s += STEP_SECONDS,
-                4 => side.broken_s += STEP_SECONDS,
+            match MORALE_STATE_CODES.get(
+                usize::from(rec[COMPACT_OFFSET_MORALE] & COMPACT_MORALE_STATE_MASK).wrapping_sub(1),
+            ) {
+                Some(MoraleStateKind::Steady) => side.steady_s += STEP_SECONDS,
+                Some(MoraleStateKind::Shaken) => side.shaken_s += STEP_SECONDS,
+                Some(MoraleStateKind::Pinned) => side.pinned_s += STEP_SECONDS,
+                Some(MoraleStateKind::Broken) => side.broken_s += STEP_SECONDS,
                 _ => {}
             }
         }

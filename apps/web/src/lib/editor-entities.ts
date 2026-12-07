@@ -165,6 +165,8 @@ export function placeEmplaced(
     facingRad: Number(facingRad.toFixed(3)),
     initialState: 'packed',
     ammoRounds: def.feedCapacity,
+    // A packed gun has not ranged its ground; Map Maker sets this with the starting state.
+    rangedIn: false,
   };
   if (scenario.factions.some((f) => f.id === faction)) mount.initialFaction = faction;
   scenario.emplacedWeapons = [...mounts, mount];

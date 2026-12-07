@@ -87,6 +87,21 @@ pub(crate) fn compute_delivery_ticks_with_plan(
     }
 }
 
+/// Ticks for a report over `distance` m: `report_delay_seconds` within `voice_range`, otherwise a
+/// runner (dispatch plus the run, as `compute_delivery_ticks` times a messenger).
+pub(crate) fn report_delay_ticks(
+    distance: f64,
+    voice_range: f64,
+    report_delay_seconds: f64,
+) -> u32 {
+    let seconds = if distance <= voice_range + 1e-9 {
+        report_delay_seconds
+    } else {
+        MESSENGER_DISPATCH_SECONDS + distance / MESSENGER_RUN_SPEED_MPS
+    };
+    (seconds / STEP).round().max(1.0) as u32
+}
+
 /// Applies commander experience dispatch friction (`Green 1.20×` .. `Master 0.85×`) plus soft
 /// span-of-command overload (`+1.0 s` per excess active group) to base delivery ticks (ADR 0024 §1).
 #[inline]

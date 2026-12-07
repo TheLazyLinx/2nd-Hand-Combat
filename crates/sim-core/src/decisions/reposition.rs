@@ -226,18 +226,20 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     if me.def.tactics.reposition_sample_spacing > 0.0 {
         params.threats = &threats;
         params.coarse_risk = true;
+        let search = &crate::definitions::TUNING.search;
         let risk_budget = if params.preference == RoutePreference::Protected {
-            3.0
+            search.reposition_protected_risk
         } else {
             1.0
         };
-        let max_cost = (radius * 2.5) / me.def.speed.max(0.1) * risk_budget;
+        let max_cost =
+            (radius * search.reposition_cost_multiple) / me.def.speed.max(0.1) * risk_budget;
         scratch.run_dijkstra_bounded_radius(
             ctx.terrain,
             &params,
             &targets,
             max_cost,
-            radius + 12.0,
+            radius + search.reposition_radius_margin_m,
         );
     } else {
         scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));

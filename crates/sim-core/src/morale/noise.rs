@@ -27,8 +27,16 @@ pub(crate) const MAX_VOICE_ATTENUATION: f64 = 0.65;
 /// local physical combat noise levels (ADR 0021 §2).
 #[inline]
 pub(crate) fn effective_voice_range(a: &Unit, b: &Unit) -> f64 {
-    let base = a.def.voice_range.min(b.def.voice_range);
-    let noise = a.local_noise.max(b.local_noise).clamp(0.0, 100.0);
+    attenuated_voice_range(
+        a.def.voice_range.min(b.def.voice_range),
+        a.local_noise.max(b.local_noise),
+    )
+}
+
+/// A `base` voice range attenuated by combat `noise` (`0..=100`), as `effective_voice_range`
+/// does for two soldiers; used where one side's voice and noise were recorded earlier.
+pub(crate) fn attenuated_voice_range(base: f64, noise: f64) -> f64 {
+    let noise = noise.clamp(0.0, 100.0);
     base * (1.0 - MAX_VOICE_ATTENUATION * (noise / 100.0))
 }
 

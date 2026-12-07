@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { latestSnapshot, observeWorkers, openSkirmish, place } from './helpers';
+import {
+  expectNoFramesWhilePaused,
+  latestSnapshot,
+  observeWorkers,
+  openSkirmish,
+  place,
+} from './helpers';
 
 test('playback speed 0.5x, 1x, and 4x produce bit-identical battle outcomes in real WASM', async ({
   page,
@@ -185,7 +191,7 @@ test(
 
     const pausedTick = (await latestSnapshot(page))?.tick ?? 0;
     expect(pausedTick).toBeGreaterThan(0);
-    await page.waitForTimeout(350);
+    await expectNoFramesWhilePaused(page);
     expect((await latestSnapshot(page))?.tick ?? 0).toBe(pausedTick);
 
     await page.getByTestId('resume-battle').click();

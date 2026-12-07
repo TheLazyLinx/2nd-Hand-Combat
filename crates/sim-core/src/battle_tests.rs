@@ -2,7 +2,16 @@
 //! weapon-range closing, and unit-spec geometry (extracted from `battle.rs`, E13).
 
 use super::*;
-use crate::definitions::{default_factions, STEP};
+use crate::definitions::{default_factions, STEP, TUNING};
+
+impl Battle {
+    /// Mutates the battle map mid-battle and rebuilds the terrain cache from it, as `Battle::new`
+    /// does. Production maps never change after `Battle::new`.
+    fn mutate_map_for_test(&mut self, mutate: impl FnOnce(&mut ArenaMap)) {
+        mutate(&mut self.scenario.map);
+        self.terrain = TerrainCache::new(&self.scenario.map);
+    }
+}
 
 fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
     UnitPlacement {
@@ -30,6 +39,8 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
             fire_discipline: FireDiscipline::AtWill,
             initiative: Initiative::High,
             deployment_inertia: 1.0,
+            fire_tempo: Default::default(),
+            tempo_latitude: Default::default(),
             fire_posture: FirePosture::Auto,
             fire_while_rushing: true,
         }
@@ -228,12 +239,14 @@ fn all_seen_threats_retain_individual_last_positions_until_expiry() {
         .find(|m| m.id == 2)
         .unwrap()
         .position;
-    battle.scenario.map.obstacles.push(Obstacle {
-        x: 8,
-        y: 5,
-        width: 1,
-        height: 1,
-        height_metres: 2.4,
+    battle.mutate_map_for_test(|map| {
+        map.obstacles.push(Obstacle {
+            x: 8,
+            y: 5,
+            width: 1,
+            height: 1,
+            height_metres: 2.4,
+        })
     });
     battle.units[1].nav.position = Point { x: 9.5, y: 5.5 };
     battle.units[0].nav.position = Point { x: 2.5, y: 5.5 };

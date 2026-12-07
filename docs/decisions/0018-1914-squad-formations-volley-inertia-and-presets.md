@@ -54,8 +54,20 @@ Static `FormationSpec` entries keep formation rules extensible for later eras (e
   2. The bearing from the leader to its primary known threat (`Seen` or `Reported` — never an unseen enemy), else
   3. The active Officer Mode facing/destination if present (ADR 0021), else
   4. The vector toward the next patrol waypoint (`PatrolDirection`), falling back to `+x` (`(1, 0)`).
-- Combat-effective followers are sorted by ascending `unit.placement.id` and mapped deterministically to symmetric local offsets `(lateral, depth)` rotated by `(hx, hy)`.
+- Combat-effective followers are ordered by where they stand (`slots::order_followers`, ties by unit ID) and mapped deterministically to symmetric local offsets `(lateral, depth)` rotated by `(hx, hy)`. `Line` and `SkirmishLine` order them left to right across the heading, so a squad facing west or wheeling 180° never swaps flanks.
+- **Column file order (amendment, 7 December 2026, Sprint G Phase 42, owner decision):** a `Column` gives each man the file on his side of its axis, front to back (even ranks the left file, odd ranks the right). A side with more men than its file holds sends its rearmost men to the other file, and a man on the axis, as in a single file, joins the shorter file. Before, a column took its files from member order, so the *Vaux-sur-Semois* road columns, laid the same way for both sides, made every French follower swap files as the march began while the Germans, facing the other way, did not. Mirroring the map swapped which side did it and swung the result (BAL-3: France 16 / Germany 13 as authored against 10 / 19 mirrored, 30 seeds). Tests: `formations/column_order_tests.rs`.
 - **Obstacle flow:** If a computed slot lies on a blocked cell (`map::blocked_t`) or outside map bounds, `slots::project_clear` searches concentric offsets up to `3.0 m` in deterministic angle order for the nearest open cell. Soldiers flow around walls and houses temporarily and resume their nominal slot once clear.
+- **Corridors (amendment, 6 December 2026, Sprint G Phase 35, owner decision):** while the leader is moving, a formation wider than the corridor it is in closes up into files inside it (`formations/corridor.rs`). Without this rule, a Skirmish Line squad sent down the *La Ferté* sunken lane spread across the banks and open crest, and at most 4 of 10 men were ever in the lane.
+  - **Corridor walls:** the leader probes sideways in 0.5 m steps out to the formation's nominal half-width plus 0.5 m. A wall is:
+    - an obstacle;
+    - the map's edge; or
+    - the foot of a bank: the first point 0.3 m above the lowest ground of the last 6 m probed, once the ground beyond rises 1.0 m above that low ground. Measuring from the local low ground catches a cut bank even where a lane crosses a slope. Taking the foot keeps the files on the floor. The probe may run one 6 m run past the half-width to confirm a bank whose foot lies inside it.
+
+    Only walls on both sides make a corridor, so a hillside or a broad, gentle valley leaves the formation unchanged.
+  - **Layout:** as many files abreast as fit at 1.5 m spacing, keeping 0.5 m from each wall. Rows trail the leader at 2.5 m, each centred between the walls.
+  - **Reopening:** the formation reopens once the corridor is wide enough or the leader stops, so a squad halted in a lane deploys to fight.
+  - **Unaffected formations:** a `Column` already fits a 4 m lane, and `Loose` has no slots.
+  - **Data only:** reads only static terrain and the leader's position and heading, and draws no randomness.
 
 **Leader pacing and cohesion:**
 

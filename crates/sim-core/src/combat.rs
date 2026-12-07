@@ -13,100 +13,87 @@ use crate::{
     terrain::Terrain,
     types::*,
     unit::Unit,
+    world::WorldView,
 };
 
-#[cfg(test)]
-use crate::terrain::TerrainCache;
-
-#[cfg(test)]
-pub(crate) fn execute(units: &mut [Unit], map: &ArenaMap, rng: &mut u64, tick: u32) {
-    let mut impacts = Vec::new();
-    execute_recording(units, map, rng, tick, &mut impacts);
+/// Everything the combat stage reads and writes this tick.
+pub(crate) struct CombatStage<'a> {
+    pub units: &'a mut [Unit],
+    pub spatial: &'a mut SpatialGrid,
+    pub terrain: Terrain<'a>,
+    pub rng: &'a mut u64,
+    pub tick: u32,
+    /// Pre-movement sightings, refreshed into `observations` for units that moved or were seen.
+    pub pre_observations: &'a [Vec<perception::Sighting>],
+    pub moved: &'a [bool],
+    pub observations: &'a mut [Vec<perception::Sighting>],
+    pub sight_marks: &'a mut perception::SightMarks,
+    pub impacts: &'a mut Vec<ImpactEvent>,
+    pub pads: SuppressionPads,
+    /// Close-combat contact query radius; `0.0` skips melee contact (ADR 0015).
+    pub melee_radius: f64,
+    /// Present only when the system is enabled for this battle.
+    pub morale: Option<&'a mut crate::morale::MoraleSystem>,
+    pub formations: Option<&'a mut crate::formations::FormationSystem>,
+    pub mounts: Option<&'a mut crate::mounts::MountSystem>,
+    pub compliance_out: &'a mut Vec<(usize, ComplianceEventKind)>,
+    pub scratch: &'a mut CombatScratch,
 }
 
-#[cfg(test)]
-pub(crate) fn execute_recording(
-    units: &mut [Unit],
-    map: &ArenaMap,
-    rng: &mut u64,
-    tick: u32,
-    impacts: &mut Vec<ImpactEvent>,
-) {
-    let cache = TerrainCache::without_neighbors(map);
-    let terrain = cache.view(map);
-    let mut spatial = SpatialGrid::new(map.width, map.height);
-    let pre = vec![Vec::new(); units.len()];
-    let moved = vec![true; units.len()];
-    let mut post = vec![Vec::new(); units.len()];
-    let pads = test_pads(units);
-    let melee_radius = crate::melee::query_radius(units);
-    execute_with_context(
+/// Combat-stage buffers kept across ticks so the stage does not allocate; each is cleared (and
+/// `heals` sized) at the start of every stage, so it starts as a fresh buffer would.
+#[derive(Default)]
+pub(crate) struct CombatScratch {
+    near_misses: Vec<crate::ballistics::NearMiss>,
+    suppression: Vec<(usize, f64)>,
+    hits: Vec<crate::wounds::IncomingHit>,
+    buddy_aids: Vec<(usize, usize)>,
+    heals: Vec<f64>,
+}
+
+pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: &mut T) {
+    let CombatStage {
         units,
-        &mut spatial,
+        spatial,
         terrain,
         rng,
         tick,
-        &pre,
-        &moved,
-        &mut post,
-        &mut perception::SightMarks::default(),
+        pre_observations,
+        moved,
+        observations,
+        sight_marks,
         impacts,
         pads,
-        None,
         melee_radius,
-        None,
-        None,
-        &mut Vec::new(),
-        &mut crate::battle::NoopTimer,
-    );
-}
-
-/// Suppression pads matching `MoraleSystem::pads` for direct combat tests.
-#[cfg(test)]
-pub(crate) fn test_pads(units: &[Unit]) -> SuppressionPads {
-    let specs = || {
-        units
-            .iter()
-            .filter_map(|u| u.morale.as_ref().map(|m| m.spec))
-    };
-    SuppressionPads {
-        shot: specs().map(|s| s.suppression_radius).fold(0.0, f64::max),
-        blast: specs()
-            .map(|s| consumables::BLAST_RADIUS * s.blast_suppression_radius_factor)
-            .fold(0.0, f64::max),
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn execute_with_context<T: StepTimer>(
-    units: &mut [Unit],
-    spatial: &mut SpatialGrid,
-    terrain: Terrain<'_>,
-    rng: &mut u64,
-    tick: u32,
-    pre_observations: &[Vec<perception::Sighting>],
-    moved: &[bool],
-    observations: &mut [Vec<perception::Sighting>],
-    sight_marks: &mut perception::SightMarks,
-    impacts: &mut Vec<ImpactEvent>,
-    pads: SuppressionPads,
-    morale: Option<&mut crate::morale::MoraleSystem>,
-    melee_radius: f64,
-    formations: Option<&mut crate::formations::FormationSystem>,
-    mounts: Option<&mut crate::mounts::MountSystem>,
-    compliance_out: &mut Vec<(usize, ComplianceEventKind)>,
-    timer: &mut T,
-) {
-    let mut near_misses = Vec::new();
-    let mut suppression_scratch = Vec::new();
+        morale,
+        formations,
+        mounts,
+        compliance_out,
+        scratch,
+    } = stage;
+    let CombatScratch {
+        near_misses,
+        suppression,
+        hits,
+        buddy_aids,
+        heals,
+    } = scratch;
+    near_misses.clear();
+    suppression.clear();
+    hits.clear();
+    buddy_aids.clear();
+    heals.clear();
+    heals.resize(units.len(), 0.0);
     if moved.iter().any(|&m| m) {
         spatial.rebuild(units);
     }
     perception::refresh_post_movement(
-        units,
-        spatial,
-        terrain,
-        tick,
+        WorldView {
+            units,
+            spatial,
+            terrain,
+            tick,
+        },
         pre_observations,
         moved,
         sight_marks,
@@ -145,12 +132,14 @@ pub(crate) fn execute_with_context<T: StepTimer>(
     }
     let fire_permissions = if let Some(f) = formations {
         f.step_pre_combat(
-            units,
-            spatial,
-            terrain,
+            WorldView {
+                units,
+                spatial,
+                terrain,
+                tick,
+            },
             observations,
             rng,
-            tick,
             compliance_out,
         );
         f.fire_permissions()
@@ -167,36 +156,45 @@ pub(crate) fn execute_with_context<T: StepTimer>(
         mounts.as_deref(),
     );
     timer.mark_item_actions();
-    let mut hits = Vec::new();
-    let mut buddy_aids = Vec::new();
-    let mut heals = vec![0.0_f64; units.len()];
+    let ctx = &mut FireContext {
+        units,
+        spatial,
+        terrain,
+        rng,
+        tick,
+        pads,
+        near_misses,
+        suppression_scratch: suppression,
+        hits,
+        impacts,
+    };
     for (i, action) in actions.into_iter().enumerate() {
-        let action = resolve_danger_close(action, i, &units[i], rng, compliance_out);
+        let action = resolve_danger_close(action, i, &ctx.units[i], ctx.rng, compliance_out);
+        let unit = &mut ctx.units[i];
         match action {
             Some(Action::Medical(item)) => {
-                if units[i].inventory.use_item_by_id(item).is_ok() {
-                    units[i].combat.last_medical = Some(tick);
+                if unit.inventory.use_item_by_id(item).is_ok() {
+                    unit.combat.last_medical = Some(tick);
                     heals[i] = consumables::heal_amount(item);
                 }
             }
             Some(Action::BuddyStabilize { item, patient_idx }) => {
-                if units[i].inventory.use_item_by_id(item).is_ok() {
-                    units[i]
-                        .combat
+                if unit.inventory.use_item_by_id(item).is_ok() {
+                    unit.combat
                         .set_attack_cooldown((2.0 / crate::definitions::STEP) as u32);
                     buddy_aids.push((i, patient_idx));
                 }
             }
             Some(Action::Water(item)) => {
-                if units[i].inventory.use_item_by_id(item).is_ok() {
-                    units[i].sustainment.hydration =
-                        (units[i].sustainment.hydration + consumables::NEED_RESTORE).min(100.0);
+                if unit.inventory.use_item_by_id(item).is_ok() {
+                    unit.sustainment.hydration =
+                        (unit.sustainment.hydration + consumables::NEED_RESTORE).min(100.0);
                 }
             }
             Some(Action::Ration(item)) => {
-                if units[i].inventory.use_item_by_id(item).is_ok() {
-                    units[i].sustainment.nutrition =
-                        (units[i].sustainment.nutrition + consumables::NEED_RESTORE).min(100.0);
+                if unit.inventory.use_item_by_id(item).is_ok() {
+                    unit.sustainment.nutrition =
+                        (unit.sustainment.nutrition + consumables::NEED_RESTORE).min(100.0);
                 }
             }
             Some(Action::Grenade {
@@ -204,21 +202,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 target_idx,
                 moving_multiplier,
             }) => {
-                consumables::execute_grenade(
-                    units,
-                    i,
-                    item,
-                    target_idx,
-                    moving_multiplier,
-                    spatial,
-                    terrain,
-                    rng,
-                    tick,
-                    pads,
-                    &mut suppression_scratch,
-                    &mut hits,
-                    impacts,
-                );
+                consumables::execute_grenade(ctx, i, item, target_idx, moving_multiplier);
             }
             Some(Action::Fire {
                 entry_id,
@@ -226,6 +210,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                 moving_multiplier,
                 weapon,
                 degraded_self_defense,
+                aim_seconds,
             }) => {
                 aim::execute_fire(
                     FireRequest {
@@ -235,60 +220,46 @@ pub(crate) fn execute_with_context<T: StepTimer>(
                         moving_multiplier,
                         weapon,
                         degraded_self_defense,
+                        aim_seconds,
                     },
-                    &mut FireContext {
-                        units,
-                        spatial,
-                        terrain,
-                        rng,
-                        tick,
-                        pads,
-                        near_misses: &mut near_misses,
-                        suppression_scratch: &mut suppression_scratch,
-                        hits: &mut hits,
-                        impacts,
-                    },
+                    ctx,
                 );
+            }
+            Some(Action::Aim(start)) => {
+                if let Some(start) = start {
+                    unit.combat.aim.begin(start);
+                }
             }
             Some(Action::DrawBlade(blade)) => {
-                crate::melee::start_drawing(&mut units[i], blade, tick);
+                crate::melee::start_drawing(unit, blade, tick);
             }
             Some(Action::SheatheBlade(blade)) => {
-                crate::melee::start_sheathing(&mut units[i], blade, tick);
+                crate::melee::start_sheathing(unit, blade, tick);
             }
             Some(Action::Reload(plan)) => {
-                crate::magazine::apply(&mut units[i], plan, tick);
+                crate::magazine::apply(unit, plan, tick);
             }
             Some(Action::FixBayonet { entry_id, bayonet }) => {
-                crate::melee::start_fixing(&mut units[i], entry_id, bayonet, tick);
+                crate::melee::start_fixing(unit, entry_id, bayonet, tick);
             }
             Some(Action::Strike { target_idx, free }) => {
-                crate::melee::resolve_strike(
-                    units, i, target_idx, free, rng, tick, &mut hits, impacts,
-                );
+                crate::melee::resolve_strike(ctx, i, target_idx, free);
             }
             Some(Action::DangerCloseFire { .. }) | None => {}
         }
     }
     if let Some(mount_sys) = mounts {
-        mount_sys.step_combat(
-            units,
-            spatial,
-            terrain,
-            observations,
-            rng,
-            tick,
-            pads,
-            &mut near_misses,
-            &mut suppression_scratch,
-            &mut hits,
-            impacts,
-            compliance_out,
-        );
+        mount_sys.step_combat(ctx, observations, compliance_out);
     }
-    crate::wounds::resolve_combat_effects(units, &hits, &heals, &buddy_aids, tick, rng);
+    crate::wounds::resolve_combat_effects(ctx.units, ctx.hits, heals, buddy_aids, tick, ctx.rng);
     timer.mark_combat();
 }
+
+#[cfg(test)]
+#[path = "combat_test_support.rs"]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::*;
 
 #[cfg(test)]
 #[path = "combat_tests.rs"]

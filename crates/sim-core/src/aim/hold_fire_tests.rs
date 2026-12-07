@@ -93,6 +93,9 @@ fn held_riflemen_fire_only_after_the_enemy_has_fired_on_them() {
             let mut u = soldier(id, 0, "fr-infantry-1914", 20.5, None);
             u.position.y = 14.5 + 4.0 * k as f64;
             u.doctrine.fire_discipline = Some(FireDiscipline::HoldFire);
+            // Snap shots: the man fired on answers before a 4 s aimed shot at 200 m would let
+            // the German pick him off first (ADR 0026); the release rule is what is tested.
+            u.doctrine.fire_tempo = Some(FireTempo::Rapid);
             u
         })
         .collect();

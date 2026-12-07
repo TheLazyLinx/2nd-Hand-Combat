@@ -4,7 +4,7 @@
 //! crouched onto seen ground that goes on beyond; in view but not under fire he moves crouched
 //! (kneeling body); in view and under fire he advances by rushes, running upright and then
 //! dropping prone, with the two halves of the squad (odd and even IDs) alternating. A man down
-//! is still Advancing; doctrine `fireWhileRushing` (see `item_actions.rs`) lets him fire from
+//! is still Advancing; doctrine `fireWhileRushing` (see `item_actions`) lets him fire from
 //! there, and `fireWhileMoving` keeps its meaning for shooting on the move.
 //!
 //! Invariants:

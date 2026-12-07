@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
    * Map Maker heavy MG properties (schema v7, ADR 0022): weapon, position, facing, initial state
-   * (packed or emplaced), ammunition, holding faction and assigned squad, plus delete. Edits the
-   * draft through `onEdit`; Rust validates bounds, references and values.
+   * (packed or emplaced), whether its sector is ranged in (schema v8, ADR 0026 §4a; set with the
+   * state, true when emplaced, and editable after), ammunition, holding faction and assigned
+   * squad, plus delete. Edits the draft through `onEdit`; Rust validates bounds, references and
+   * values.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import type { Catalog, EmplacedWeaponPlacement, MountStateKind, Scenario } from '../../lib/types';
@@ -106,13 +108,35 @@
       value={mount.initialState}
       onchange={(e) => {
         const state = e.currentTarget.value as MountStateKind;
-        update((m) => (m.initialState = state));
+        update((m) => {
+          m.initialState = state;
+          m.rangedIn = state === 'emplaced';
+        });
       }}
     >
       <option value="packed">Packed (must set up)</option>
       <option value="emplaced">Emplaced (ready to fire)</option>
     </select>
   </label>
+  <label class="checkbox-row">
+    <input
+      type="checkbox"
+      aria-label="Emplaced ranged in"
+      data-testid="emplaced-ranged-in"
+      checked={mount.rangedIn ?? mount.initialState === 'emplaced'}
+      onchange={(e) => {
+        const ranged = e.currentTarget.checked;
+        update((m) => (m.rangedIn = ranged));
+      }}
+    />
+    Ranged in on its sector
+  </label>
+  {#if definition}
+    <small>
+      A ranged-in gun's first bursts inside its ±{definition.traverseHalfArcDeg}° arc land on
+      target; elsewhere the crew must range in.
+    </small>
+  {/if}
   <label>
     Ammunition <input
       aria-label="Emplaced ammunition"

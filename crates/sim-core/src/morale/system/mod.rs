@@ -8,7 +8,7 @@
 //!   surrender check), friendly units, and terrain. Never reads an unseen enemy's position.
 //! - When no unit has a `MoraleSpec`, `enabled == false` and every entry point returns at once.
 
-use crate::{spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit};
+use crate::{spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit, world::WorldView};
 
 mod casualty;
 mod edge;
@@ -130,7 +130,7 @@ impl MoraleSystem {
 
     /// Runs the per-tick morale stage. Returns `true` if any unit fled off the map this tick
     /// (signalling the caller to rebuild `SpatialGrid` immediately).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // `units` is mutated here, so it cannot travel in a `WorldView`
     pub(crate) fn update(
         &mut self,
         units: &mut [Unit],
@@ -180,7 +180,17 @@ impl MoraleSystem {
                 }
                 continue;
             }
-            let inputs = self.gather(i, units, spatial, terrain, tick, moved, seen);
+            let inputs = self.gather(
+                i,
+                WorldView {
+                    units,
+                    spatial,
+                    terrain,
+                    tick,
+                },
+                moved,
+                seen,
+            );
             let shock = self.shock_test(i, units, &inputs, tick, seen.get(i), rng);
             any_fled |= self.apply(i, units, terrain, tick, &inputs, shock);
         }

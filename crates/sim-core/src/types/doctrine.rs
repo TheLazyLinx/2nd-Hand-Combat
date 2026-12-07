@@ -1,3 +1,13 @@
+//! Wire doctrine (ADR 0010): the flat resolved `Doctrine` the simulation reads, sparse
+//! `DoctrineOverrides` set on factions, groups, and units, per-field `DoctrineProvenance`, and the
+//! resolved unit and group doctrines returned by analysis. The policy enums and editor rules
+//! live in `doctrine_options.rs`; provenance and the resolved doctrines in
+//! `doctrine_provenance.rs`.
+//!
+//! Invariant: every field carries matching `serde` and `ts-rs` attributes; new fields default so
+//! older scenarios keep loading.
+
+use super::doctrine_options::*;
 use serde::{Deserialize, Serialize};
 
 fn default_deployment_inertia() -> f64 {
@@ -66,6 +76,11 @@ pub struct Doctrine {
     // separate from `fire_while_moving`, which governs shooting on the move.
     #[serde(default = "default_fire_while_rushing")]
     pub fire_while_rushing: bool,
+    // How long each shot is aimed, and how far a soldier may depart from it (ADR 0026 §3).
+    #[serde(default)]
+    pub fire_tempo: FireTempo,
+    #[serde(default)]
+    pub tempo_latitude: TempoLatitude,
 }
 
 impl Doctrine {
@@ -133,6 +148,12 @@ impl Doctrine {
         }
         if let Some(v) = overrides.fire_while_rushing {
             self.fire_while_rushing = v;
+        }
+        if let Some(v) = overrides.fire_tempo {
+            self.fire_tempo = v;
+        }
+        if let Some(v) = overrides.tempo_latitude {
+            self.tempo_latitude = v;
         }
     }
 }
@@ -206,6 +227,12 @@ pub struct DoctrineOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub fire_while_rushing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fire_tempo: Option<FireTempo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub tempo_latitude: Option<TempoLatitude>,
 }
 
 impl DoctrineOverrides {
@@ -232,6 +259,8 @@ impl DoctrineOverrides {
             deployment_inertia: Some(doctrine.deployment_inertia),
             fire_posture: Some(doctrine.fire_posture),
             fire_while_rushing: Some(doctrine.fire_while_rushing),
+            fire_tempo: Some(doctrine.fire_tempo),
+            tempo_latitude: Some(doctrine.tempo_latitude),
         }
     }
 
@@ -257,6 +286,8 @@ impl DoctrineOverrides {
             && self.deployment_inertia.is_none()
             && self.fire_posture.is_none()
             && self.fire_while_rushing.is_none()
+            && self.fire_tempo.is_none()
+            && self.tempo_latitude.is_none()
     }
 }
 
@@ -269,328 +300,5 @@ impl From<Doctrine> for DoctrineOverrides {
 impl From<&Doctrine> for DoctrineOverrides {
     fn from(doctrine: &Doctrine) -> Self {
         Self::from_doctrine(doctrine)
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(
-    feature = "ts-export",
-    derive(ts_rs::TS),
-    ts(tag = "kind", rename_all = "camelCase")
-)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum DoctrineSource {
-    GameDefault,
-    #[serde(rename_all = "camelCase")]
-    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
-    Faction {
-        faction_id: u32,
-        name: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
-    Group {
-        group_id: u32,
-        name: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
-    Unit {
-        unit_id: u32,
-    },
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct DoctrineProvenance {
-    pub engagement_distance: DoctrineSource,
-    pub fallback_hp: DoctrineSource,
-    pub position_preference: DoctrineSource,
-    pub route_preference: DoctrineSource,
-    pub grenades: DoctrineSource,
-    pub medical: DoctrineSource,
-    pub out_of_ammo_behavior: DoctrineSource,
-    pub fire_while_moving: DoctrineSource,
-    pub mission: DoctrineSource,
-    pub charge_distance: DoctrineSource,
-    pub bayonet: DoctrineSource,
-    pub max_shooters_per_target: DoctrineSource,
-    pub fire_at_suspected: DoctrineSource,
-    pub formation: DoctrineSource,
-    pub formation_spacing: DoctrineSource,
-    pub formation_over_cover: DoctrineSource,
-    pub fire_discipline: DoctrineSource,
-    pub initiative: DoctrineSource,
-    pub deployment_inertia: DoctrineSource,
-    pub fire_posture: DoctrineSource,
-    pub fire_while_rushing: DoctrineSource,
-}
-
-impl DoctrineProvenance {
-    pub fn game_default() -> Self {
-        Self {
-            engagement_distance: DoctrineSource::GameDefault,
-            fallback_hp: DoctrineSource::GameDefault,
-            position_preference: DoctrineSource::GameDefault,
-            route_preference: DoctrineSource::GameDefault,
-            grenades: DoctrineSource::GameDefault,
-            medical: DoctrineSource::GameDefault,
-            out_of_ammo_behavior: DoctrineSource::GameDefault,
-            fire_while_moving: DoctrineSource::GameDefault,
-            mission: DoctrineSource::GameDefault,
-            charge_distance: DoctrineSource::GameDefault,
-            bayonet: DoctrineSource::GameDefault,
-            max_shooters_per_target: DoctrineSource::GameDefault,
-            fire_at_suspected: DoctrineSource::GameDefault,
-            formation: DoctrineSource::GameDefault,
-            formation_spacing: DoctrineSource::GameDefault,
-            formation_over_cover: DoctrineSource::GameDefault,
-            fire_discipline: DoctrineSource::GameDefault,
-            initiative: DoctrineSource::GameDefault,
-            deployment_inertia: DoctrineSource::GameDefault,
-            fire_posture: DoctrineSource::GameDefault,
-            fire_while_rushing: DoctrineSource::GameDefault,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct ResolvedUnitDoctrine {
-    pub unit_id: u32,
-    pub effective: Doctrine,
-    pub provenance: DoctrineProvenance,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct ResolvedGroupDoctrine {
-    pub group_id: u32,
-    pub effective: Doctrine,
-    pub provenance: DoctrineProvenance,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum GrenadePolicy {
-    Never,
-    Clusters,
-    AnySafeTarget,
-    EmptyRifleOnly,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct GrenadeDoctrine {
-    pub policy: GrenadePolicy,
-    pub max_distance: f64,
-    pub min_enemies: u32,
-    pub safety_margin: f64,
-}
-impl Default for GrenadeDoctrine {
-    fn default() -> Self {
-        Self {
-            policy: GrenadePolicy::Clusters,
-            max_distance: 6.0,
-            min_enemies: 2,
-            safety_margin: 0.25,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum MedicalPolicy {
-    Never,
-    OutOfContact,
-    LowHealth,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct MedicalDoctrine {
-    pub policy: MedicalPolicy,
-    pub hp_threshold: f64,
-    pub safe_seconds: f64,
-    pub cooldown_seconds: f64,
-}
-impl Default for MedicalDoctrine {
-    fn default() -> Self {
-        Self {
-            policy: MedicalPolicy::OutOfContact,
-            hp_threshold: 50.0,
-            safe_seconds: 5.0,
-            cooldown_seconds: 10.0,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum OutOfAmmoBehavior {
-    #[default]
-    Withdraw,
-    ContinueDoctrine,
-}
-
-/// Unit mission (ADR 0014 §9): `patrol` keeps pre-v5 behaviour; `hold` stays within the unit's
-/// reposition radius of its placement.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum Mission {
-    #[default]
-    Patrol,
-    Hold,
-}
-
-/// When a soldier fixes its bayonet (ADR 0015).
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum BayonetPolicy {
-    Never,
-    #[default]
-    OnCharge,
-    Fixed,
-}
-
-/// Squad formation posture (ADR 0018).
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum Formation {
-    #[default]
-    Loose,
-    Line,
-    SkirmishLine,
-    Column,
-}
-
-/// Squad fire discipline (ADR 0018).
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum FireDiscipline {
-    #[default]
-    AtWill,
-    Volley,
-    /// Concealed: no aimed, beaten-zone, or grenade fire (heavy MGs included) until an observed
-    /// enemy has fired on the soldier (or on a gun's crew) within `fire_target_memory_seconds` or
-    /// closes within `aim::hold_fire::HOLD_FIRE_CLOSE_RANGE_M`.
-    HoldFire,
-}
-
-/// Posture a soldier takes when stopped to fight (ADR 0025). Pinned soldiers go prone and moving
-/// soldiers stand whatever the setting.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum FirePosture {
-    /// The lowest posture (prone, kneeling, standing) that still sees and can shoot the primary
-    /// known threat, and standing when no threat is known or one is inside charge distance.
-    #[default]
-    Auto,
-    Standing,
-    Kneeling,
-    Prone,
-}
-
-/// Squad tactical initiative (ADR 0018).
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum Initiative {
-    #[default]
-    High,
-    Low,
-}
-
-/// Curated data-driven doctrine preset exposed by `Catalog` (ADR 0018 §7).
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct DoctrinePreset {
-    pub id: String,
-    pub name: String,
-    pub description: String,
-    pub doctrine: DoctrineOverrides,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum PositionPreference {
-    Balanced,
-    Cover,
-    Concealment,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum RoutePreference {
-    Fastest,
-    Protected,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-pub struct Rule {
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct DoctrineRules {
-    // Metres. Decisions also cap it at the equipped weapon's range (validation warns above it).
-    pub engagement_distance: Rule,
-    pub grenade_max_distance: Rule,
-    pub grenade_min_enemies: Rule,
-    pub grenade_safety_margin: Rule,
-    pub medical_hp_threshold: Rule,
-    pub medical_safe_seconds: Rule,
-    pub medical_cooldown_seconds: Rule,
-    pub charge_distance: Rule,
-    pub max_shooters_per_target: Rule,
-    pub formation_spacing: Rule,
-    pub deployment_inertia: Rule,
-}
-
-#[cfg(test)]
-mod doctrine_serde_tests {
-    use super::*;
-    #[test]
-    fn absent_new_fields_receive_defaults_but_partial_groups_are_rejected() {
-        let legacy = r#"{"engagementDistance":8,"fallbackHp":30,"positionPreference":"balanced","routePreference":"fastest"}"#;
-        let d: Doctrine = serde_json::from_str(legacy).unwrap();
-        assert_eq!(d.grenades.policy, GrenadePolicy::Clusters);
-        assert_eq!(d.medical.policy, MedicalPolicy::OutOfContact);
-        assert_eq!(d.out_of_ammo_behavior, OutOfAmmoBehavior::Withdraw);
-        assert!(!d.fire_while_moving);
-        assert_eq!(d.mission, Mission::Patrol);
-        assert_eq!(d.charge_distance, 0.0);
-        assert_eq!(d.bayonet, BayonetPolicy::OnCharge);
-        assert_eq!(d.max_shooters_per_target, 0);
-        assert!(!d.fire_at_suspected);
-        assert_eq!(d.formation, Formation::Loose);
-        assert_eq!(d.formation_spacing, 0.0);
-        assert!(!d.formation_over_cover);
-        assert_eq!(d.fire_discipline, FireDiscipline::AtWill);
-        assert_eq!(d.initiative, Initiative::High);
-        assert_eq!(d.deployment_inertia, 1.0);
-        let partial = r#"{"engagementDistance":8,"fallbackHp":30,"positionPreference":"balanced","routePreference":"fastest","medical":{"policy":"never"}}"#;
-        assert!(serde_json::from_str::<Doctrine>(partial).is_err());
     }
 }

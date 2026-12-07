@@ -1,10 +1,12 @@
 //! Fire-and-manoeuvre plans for the *Château-Bois* report variants (`report1914`): a
 //! late-war-style section attack in which the base of fire and the two assault escouades swap
-//! roles on a timed bound, written as ordinary standing plans (scenario data only).
+//! roles, written as ordinary standing plans (scenario data only).
 //!
-//! Plans have at most four steps and no "when the other squad arrives" completion, so the swap is
-//! timed: fire steps last a fixed number of seconds and moves end on arrival. The approach to the
-//! hedgerows lies in dead ground behind the fold (crest x ≈ 188), so the first bound starts there.
+//! Two versions: `apply` swaps on a timed bound (fire steps last a fixed number of seconds and
+//! moves end on arrival); `apply_on_arrival` swaps when the other element reports it has arrived
+//! (`StepCompletion::OnGroupStepCompleted`, ADR 0024 §2a), word travelling with the report delay.
+//! The approach to the hedgerows lies in dead ground behind the fold (crest x ≈ 188), so the first
+//! bound starts there.
 
 use sim_core::*;
 
@@ -109,6 +111,31 @@ fn base_of_fire(mg: Point) -> OrderPlan {
     }
 }
 
+fn on_word(group_id: u32, step_index: u32) -> StepCompletion {
+    StepCompletion::OnGroupStepCompleted {
+        group_id,
+        step_index,
+    }
+}
+
+/// Assault escouade bounding on word from the base: to the hedgerow until the base reports it is
+/// on the crest (and firing), bound to the assault line, suppress the objective until the base
+/// reports its own forward bound done, then charge. Plan B / Plan C as in `assault`.
+fn assault_on_arrival(y: f64, objective: Point) -> OrderPlan {
+    let mut plan = assault(y, objective);
+    plan.steps[0].advance_when = on_word(BASE, 0);
+    plan.steps[2].advance_when = on_word(BASE, 2);
+    plan
+}
+
+/// Base of fire bounding on word from the 1re escouade: to the crest, suppress the MG 08 until
+/// the 1re escouade reports it is on the assault line, bound forward, then suppress the MG again.
+fn base_of_fire_on_arrival(mg: Point) -> OrderPlan {
+    let mut plan = base_of_fire(mg);
+    plan.steps[1].advance_when = on_word(ASSAULT_NORTH, 1);
+    plan
+}
+
 fn objective_center(s: &Scenario, id: u32) -> Point {
     let zone = s
         .objective_zones
@@ -121,9 +148,19 @@ fn objective_center(s: &Scenario, id: u32) -> Point {
     }
 }
 
-/// Replaces the three escouades' plans with the fire-and-manoeuvre plans; every escouade moves
-/// and fires in Skirmish Line at will. Squads copied afterwards keep their source's role.
+/// Replaces the three escouades' plans with the timed fire-and-manoeuvre plans; every escouade
+/// moves and fires in Skirmish Line at will. Squads copied afterwards keep their source's role.
 pub fn apply(s: &mut Scenario) {
+    set_plans(s, base_of_fire, assault);
+}
+
+/// As `apply`, but each bound waits for word that the other element has arrived. Copies made
+/// afterwards keep their source's role and wait on the original escouades.
+pub fn apply_on_arrival(s: &mut Scenario) {
+    set_plans(s, base_of_fire_on_arrival, assault_on_arrival);
+}
+
+fn set_plans(s: &mut Scenario, base: fn(Point) -> OrderPlan, assault: fn(f64, Point) -> OrderPlan) {
     let mg = s
         .emplaced_weapons
         .iter()
@@ -134,7 +171,7 @@ pub fn apply(s: &mut Scenario) {
     let farm = objective_center(s, 2);
     for g in &mut s.groups {
         g.standing_plan = match g.id {
-            BASE => Some(base_of_fire(mg)),
+            BASE => Some(base(mg)),
             ASSAULT_NORTH => Some(assault(80.5, chateau)),
             ASSAULT_SOUTH => Some(assault(176.5, farm)),
             _ => continue,

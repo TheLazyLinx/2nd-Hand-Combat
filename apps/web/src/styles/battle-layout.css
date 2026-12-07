@@ -1,0 +1,188 @@
+/* Top bar and the battle workspace: map frame, legend, hints, and action bar (Skirmish, Officer Mode, and Map Maker test battles). */
+.topbar {
+  height: 68px;
+  background: #303a30;
+  color: #efe9d9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4vw;
+}
+.topbar button {
+  color: inherit;
+}
+.back,
+.text-button {
+  background: none;
+  border: 0;
+  padding: 8px 0;
+}
+.back {
+  font-size: 12px;
+  font-weight: 700;
+}
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-size: 13px;
+}
+.brand span {
+  color: #d18a5f;
+}
+.top-status {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+.top-status i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #c87d4d;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+.workspace {
+  min-height: 100vh;
+}
+.battle-layout {
+  max-width: 1600px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 325px;
+  gap: 28px;
+  padding: 30px 4vw 50px;
+}
+.hidden {
+  display: none;
+}
+.field-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.field-heading h1 {
+  font-size: 38px;
+  line-height: 1.2;
+  margin-top: 4px;
+}
+.field-meta {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: #7d8172;
+}
+.field-meta span {
+  color: #c56d42;
+}
+.map-frame {
+  padding: 12px;
+  background: #424b3b;
+  box-shadow: 0 6px 18px #34402c20;
+}
+.map-top,
+.map-bottom {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #d2d3bf;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.map-top {
+  justify-content: space-between;
+  padding: 1px 2px 11px;
+}
+.lag-badge {
+  color: #f6d38b;
+  background: #6b3b24;
+  border: 1px solid #c56d42;
+  padding: 2px 7px;
+  border-radius: 2px;
+}
+.map-bottom {
+  padding: 11px 2px 1px;
+  flex-wrap: wrap;
+}
+.map-hint {
+  margin-left: auto;
+  color: #d8b58d;
+}
+.battlefield {
+  width: 100%;
+  aspect-ratio: 32 / 20;
+  background: #aaa27f;
+  overflow: hidden;
+}
+.battlefield canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dot,
+.square {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+}
+.dot {
+  border-radius: 50%;
+}
+.north {
+  background: #4d8685;
+}
+.south {
+  background: #bd6b4b;
+}
+.cover {
+  background: #7b8058;
+}
+.wall {
+  background: #555b4b;
+}
+.action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding: 22px 0;
+  border-bottom: 1px solid #cbcbbb;
+}
+.action-bar strong,
+.action-bar small {
+  display: block;
+}
+.action-bar strong {
+  font-size: 14px;
+}
+.action-bar small {
+  margin-top: 5px;
+  color: #7d8172;
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button,
+.options-card button,
+.loading button {
+  border: 1px solid #a5aa98;
+  background: transparent;
+  color: #364033;
+  padding: 12px 17px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.actions .primary {
+  background: #bd6b42;
+  color: white;
+  border-color: #bd6b42;
+  min-width: 145px;
+}
+.primary span {
+  margin-left: 16px;
+}

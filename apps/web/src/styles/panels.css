@@ -1,0 +1,257 @@
+/* Sidebar panels: faction rosters, the doctrine editor, contacts, results, and loading. */
+.sidebar {
+  background: #f5f2e8;
+  border: 1px solid #d8d8c8;
+  align-self: start;
+}
+.sidebar-head {
+  padding: 25px 22px 20px;
+  border-bottom: 1px solid #deded0;
+}
+.sidebar-head h2 {
+  font-size: 24px;
+  margin: 8px 0;
+}
+.sidebar-head p:last-child {
+  color: #858879;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.faction {
+  padding: 20px 22px;
+  border-bottom: 1px solid #deded0;
+}
+.faction-title,
+.faction-title > div {
+  display: flex;
+  align-items: center;
+}
+.faction-title strong {
+  font-size: 14px;
+}
+.faction-title small {
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: #999b8c;
+  margin-left: 8px;
+}
+.faction-title > span {
+  margin-left: auto;
+  font-size: 11px;
+  color: #878a7b;
+}
+.add {
+  width: 100%;
+  margin-top: 15px;
+  border: 1px dashed #bbbead;
+  padding: 10px;
+  background: transparent;
+  color: #66705e;
+  font-size: 17px;
+}
+.add span {
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 4px;
+}
+.roster-unit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  padding: 9px 5px;
+  margin-top: 9px;
+  border: 1px solid transparent;
+  background: #ebeade;
+  color: #394134;
+}
+.roster-unit.active {
+  border-color: #bd6b42;
+}
+.roster-unit strong {
+  font-size: 11px;
+}
+.roster-unit small {
+  font-size: 10px;
+  color: #828779;
+  margin-top: 3px;
+}
+.unit-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: #d4d9c6;
+  color: #62755a;
+  font-size: 18px;
+  flex: none;
+}
+.unit-hp {
+  margin-left: auto;
+  font-size: 9px;
+  white-space: nowrap;
+  color: #68705e;
+}
+.editor {
+  padding: 22px;
+  background: #ebece0;
+}
+.editor-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+}
+.editor h3 {
+  font-size: 19px;
+  margin: 5px 0 18px;
+}
+.editor label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  margin-top: 12px;
+}
+.editor input {
+  width: 100%;
+  accent-color: #b76540;
+  margin: 12px 0 2px;
+}
+.editor input[type='checkbox'] {
+  width: auto;
+  margin: 0;
+}
+.editor label.toggle {
+  align-items: center;
+  gap: 8px;
+}
+.terrain-controls input[type='number'] {
+  width: 64px;
+  padding: 6px;
+  border: 1px solid #b8bcaa;
+  background: #f5f2e8;
+  color: #30382d;
+}
+.range-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  color: #999d8e;
+  letter-spacing: 0.12em;
+}
+.editor-subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #6c7260;
+}
+.doctrine-field-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.doctrine-field-head label {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.source-tag {
+  font-size: 10px;
+  color: #5e6654;
+  background: #e9e6d7;
+  border: 1px solid #d1d2c2;
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+.inherit-btn {
+  border: 1px solid #a5aa98;
+  background: transparent;
+  color: #455240;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.inherit-btn:hover:not(:disabled) {
+  background: #e2e4d5;
+}
+.contacts-panel {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #d7d8ca;
+  font-size: 11px;
+}
+.contacts-empty {
+  margin: 4px 0 0;
+  color: #7c8270;
+}
+.contacts-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.contacts-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.contacts-list small {
+  color: #6c7260;
+}
+.contact-id {
+  font-weight: 600;
+}
+.delete {
+  border: 0;
+  background: none;
+  color: #aa563c;
+  padding: 18px 0 0;
+  font-size: 11px;
+  text-decoration: underline;
+}
+.error {
+  background: #f3dfd1;
+  color: #8b3d28;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 12px;
+}
+.result {
+  padding: 24px 0;
+}
+.result h2 {
+  font-size: 26px;
+  margin: 6px 0;
+}
+.result p:not(.eyebrow) {
+  font-size: 12px;
+  color: #777e6d;
+}
+.result-grid {
+  display: flex;
+  gap: 30px;
+  margin-top: 18px;
+}
+.result-grid strong,
+.result-grid span {
+  display: block;
+  font-size: 12px;
+}
+.result-grid span {
+  color: #777e6d;
+  margin-top: 5px;
+}
+.loading {
+  text-align: center;
+  padding: 100px 20px;
+}
+.loading h2 {
+  margin: 14px;
+}
+.loading button {
+  margin: 15px 5px;
+}

@@ -1,9 +1,41 @@
-//! Curated data-driven doctrine presets exposed in `Catalog.doctrine_presets` (ADR 0018 §7).
+//! The game-wide default doctrine and curated data-driven doctrine presets, exposed in
+//! `Catalog.default_doctrine` and `Catalog.doctrine_presets` (ADR 0018 §7).
 //!
 //! Applying a preset writes its `DoctrineOverrides` directly onto the target faction, group, or
 //! unit so portable scenarios stay self-contained even if presets evolve.
 
 use crate::types::*;
+
+/// The game-wide default doctrine every faction, group, and unit override starts from
+/// (`Catalog.default_doctrine`). Doctrine resolution reads it per unit, so it is built on its own
+/// rather than through `catalog()`, which also builds every scenario preset.
+pub(crate) fn default_doctrine() -> Doctrine {
+    Doctrine {
+        engagement_distance: 100.0,
+        fallback_hp: 50.0,
+        position_preference: PositionPreference::Balanced,
+        route_preference: RoutePreference::Fastest,
+        grenades: GrenadeDoctrine::default(),
+        medical: MedicalDoctrine::default(),
+        out_of_ammo_behavior: OutOfAmmoBehavior::default(),
+        fire_while_moving: false,
+        mission: Mission::Patrol,
+        charge_distance: 0.0,
+        bayonet: BayonetPolicy::OnCharge,
+        max_shooters_per_target: 0,
+        fire_at_suspected: false,
+        formation: Formation::Loose,
+        formation_spacing: 0.0,
+        formation_over_cover: false,
+        fire_discipline: FireDiscipline::AtWill,
+        initiative: Initiative::High,
+        deployment_inertia: 1.0,
+        fire_posture: FirePosture::Auto,
+        fire_while_rushing: true,
+        fire_tempo: FireTempo::Aimed,
+        tempo_latitude: TempoLatitude::Limited,
+    }
+}
 
 pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
     vec![
@@ -21,6 +53,8 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 charge_distance: Some(70.0),
                 bayonet: Some(BayonetPolicy::OnCharge),
                 max_shooters_per_target: Some(3),
+                fire_tempo: Some(FireTempo::Aimed),
+                tempo_latitude: Some(TempoLatitude::Strict),
                 ..Default::default()
             },
         },
@@ -54,6 +88,8 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 position_preference: Some(PositionPreference::Cover),
                 charge_distance: Some(0.0),
                 max_shooters_per_target: Some(3),
+                fire_tempo: Some(FireTempo::Aimed),
+                tempo_latitude: Some(TempoLatitude::Limited),
                 ..Default::default()
             },
         },
@@ -82,6 +118,8 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 initiative: Some(Initiative::High),
                 position_preference: Some(PositionPreference::Cover),
                 route_preference: Some(RoutePreference::Protected),
+                fire_tempo: Some(FireTempo::Aimed),
+                tempo_latitude: Some(TempoLatitude::Free),
                 ..Default::default()
             },
         },

@@ -101,7 +101,7 @@ fn first_break_scenario_for_viewers() -> Scenario {
 
 #[test]
 fn compact_morale_byte_encodes_state_and_prone_bit() {
-    use crate::compact_snapshot::{encode_morale, COMPACT_MORALE_PRONE};
+    use crate::compact_layout::{encode_morale, COMPACT_MORALE_PRONE};
     assert_eq!(encode_morale(None, false), 0);
     assert_eq!(encode_morale(Some(MoraleStateKind::Steady), false), 1);
     assert_eq!(
@@ -112,7 +112,7 @@ fn compact_morale_byte_encodes_state_and_prone_bit() {
     battle.step();
     let mut buf = Vec::new();
     battle.write_compact_units(&mut buf);
-    let stride = crate::compact_snapshot::COMPACT_UNIT_BYTES;
+    let stride = crate::compact_layout::COMPACT_UNIT_BYTES;
     assert_eq!(
         buf.len(),
         stride * battle.unit_count(),

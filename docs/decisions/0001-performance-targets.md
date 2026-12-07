@@ -34,6 +34,11 @@ Because native release builds are roughly 2× faster than WASM in the browser, u
 - p99 step: **≤ 10 ms**
 - Worst step: **≤ 20 ms**
 
+Accepted exceptions (`evaluate_budget` in `crates/sim-bench/src/bench/mod.rs`):
+
+- `1914-fr48-vs-de32`: worst step ≤ 40 ms and no step over 50 ms (ADR 0016 §7, accepted 29 Nov 2026).
+- `1914-vaux-loose` (*Vaux-sur-Semois* under the Loose Skirmish variant): worst step ≤ 50 ms and no step over 50 ms (Sprint G PERF-1, accepted 6 Dec 2026). One wide investigation search costs about 30 ms at 1914 scale, so a tick that runs one cannot meet the 20 ms proxy. Investigation searches are capped at one per tick.
+
 ### Larger unit counts
 
 Targets for 100, 1,000, and 5,000 units ([SCALE.md](../../SCALE.md)) will be established after Phase 6 measurements once unit caps are decoupled from Skirmish mode limits.

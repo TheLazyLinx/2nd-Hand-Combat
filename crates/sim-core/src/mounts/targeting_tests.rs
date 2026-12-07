@@ -3,7 +3,11 @@
 //! `FireDiscipline::HoldFire` it stays silent until fired upon.
 
 use super::super::tests::{crew_unit, mg_scenario};
-use crate::{types::*, Battle};
+use crate::{
+    aim::timing::{AimKey, AimState},
+    types::*,
+    Battle,
+};
 
 const GUNNER: u32 = 1;
 const NEAR_PASSIVE: u32 = 10;
@@ -97,10 +101,21 @@ fn first_burst(
         initial_faction: Some(0),
         ammo_rounds: 500,
         assigned_group: Some(1),
+        ranged_in: None,
     }];
     let mut sc = mg_scenario(map, 11, units, groups, mounts, None);
     sc.factions[1].doctrine.mission = Some(Mission::Hold);
     let mut battle = Battle::new(sc).expect("mg scenario starts");
+    // The rifleman has his sights on the gunner before the opening: without it, the gun cuts him
+    // down before he has lined up his first shot (ADR 0026 §1), and the priority goes untested.
+    for u in battle.units_mut_for_test() {
+        if far_rifleman_engages && u.placement.id == FAR_RIFLEMAN {
+            u.combat.aim = AimState {
+                target: Some(AimKey::Unit(GUNNER)),
+                ..AimState::default()
+            };
+        }
+    }
 
     let unit = |battle: &Battle, id: u32| {
         battle
@@ -176,4 +191,99 @@ fn mg_under_hold_fire_lets_a_harmless_enemy_pass_and_answers_the_rifleman_firing
     let (answered, _) = first_burst(true, false, FireDiscipline::HoldFire)
         .expect("fired upon, the held gun opens fire");
     assert_eq!(answered, Some(FAR_RIFLEMAN));
+}
+
+/// Rounds a St-Étienne fires in 10 s on an ordered beaten zone 80 m ahead, with its crew forced
+/// prone behind a parapet `parapet_m` high 1.5 m in front of the gun. The only enemy is screened
+/// by a tall wall, so nothing but the parapet stands between the gun and its zone.
+fn rounds_over_parapet(parapet_m: f64) -> u32 {
+    let mut map = ArenaMap::flat(200, 60);
+    for (x, y, height, height_metres) in [(22, 25, 11, parapet_m), (150, 0, 60, 4.0)] {
+        map.obstacles.push(Obstacle {
+            x,
+            y,
+            width: 1,
+            height,
+            height_metres,
+        });
+    }
+    let units = vec![
+        crew_unit(
+            1,
+            0,
+            "fr-mg-crew-1914",
+            Point { x: 20.5, y: 30.5 },
+            Some(1),
+            vec![],
+        ),
+        crew_unit(
+            2,
+            0,
+            "fr-mg-crew-1914",
+            Point { x: 19.6, y: 31.3 },
+            Some(1),
+            vec![],
+        ),
+        crew_unit(
+            10,
+            1,
+            "de-officer-1914",
+            Point { x: 180.5, y: 30.5 },
+            None,
+            vec![],
+        ),
+    ];
+    let groups = vec![GroupDefinition {
+        id: 1,
+        name: "St-Étienne section".into(),
+        faction: 0,
+        parent: None,
+        leader: Some(1),
+        doctrine: DoctrineOverrides {
+            mission: Some(Mission::Hold),
+            fire_posture: Some(FirePosture::Prone),
+            ..Default::default()
+        },
+        standing_plan: Some(OrderPlan {
+            steps: vec![OrderStep {
+                payload: OrderPayload::FireOnBeatenZone {
+                    center: Point { x: 100.5, y: 30.5 },
+                    radius: 8.0,
+                },
+                advance_when: StepCompletion::Immediate,
+            }],
+            contingencies: vec![],
+        }),
+    }];
+    let mounts = vec![EmplacedWeaponPlacement {
+        id: 1,
+        definition_id: "st-etienne-1907".into(),
+        position: Point { x: 20.5, y: 30.5 },
+        facing_rad: 0.0,
+        initial_state: MountStateKind::Emplaced,
+        initial_faction: Some(0),
+        ammo_rounds: 500,
+        assigned_group: Some(1),
+        ranged_in: None,
+    }];
+    let mut sc = mg_scenario(map, 5, units, groups, mounts, None);
+    sc.factions[1].doctrine.mission = Some(Mission::Hold);
+    let mut battle = Battle::new(sc).expect("st-etienne scenario starts");
+    for _ in 0..200 {
+        battle.step();
+    }
+    battle.mounts_for_test()[0].shots_fired
+}
+
+#[test]
+fn emplaced_gun_fires_from_its_own_muzzle_over_a_parapet_that_hides_its_prone_crew() {
+    // The St-Étienne's muzzle stands 0.70 m high; its prone gunner's own would be 0.30 m. A
+    // 0.6 m parapet must not obstruct the gun, while a 1.0 m one, above the muzzle, must.
+    let over_low = rounds_over_parapet(0.6);
+    let over_high = rounds_over_parapet(1.0);
+    assert!(
+        over_low > 0,
+        "gun must fire over a parapet below its muzzle"
+    );
+    assert_eq!(over_high, 0, "a parapet above the muzzle obstructs the gun");
 }

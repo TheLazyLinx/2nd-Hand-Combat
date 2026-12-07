@@ -1,7 +1,9 @@
 //! Officer Mode v1/v2 & standing-plan command system: physical commander movement, experience-
 //! scaled command capacity, stacked multi-step order queues, perceived-state Plan B/C
 //! contingencies, active disobedience compliance logging, delayed Commander POV reports, and
-//! automatic 2IC handover (ADR 0021 Part B, ADR 0024).
+//! automatic 2IC handover (ADR 0021 Part B, ADR 0024). Plans can wait on another squad's
+//! completed step, learnt with the report delay (`coordination.rs`, checked in
+//! `coordination_checks.rs`; ADR 0024 §2a).
 //!
 //! Invariants:
 //! - When `scenario.officer_mode` is `None` AND no group defines `standing_plan`, `OrderSystem`
@@ -13,17 +15,31 @@
 
 pub(crate) mod compliance;
 mod contingency;
+mod coordination;
+mod coordination_checks;
 mod directive;
 mod dispatch;
 mod experience;
+#[cfg(feature = "ts-export")]
+pub(crate) use experience::{
+    CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS,
+    ENGINE_MAX_PLAN_STEPS,
+};
 mod hierarchy;
 mod intel;
 mod pinned;
+mod plans;
 mod queue;
 mod transport;
 pub(crate) mod validation;
 mod view;
 
+#[cfg(test)]
+mod check_tests;
+#[cfg(test)]
+mod coordination_tests;
+#[cfg(test)]
+mod coordination_validation_tests;
 #[cfg(test)]
 mod route_tests;
 #[cfg(test)]
@@ -35,11 +51,12 @@ pub(crate) use directive::{propose as propose_order_decision, OrderDirective};
 pub(crate) use hierarchy::validate_officer_mode;
 pub(crate) use intel::CommanderIntel;
 pub(crate) use pinned::lifts_pin as order_lifts_pin;
+pub(crate) use queue::OrderSubjects;
 pub(crate) use validation::validate_standing_plans;
 
 use crate::{
-    definitions::STEP, formations::FormationSystem, mounts::MountSystem,
-    objectives::ObjectiveSystem, perception::Sighting, terrain::Terrain, types::*, unit::Unit,
+    definitions::STEP, objectives::ObjectiveSystem, perception::Sighting, terrain::Terrain,
+    types::*, unit::Unit,
 };
 use compliance::EventLog;
 use queue::GroupPlanRuntime;
@@ -192,6 +209,10 @@ impl OrderSystem {
         self.events.contingencies()
     }
 
+    pub(crate) fn recent_step_reports(&self) -> &[StepReport] {
+        self.events.step_reports()
+    }
+
     pub(crate) fn active_direct_groups(&self, scenario: &Scenario) -> u32 {
         let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) else {
             return 0;
@@ -260,12 +281,12 @@ impl OrderSystem {
         false
     }
 
-    /// Validates and enqueues a live order at the current tick boundary (ADR 0021 §10, ADR 0024).
-    pub(crate) fn queue_order(
-        &mut self,
-        input: OrderInput,
+    /// Checks a live order exactly as `queue_order` would, without queuing it, and returns the
+    /// issuing commander's unit ID. The browser shows this result while a plan is drafted.
+    pub(crate) fn check_order(
+        &self,
+        input: &OrderInput,
         scenario: &Scenario,
-        tick: u32,
     ) -> Result<u32, String> {
         let Some(cfg) = &self.config else {
             return Err("Live orders require Officer Mode.".into());
@@ -274,11 +295,23 @@ impl OrderSystem {
             return Err("No combat-effective commander remains to issue orders.".into());
         };
         validation::validate_order_input(
-            &input,
+            input,
             scenario,
             cfg.player_faction,
             self.commander_experience,
+            &|g| self.plan_steps_of(g),
         )?;
+        Ok(issuer_unit_id)
+    }
+
+    /// Validates and enqueues a live order at the current tick boundary (ADR 0021 §10, ADR 0024).
+    pub(crate) fn queue_order(
+        &mut self,
+        input: OrderInput,
+        scenario: &Scenario,
+        tick: u32,
+    ) -> Result<u32, String> {
+        let issuer_unit_id = self.check_order(&input, scenario)?;
         let seq = self.next_seq;
         self.next_seq = self.next_seq.saturating_add(1);
         let payload = input
@@ -335,51 +368,46 @@ impl OrderSystem {
     }
 
     /// Runs once per simulation tick before formations & decisions.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn step_pre_decisions(
         &mut self,
         scenario: &Scenario,
-        units: &mut [Unit],
         terrain: Terrain<'_>,
         pre_observations: &[Vec<Sighting>],
-        formations: &mut FormationSystem,
-        mounts: &mut MountSystem,
         objectives: &ObjectiveSystem,
-        tick: u32,
+        subj: &mut OrderSubjects<'_>,
     ) {
+        let tick = subj.tick;
         if !self.has_any_orders() {
             return;
         }
         if !self.pending_standing_plans.is_empty() {
             let standing = std::mem::take(&mut self.pending_standing_plans);
             for (gid, plan) in standing {
-                self.install_group_plan(scenario, units, formations, mounts, gid, plan, tick);
+                self.install_group_plan(scenario, subj, gid, plan);
             }
         }
         if let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) {
-            self.check_handover(scenario, units, player_faction, tick);
-            self.dispatch_queued(scenario, units, terrain, tick);
-            self.deliver_due(scenario, units, formations, mounts, player_faction, tick);
+            self.check_handover(scenario, subj.units, player_faction, tick);
+            self.dispatch_queued(scenario, subj.units, terrain, tick);
+            self.deliver_due(scenario, subj, player_faction);
         }
-        self.step_group_plans(
-            scenario, units, terrain, formations, mounts, objectives, tick,
-        );
-        self.wake_finished_hesitations(units, tick);
-        self.settle_pinned_verdicts(scenario, units, terrain, pre_observations);
+        self.step_group_plans(scenario, subj, terrain, objectives);
+        self.wake_finished_hesitations(subj.units, tick);
+        self.settle_pinned_verdicts(scenario, subj.units, terrain, pre_observations);
         if self.enabled() {
-            self.update_commander_follow(scenario, units, terrain, formations);
-            let cmd_idx = self.active_commander_idx(units);
+            self.update_commander_follow(scenario, subj.units, terrain, subj.formations);
+            let cmd_idx = self.active_commander_idx(subj.units);
             if let Some(cidx) = cmd_idx {
                 objectives.record_commander_sight(
-                    &units[cidx],
+                    &subj.units[cidx],
                     terrain,
-                    units,
+                    subj.units,
                     pre_observations.get(cidx),
                     &mut self.intel,
                 );
             }
             self.intel
-                .step(scenario, units, cmd_idx, objectives, terrain, tick);
+                .step(scenario, subj.units, cmd_idx, objectives, terrain, tick);
         }
     }
 

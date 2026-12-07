@@ -1,11 +1,12 @@
 //! Consumable item tuning, catalog properties, and grenade blast execution.
 
 use crate::{
+    aim::FireContext,
     ballistics,
     definitions::{REVEAL_TICKS, STEP, TUNING},
     dispersion,
     inventory::ItemId,
-    morale::{self, events::SuppressionPads},
+    morale,
     spatial::SpatialGrid,
     terrain::Terrain,
     types::*,
@@ -125,22 +126,19 @@ pub(crate) fn select_grenade_target(
 
 /// Executes a thrown grenade: consumes the item, applies cooldown & reveal, samples dispersed
 /// landing, accumulates blast damage and suppression, and records a `Blast` impact event.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_grenade(
-    units: &mut [Unit],
+    ctx: &mut FireContext<'_>,
     shooter_idx: usize,
     item: ItemId,
     target_idx: usize,
     moving_multiplier: f64,
-    spatial: &SpatialGrid,
-    terrain: Terrain<'_>,
-    rng: &mut u64,
-    tick: u32,
-    pads: SuppressionPads,
-    suppression_scratch: &mut Vec<(usize, f64)>,
-    hits: &mut Vec<crate::wounds::IncomingHit>,
-    impacts: &mut Vec<ImpactEvent>,
 ) {
+    let units = &mut *ctx.units;
+    let (spatial, terrain, tick, pads) = (ctx.spatial, ctx.terrain, ctx.tick, ctx.pads);
+    let rng = &mut *ctx.rng;
+    let suppression_scratch = &mut *ctx.suppression_scratch;
+    let hits = &mut *ctx.hits;
+    let impacts = &mut *ctx.impacts;
     let aim_pos = units[target_idx].nav.position;
     let shooter_pos = units[shooter_idx].nav.position;
     let shooter_id = units[shooter_idx].placement.id;

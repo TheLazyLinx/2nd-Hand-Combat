@@ -181,6 +181,7 @@ fn build_scenario(profile: MgProfile, seed: u32) -> Scenario {
         initial_faction: Some(0),
         ammo_rounds: 1000,
         assigned_group: Some(1),
+        ranged_in: None,
     }];
 
     Scenario {
@@ -243,8 +244,15 @@ fn run_one(profile: MgProfile, seed: u32) -> RunStats {
         let count = compact_buf.len() / COMPACT_UNIT_BYTES;
         for i in 0..count {
             let rec = &compact_buf[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES];
-            let faction = u32::from_le_bytes(rec[28..32].try_into().unwrap());
-            if faction == 1 && (rec[71] & 0x07) == 3 {
+            let faction = u32::from_le_bytes(
+                rec[COMPACT_OFFSET_FACTION..COMPACT_OFFSET_FACTION + 4]
+                    .try_into()
+                    .unwrap(),
+            );
+            if faction == 1
+                && rec[COMPACT_OFFSET_MORALE] & COMPACT_MORALE_STATE_MASK
+                    == encode_morale(Some(MoraleStateKind::Pinned), false)
+            {
                 stats.attacker_pinned_seconds += STEP_SECONDS;
             }
         }
