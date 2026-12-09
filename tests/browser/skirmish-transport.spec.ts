@@ -121,8 +121,10 @@ test('behind-real-time indicator surfaces Worker lag and clears when caught up o
   page,
 }) => {
   await openSkirmish(page);
+  // Place opposing soldiers at opposite corners of the 128 x 80 m map so the battle stays running
+  // past the Pause click on slower CI runners (at 31 m the duel can end in ~1.4 s of battle time).
   await place(page, 0, 2.5, 2.5);
-  await place(page, 1, 29.5, 17.5);
+  await place(page, 1, 125.5, 77.5);
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
   await expect(page.getByTestId('behind-realtime')).toHaveCount(0);
