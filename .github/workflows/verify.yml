@@ -19,7 +19,9 @@ jobs:
   verify:
     name: Build, lint, test, and browser verification
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Cold runs (no Rust build cache) take ~18–26 min depending on runner speed; 25 min cancelled
+    # the Sprint G merge run (47825546288, 7 December 2026) and skipped Deploy Pages.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
