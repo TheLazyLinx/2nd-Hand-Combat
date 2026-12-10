@@ -909,16 +909,23 @@ Done on `fix/fix-plan-3` (10 December 2026), not yet merged. Where the build dif
 
 ### PR 2 — Single-source `Doctrine` (fingerprints unchanged)
 
-- [ ] **Rust macro:** one declarative macro in `sim-core` generates `Doctrine::apply_overrides`, `apply_with_provenance`, and `DoctrineProvenance::game_default`. It unpacks `DoctrineOverrides` with no `..`, so a missed field fails to compile (C2).
-- [ ] **Resolvers:** `resolve_group_doctrine` and `resolve_unit_doctrine` share one private helper taking a faction and an optional group. Each keeps its current faction source and missing-group behavior (C1).
-- [ ] **Depth constant:** export `ENGINE_MAX_GROUP_DEPTH` with the other generated constants and remove `MAX_GROUP_WALK` from `doctrine.ts`.
-- [ ] **`FIELDS` table:**
-  - Keep the ordered tuple array in `doctrine-overrides.ts` and its current validation order.
-  - Add a compile-time check that it covers every key of `DoctrineOverrides` (`as const` plus an `Exclude<…>` that must be `never`).
-  - `doctrine.ts` loops over it instead of mirroring all 23 assignments (C2, N4).
-- [ ] **Parity test:** a browser test compares `resolveUnitDoctrineLocal` and `resolveGroupDoctrineLocal` with the Worker's analysis on a nested-group fixture, including one override at each level (N4).
+Done on `refactor/single-source-doctrine` (10 December 2026), stacked on `fix/fix-plan-3`; not yet merged.
 
-### PR 3 — One live snapshot format (needs decision 2; ADR 0007 checkpoint 4)
+- [x] **Rust macro:**
+  - `with_doctrine_fields!` in `types/doctrine.rs` holds the one field list. It generates `Doctrine::apply_overrides`, `groups::inherit::apply_with_provenance`, and `DoctrineProvenance::game_default`, and also `DoctrineOverrides::from_doctrine` and `is_empty`, which repeated the list as well.
+  - Each generated function destructures or builds its struct without `..`. Removing one field from the list gives 6 compile errors (checked) (C2).
+- [x] **Resolvers:** `resolve_group_doctrine` and `resolve_unit_doctrine` share the private `resolve_inherited(s, faction_id, group_id)`. A group still takes its own faction and an unknown group still gets the game default; a unit still takes its own faction and an unknown group still contributes nothing (C1).
+- [x] **Depth constant:** `gen:types` emits `GROUP_LIMITS.maxDepth` from `ENGINE_MAX_GROUP_DEPTH`, and `doctrine.ts` uses it in place of `MAX_GROUP_WALK`.
+- [x] **`FIELDS` table:**
+  - Now the exported `DOCTRINE_FIELDS` in `doctrine-overrides.ts`, with the same rows in the same order.
+  - It is passed through an identity function whose parameter type demands `{ missingRows: … }` when a `DoctrineOverrides` key has no row, so the type error names the missing key (checked).
+  - `doctrine.ts` builds `defaultProvenance` and applies overrides by looping over it, cloning only the object-shaped fields (C2, N4).
+- [x] **Parity test:**
+  - `tests/browser/doctrine-parity.spec.ts` runs in Node against the generated WASM. `analyze_scenario_json` is the call the Worker makes for `analyze`.
+  - The fixture is Bois-le-Comte with a third group level and an override at each level (faction, three nested groups, one soldier). The test compares every unit's and group's local resolution with Rust's, effective doctrine and provenance alike.
+  - Checked by mutation: skipping soldier overrides in the local resolver fails it (N4).
+
+### PR 3 — One live snapshot format (decision 2 approved 10 December 2026; ADR 0007 checkpoint 4)
 
 Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply fields move into the inspection reply, so the UI still knows an enemy's supply is withheld rather than pending.
 
@@ -937,33 +944,34 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
   - Write byte-length assertions in terms of `COMPACT_UNIT_BYTES`.
 - [ ] **Docs:** update the layout note in `compact_layout.rs`, and the `sim-wasm` paragraph in `ARCHITECTURE.md` ("small-battle snapshots", "`>= 32` units", "`72` bytes/unit").
 
-### PR 4 — Retire legacy pre-1.0 code (needs decision 3; ADR 0007 checkpoints 3 and 4)
+### PR 4 — Retire legacy pre-1.0 code (decision 3 approved 10 December 2026; ADR 0007 checkpoints 3 and 4)
 
 - [ ] **4a — One infantry firing model:**
   - Give `INFANTRY_SPEC` an `AimSkill`.
   - Refresh `fingerprints.json` with before/after `report:doctrine` summaries.
   - Then remove `Option` gates and `TacticsSpec` toggles that only kept the old model's outcomes. Each removal is listed in the PR.
 - [ ] **4b — Schema floor:**
-  - Drop in-memory migration below the chosen floor in `scenario-document.ts`.
+  - The floor is v8, the current schema. Before beta, older saves need not open (owner, 10 December 2026).
+  - Drop all in-memory migration below v8 in `scenario-document.ts`.
   - Delete `library-legacy-v1-v3.spec.ts` and `library-legacy-v4-v6.spec.ts`, and the v6 and v7 migration tests in `schema-v7.spec.ts` and `schema-v8.spec.ts`. Keep their other tests (C5).
   - Update the five files that build pre-v8 documents to v8.
   - Opening an older save or file shows a clear "unsupported scenario version" error, with a browser test.
 
-### PR 5 — CI speed (needs decision 4; ADR 0006 amendment)
+### PR 5 — CI speed (decisions 4 and 5 approved 10 December 2026; ADR 0006 amendment)
 
 - [ ] **Re-check N2** with `npm run bench:rust:check` on a quiet machine. Record the result here.
   - 10 December 2026, inside the PR 1 `npm run verify`: `1914-vaux-loose` mean 7.83 ms, p99 35.83 ms, worst 48.85 ms, 0 steps over 50 ms, so within its 50 ms exception. That suggests the earlier 83 ms run was machine load, but the margin is small.
 - [ ] **Benchmark gate (N1):** take `bench:rust` out of the blocking `npm run verify`. Run `bench:rust:check` in its own job that runs on a schedule or doesn't block.
 - [ ] **Parallel jobs:** split `verify.yml` into Rust (fmt, clippy, tests, deny), web (lint, boundaries, privacy, build, check), and Playwright.
 - [ ] **Playwright shards:** spread Playwright across separate jobs (`--shard`), each running one worker on its own runner. This avoids the graphics contention that ruled out `workers: 2`.
-- [ ] **Build cache (optional):** a Rust build cache, pinned by commit SHA like the other actions. Treat it as a dependency approval.
-- [ ] **Stress checks (optional):** move the wall-clock `@stress` checks off the Pages deploy gate.
+- [ ] **Build cache:** a Rust build cache, pinned by commit SHA like the other actions. Approved as a dependency (decision 4).
+- [ ] **Stress checks:** move the wall-clock `@stress` checks off the Pages deploy gate (decision 4).
 
-### Optional follow-ups
+### Follow-ups (approved 10 December 2026, decision 6)
 
 - [ ] Group `Battle`'s scratch buffers, routing cursors, and search budgets into one `BattleScratch` struct.
 - [ ] Prune finished study harnesses in `crates/sim-bench`, keeping `report1914_variants` (C7).
-- [ ] Merge duplicated Rust test builders only when touching those files: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common` (C6).
+- [ ] Merge duplicated Rust test builders: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common`, since integration tests can't see `cfg(test)` items (C6).
 
 ### Out of scope on purpose
 
@@ -974,9 +982,11 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
 ### Open decisions (remediation)
 
 1. ~~Should visible enemies keep showing exact HP, a coarse band, or nothing (PR 1)?~~ Resolved 10 December 2026: an "Exact enemy health" option, on by default; off shows nothing.
-2. Approve the PR 3 test edits: port 11 browser specs and drop the JSON half of the high-ID transport test?
-3. Approve PR 4a's fingerprint refresh, and PR 4b's schema floor (v7 or v8) and test deletions? 4b means players' older saves stop opening.
-4. Amend ADR 0006 to take `bench:rust` and, optionally, `@stress` off the blocking gate? Add a pinned Rust build-cache action?
+2. ~~Approve the PR 3 test edits?~~ Approved 10 December 2026: port the 11 browser specs, and drop the JSON halves of the transport and impact-events tests.
+3. ~~Approve PR 4a's fingerprint refresh, and PR 4b's schema floor and test deletions?~~ Approved 10 December 2026: 4a's refresh, a v8 floor (older saves need not open before beta), and the listed test deletions.
+4. ~~Amend ADR 0006 for the benchmark and stress gates, and add a build cache?~~ Approved 10 December 2026: amend ADR 0006 to take `bench:rust` off the blocking gate and `@stress` off the Pages deploy gate, and add a pinned Rust build-cache action.
+5. ~~Split `verify.yml` into parallel jobs and shard Playwright?~~ Approved 10 December 2026.
+6. ~~Do the follow-ups?~~ Approved 10 December 2026: `BattleScratch`, pruning finished study harnesses, and merging duplicated test builders.
 
 ---
 

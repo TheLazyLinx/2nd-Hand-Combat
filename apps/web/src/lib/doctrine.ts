@@ -17,13 +17,13 @@ import type {
   ScenarioAnalysis,
   UnitPlacement,
 } from './types';
+import { DOCTRINE_FIELDS, type FieldShape } from './doctrine-overrides';
+import { GROUP_LIMITS } from '../generated/sim-types';
 
 export interface ResolvedDoctrineView {
   effective: Doctrine;
   provenance: DoctrineProvenance;
 }
-
-const MAX_GROUP_WALK = 8;
 
 export function formatDoctrineSource(source: DoctrineSource): string {
   switch (source.kind) {
@@ -40,31 +40,18 @@ export function formatDoctrineSource(source: DoctrineSource): string {
 
 export function defaultProvenance(): DoctrineProvenance {
   const src: DoctrineSource = { kind: 'gameDefault' };
-  return {
-    engagementDistance: src,
-    fallbackHp: src,
-    positionPreference: src,
-    routePreference: src,
-    grenades: src,
-    medical: src,
-    outOfAmmoBehavior: src,
-    fireWhileMoving: src,
-    mission: src,
-    chargeDistance: src,
-    bayonet: src,
-    maxShootersPerTarget: src,
-    fireAtSuspected: src,
-    formation: src,
-    formationSpacing: src,
-    formationOverCover: src,
-    fireDiscipline: src,
-    firePosture: src,
-    fireWhileRushing: src,
-    initiative: src,
-    deploymentInertia: src,
-    fireTempo: src,
-    tempoLatitude: src,
-  };
+  // `DOCTRINE_FIELDS` covers every doctrine key, and Rust keeps provenance keys equal to them.
+  return Object.fromEntries(DOCTRINE_FIELDS.map(([field]) => [field, src])) as DoctrineProvenance;
+}
+
+function setField<K extends keyof DoctrineOverrides>(
+  effective: Doctrine,
+  overrides: DoctrineOverrides,
+  field: K,
+  shape: FieldShape,
+) {
+  const value = overrides[field] as Doctrine[K];
+  effective[field] = shape === 'object' ? structuredClone(value) : value;
 }
 
 function applyOverrides(
@@ -74,97 +61,10 @@ function applyOverrides(
   source: DoctrineSource,
 ) {
   if (!overrides) return;
-  if (overrides.engagementDistance !== undefined) {
-    effective.engagementDistance = overrides.engagementDistance;
-    provenance.engagementDistance = source;
-  }
-  if (overrides.fallbackHp !== undefined) {
-    effective.fallbackHp = overrides.fallbackHp;
-    provenance.fallbackHp = source;
-  }
-  if (overrides.positionPreference !== undefined) {
-    effective.positionPreference = overrides.positionPreference;
-    provenance.positionPreference = source;
-  }
-  if (overrides.routePreference !== undefined) {
-    effective.routePreference = overrides.routePreference;
-    provenance.routePreference = source;
-  }
-  if (overrides.grenades !== undefined) {
-    effective.grenades = structuredClone(overrides.grenades);
-    provenance.grenades = source;
-  }
-  if (overrides.medical !== undefined) {
-    effective.medical = structuredClone(overrides.medical);
-    provenance.medical = source;
-  }
-  if (overrides.outOfAmmoBehavior !== undefined) {
-    effective.outOfAmmoBehavior = overrides.outOfAmmoBehavior;
-    provenance.outOfAmmoBehavior = source;
-  }
-  if (overrides.fireWhileMoving !== undefined) {
-    effective.fireWhileMoving = overrides.fireWhileMoving;
-    provenance.fireWhileMoving = source;
-  }
-  if (overrides.mission !== undefined) {
-    effective.mission = overrides.mission;
-    provenance.mission = source;
-  }
-  if (overrides.chargeDistance !== undefined) {
-    effective.chargeDistance = overrides.chargeDistance;
-    provenance.chargeDistance = source;
-  }
-  if (overrides.bayonet !== undefined) {
-    effective.bayonet = overrides.bayonet;
-    provenance.bayonet = source;
-  }
-  if (overrides.maxShootersPerTarget !== undefined) {
-    effective.maxShootersPerTarget = overrides.maxShootersPerTarget;
-    provenance.maxShootersPerTarget = source;
-  }
-  if (overrides.fireAtSuspected !== undefined) {
-    effective.fireAtSuspected = overrides.fireAtSuspected;
-    provenance.fireAtSuspected = source;
-  }
-  if (overrides.formation !== undefined) {
-    effective.formation = overrides.formation;
-    provenance.formation = source;
-  }
-  if (overrides.formationSpacing !== undefined) {
-    effective.formationSpacing = overrides.formationSpacing;
-    provenance.formationSpacing = source;
-  }
-  if (overrides.formationOverCover !== undefined) {
-    effective.formationOverCover = overrides.formationOverCover;
-    provenance.formationOverCover = source;
-  }
-  if (overrides.fireDiscipline !== undefined) {
-    effective.fireDiscipline = overrides.fireDiscipline;
-    provenance.fireDiscipline = source;
-  }
-  if (overrides.firePosture !== undefined) {
-    effective.firePosture = overrides.firePosture;
-    provenance.firePosture = source;
-  }
-  if (overrides.fireWhileRushing !== undefined) {
-    effective.fireWhileRushing = overrides.fireWhileRushing;
-    provenance.fireWhileRushing = source;
-  }
-  if (overrides.initiative !== undefined) {
-    effective.initiative = overrides.initiative;
-    provenance.initiative = source;
-  }
-  if (overrides.deploymentInertia !== undefined) {
-    effective.deploymentInertia = overrides.deploymentInertia;
-    provenance.deploymentInertia = source;
-  }
-  if (overrides.fireTempo !== undefined) {
-    effective.fireTempo = overrides.fireTempo;
-    provenance.fireTempo = source;
-  }
-  if (overrides.tempoLatitude !== undefined) {
-    effective.tempoLatitude = overrides.tempoLatitude;
-    provenance.tempoLatitude = source;
+  for (const [field, shape] of DOCTRINE_FIELDS) {
+    if (overrides[field] === undefined) continue;
+    setField(effective, overrides, field, shape);
+    provenance[field] = source;
   }
 }
 
@@ -172,7 +72,7 @@ function ancestorChain(scenario: Scenario, leafId: number): GroupDefinition[] {
   const chain: GroupDefinition[] = [];
   const visited = new Set<number>();
   let cursor: number | undefined = leafId;
-  while (cursor !== undefined && chain.length < MAX_GROUP_WALK && !visited.has(cursor)) {
+  while (cursor !== undefined && chain.length < GROUP_LIMITS.maxDepth && !visited.has(cursor)) {
     visited.add(cursor);
     const group = scenario.groups.find((g) => g.id === cursor);
     if (!group) break;
@@ -289,7 +189,7 @@ export function orderedGroupsForFaction(
   const visited = new Set<number>();
 
   function visit(group: GroupDefinition, depth: number) {
-    if (visited.has(group.id) || depth > MAX_GROUP_WALK) return;
+    if (visited.has(group.id) || depth > GROUP_LIMITS.maxDepth) return;
     visited.add(group.id);
     result.push({ group, depth });
     for (const child of sameFaction) {

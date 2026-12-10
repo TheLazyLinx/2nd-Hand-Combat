@@ -1,5 +1,5 @@
 //! Wire constants emitted to TypeScript by `gen:types` (review ARCH-4): the compact unit record
-//! layout and the Officer Mode plan limits. The browser imports these instead of copying them,
+//! layout, the Officer Mode plan limits, and the group depth limit. The browser imports these instead of copying them,
 //! and `check:types-sync` fails when they drift from the Rust values.
 //!
 //! Rendered as plain TypeScript object literals (`gen:types` runs Prettier over the output), so
@@ -8,6 +8,7 @@
 //! checks that against serde.
 
 use crate::compact_layout::*;
+use crate::groups::ENGINE_MAX_GROUP_DEPTH;
 use crate::orders::{
     CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS,
     ENGINE_MAX_PLAN_STEPS,
@@ -112,6 +113,11 @@ pub(crate) fn typescript_constants() -> String {
             "ORDER_PLAN_LIMITS",
             "Officer Mode plan limits enforced by `validate_order_plan` (`orders/experience.rs`).",
             &order_plan_limits(),
+        ),
+        constant(
+            "GROUP_LIMITS",
+            "Group hierarchy limits (`groups/mod.rs`): doctrine resolution walks at most `maxDepth` ancestors.",
+            &object(&[("maxDepth", ENGINE_MAX_GROUP_DEPTH.to_string())]),
         ),
     ]
     .join("\n")

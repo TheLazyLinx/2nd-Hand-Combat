@@ -830,3 +830,6 @@ export const ORDER_PLAN_LIMITS = {
   maxContingencySteps: 2,
   maxLabelLength: 48,
 } as const;
+
+/** Group hierarchy limits (`groups/mod.rs`): doctrine resolution walks at most `maxDepth` ancestors. */
+export const GROUP_LIMITS = { maxDepth: 8 } as const;

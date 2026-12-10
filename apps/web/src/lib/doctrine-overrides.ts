@@ -1,15 +1,28 @@
 /**
- * Shape check for partial `DoctrineOverrides` read from scenario JSON (v4+ units, v3+ faction
- * and group doctrine). Only types are checked here, in a fixed field order so the first error is
- * stable; Rust validates values, enums, and numeric limits.
+ * The doctrine field table, and the shape check for partial `DoctrineOverrides` read from
+ * scenario JSON (v4+ units, v3+ faction and group doctrine).
+ *
+ * `DOCTRINE_FIELDS` has one row per `DoctrineOverrides` key, checked at compile time, so adding a
+ * Rust doctrine field without a row fails `npm run check`. `doctrine.ts` resolves doctrine over
+ * it. Rows are in a fixed order so the first shape error is stable. Only types are checked here;
+ * Rust validates values, enums, and numeric limits.
  */
 
 import type { DoctrineOverrides } from './types';
 
-type Shape = 'number' | 'string' | 'boolean' | 'object';
+export type FieldShape = 'number' | 'string' | 'boolean' | 'object';
+type Row = readonly [keyof DoctrineOverrides, FieldShape, string];
+type Missing<Rows extends readonly Row[]> = Exclude<keyof DoctrineOverrides, Rows[number][0]>;
+
+/** Returns `rows` unchanged; a `DoctrineOverrides` key without a row is a type error naming it. */
+function everyField<const Rows extends readonly Row[]>(
+  rows: Rows & ([Missing<Rows>] extends [never] ? unknown : { missingRows: Missing<Rows> }),
+): Rows {
+  return rows;
+}
 
 /** Field, expected JSON type, and the error shown when the type is wrong. */
-const FIELDS: ReadonlyArray<readonly [keyof DoctrineOverrides, Shape, string]> = [
+export const DOCTRINE_FIELDS = everyField([
   ['engagementDistance', 'number', 'Engagement distance doctrine must be a number.'],
   ['fallbackHp', 'number', 'Fallback HP doctrine must be a number.'],
   ['positionPreference', 'string', 'Unknown position preference doctrine.'],
@@ -33,7 +46,7 @@ const FIELDS: ReadonlyArray<readonly [keyof DoctrineOverrides, Shape, string]> =
   ['deploymentInertia', 'number', 'Deployment inertia doctrine must be a number.'],
   ['fireTempo', 'string', 'Unknown fire tempo doctrine.'],
   ['tempoLatitude', 'string', 'Unknown tempo latitude doctrine.'],
-];
+]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -43,7 +56,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 export function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
   if (raw === undefined) return {};
   if (!isPlainObject(raw)) throw new Error(`${label} must be an object.`);
-  for (const [field, shape, message] of FIELDS) {
+  for (const [field, shape, message] of DOCTRINE_FIELDS) {
     const value = raw[field];
     if (value === undefined) continue;
     const ok = shape === 'object' ? isPlainObject(value) : typeof value === shape;

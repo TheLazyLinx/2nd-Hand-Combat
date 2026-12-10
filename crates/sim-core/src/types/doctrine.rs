@@ -10,6 +10,42 @@
 use super::doctrine_options::*;
 use serde::{Deserialize, Serialize};
 
+/// Calls `$m!` with every `Doctrine` field name, in declaration order: the one list behind
+/// `apply_overrides`, `from_doctrine`, `is_empty`, `DoctrineProvenance::game_default`, and
+/// `groups::inherit::apply_with_provenance` (review 2026-12-09, remediation PR 2). Each generated
+/// function destructures or builds its struct without `..`, so a field added to `Doctrine`,
+/// `DoctrineOverrides`, or `DoctrineProvenance` but not here fails to compile.
+macro_rules! with_doctrine_fields {
+    ($m:ident) => {
+        $m! {
+            engagement_distance,
+            fallback_hp,
+            position_preference,
+            route_preference,
+            grenades,
+            medical,
+            out_of_ammo_behavior,
+            fire_while_moving,
+            mission,
+            charge_distance,
+            bayonet,
+            max_shooters_per_target,
+            fire_at_suspected,
+            formation,
+            formation_spacing,
+            formation_over_cover,
+            fire_discipline,
+            initiative,
+            deployment_inertia,
+            fire_posture,
+            fire_while_rushing,
+            fire_tempo,
+            tempo_latitude
+        }
+    };
+}
+pub(crate) use with_doctrine_fields;
+
 fn default_deployment_inertia() -> f64 {
     1.0
 }
@@ -81,81 +117,6 @@ pub struct Doctrine {
     pub fire_tempo: FireTempo,
     #[serde(default)]
     pub tempo_latitude: TempoLatitude,
-}
-
-impl Doctrine {
-    /// Applies partial doctrine overrides onto this concrete doctrine in place.
-    pub fn apply_overrides(&mut self, overrides: &DoctrineOverrides) {
-        if let Some(v) = overrides.engagement_distance {
-            self.engagement_distance = v;
-        }
-        if let Some(v) = overrides.fallback_hp {
-            self.fallback_hp = v;
-        }
-        if let Some(v) = overrides.position_preference {
-            self.position_preference = v;
-        }
-        if let Some(v) = overrides.route_preference {
-            self.route_preference = v;
-        }
-        if let Some(ref v) = overrides.grenades {
-            self.grenades = v.clone();
-        }
-        if let Some(ref v) = overrides.medical {
-            self.medical = v.clone();
-        }
-        if let Some(v) = overrides.out_of_ammo_behavior {
-            self.out_of_ammo_behavior = v;
-        }
-        if let Some(v) = overrides.fire_while_moving {
-            self.fire_while_moving = v;
-        }
-        if let Some(v) = overrides.mission {
-            self.mission = v;
-        }
-        if let Some(v) = overrides.charge_distance {
-            self.charge_distance = v;
-        }
-        if let Some(v) = overrides.bayonet {
-            self.bayonet = v;
-        }
-        if let Some(v) = overrides.max_shooters_per_target {
-            self.max_shooters_per_target = v;
-        }
-        if let Some(v) = overrides.fire_at_suspected {
-            self.fire_at_suspected = v;
-        }
-        if let Some(v) = overrides.formation {
-            self.formation = v;
-        }
-        if let Some(v) = overrides.formation_spacing {
-            self.formation_spacing = v;
-        }
-        if let Some(v) = overrides.formation_over_cover {
-            self.formation_over_cover = v;
-        }
-        if let Some(v) = overrides.fire_discipline {
-            self.fire_discipline = v;
-        }
-        if let Some(v) = overrides.initiative {
-            self.initiative = v;
-        }
-        if let Some(v) = overrides.deployment_inertia {
-            self.deployment_inertia = v;
-        }
-        if let Some(v) = overrides.fire_posture {
-            self.fire_posture = v;
-        }
-        if let Some(v) = overrides.fire_while_rushing {
-            self.fire_while_rushing = v;
-        }
-        if let Some(v) = overrides.fire_tempo {
-            self.fire_tempo = v;
-        }
-        if let Some(v) = overrides.tempo_latitude {
-            self.tempo_latitude = v;
-        }
-    }
 }
 
 /// Partial doctrine overrides applied at faction, group, or unit level (ADR 0010).
@@ -235,61 +196,36 @@ pub struct DoctrineOverrides {
     pub tempo_latitude: Option<TempoLatitude>,
 }
 
-impl DoctrineOverrides {
-    pub fn from_doctrine(doctrine: &Doctrine) -> Self {
-        Self {
-            engagement_distance: Some(doctrine.engagement_distance),
-            fallback_hp: Some(doctrine.fallback_hp),
-            position_preference: Some(doctrine.position_preference),
-            route_preference: Some(doctrine.route_preference),
-            grenades: Some(doctrine.grenades.clone()),
-            medical: Some(doctrine.medical.clone()),
-            out_of_ammo_behavior: Some(doctrine.out_of_ammo_behavior),
-            fire_while_moving: Some(doctrine.fire_while_moving),
-            mission: Some(doctrine.mission),
-            charge_distance: Some(doctrine.charge_distance),
-            bayonet: Some(doctrine.bayonet),
-            max_shooters_per_target: Some(doctrine.max_shooters_per_target),
-            fire_at_suspected: Some(doctrine.fire_at_suspected),
-            formation: Some(doctrine.formation),
-            formation_spacing: Some(doctrine.formation_spacing),
-            formation_over_cover: Some(doctrine.formation_over_cover),
-            fire_discipline: Some(doctrine.fire_discipline),
-            initiative: Some(doctrine.initiative),
-            deployment_inertia: Some(doctrine.deployment_inertia),
-            fire_posture: Some(doctrine.fire_posture),
-            fire_while_rushing: Some(doctrine.fire_while_rushing),
-            fire_tempo: Some(doctrine.fire_tempo),
-            tempo_latitude: Some(doctrine.tempo_latitude),
+macro_rules! doctrine_override_impls {
+    ($($field:ident),*) => {
+        impl Doctrine {
+            /// Applies partial doctrine overrides onto this concrete doctrine in place.
+            pub fn apply_overrides(&mut self, overrides: &DoctrineOverrides) {
+                let DoctrineOverrides { $($field),* } = overrides;
+                $(
+                    if let Some(v) = $field {
+                        self.$field = v.clone();
+                    }
+                )*
+            }
         }
-    }
 
-    pub fn is_empty(&self) -> bool {
-        self.engagement_distance.is_none()
-            && self.fallback_hp.is_none()
-            && self.position_preference.is_none()
-            && self.route_preference.is_none()
-            && self.grenades.is_none()
-            && self.medical.is_none()
-            && self.out_of_ammo_behavior.is_none()
-            && self.fire_while_moving.is_none()
-            && self.mission.is_none()
-            && self.charge_distance.is_none()
-            && self.bayonet.is_none()
-            && self.max_shooters_per_target.is_none()
-            && self.fire_at_suspected.is_none()
-            && self.formation.is_none()
-            && self.formation_spacing.is_none()
-            && self.formation_over_cover.is_none()
-            && self.fire_discipline.is_none()
-            && self.initiative.is_none()
-            && self.deployment_inertia.is_none()
-            && self.fire_posture.is_none()
-            && self.fire_while_rushing.is_none()
-            && self.fire_tempo.is_none()
-            && self.tempo_latitude.is_none()
-    }
+        impl DoctrineOverrides {
+            pub fn from_doctrine(doctrine: &Doctrine) -> Self {
+                let Doctrine { $($field),* } = doctrine;
+                Self {
+                    $($field: Some($field.clone())),*
+                }
+            }
+
+            pub fn is_empty(&self) -> bool {
+                let Self { $($field),* } = self;
+                true $(&& $field.is_none())*
+            }
+        }
+    };
 }
+with_doctrine_fields!(doctrine_override_impls);
 
 impl From<Doctrine> for DoctrineOverrides {
     fn from(doctrine: Doctrine) -> Self {
