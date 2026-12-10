@@ -85,7 +85,7 @@ Guides: [Map Maker guide](MAP_MAKER.md) · [Terrain and sightlines](TERRAIN.md) 
 2nd Hand Combat is structured to keep simulation deterministic, inspectable, and independent of the browser UI:
 
 - **Rust simulation core (`crates/sim-core`)** — Browser-independent fixed-step (20 Hz) simulation with seeded randomness, static terrain caches, CSR spatial indexing, 3D ray-traced combat, group contact sharing, and read-only fog-of-war snapshot filtering. Runs identically in native tests, headless benchmarks (`crates/sim-bench`), and WebAssembly (`crates/sim-wasm`).
-- **Dedicated Web Worker & generated contracts** — Simulation runs off the main thread in one Web Worker using bulk JSON for small battles and zero-copy 72-byte/unit binary buffers for larger ones (`≥ 32` units). Wire types are generated from Rust into TypeScript via `ts-rs` and verified for parity in CI.
+- **Dedicated Web Worker & generated contracts** — Simulation runs off the main thread in one Web Worker streaming zero-copy 48-byte/unit binary frames for every battle, with bulk JSON for setup and the inspected soldier's details. Wire types are generated from Rust into TypeScript via `ts-rs` and verified for parity in CI.
 - **Svelte 5 & PixiJS frontend (`apps/web`)** — Svelte 5 runes interface paired with a WebGL PixiJS battlefield renderer (cached faction textures, viewport culling, shot tracers, and fog-of-war contact/ghost overlays). Rendering interpolates snapshots and never modifies game state.
 - **Automated verification** — Native Rust unit/oracle/statistical doctrine tests, outcome fingerprints, native release benchmarks, `cargo-deny`, ESLint and Rust module-boundary tests, privacy scans, and real-Worker Playwright E2E tests.
 

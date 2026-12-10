@@ -929,20 +929,23 @@ Done on `refactor/single-source-doctrine` (10 December 2026), stacked on `fix/fi
 
 Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply fields move into the inspection reply, so the UI still knows an enemy's supply is withheld rather than pending.
 
-- [ ] **Worker:** always stream `compactSnapshot`. Remove the `< 32`-unit JSON branch and the `compact` start option from `worker.ts` and `client.ts`, and the dual-format forks in `live-frame.ts`, `live-battle.svelte.ts`, and `tests/browser/helpers.ts`.
-- [ ] **Rust:** keep `ViewerFrame::snapshot()` for native tests. Add a native test that the JSON `Snapshot` and the compact record agree per unit, if none exists.
-- [ ] **Compact record (C4, N5):**
-  - Move nutrition, hydration, needs factor, mobility factor, elevation, movement multiplier, protection, and surface into the inspection reply.
-  - Keep `shotsFired`.
-  - The record becomes 48 bytes: 43 bytes of data plus an explicit 5-byte `reserved` field, so the tiling check in `compact_layout.rs` still holds.
-  - Protection, and its raycast, is computed only for the inspected soldier.
-  - Regenerate `COMPACT_LAYOUT`.
-- [ ] **Browser tests (flagged edits):**
-  - Port the 11 specs that read `type === 'snapshot'` to compact frames.
-  - In `skirmish-transport.spec.ts`, drop only the `runOne(false)` JSON half and keep the high-ID `compactTargets` assertions (C3).
-  - In `skirmish-live.spec.ts`, keep the compact half of "impact events cross both JSON and compact snapshots".
-  - Write byte-length assertions in terms of `COMPACT_UNIT_BYTES`.
-- [ ] **Docs:** update the layout note in `compact_layout.rs`, and the `sim-wasm` paragraph in `ARCHITECTURE.md` ("small-battle snapshots", "`>= 32` units", "`72` bytes/unit").
+- [x] **Worker:** every battle streams `compactSnapshot`. The `< 32`-unit JSON branch, the `compact` start option, the `'snapshot'` reply, and the dual-format forks in `live-frame.ts`, `live-battle.svelte.ts`, `renderer/unit-state.ts`, and `tests/browser/helpers.ts` are gone. An `inspect` request is always answered at once.
+- [x] **Rust:** `ViewerFrame::snapshot()` stays for native tests. `compact_binary_encoding_matches_full_snapshot_and_tracks_inventory_changes` already checked the record against the JSON `Snapshot` per unit; it now also checks that the inspection's terrain, sustainment, mobility, contacts, morale, weapon, and vitals equal the JSON unit's, and that the reserved bytes are zero.
+- [x] **Compact record (C4, N5):**
+  - The record is 48 bytes: `x`, `y`, `hp`, `id`, `faction`, `shotsFired`, `targetId`, then the behavior, flags, and morale bytes, then 5 reserved zero bytes. The tiling and alignment check in `compact_layout.rs` still holds.
+  - `UnitContactsUpdate` gains `terrain`, `sustainment`, and `mobilityFactor`; `snapshot.rs` builds it and the JSON unit from the same `terrain_status` and `supply_status` helpers.
+  - Protection, and its raycast, is computed only when the inspected soldier is the viewer's own.
+  - **Deviation from the plan:** the `revealed` flag and the surface code also moved into the inspection (the inspector was their only reader), so the surface code table is gone. Flags are renumbered to bits 0-3 (`hasTarget`, `kneeling`, `supplyWithheld`, `hpWithheld`), leaving 4 spare bits, not 3.
+  - The inspector panel waits for the first inspection reply for a soldier rather than showing placeholder terrain.
+  - `COMPACT_LAYOUT` regenerated.
+- [x] **Browser tests (flagged edits):**
+  - The specs that read `type === 'snapshot'` now decode compact frames with `window.decodeFrame`, installed by `observeWorkers` from the generated `COMPACT_LAYOUT`. `latestSnapshot` became `latestFrame`, and `inspectedState` returns a frame with the inspected soldier's inventory and inspection.
+  - `skirmish-transport.spec.ts`: dropped only the `runOne(false)` JSON half; the high-ID `compactTargets` assertions stay (C3).
+  - `skirmish-live.spec.ts`: the impact-events test reads impacts from compact frames at both 2 and 32 units.
+  - Byte-length assertions use `COMPACT_LAYOUT.unitBytes`. `officer-mode.spec.ts` no longer hard-codes 72-byte offsets.
+  - `inventory.spec.ts`: an unselected soldier's inventory is no longer in any frame, so both tests rely on their soldier staying selected from setup into the battle (below). The grenade test also asserts that the frame it reads is before tick 13, the first enemy attack, so a late inspection fails loudly instead of reading a later attack.
+- [x] **Selection kept on Start (owner, 11 December 2026):** a soldier selected in Skirmish setup stays selected when the battle starts, so the inspector follows him into the battle (`SkirmishSetup.start` no longer clears it). Reset still clears it. New browser test: "a soldier selected in setup stays selected and inspected when the battle starts".
+- [x] **Docs:** layout note in `compact_layout.rs`, the `sim-wasm` paragraph in `ARCHITECTURE.md`, both area guides, `README.md`, and an amendment to ADR 0008 decision 2.
 
 ### PR 4 — Retire legacy pre-1.0 code (decision 3 approved 10 December 2026; ADR 0007 checkpoints 3 and 4)
 

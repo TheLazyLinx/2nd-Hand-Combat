@@ -116,7 +116,7 @@ test(
     const { timing, stepStats } = await page.evaluate(() => {
       const worker = window.observedWorkers.at(-1)!;
       const timing = worker.received.flatMap((message, i) =>
-        message.type === 'snapshot' ? [{ tick: message.snapshot.tick, time: worker.times[i] }] : [],
+        message.type === 'compactSnapshot' ? [{ tick: message.tick, time: worker.times[i] }] : [],
       );
       let totalSteps = 0;
       let totalMs = 0;
@@ -124,7 +124,7 @@ test(
       const batchMeans: number[] = [];
       for (const message of worker.received) {
         if (
-          (message.type === 'snapshot' || message.type === 'compactSnapshot') &&
+          message.type === 'compactSnapshot' &&
           message.stepTiming &&
           message.stepTiming.steps > 0
         ) {
@@ -224,15 +224,11 @@ for (const { id, name } of WASM_BATTLES) {
           const start = worker.sent.findLast((m) => m.type === 'start');
           const activeBattleId = start && start.type === 'start' ? start.battleId : -1;
           const snaps = worker.received.filter(
-            (m) =>
-              (m.type === 'compactSnapshot' || m.type === 'snapshot') &&
-              m.battleId === activeBattleId,
+            (m) => m.type === 'compactSnapshot' && m.battleId === activeBattleId,
           );
           const last = snaps.at(-1);
-          if (!last) return { tick: 0, finished: false };
-          return last.type === 'compactSnapshot'
-            ? { tick: last.tick, finished: last.result !== null }
-            : { tick: last.snapshot.tick, finished: last.snapshot.result !== null };
+          if (!last || last.type !== 'compactSnapshot') return { tick: 0, finished: false };
+          return { tick: last.tick, finished: last.result !== null };
         });
         samples.push({ wallMs: Date.now() - started, tick: progress.tick });
         if (progress.finished) break;
@@ -270,15 +266,11 @@ for (const { id, name } of WASM_BATTLES) {
         let finishedReason: string | null = null;
         for (let i = 0; i < worker.received.length; i++) {
           const m = worker.received[i];
-          if (
-            (m.type === 'snapshot' || m.type === 'compactSnapshot') &&
-            m.battleId === activeBattleId
-          ) {
+          if (m.type === 'compactSnapshot' && m.battleId === activeBattleId) {
             if (firstSnapTime === null) firstSnapTime = worker.times[i];
             lastSnapTime = worker.times[i];
-            finalTick = m.type === 'compactSnapshot' ? m.tick : m.snapshot.tick;
-            const res = m.type === 'compactSnapshot' ? m.result : m.snapshot.result;
-            if (res) finishedReason = res.reason;
+            finalTick = m.tick;
+            if (m.result) finishedReason = m.result.reason;
             if (m.stepTiming && m.stepTiming.steps > 0) {
               totalSteps += m.stepTiming.steps;
               totalMs += m.stepTiming.totalMs;

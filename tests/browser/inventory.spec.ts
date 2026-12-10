@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,
-  latestSnapshot,
+  inspectedState,
+  latestFrame,
   observeWorkers,
   openSkirmish,
   place,
@@ -26,7 +27,7 @@ test(
     await page.getByTestId('fallback-hp').fill('0');
     await page.getByTestId('start-battle').click();
     await expect
-      .poll(async () => (await latestSnapshot(page))?.units[0].shotsFired, { timeout: 10_000 })
+      .poll(async () => (await latestFrame(page))?.units[0].shotsFired, { timeout: 10_000 })
       .toBeGreaterThan(0);
     await page.getByTestId('pause-battle').click();
     await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
@@ -34,23 +35,26 @@ test(
       .getByTestId('faction-0')
       .getByRole('button', { name: /Infantry #1/ })
       .click();
-    const paused = await latestSnapshot(page);
+    // Selecting him asks the Worker for his inventory and inspection; pausing published the
+    // current frame, so all three describe the same tick.
+    await expect.poll(() => inspectedState(page, 1)).not.toBeNull();
+    const paused = await latestFrame(page);
+    const { inventory, inspection } = (await inspectedState(page, 1))!;
     const unit = paused!.units[0];
     const carriedAmmo =
-      unit.inventory.entries.find((entry) => entry.itemId === 'rifle-ammo')?.quantity ?? 0;
-    const loadedAmmo = unit.weapon?.magazineLoaded ?? 0;
+      inventory.entries.find((entry) => entry.itemId === 'rifle-ammo')?.quantity ?? 0;
+    const loadedAmmo = inspection.weapon?.magazineLoaded ?? 0;
     expect(carriedAmmo + loadedAmmo).toBe(60 - unit.shotsFired);
-    expect(unit.inventory.uses.find((use) => use.itemId === 'rifle-ammo')?.count).toBe(
-      unit.shotsFired,
-    );
-    expect(unit.inventory.weightGrams).toBe(9340 - 12 * (60 - carriedAmmo));
-    expect(unit.inventory.stowedVolumeMl).toBe(6200 - 15 * (60 - carriedAmmo));
-    expect(unit.inventory.leftHand).toBe(unit.inventory.rightHand);
-    expect(
-      unit.inventory.entries.find((entry) => entry.id === unit.inventory.leftHand),
-    ).toMatchObject({ itemId: 'rifle', quantity: 1 });
-    expect(unit.sustainment.nutrition).toBeCloseTo(100 - paused!.elapsed * 0.5, 6);
-    expect(unit.sustainment.hydration).toBeCloseTo(100 - paused!.elapsed, 6);
+    expect(inventory.uses.find((use) => use.itemId === 'rifle-ammo')?.count).toBe(unit.shotsFired);
+    expect(inventory.weightGrams).toBe(9340 - 12 * (60 - carriedAmmo));
+    expect(inventory.stowedVolumeMl).toBe(6200 - 15 * (60 - carriedAmmo));
+    expect(inventory.leftHand).toBe(inventory.rightHand);
+    expect(inventory.entries.find((entry) => entry.id === inventory.leftHand)).toMatchObject({
+      itemId: 'rifle',
+      quantity: 1,
+    });
+    expect(inspection.sustainment!.nutrition).toBeCloseTo(100 - paused!.elapsed * 0.5, 6);
+    expect(inspection.sustainment!.hydration).toBeCloseTo(100 - paused!.elapsed, 6);
     await expect(page.getByTestId('inventory-items')).toContainText(`Rifle rounds: ${carriedAmmo}`);
     await expect(page.getByTestId('unit-weapon-status')).toContainText(
       `Magazine: ${loadedAmmo} / 8`,
@@ -64,7 +68,7 @@ test(
       await page.screenshot({ path: info.outputPath(`inventory-${width}.png`), fullPage: true });
     }
     await expectNoFramesWhilePaused(page);
-    expect(await latestSnapshot(page)).toEqual(paused);
+    expect(await latestFrame(page)).toEqual(paused);
     await page.getByTestId('reset-battle').click();
     await page
       .getByTestId('faction-0')
@@ -72,35 +76,21 @@ test(
       .click();
     await expect(page.getByTestId('inventory-load')).toContainText('9.34 / 20.00 kg');
     await expect(page.getByTestId('inventory-items')).toContainText('Rifle rounds: 60');
+    // He stays selected when the battle starts, so the Worker inspects him from its first frames.
     await page.getByTestId('start-battle').click();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.observedWorkers
-            .at(-1)!
-            .received.some(
-              (message) =>
-                message.type === 'snapshot' &&
-                message.battleId === 3 &&
-                message.snapshot.tick === 0,
-            ),
-        ),
-      )
-      .toBe(true);
-    const reset = await page.evaluate(() => {
-      const message = window.observedWorkers
-        .at(-1)!
-        .received.find(
-          (message) =>
-            message.type === 'snapshot' && message.battleId === 3 && message.snapshot.tick === 0,
-        );
-      return message?.type === 'snapshot' ? message.snapshot.units[0] : null;
-    });
+    // The first frame of the new battle that carries his inspection, with his inventory by then.
+    // He walks about 36 m before his first shot, so it comes well before then.
+    await expect.poll(() => inspectedState(page, 1, { battleId: 3 })).not.toBeNull();
+    const reset = (await inspectedState(page, 1, { battleId: 3 }))!;
+    expect(reset.frame.units[0].shotsFired).toBe(0);
     // Battle start fills the 8-round tube from carried ammunition (9,340 - 96 g, 6,200 - 120 mL).
-    expect(reset!.inventory).toMatchObject({ weightGrams: 9244, stowedVolumeMl: 6080 });
-    expect(reset!.weapon).toMatchObject({ magazineLoaded: 8, magazineCapacity: 8 });
-    expect(reset!.inventory.uses.every((use) => use.count === 0)).toBe(true);
-    expect(reset!.sustainment).toMatchObject({ nutrition: 100, hydration: 100, needsFactor: 1 });
+    expect(reset.inventory).toMatchObject({ weightGrams: 9244, stowedVolumeMl: 6080 });
+    expect(reset.inspection.weapon).toMatchObject({ magazineLoaded: 8, magazineCapacity: 8 });
+    expect(reset.inventory.uses.every((use) => use.count === 0)).toBe(true);
+    // Sustainment drains from the new battle's start, not from where the old battle left it.
+    expect(reset.inspection.sustainment!.nutrition).toBeCloseTo(100 - reset.frame.elapsed * 0.5, 6);
+    expect(reset.inspection.sustainment!.hydration).toBeCloseTo(100 - reset.frame.elapsed, 6);
+    expect(reset.inspection.sustainment!.needsFactor).toBe(1);
   },
 );
 
@@ -203,39 +193,22 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-policy').selectOption('never');
 
+  /** Soldier 2's shots and inventory at the first frame of `battleId` from tick 8. */
   async function firstAttack(battleId: number) {
+    // He was selected in setup and stays selected, so every frame carries his inspection.
     await page.getByTestId('start-battle').click();
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            (id) =>
-              window.observedWorkers
-                .at(-1)!
-                .received.some(
-                  (message) =>
-                    message.type === 'snapshot' &&
-                    message.battleId === id &&
-                    message.snapshot.tick >= 8,
-                ),
-            battleId,
-          ),
-        { timeout: 10_000 },
-      )
-      .toBe(true);
+    const at8 = () => inspectedState(page, 2, { battleId, minTick: 8 });
+    await expect.poll(at8, { timeout: 10_000 }).not.toBeNull();
     await page.getByTestId('pause-battle').click();
     await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
-    return page.evaluate((id) => {
-      const message = window.observedWorkers
-        .at(-1)!
-        .received.find(
-          (message) =>
-            message.type === 'snapshot' && message.battleId === id && message.snapshot.tick >= 8,
-        );
-      return message?.type === 'snapshot'
-        ? (message.snapshot.units.find((u) => u.id === 2) ?? null)
-        : null;
-    }, battleId);
+    const state = (await at8())!;
+    // His opening attack resolves at tick 6 and the first enemy's at tick 13, so any frame in
+    // between shows the same opening attack. A later one would mean his inspection started late.
+    expect(state.frame.tick).toBeLessThan(13);
+    return {
+      shotsFired: state.frame.units.find((u) => u.id === 2)!.shotsFired,
+      inventory: state.inventory,
+    };
   }
   const never = await firstAttack(1);
   expect(never!.inventory.entries.find((entry) => entry.itemId === 'frag-grenade')?.quantity).toBe(

@@ -1,8 +1,8 @@
 /**
  * The simulation Web Worker: the only owner of the generated WASM and of `WasmBattle`. It runs
- * the fixed-step pump (pacing in `lib/worker-pacing.ts`), publishes JSON snapshots or, for
- * battles of `COMPACT_SNAPSHOT_THRESHOLD`+ soldiers, transferable compact frames (parsed in
- * `lib/worker-frame.ts`), and answers `WorkerCommand`s with `WorkerReply`s.
+ * the fixed-step pump (pacing in `lib/worker-pacing.ts`), publishes transferable compact frames
+ * (parsed in `lib/worker-frame.ts`) for every battle, and answers `WorkerCommand`s with
+ * `WorkerReply`s.
  *
  * Invariants: presentation never changes outcomes (viewer, speed and pause only choose what is
  * published and when); every Rust object read here is freed; stale battle IDs are ignored.
@@ -20,7 +20,6 @@ import type {
   Catalog,
   PlaybackSpeed,
   ScenarioAnalysis,
-  Snapshot,
   Validation,
   WorkerCommand,
   WorkerReply,
@@ -35,14 +34,12 @@ import {
 } from './lib/worker-pacing';
 import { readFrame, readInspection } from './lib/worker-frame';
 
-const COMPACT_SNAPSHOT_THRESHOLD = 32;
 const VALID_SPEEDS = new Set<number>([0.5, 1, 2, 4]);
 
 let initialized = false;
 let battle: WasmBattle | undefined;
 let battleId = 0;
 let running = false;
-let useCompact = false;
 let playbackSpeed: PlaybackSpeed = 1;
 let pauseOnContact = false;
 let contactAutoPaused = false;
@@ -77,11 +74,6 @@ function stop() {
   timer = undefined;
 }
 
-function fullSnapshot(): Snapshot {
-  if (!battle) throw new Error('No battle has been started.');
-  return JSON.parse(battle.snapshot_json()) as Snapshot;
-}
-
 function finishIfResult(result: BattleResult | null) {
   if (result && !emittedResult) {
     emittedResult = true;
@@ -90,7 +82,7 @@ function finishIfResult(result: BattleResult | null) {
   }
 }
 
-function publishCompact() {
+function publish() {
   if (!battle) throw new Error('No battle has been started.');
   const tick = battle.tick();
   const elapsed = battle.elapsed();
@@ -149,29 +141,6 @@ function publishCompact() {
   self.postMessage(reply, [buffer]);
   finishIfResult(result);
   autoPauseIfContact(hasContact, tick);
-}
-
-function publish() {
-  if (useCompact) {
-    publishCompact();
-    return;
-  }
-  const value = fullSnapshot();
-  const hasContact =
-    value.impacts.length > 0 ||
-    value.viewerContacts.length > 0 ||
-    (viewerIsAllSeeing && value.units.some((u) => u.targetId !== null));
-  lastPublishedTick = value.tick;
-  lastPublishWallMs = performance.now();
-  const timing = stepTiming.consume();
-  send({
-    type: 'snapshot',
-    battleId,
-    snapshot: value,
-    ...(timing ? { stepTiming: timing } : {}),
-  });
-  finishIfResult(value.result);
-  autoPauseIfContact(hasContact, value.tick);
 }
 
 function pump() {
@@ -266,7 +235,6 @@ async function command(message: WorkerCommand) {
     battle?.free();
     battle = next;
     battleId = message.battleId;
-    useCompact = message.compact ?? message.scenario.units.length >= COMPACT_SNAPSHOT_THRESHOLD;
     playbackSpeed = message.speed ?? 1;
     pauseOnContact = message.pauseOnContact ?? false;
     contactAutoPaused = false;
@@ -289,7 +257,6 @@ async function command(message: WorkerCommand) {
     battle?.free();
     battle = undefined;
     battleId = message.battleId;
-    useCompact = false;
     contactAutoPaused = false;
     viewerIsAllSeeing = true;
     inspectedUnitId = null;
@@ -339,7 +306,7 @@ async function command(message: WorkerCommand) {
       inspectedUnitId = message.unitId;
       inspectedInventoryVersion = 0;
     }
-    if (useCompact && inspectedUnitId !== null) {
+    if (inspectedUnitId !== null) {
       const { inspectedInventory, inspectedContacts } = readInspection(
         battle.inspect_unit(inspectedUnitId, inspectedInventoryVersion),
       );

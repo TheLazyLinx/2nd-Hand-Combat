@@ -1,5 +1,6 @@
 // Skirmish Worker transport and rendering: compact binary frames, the behind-real-time indicator, and sprite batching and culling.
 import { test, expect } from '@playwright/test';
+import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
 import { CompactSnapshotView } from '../../apps/web/src/lib/compact-snapshot';
 import { observeWorkers, openSkirmish, place } from './helpers';
 
@@ -70,6 +71,7 @@ test('compact binary snapshot transport streams transferable buffers and on-dema
           return;
         }
         if (msg.type === 'snapshot') {
+          // The JSON frame format was removed; any such message is a regression.
           fullSnapshotCount++;
         } else if (msg.type === 'unitInventory') {
           directInventoryCount++;
@@ -108,7 +110,7 @@ test('compact binary snapshot transport streams transferable buffers and on-dema
   expect(summary.fullSnapshotCount).toBe(0);
   expect(summary.compactMessages.length).toBeGreaterThanOrEqual(4);
   expect(summary.compactMessages[0].unitCount).toBe(64);
-  expect(summary.compactMessages[0].byteLength).toBe(64 * 72);
+  expect(summary.compactMessages[0].byteLength).toBe(64 * COMPACT_LAYOUT.unitBytes);
   expect(summary.compactMessages[0].firstId).toBe(1);
   expect(summary.compactMessages[0].firstHp).toBe(100);
   expect(summary.compactMessages[0].hasInspected).toBe(false);
@@ -198,7 +200,7 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   await page.getByTestId('pause-battle').click();
   await expect(page.getByTestId('battle-status')).toContainText('PAUSED');
 
-  // Inspect a French soldier in compact-snapshot mode (82 units > 32): behavior, morale, and
+  // Inspect a French soldier (82 units, compact frames): behavior, morale, and
   // magazine weapon status render without falsely reporting out-of-ammunition.
   await page.getByTestId('faction-0').locator('.roster-unit').first().click();
   await expect(page.getByTestId('unit-behavior')).toContainText('Status:');
@@ -268,7 +270,7 @@ test('turning off exact enemy health hides a spotted enemy HP readout under fog 
   );
 });
 
-test('compact binary frames preserve high unsigned 32-bit target IDs matching JSON snapshots', async ({
+test('compact binary frames preserve high unsigned 32-bit unit and target IDs', async ({
   page,
 }) => {
   await openSkirmish(page);
@@ -320,65 +322,47 @@ test('compact binary frames preserve high unsigned 32-bit target IDs matching JS
       ],
     };
 
-    const runOne = (compact: boolean) =>
-      new Promise<{
-        targets?: Record<number, number | null>;
-        tick?: number;
-        elapsed?: number;
-        unitCount?: number;
-        bytes?: number[];
-      }>((resolve, reject) => {
-        const battleId = compact ? 9902 : 9901;
-        const timeout = setTimeout(
-          () => reject(new Error('Timed out waiting for snapshot')),
-          10_000,
-        );
-        const onMsg = (event: MessageEvent) => {
-          const msg = event.data;
-          if (msg.battleId !== battleId) return;
-          if (msg.type === 'snapshot' && msg.snapshot.tick >= 2) {
-            clearTimeout(timeout);
-            worker.removeEventListener('message', onMsg);
-            worker.postMessage({ type: 'stop', battleId });
-            const targets: Record<number, number | null> = {};
-            for (const u of msg.snapshot.units) targets[u.id] = u.targetId;
-            resolve({ targets });
-          } else if (msg.type === 'compactSnapshot' && msg.tick >= 2) {
-            clearTimeout(timeout);
-            worker.removeEventListener('message', onMsg);
-            worker.postMessage({ type: 'stop', battleId });
-            resolve({
-              tick: msg.tick,
-              elapsed: msg.elapsed,
-              unitCount: msg.unitCount,
-              bytes: Array.from(new Uint8Array(msg.buffer)),
-            });
-          }
-        };
-        worker.addEventListener('message', onMsg);
-        worker.postMessage({ type: 'start', battleId, scenario, compact });
-      });
-
-    const json = await runOne(false);
-    const compact = await runOne(true);
-    return { highId, maxId, json: json.targets!, compact };
+    const frame = await new Promise<{
+      tick: number;
+      elapsed: number;
+      unitCount: number;
+      bytes: number[];
+    }>((resolve, reject) => {
+      const battleId = 9902;
+      const timeout = setTimeout(() => reject(new Error('Timed out waiting for snapshot')), 10_000);
+      const onMsg = (event: MessageEvent) => {
+        const msg = event.data;
+        if (msg.battleId !== battleId) return;
+        if (msg.type === 'compactSnapshot' && msg.tick >= 2) {
+          clearTimeout(timeout);
+          worker.removeEventListener('message', onMsg);
+          worker.postMessage({ type: 'stop', battleId });
+          resolve({
+            tick: msg.tick,
+            elapsed: msg.elapsed,
+            unitCount: msg.unitCount,
+            bytes: Array.from(new Uint8Array(msg.buffer)),
+          });
+        }
+      };
+      worker.addEventListener('message', onMsg);
+      worker.postMessage({ type: 'start', battleId, scenario });
+    });
+    return { highId, maxId, compact: frame };
   });
 
   const view = new CompactSnapshotView(
-    comparison.compact.tick!,
-    comparison.compact.elapsed!,
-    comparison.compact.unitCount!,
-    Uint8Array.from(comparison.compact.bytes!).buffer,
+    comparison.compact.tick,
+    comparison.compact.elapsed,
+    comparison.compact.unitCount,
+    Uint8Array.from(comparison.compact.bytes).buffer,
     null,
   );
   const compactTargets: Record<number, number | null> = {};
   for (let i = 0; i < view.unitCount; i++) {
     compactTargets[view.id(i)] = view.targetId(i);
   }
-  expect(comparison.json[0]).toBe(comparison.highId);
   expect(compactTargets[0]).toBe(comparison.highId);
-  expect(comparison.json[comparison.highId]).toBe(0);
   expect(compactTargets[comparison.highId]).toBe(0);
-  expect(comparison.json[comparison.maxId]).toBe(0);
   expect(compactTargets[comparison.maxId]).toBe(0);
 });

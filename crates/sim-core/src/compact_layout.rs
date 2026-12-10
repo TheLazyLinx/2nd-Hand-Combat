@@ -1,20 +1,23 @@
 //! The compact unit record's layout: field offsets, flag and state bits, and the enum codes that
 //! `compact_snapshot::write_units` writes and the browser decodes.
 //!
-//! Layout (`COMPACT_UNIT_BYTES = 72` bytes per unit, little-endian, naturally aligned), in write
+//! Layout (`COMPACT_UNIT_BYTES = 48` bytes per unit, little-endian, naturally aligned), in write
 //! order: `x`, `y`, `hp` (`f64`); `id`, `faction`, `shots_fired`, `target_id` (`u32`, target `0`
-//! when `None`; see `COMPACT_FLAG_HAS_TARGET`); `elevation`, `movement_multiplier`, `protection`
-//! (`0.0` when `None`; see `COMPACT_FLAG_HAS_PROTECTION`), `mobility_factor`, `nutrition`,
-//! `hydration`, `needs_factor` (`f32`); then the `behavior`, `surface`, `flags`, and `morale`
-//! bytes. Byte 71 (`morale`) packs the morale state code (bits 0-2, `0` = none or private), the
-//! prone bit, the injury state (bits 4-5), the bleeding bit, and the crewing-a-mount bit.
+//! when `None`; see `COMPACT_FLAG_HAS_TARGET`); then the `behavior`, `flags`, and `morale` bytes
+//! and 5 reserved zero bytes. The `morale` byte packs the morale state code (bits 0-2, `0` = none
+//! or private), the prone bit, the injury state (bits 4-5), the bleeding bit, and the
+//! crewing-a-mount bit.
+//!
+//! The record holds what the renderer and roster need every frame. What only the inspector
+//! panel shows (terrain, protection, sustainment, mobility) travels in the inspected unit's
+//! `UnitContactsUpdate` instead (review 2026-12-09 C4 and N5, remediation PR 3).
 //!
 //! Invariant: this file is the only definition of the layout. `gen:types` emits it to TypeScript
 //! as `COMPACT_LAYOUT`, so `check:types-sync` catches drift. Changing it changes the wire format.
 
 use crate::types::*;
 
-pub const COMPACT_UNIT_BYTES: usize = 72;
+pub const COMPACT_UNIT_BYTES: usize = 48;
 
 pub const COMPACT_OFFSET_X: usize = 0;
 pub const COMPACT_OFFSET_Y: usize = 8;
@@ -23,20 +26,15 @@ pub const COMPACT_OFFSET_ID: usize = 24;
 pub const COMPACT_OFFSET_FACTION: usize = 28;
 pub const COMPACT_OFFSET_SHOTS_FIRED: usize = 32;
 pub const COMPACT_OFFSET_TARGET_ID: usize = 36;
-pub const COMPACT_OFFSET_ELEVATION: usize = 40;
-pub const COMPACT_OFFSET_MOVEMENT_MULTIPLIER: usize = 44;
-pub const COMPACT_OFFSET_PROTECTION: usize = 48;
-pub const COMPACT_OFFSET_MOBILITY_FACTOR: usize = 52;
-pub const COMPACT_OFFSET_NUTRITION: usize = 56;
-pub const COMPACT_OFFSET_HYDRATION: usize = 60;
-pub const COMPACT_OFFSET_NEEDS_FACTOR: usize = 64;
-pub const COMPACT_OFFSET_BEHAVIOR: usize = 68;
-pub const COMPACT_OFFSET_SURFACE: usize = 69;
-pub const COMPACT_OFFSET_FLAGS: usize = 70;
-pub const COMPACT_OFFSET_MORALE: usize = 71;
+pub const COMPACT_OFFSET_BEHAVIOR: usize = 40;
+pub const COMPACT_OFFSET_FLAGS: usize = 41;
+pub const COMPACT_OFFSET_MORALE: usize = 42;
+/// Zero bytes that pad the record to a multiple of 8; free for future per-frame fields.
+pub const COMPACT_OFFSET_RESERVED: usize = 43;
+pub const COMPACT_RESERVED_BYTES: usize = 5;
 
 /// Every field as `(wire name, offset, bytes)`, in write order.
-pub const COMPACT_FIELDS: [(&str, usize, usize); 18] = [
+pub const COMPACT_FIELDS: [(&str, usize, usize); 11] = [
     ("x", COMPACT_OFFSET_X, 8),
     ("y", COMPACT_OFFSET_Y, 8),
     ("hp", COMPACT_OFFSET_HP, 8),
@@ -44,20 +42,14 @@ pub const COMPACT_FIELDS: [(&str, usize, usize); 18] = [
     ("faction", COMPACT_OFFSET_FACTION, 4),
     ("shotsFired", COMPACT_OFFSET_SHOTS_FIRED, 4),
     ("targetId", COMPACT_OFFSET_TARGET_ID, 4),
-    ("elevation", COMPACT_OFFSET_ELEVATION, 4),
-    ("movementMultiplier", COMPACT_OFFSET_MOVEMENT_MULTIPLIER, 4),
-    ("protection", COMPACT_OFFSET_PROTECTION, 4),
-    ("mobilityFactor", COMPACT_OFFSET_MOBILITY_FACTOR, 4),
-    ("nutrition", COMPACT_OFFSET_NUTRITION, 4),
-    ("hydration", COMPACT_OFFSET_HYDRATION, 4),
-    ("needsFactor", COMPACT_OFFSET_NEEDS_FACTOR, 4),
     ("behavior", COMPACT_OFFSET_BEHAVIOR, 1),
-    ("surface", COMPACT_OFFSET_SURFACE, 1),
     ("flags", COMPACT_OFFSET_FLAGS, 1),
     ("morale", COMPACT_OFFSET_MORALE, 1),
+    ("reserved", COMPACT_OFFSET_RESERVED, COMPACT_RESERVED_BYTES),
 ];
 
-// The fields tile the record in write order, each naturally aligned, with nothing left over.
+// The fields tile the record in write order, each value naturally aligned (the reserved bytes
+// are not a value), with nothing left over.
 const _: () = {
     let mut next = 0;
     let mut i = 0;
@@ -68,7 +60,7 @@ const _: () = {
             "compact fields must be contiguous in write order"
         );
         assert!(
-            offset % bytes == 0,
+            !bytes.is_power_of_two() || offset.is_multiple_of(bytes),
             "compact fields must be naturally aligned"
         );
         next = offset + bytes;
@@ -78,23 +70,24 @@ const _: () = {
         next == COMPACT_UNIT_BYTES,
         "compact fields must fill the record"
     );
+    assert!(
+        COMPACT_UNIT_BYTES.is_multiple_of(8),
+        "records must keep the next record's f64s aligned"
+    );
 };
 
-pub const COMPACT_FLAG_REVEALED: u8 = 1 << 0;
-pub const COMPACT_FLAG_HAS_PROTECTION: u8 = 1 << 1;
-pub const COMPACT_FLAG_NUTRITION_SHORTAGE: u8 = 1 << 2;
-pub const COMPACT_FLAG_HYDRATION_SHORTAGE: u8 = 1 << 3;
-pub const COMPACT_FLAG_HAS_TARGET: u8 = 1 << 4;
-/// Kneeling fire posture (ADR 0025); private like the prone bit in byte 71.
-pub const COMPACT_FLAG_KNEELING: u8 = 1 << 5;
-/// The unit is hostile to the viewer: `mobility_factor`, `nutrition`, `hydration`, and
-/// `needs_factor` are written as `0.0` and the shortage flags are clear (fog of war).
-pub const COMPACT_FLAG_SUPPLY_WITHHELD: u8 = 1 << 6;
+/// The unit has a target the viewer may see; `target_id` is meaningful.
+pub const COMPACT_FLAG_HAS_TARGET: u8 = 1 << 0;
+/// Kneeling fire posture (ADR 0025); private like the prone bit in the `morale` byte.
+pub const COMPACT_FLAG_KNEELING: u8 = 1 << 1;
+/// The unit is hostile to the viewer: its inventory, sustainment, and mobility are withheld, so
+/// the inspector shows them as hidden rather than pending (fog of war).
+pub const COMPACT_FLAG_SUPPLY_WITHHELD: u8 = 1 << 2;
 /// The unit is a visible enemy and the player turned "Exact enemy health" off: `hp` is written
 /// as `0.0`.
-pub const COMPACT_FLAG_HP_WITHHELD: u8 = 1 << 7;
+pub const COMPACT_FLAG_HP_WITHHELD: u8 = 1 << 3;
 
-/// Byte 71: the morale state code occupies the low three bits.
+/// The `morale` byte: the morale state code occupies the low three bits.
 pub const COMPACT_MORALE_STATE_MASK: u8 = 0b111;
 pub const COMPACT_MORALE_PRONE: u8 = 1 << 3;
 pub const COMPACT_INJURY_SHIFT: u8 = 4;
@@ -134,14 +127,6 @@ pub const INJURY_CODES: [InjuryState; 4] = [
     InjuryState::LightlyWounded,
     InjuryState::Incapacitated,
     InjuryState::Killed,
-];
-
-pub const SURFACE_CODES: [Surface; 5] = [
-    Surface::Open,
-    Surface::Road,
-    Surface::Mud,
-    Surface::Brush,
-    Surface::Woodland,
 ];
 
 #[inline]
@@ -193,17 +178,6 @@ pub const fn encode_morale(state: Option<MoraleStateKind>, prone: bool) -> u8 {
     }
 }
 
-#[inline]
-pub const fn encode_surface(surface: Surface) -> u8 {
-    match surface {
-        Surface::Open => 0,
-        Surface::Road => 1,
-        Surface::Mud => 2,
-        Surface::Brush => 3,
-        Surface::Woodland => 4,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,13 +194,10 @@ mod tests {
         for (code, &injury) in INJURY_CODES.iter().enumerate() {
             assert_eq!(encode_injury(injury) as usize, code);
         }
-        for (code, &surface) in SURFACE_CODES.iter().enumerate() {
-            assert_eq!(encode_surface(surface) as usize, code);
-        }
     }
 
     #[test]
-    fn byte_71_bit_fields_do_not_overlap() {
+    fn morale_byte_bit_fields_do_not_overlap() {
         let fields = [
             COMPACT_MORALE_STATE_MASK,
             COMPACT_MORALE_PRONE,
@@ -236,10 +207,10 @@ mod tests {
         ];
         let mut seen = 0u8;
         for bits in fields {
-            assert_eq!(seen & bits, 0, "overlapping byte-71 field {bits:#010b}");
+            assert_eq!(seen & bits, 0, "overlapping morale-byte field {bits:#010b}");
             seen |= bits;
         }
-        assert_eq!(seen, u8::MAX, "byte 71 is fully allocated");
+        assert_eq!(seen, u8::MAX, "the morale byte is fully allocated");
         let max_state = encode_morale(Some(MoraleStateKind::Surrendered), false);
         assert_eq!(max_state & !COMPACT_MORALE_STATE_MASK, 0);
     }

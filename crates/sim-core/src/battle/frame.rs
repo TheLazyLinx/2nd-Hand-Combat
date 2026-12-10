@@ -125,8 +125,6 @@ impl ViewerFrame<'_> {
         let b = self.battle;
         crate::compact_snapshot::write_units(
             &b.units,
-            b.terrain.view(&b.scenario.map),
-            b.tick,
             &self.vis,
             b.mounts.enabled().then_some(&b.mounts),
             out,
@@ -160,26 +158,18 @@ impl ViewerFrame<'_> {
         (version != last_version).then(|| (version, unit.inventory.snapshot()))
     }
 
-    /// Contacts, live morale, weapon status, and wound vitals for the inspected unit: `None` when
-    /// unseen, and empty for a visible unit outside the viewer's own.
-    pub fn unit_inspection(&self, unit_id: u32) -> Option<UnitInspection> {
+    /// The inspected unit's readout: terrain, supply (withheld for a visible enemy), and, for the
+    /// viewer's own units, contacts, morale, weapon status, and wound vitals. `None` when unseen.
+    pub fn unit_inspection(&self, unit_id: u32) -> Option<UnitContactsUpdate> {
         let idx = self.unit_index(unit_id)?;
-        if !self.all_seeing() {
-            if !self.vis.is_index_visible(idx) {
-                return None;
-            }
-            if !self.vis.is_viewer_unit(idx) {
-                return Some((Vec::new(), None, None, None));
-            }
-        }
-        let unit = &self.battle.units[idx];
-        let tick = self.battle.tick;
-        Some((
-            unit.perception.contacts_snapshot(tick),
-            unit.morale.as_ref().map(|m| m.snapshot()),
-            unit.weapon_status_snapshot(tick),
-            unit.wound_snapshot(),
-        ))
+        let b = self.battle;
+        crate::snapshot::unit_inspection(
+            &b.units,
+            idx,
+            b.terrain.view(&b.scenario.map),
+            b.tick,
+            &self.vis,
+        )
     }
 
     /// Presentation-only filtered snapshot (ADR 0011, Phase 12): omits unseen enemies, clears
@@ -188,8 +178,6 @@ impl ViewerFrame<'_> {
         let b = self.battle;
         let units = crate::snapshot::build_unit_snapshots(
             &b.units,
-            &b.scenario.map,
-            &b.terrain,
             b.terrain.view(&b.scenario.map),
             b.tick,
             &self.vis,

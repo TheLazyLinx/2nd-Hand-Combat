@@ -1,6 +1,6 @@
 ﻿<script lang="ts">
   /** Per-faction unit roster panel displaying live behavior/HP status and deployment button. */
-  import { frameUnitSummary, type LiveFrame } from '../lib/compact-snapshot';
+  import type { CompactSnapshotView } from '../lib/compact-snapshot';
   import { behaviorLabel, factionColorHex, unitDefinition } from '../lib/factions';
   import type { Catalog, FactionDefinition, Scenario } from '../lib/types';
 
@@ -8,7 +8,7 @@
     faction: FactionDefinition;
     side: number;
     scenario: Scenario | null;
-    snapshot: LiveFrame | null;
+    snapshot: CompactSnapshotView | null;
     catalog: Catalog | null;
     selected: number | null;
     editable: boolean;
@@ -46,7 +46,7 @@
   </div>
   {#each roster as unit (unit.id)}
     {@const unitDef = catalog ? unitDefinition(catalog, unit.definitionId) : null}
-    {@const live = frameUnitSummary(snapshot, unit.id)}
+    {@const live = snapshot?.unitSummary(unit.id) ?? null}
     {@const groupName =
       unit.group !== undefined
         ? scenario?.groups.find((g) => g.id === unit.group)?.name

@@ -8,14 +8,7 @@
  */
 
 import type { CompactSnapshotView } from '../compact-snapshot';
-import type {
-  Behavior,
-  GroupSnapshot,
-  MoraleStateKind,
-  Scenario,
-  UnitPlacement,
-  UnitSnapshot,
-} from '../types';
+import type { Behavior, GroupSnapshot, MoraleStateKind, Scenario, UnitPlacement } from '../types';
 
 export interface UnitState {
   /** The frame holds this soldier (false when hidden by fog or fled). */
@@ -35,11 +28,10 @@ export interface UnitState {
   behavior: Behavior | null;
 }
 
-/** The soldier's state in `compact` or `snapshots`; at his placement, stateless, in neither. */
+/** The soldier's state in `compact`; at his placement, stateless, when it does not hold him. */
 export function readUnitState(
   placement: UnitPlacement,
   compact: CompactSnapshotView | null,
-  snapshots: ReadonlyMap<number, UnitSnapshot> | null,
 ): UnitState {
   const idx = compact?.indexOf(placement.id);
   if (compact && idx !== undefined) {
@@ -61,27 +53,6 @@ export function readUnitState(
       kneeling: !down && compact.kneeling(idx),
       moraleState: compact.moraleState(idx),
       behavior,
-    };
-  }
-  const st = compact ? undefined : snapshots?.get(placement.id);
-  if (st) {
-    const dead = st.behavior === 'dead';
-    const incapacitated = st.behavior === 'incapacitated';
-    const down = dead || incapacitated;
-    return {
-      hasState: st.behavior !== 'fled',
-      x: st.position.x,
-      y: st.position.y,
-      hp: st.hp,
-      dead,
-      incapacitated,
-      lightlyWounded: !down && st.vitals?.injury === 'lightlyWounded',
-      bleeding: !dead && (st.vitals?.bleeding ?? false),
-      surrendered: st.behavior === 'surrendered',
-      prone: !down && st.morale?.stance === 'prone',
-      kneeling: !down && st.morale?.stance === 'kneeling',
-      moraleState: st.morale?.state ?? null,
-      behavior: st.behavior,
     };
   }
   return {

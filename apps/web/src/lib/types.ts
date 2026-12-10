@@ -11,7 +11,6 @@ import type {
   OrderInput,
   Scenario,
   ScenarioAnalysis,
-  Snapshot,
   UnitContactsUpdate,
   UnitInventoryUpdate,
   Validation,
@@ -40,7 +39,6 @@ export type WorkerCommand =
       type: 'start';
       battleId: number;
       scenario: Scenario;
-      compact?: boolean;
       viewer?: Viewer;
       speed?: PlaybackSpeed;
       pauseOnContact?: boolean;
@@ -66,7 +64,6 @@ export type WorkerReply =
   | { type: 'ready'; catalog: Catalog }
   | { type: 'analysis'; requestId: number; revision: number; analysis: ScenarioAnalysis }
   | { type: 'validation'; requestId: number; validation: Validation }
-  | { type: 'snapshot'; battleId: number; snapshot: Snapshot; stepTiming?: WorkerStepTiming }
   | {
       type: 'compactSnapshot';
       battleId: number;

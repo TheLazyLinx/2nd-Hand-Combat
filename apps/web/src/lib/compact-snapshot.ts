@@ -2,32 +2,29 @@
  * Zero-copy binary snapshot decoder for the compact unit record written by
  * `crates/sim-core/src/compact_snapshot.rs`.
  *
- * Keeps high-frequency unit state in its transferred `ArrayBuffer` and reconstructs full
- * `UnitSnapshot` objects only on demand for the currently inspected soldier. The record layout
- * (offsets, flag and byte-71 bits, enum code tables) comes from `COMPACT_LAYOUT`, generated from
- * `crates/sim-core/src/compact_layout.rs` by `npm run gen:types`; nothing here copies it.
+ * The only live frame format: the Worker sends every battle this way. Keeps high-frequency unit
+ * state in its transferred `ArrayBuffer` and reconstructs a full `UnitSnapshot` only for the
+ * inspected soldier, from the record plus that soldier's inspection reply (terrain, supply,
+ * contacts, morale, weapon, vitals). The record layout (offsets, flag and morale-byte bits, enum
+ * code tables) comes from `COMPACT_LAYOUT`, generated from `crates/sim-core/src/compact_layout.rs`
+ * by `npm run gen:types`; nothing here copies it.
  */
 
 import { COMPACT_LAYOUT } from '../generated/sim-types';
 import type {
   BattleResult,
   Behavior,
-  ContactSnapshot,
   EmplacedWeaponSnapshot,
   GroupSnapshot,
   ImpactEvent,
   InjuryState,
   InventorySnapshot,
-  MoraleSnapshot,
   MoraleStateKind,
   ObjectiveZoneSnapshot,
   OfficerSnapshot,
-  Snapshot,
-  Surface,
+  UnitContactsUpdate,
   UnitSnapshot,
   ViewerContact,
-  WeaponStatusSnapshot,
-  WoundSnapshot,
 } from './types';
 
 export const COMPACT_UNIT_BYTES = COMPACT_LAYOUT.unitBytes;
@@ -38,7 +35,6 @@ const MORALE = COMPACT_LAYOUT.morale;
 const BEHAVIORS: readonly Behavior[] = COMPACT_LAYOUT.behaviors;
 const MORALE_STATES: readonly (MoraleStateKind | null)[] = COMPACT_LAYOUT.moraleStates;
 const INJURY_STATES: readonly InjuryState[] = COMPACT_LAYOUT.injuryStates;
-const SURFACES: readonly Surface[] = COMPACT_LAYOUT.surfaces;
 
 /** Whether any of the first `unitCount` records has a target (read before the buffer is sent). */
 export function compactHasAnyTarget(bytes: Uint8Array, unitCount: number): boolean {
@@ -49,7 +45,6 @@ export function compactHasAnyTarget(bytes: Uint8Array, unitCount: number): boole
 }
 
 export class CompactSnapshotView {
-  readonly kind = 'compact' as const;
   private readonly view: DataView;
   private readonly idToIndex = new Map<number, number>();
 
@@ -104,7 +99,7 @@ export class CompactSnapshotView {
   behavior(index: number): Behavior {
     return BEHAVIORS[this.view.getUint8(index * COMPACT_UNIT_BYTES + O.behavior)] ?? 'dead';
   }
-  /** Morale state from byte 71, or `null` for units without a morale model (or private). */
+  /** Morale state from the morale byte, or `null` for units without a morale model (or private). */
   moraleState(index: number): MoraleStateKind | null {
     return (
       MORALE_STATES[this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.stateMask] ??
@@ -158,74 +153,33 @@ export class CompactSnapshotView {
   }
 
   /**
-   * The full `UnitSnapshot` for soldier `id`. `inventory` is the latest inspection reply; for an
-   * enemy whose supply fog of war withholds, inventory, sustainment, and mobility are `null`.
+   * The full `UnitSnapshot` for soldier `id`: the record, plus `inspection` (the Worker's
+   * inspection reply for this soldier) and `inventory`, the latest inventory reply. An enemy whose
+   * supply fog of war withholds has `null` inventory, sustainment, and mobility.
    */
   unitSnapshot(
     id: number,
     inventory: InventorySnapshot,
-    contacts: ContactSnapshot[] = [],
-    morale: MoraleSnapshot | null = null,
-    weapon: WeaponStatusSnapshot | null = null,
-    vitals: WoundSnapshot | null = null,
+    inspection: UnitContactsUpdate,
   ): UnitSnapshot | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
-    const base = index * COMPACT_UNIT_BYTES;
-    const flags = this.view.getUint8(base + O.flags);
-    const withheld = (flags & FLAG.supplyWithheld) !== 0;
     return {
-      id: this.view.getUint32(base + O.id, true),
-      faction: this.view.getUint32(base + O.faction, true),
-      position: {
-        x: this.view.getFloat64(base + O.x, true),
-        y: this.view.getFloat64(base + O.y, true),
-      },
+      id,
+      faction: this.faction(index),
+      position: { x: this.x(index), y: this.y(index) },
       hp: this.hp(index),
-      behavior: BEHAVIORS[this.view.getUint8(base + O.behavior)] ?? 'dead',
+      behavior: this.behavior(index),
       targetId: this.targetId(index),
-      shotsFired: this.view.getUint32(base + O.shotsFired, true),
-      terrain: {
-        surface: SURFACES[this.view.getUint8(base + O.surface)] ?? 'open',
-        elevation: this.view.getFloat32(base + O.elevation, true),
-        movementMultiplier: this.view.getFloat32(base + O.movementMultiplier, true),
-        revealed: (flags & FLAG.revealed) !== 0,
-        protection:
-          (flags & FLAG.hasProtection) !== 0
-            ? this.view.getFloat32(base + O.protection, true)
-            : null,
-      },
-      inventory: withheld ? null : inventory,
-      sustainment: withheld
-        ? null
-        : {
-            nutrition: this.view.getFloat32(base + O.nutrition, true),
-            hydration: this.view.getFloat32(base + O.hydration, true),
-            needsFactor: this.view.getFloat32(base + O.needsFactor, true),
-            nutritionShortage: (flags & FLAG.nutritionShortage) !== 0,
-            hydrationShortage: (flags & FLAG.hydrationShortage) !== 0,
-          },
-      mobilityFactor: withheld ? null : this.view.getFloat32(base + O.mobilityFactor, true),
-      contacts,
-      morale,
-      weapon,
-      vitals,
+      shotsFired: this.shotsFired(index),
+      terrain: inspection.terrain,
+      inventory: this.supplyWithheld(index) ? null : inventory,
+      sustainment: inspection.sustainment,
+      mobilityFactor: inspection.mobilityFactor,
+      contacts: inspection.contacts,
+      morale: inspection.morale,
+      weapon: inspection.weapon,
+      vitals: inspection.vitals,
     };
   }
-}
-
-export type LiveFrame = Snapshot | CompactSnapshotView;
-
-export function isCompactFrame(frame: LiveFrame | null): frame is CompactSnapshotView {
-  return frame !== null && 'kind' in frame && frame.kind === 'compact';
-}
-
-export function frameUnitSummary(
-  frame: LiveFrame | null,
-  id: number,
-): { hp: number | null; behavior: Behavior } | null {
-  if (!frame) return null;
-  if (isCompactFrame(frame)) return frame.unitSummary(id);
-  const unit = frame.units.find((u) => u.id === id);
-  return unit ? { hp: unit.hp, behavior: unit.behavior } : null;
 }

@@ -1,6 +1,6 @@
-// Skirmish setup: splash, Rust-validated deployment, Worker lifecycle, time limits, built-in scenarios, and doctrine editing.
+// Skirmish setup: splash, Rust-validated deployment, Worker lifecycle, time limits, built-in scenarios, doctrine editing, and the selection carried into the battle.
 import { test, expect } from '@playwright/test';
-import { clickMap, latestSnapshot, observeWorkers, openSkirmish, place } from './helpers';
+import { clickMap, latestFrame, observeWorkers, openSkirmish, place } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -98,7 +98,7 @@ test('time limit defaults to 10 minutes, supports no time limit, and End battle 
   });
   expect(startScenario?.timeLimit).toBeNull();
 
-  await expect.poll(async () => (await latestSnapshot(page))?.tick ?? 0).toBeGreaterThan(2);
+  await expect.poll(async () => (await latestFrame(page))?.tick ?? 0).toBeGreaterThan(2);
   await page.getByTestId('pause-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
   await page.getByTestId('end-battle').click();
@@ -153,7 +153,7 @@ test('applying a catalog doctrine preset updates squad controls and starts in re
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-clock')).toContainText('LIVE VIEW');
-  await expect.poll(async () => (await latestSnapshot(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
+  await expect.poll(async () => (await latestFrame(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
 });
 
 test('fire posture and fire between rushes doctrine edit, show provenance, and start in real WASM', async ({
@@ -181,5 +181,23 @@ test('fire posture and fire between rushes doctrine edit, show provenance, and s
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-clock')).toContainText('LIVE VIEW');
-  await expect.poll(async () => (await latestSnapshot(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
+  await expect.poll(async () => (await latestFrame(page))?.elapsed ?? 0).toBeGreaterThan(0.5);
+});
+
+test('a soldier selected in setup stays selected and inspected when the battle starts', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await place(page, 0, 3.5, 2.5);
+  await place(page, 1, 43.5, 2.5);
+  const first = page.getByTestId('faction-0').getByRole('button', { name: /Infantry #1/ });
+  await first.click();
+  await expect(page.getByTestId('engagement-distance')).toBeVisible();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
+  await expect(first).toHaveClass(/\bactive\b/);
+  // The setup editor gives way to his live status, built from the Worker's inspection replies.
+  await expect(page.getByTestId('unit-behavior')).toContainText('Status:');
+  await expect(page.getByTestId('unit-terrain-status')).toBeVisible();
+  await expect(page.getByTestId('inventory-items')).toContainText('Rifle rounds:');
 });

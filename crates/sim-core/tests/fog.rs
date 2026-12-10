@@ -291,13 +291,14 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
     assert_eq!(u2_json.target_id, Some(10));
     assert!(u2_json.contacts.iter().any(|c| c.enemy_id == 10));
 
-    // Compact-mode unit inspection hides sibling unit 3's contacts/morale/weapon while keeping inventory inspectable.
+    // Compact-mode unit inspection hides sibling unit 3's contacts/morale/weapon/protection while keeping inventory inspectable.
     let u3_inspect = battle
         .unit_inspection_for_viewer(&plt_viewer, 3)
         .expect("sibling friendly marker is visible to inspect");
-    assert!(u3_inspect.0.is_empty());
-    assert!(u3_inspect.1.is_none());
-    assert!(u3_inspect.2.is_none());
+    assert!(u3_inspect.contacts.is_empty());
+    assert!(u3_inspect.morale.is_none());
+    assert!(u3_inspect.weapon.is_none());
+    assert!(u3_inspect.terrain.protection.is_none());
     assert!(
         battle
             .unit_inventory_if_changed_for_viewer(&plt_viewer, 3, 0)
@@ -307,9 +308,9 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
     let u2_inspect = battle
         .unit_inspection_for_viewer(&plt_viewer, 2)
         .expect("descendant unit is inspectable");
-    assert!(u2_inspect.0.iter().any(|c| c.enemy_id == 10));
+    assert!(u2_inspect.contacts.iter().any(|c| c.enemy_id == 10));
 
-    // Compact binary record for sibling unit 3 omits target_id, protection, and morale byte.
+    // Compact binary record for sibling unit 3 omits target_id and the morale byte.
     let mut compact_bytes = Vec::new();
     let written = battle.write_compact_units_for_viewer(&plt_viewer, &mut compact_bytes);
     assert_eq!(written, plt_snap.units.len());
@@ -317,9 +318,8 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
         .map(|i| &compact_bytes[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES])
         .find(|rec| u32::from_le_bytes(rec[24..28].try_into().unwrap()) == 3)
         .expect("sibling unit 3 present in compact frame");
-    assert_eq!(u3_rec[70] & sim_core::COMPACT_FLAG_HAS_TARGET, 0);
-    assert_eq!(u3_rec[70] & sim_core::COMPACT_FLAG_HAS_PROTECTION, 0);
-    assert_eq!(u3_rec[71], 0);
+    assert_eq!(u3_rec[COMPACT_OFFSET_FLAGS] & COMPACT_FLAG_HAS_TARGET, 0);
+    assert_eq!(u3_rec[COMPACT_OFFSET_MORALE], 0);
 
     // Viewing Faction 0 sees BOTH enemy 10 and enemy 11, and sibling unit 3's contacts are now accessible.
     let f0_viewer = Viewer::Faction { faction_id: 0 };

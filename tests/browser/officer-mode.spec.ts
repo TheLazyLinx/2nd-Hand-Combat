@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clickMap, observeWorkers } from './helpers';
+import { clickMap, latestFrame, observeWorkers } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -25,11 +25,9 @@ test(
       .poll(async () =>
         page.evaluate(() => {
           const msgs = window.observedWorkers.at(-1)?.received ?? [];
-          const snap = msgs.findLast((m) => m.type === 'compactSnapshot' || m.type === 'snapshot');
-          if (!snap) return null;
-          const unitCount =
-            snap.type === 'compactSnapshot' ? snap.unitCount : snap.snapshot.units.length;
-          const officer = snap.type === 'compactSnapshot' ? snap.officer : snap.snapshot.officer;
+          const snap = msgs.findLast((m) => m.type === 'compactSnapshot');
+          if (snap?.type !== 'compactSnapshot') return null;
+          const { unitCount, officer } = snap;
           return {
             unitCount,
             activeCommanderId: officer?.activeCommanderId ?? null,
@@ -48,11 +46,10 @@ test(
     // only the 49 French soldiers are visible (zero unseen German units leak on start).
     const firstSnap = await page.evaluate(() => {
       const msgs = window.observedWorkers.at(-1)?.received ?? [];
-      const snap = msgs.find((m) => m.type === 'compactSnapshot' || m.type === 'snapshot');
-      if (!snap) return null;
-      return snap.type === 'compactSnapshot'
+      const snap = msgs.find((m) => m.type === 'compactSnapshot');
+      return snap?.type === 'compactSnapshot'
         ? { tick: snap.tick, unitCount: snap.unitCount }
-        : { tick: snap.snapshot.tick, unitCount: snap.snapshot.units.length };
+        : null;
     });
     expect(firstSnap).toEqual({ tick: 0, unitCount: 49 });
 
@@ -81,12 +78,7 @@ test(
         page.evaluate(() => {
           const msgs = window.observedWorkers.at(-1)?.received ?? [];
           return msgs.some((m) => {
-            const off =
-              m.type === 'compactSnapshot'
-                ? m.officer
-                : m.type === 'snapshot'
-                  ? m.snapshot.officer
-                  : null;
+            const off = m.type === 'compactSnapshot' ? m.officer : null;
             return (
               !!off &&
               (off.inTransitOrders.some((o) => o.seq === 2) || off.activeGroupOrders.length > 0)
@@ -115,12 +107,8 @@ test('Officer Mode exposes All-seeing viewer toggle only when explicitly opted i
     .poll(async () =>
       page.evaluate(() => {
         const msgs = window.observedWorkers.at(-1)?.received ?? [];
-        const snap = msgs.findLast((m) => m.type === 'compactSnapshot' || m.type === 'snapshot');
-        return snap?.type === 'compactSnapshot'
-          ? snap.unitCount
-          : snap?.type === 'snapshot'
-            ? snap.snapshot.units.length
-            : 0;
+        const snap = msgs.findLast((m) => m.type === 'compactSnapshot');
+        return snap?.type === 'compactSnapshot' ? snap.unitCount : 0;
       }),
     )
     .toBe(82);
@@ -130,12 +118,8 @@ test('Officer Mode exposes All-seeing viewer toggle only when explicitly opted i
     .poll(async () =>
       page.evaluate(() => {
         const msgs = window.observedWorkers.at(-1)?.received ?? [];
-        const snap = msgs.findLast((m) => m.type === 'compactSnapshot' || m.type === 'snapshot');
-        return snap?.type === 'compactSnapshot'
-          ? snap.unitCount
-          : snap?.type === 'snapshot'
-            ? snap.snapshot.units.length
-            : 0;
+        const snap = msgs.findLast((m) => m.type === 'compactSnapshot');
+        return snap?.type === 'compactSnapshot' ? snap.unitCount : 0;
       }),
     )
     .toBeLessThan(82);
@@ -160,11 +144,10 @@ test('1914 Encounter Battle (Vaux-sur-Semois) runs in Officer Mode with fog of w
     .poll(async () =>
       page.evaluate(() => {
         const msgs = window.observedWorkers.at(-1)?.received ?? [];
-        const snap = msgs.find((m) => m.type === 'compactSnapshot' || m.type === 'snapshot');
-        if (!snap) return null;
-        return snap.type === 'compactSnapshot'
+        const snap = msgs.find((m) => m.type === 'compactSnapshot');
+        return snap?.type === 'compactSnapshot'
           ? { tick: snap.tick, unitCount: snap.unitCount }
-          : { tick: snap.snapshot.tick, unitCount: snap.snapshot.units.length };
+          : null;
       }),
     )
     .toEqual({ tick: 0, unitCount: 31 });
@@ -202,22 +185,13 @@ test('Officer Mode event log reports a squad refusing beaten-zone fire onto its 
     'No disobedience or plan changes reported.',
   );
 
-  // Live commander position, decoded from the real Worker's compact frame (72-byte records:
-  // f64 x at 0, f64 y at 8, u32 id at 24, little-endian).
-  const readHq = () =>
-    page.evaluate(() => {
-      const msgs = window.observedWorkers.at(-1)?.received ?? [];
-      const snap = msgs.findLast((m) => m.type === 'compactSnapshot');
-      const id = snap?.type === 'compactSnapshot' ? snap.officer?.activeCommanderId : null;
-      if (snap?.type !== 'compactSnapshot' || id == null) return null;
-      const view = new DataView(snap.buffer);
-      for (let i = 0; i < snap.unitCount; i += 1) {
-        if (view.getUint32(i * 72 + 24, true) === id) {
-          return { x: view.getFloat64(i * 72, true), y: view.getFloat64(i * 72 + 8, true) };
-        }
-      }
-      return null;
-    });
+  // Live commander position, decoded from the real Worker's compact frame.
+  const readHq = async () => {
+    const frame = await latestFrame(page);
+    const id = frame?.officer?.activeCommanderId;
+    if (id == null) return null;
+    return frame!.units.find((unit) => unit.id === id)?.position ?? null;
+  };
   await expect.poll(readHq).not.toBeNull();
   const hq = await readHq();
   if (!hq) throw new Error('commander missing from the live compact frame');

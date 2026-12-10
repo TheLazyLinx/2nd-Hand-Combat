@@ -27,7 +27,6 @@ const IMPACT_RETENTION_TICKS: u32 = 6;
 /// Hard cap on retained impact events per battle to keep snapshots and memory strictly bounded.
 pub const MAX_RECENT_IMPACTS: usize = 256;
 
-pub use crate::snapshot::UnitInspection;
 pub use frame::ViewerFrame;
 
 mod decide;

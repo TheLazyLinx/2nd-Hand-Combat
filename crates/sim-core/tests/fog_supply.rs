@@ -103,30 +103,24 @@ fn json_snapshot_withholds_a_visible_enemys_supply_but_not_friendly_units() {
 }
 
 #[test]
-fn compact_record_flags_and_zeroes_a_visible_enemys_supply() {
+fn compact_record_flags_and_inspection_withholds_a_visible_enemys_supply() {
     let battle = battle();
     let mut bytes = Vec::new();
     battle.write_compact_units_for_viewer(&SECTION_1, &mut bytes);
+    let flags = |id: u32| record(&bytes, id)[COMPACT_OFFSET_FLAGS];
+    assert_ne!(flags(10) & COMPACT_FLAG_SUPPLY_WITHHELD, 0);
+    assert_eq!(flags(2) & COMPACT_FLAG_SUPPLY_WITHHELD, 0);
 
-    let enemy = record(&bytes, 10);
-    let flags = enemy[COMPACT_OFFSET_FLAGS];
-    assert_ne!(flags & COMPACT_FLAG_SUPPLY_WITHHELD, 0);
-    assert_eq!(flags & COMPACT_FLAG_NUTRITION_SHORTAGE, 0);
-    assert_eq!(flags & COMPACT_FLAG_HYDRATION_SHORTAGE, 0);
-    assert!(
-        enemy[COMPACT_OFFSET_MOBILITY_FACTOR..COMPACT_OFFSET_BEHAVIOR]
-            .iter()
-            .all(|&b| b == 0),
-        "mobility, nutrition, hydration, and needs factor are zeroed"
-    );
-
-    let sibling = record(&bytes, 2);
-    assert_eq!(
-        sibling[COMPACT_OFFSET_FLAGS] & COMPACT_FLAG_SUPPLY_WITHHELD,
-        0
-    );
-    let nutrition = &sibling[COMPACT_OFFSET_NUTRITION..COMPACT_OFFSET_NUTRITION + 4];
-    assert!(f32::from_le_bytes(nutrition.try_into().unwrap()) > 0.0);
+    let inspect = |id: u32| {
+        battle
+            .unit_inspection_for_viewer(&SECTION_1, id)
+            .expect("the unit is visible")
+    };
+    let enemy = inspect(10);
+    assert_eq!((enemy.sustainment, enemy.mobility_factor), (None, None));
+    let sibling = inspect(2);
+    assert!(sibling.sustainment.expect("sibling sustainment").nutrition > 0.0);
+    assert!(sibling.mobility_factor.is_some());
 }
 
 #[test]

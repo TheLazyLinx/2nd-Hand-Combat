@@ -1,6 +1,6 @@
 // Skirmish fog of war: shared Seen and Reported contacts and the viewer selector.
 import { test, expect } from '@playwright/test';
-import { observeWorkers } from './helpers';
+import { latestFrame, observeWorkers } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -135,7 +135,7 @@ test('grouped contact sharing exposes Seen and Reported contacts in live UI and 
         }
       }
       worker.addEventListener('message', onMessage);
-      worker.postMessage({ type: 'start', battleId, scenario, compact: true });
+      worker.postMessage({ type: 'start', battleId, scenario });
       worker.postMessage({ type: 'inspect', battleId, unitId: 2 });
     });
   }, doc.scenario);
@@ -253,32 +253,27 @@ test(
     await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
 
     const battlefield = page.getByTestId('battlefield');
-    const latestSnapshotIds = () =>
-      page.evaluate(() => {
-        const snaps = window.observedWorkers.at(-1)!.received.filter((m) => m.type === 'snapshot');
-        const last = snaps.at(-1);
-        return last && last.type === 'snapshot' ? last.snapshot.units.map((u) => u.id) : [];
-      });
+    const latestFrameIds = async () => (await latestFrame(page))?.units.map((u) => u.id) ?? [];
 
     // Wait for perception to run (tick >= 1) in default All-seeing mode: all 4 units present.
-    await expect.poll(latestSnapshotIds, { timeout: 10_000 }).toEqual([1, 2, 3, 4]);
+    await expect.poll(latestFrameIds, { timeout: 10_000 }).toEqual([1, 2, 3, 4]);
     await expect(battlefield).toHaveAttribute('data-rendered-unit-ids', '1,2,3,4');
 
     // Switch mid-battle to Faction 0 (North): hidden enemy #4 behind the wall must vanish from BOTH
     // the Worker snapshot payload AND the rendered battlefield, while seen enemy #3 remains.
     await page.getByTestId('viewer-select').selectOption('faction:0');
-    await expect.poll(latestSnapshotIds, { timeout: 10_000 }).toEqual([1, 2, 3]);
+    await expect.poll(latestFrameIds, { timeout: 10_000 }).toEqual([1, 2, 3]);
     await expect(battlefield).toHaveAttribute('data-rendered-unit-ids', '1,2,3');
     await expect(page.getByTestId('faction-1')).toContainText('Not spotted');
 
     // Switch mid-battle to Group 1 (Alpha, behind wall): BOTH enemies #3 and #4 vanish!
     await page.getByTestId('viewer-select').selectOption('group:1');
-    await expect.poll(latestSnapshotIds, { timeout: 10_000 }).toEqual([1, 2]);
+    await expect.poll(latestFrameIds, { timeout: 10_000 }).toEqual([1, 2]);
     await expect(battlefield).toHaveAttribute('data-rendered-unit-ids', '1,2');
 
     // Switch back to All-seeing: hidden enemies #3 and #4 immediately reappear on snapshot and field.
     await page.getByTestId('viewer-select').selectOption('all');
-    await expect.poll(latestSnapshotIds, { timeout: 10_000 }).toEqual([1, 2, 3, 4]);
+    await expect.poll(latestFrameIds, { timeout: 10_000 }).toEqual([1, 2, 3, 4]);
     await expect(battlefield).toHaveAttribute('data-rendered-unit-ids', '1,2,3,4');
   },
 );

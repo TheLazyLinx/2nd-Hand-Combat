@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,
-  latestSnapshot,
+  latestFrame,
   observeWorkers,
   openSkirmish,
   place,
@@ -84,7 +84,7 @@ test('playback speed 0.5x, 1x, and 4x produce bit-identical battle outcomes in r
             id: number;
             x: number;
             y: number;
-            hp: number;
+            hp: number | null;
             behavior: string;
             shots: number;
           }[];
@@ -97,7 +97,7 @@ test('playback speed 0.5x, 1x, and 4x produce bit-identical battle outcomes in r
               id: number;
               x: number;
               y: number;
-              hp: number;
+              hp: number | null;
               behavior: string;
               shots: number;
             }[];
@@ -113,26 +113,19 @@ test('playback speed 0.5x, 1x, and 4x produce bit-identical battle outcomes in r
             } else if (msg.type === 'error') {
               clearTimeout(timeout);
               reject(new Error(msg.message));
-            } else if (msg.type === 'snapshot') {
+            } else if (msg.type === 'compactSnapshot') {
+              const frame = window.decodeFrame(msg)!;
               finalSnap = {
-                tick: msg.snapshot.tick,
-                elapsed: msg.snapshot.elapsed,
-                units: msg.snapshot.units.map(
-                  (u: {
-                    id: number;
-                    position: { x: number; y: number };
-                    hp: number;
-                    behavior: string;
-                    shotsFired: number;
-                  }) => ({
-                    id: u.id,
-                    x: u.position.x,
-                    y: u.position.y,
-                    hp: u.hp,
-                    behavior: u.behavior,
-                    shots: u.shotsFired,
-                  }),
-                ),
+                tick: frame.tick,
+                elapsed: frame.elapsed,
+                units: frame.units.map((u) => ({
+                  id: u.id,
+                  x: u.position.x,
+                  y: u.position.y,
+                  hp: u.hp,
+                  behavior: u.behavior,
+                  shots: u.shotsFired,
+                })),
               };
             } else if (msg.type === 'result') {
               clearTimeout(timeout);
@@ -189,17 +182,15 @@ test(
     await expect(page.getByTestId('battle-status')).toHaveText('PAUSED', { timeout: 10_000 });
     await expect(page.getByTestId('paused-on-contact')).toBeVisible();
 
-    const pausedTick = (await latestSnapshot(page))?.tick ?? 0;
+    const pausedTick = (await latestFrame(page))?.tick ?? 0;
     expect(pausedTick).toBeGreaterThan(0);
     await expectNoFramesWhilePaused(page);
-    expect((await latestSnapshot(page))?.tick ?? 0).toBe(pausedTick);
+    expect((await latestFrame(page))?.tick ?? 0).toBe(pausedTick);
 
     await page.getByTestId('resume-battle').click();
     await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
     await expect(page.getByTestId('paused-on-contact')).toHaveCount(0);
-    await expect
-      .poll(async () => (await latestSnapshot(page))?.tick ?? 0)
-      .toBeGreaterThan(pausedTick);
+    await expect.poll(async () => (await latestFrame(page))?.tick ?? 0).toBeGreaterThan(pausedTick);
   },
 );
 

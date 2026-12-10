@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,
-  latestSnapshot,
+  latestFrame,
   observeWorkers,
   openSkirmish,
   place,
@@ -22,21 +22,25 @@ test(
     await page.getByTestId('fallback-hp').fill('0');
     await page.getByTestId('start-battle').click();
     await expect
-      .poll(async () => (await latestSnapshot(page))?.units[0].position.x)
+      .poll(async () => (await latestFrame(page))?.units[0].position.x)
       .toBeGreaterThan(2.5);
     await expect
-      .poll(async () => (await latestSnapshot(page))?.units.some((unit) => unit.hp < 100), {
-        timeout: 12_000,
-      })
+      .poll(
+        async () =>
+          (await latestFrame(page))?.units.some((unit) => unit.hp !== null && unit.hp < 100),
+        {
+          timeout: 12_000,
+        },
+      )
       .toBe(true);
     await page.getByTestId('pause-battle').click();
     await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
-    const paused = await latestSnapshot(page);
+    const paused = await latestFrame(page);
     // Assert an actual frozen interval, not merely the pause label.
     await expectNoFramesWhilePaused(page);
-    expect(await latestSnapshot(page)).toEqual(paused);
+    expect(await latestFrame(page)).toEqual(paused);
     await page.getByTestId('resume-battle').click();
-    await expect.poll(async () => (await latestSnapshot(page))?.tick).toBeGreaterThan(paused!.tick);
+    await expect.poll(async () => (await latestFrame(page))?.tick).toBeGreaterThan(paused!.tick);
     await page.getByTestId('reset-battle').click();
     await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
     await page
@@ -88,13 +92,15 @@ test(
     await page.getByTestId('fallback-hp').fill('0');
     await page.getByTestId('start-battle').click();
     await expect
-      .poll(async () => (await latestSnapshot(page))?.units[0].shotsFired, { timeout: 10_000 })
+      .poll(async () => (await latestFrame(page))?.units[0].shotsFired, { timeout: 10_000 })
       .toBeGreaterThan(0);
     const firstLongRangeX = await page.evaluate(() => {
-      const message = window.observedWorkers
+      const frame = window.observedWorkers
         .at(-1)!
-        .received.find((m) => m.type === 'snapshot' && m.snapshot.units[0].shotsFired > 0);
-      return message?.type === 'snapshot' ? message.snapshot.units[0].position.x : NaN;
+        .received.filter((m) => m.type === 'compactSnapshot')
+        .map((m) => window.decodeFrame(m)!)
+        .find((f) => f.units[0].shotsFired > 0);
+      return frame?.units[0].position.x ?? NaN;
     });
     await page.getByTestId('reset-battle').click();
     await page
@@ -111,19 +117,21 @@ test(
               .at(-1)!
               .received.some(
                 (m) =>
-                  m.type === 'snapshot' && m.battleId === 3 && m.snapshot.units[0].shotsFired > 0,
+                  m.type === 'compactSnapshot' &&
+                  m.battleId === 3 &&
+                  window.decodeFrame(m)!.units[0].shotsFired > 0,
               ),
           ),
         { timeout: 12_000 },
       )
       .toBe(true);
     const firstShortRangeX = await page.evaluate(() => {
-      const message = window.observedWorkers
+      const frame = window.observedWorkers
         .at(-1)!
-        .received.find(
-          (m) => m.type === 'snapshot' && m.battleId === 3 && m.snapshot.units[0].shotsFired > 0,
-        );
-      return message?.type === 'snapshot' ? message.snapshot.units[0].position.x : NaN;
+        .received.filter((m) => m.type === 'compactSnapshot' && m.battleId === 3)
+        .map((m) => window.decodeFrame(m)!)
+        .find((f) => f.units[0].shotsFired > 0);
+      return frame?.units[0].position.x ?? NaN;
     });
     expect(firstShortRangeX).toBeGreaterThan(firstLongRangeX + 1);
   },
@@ -219,14 +227,13 @@ test('toggling fire while moving changes shots fired while advancing in real WAS
   await page.getByTestId('fallback-hp').fill('0');
   await page.getByTestId('start-battle').click();
   await expect
-    .poll(async () => (await latestSnapshot(page))?.tick ?? 0, { timeout: 10_000 })
+    .poll(async () => (await latestFrame(page))?.tick ?? 0, { timeout: 10_000 })
     .toBeGreaterThanOrEqual(45);
   const offShotsWhileAdvancing = await page.evaluate(() => {
     const snaps = window.observedWorkers
       .at(-1)!
-      .received.filter((m) => m.type === 'snapshot' && m.battleId === 1)
-      .map((m) => (m.type === 'snapshot' ? m.snapshot : null))
-      .filter((s): s is NonNullable<typeof s> => s !== null);
+      .received.filter((m) => m.type === 'compactSnapshot' && m.battleId === 1)
+      .map((m) => window.decodeFrame(m)!);
     const lastAdvancing = snaps.findLast((s) => s.units[0].behavior === 'advancing');
     return lastAdvancing?.units[0].shotsFired ?? 0;
   });
@@ -245,15 +252,11 @@ test('toggling fire while moving changes shots fired while advancing in real WAS
     .poll(
       () =>
         page.evaluate(() =>
-          window.observedWorkers
-            .at(-1)!
-            .received.some(
-              (m) =>
-                m.type === 'snapshot' &&
-                m.battleId === 3 &&
-                m.snapshot.units[0].behavior === 'advancing' &&
-                m.snapshot.units[0].shotsFired > 0,
-            ),
+          window.observedWorkers.at(-1)!.received.some((m) => {
+            if (m.type !== 'compactSnapshot' || m.battleId !== 3) return false;
+            const unit = window.decodeFrame(m)!.units[0];
+            return unit.behavior === 'advancing' && unit.shotsFired > 0;
+          }),
         ),
       { timeout: 10_000 },
     )
@@ -261,7 +264,7 @@ test('toggling fire while moving changes shots fired while advancing in real WAS
 });
 
 test(
-  'impact events cross both JSON and compact snapshots and drive rendered tracers',
+  'impact events cross the compact frame and drive rendered tracers, at small and large unit counts',
   { tag: '@smoke' },
   async ({ page }) => {
     await openSkirmish(page);
@@ -280,7 +283,7 @@ test(
           page.evaluate(() =>
             window.observedWorkers
               .at(-1)!
-              .received.flatMap((m) => (m.type === 'snapshot' ? m.snapshot.impacts : [])),
+              .received.flatMap((m) => (m.type === 'compactSnapshot' ? m.impacts : [])),
           ),
         { timeout: 10_000 },
       )
@@ -305,7 +308,7 @@ test(
     await expect(battlefield).toHaveAttribute('data-rendered-impacts', '0');
     await expect(battlefield).toHaveAttribute('data-active-tracers', '0');
 
-    // Compact snapshot transport (>= 32 units) must also stream impact events from WASM.
+    // A 32-unit battle must also stream impact events, and the Worker never sends a JSON frame.
     const compactImpacts = await page.evaluate(async () => {
       const { worker, received } = window.observedWorkers.at(-1)!;
       const ready = received.find((m) => m.type === 'ready');

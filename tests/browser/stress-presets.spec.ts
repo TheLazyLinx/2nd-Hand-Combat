@@ -1,6 +1,6 @@
 // @stress: sixteen-soldier presets, with and without protected routes, through the real Worker.
 import { test, expect } from '@playwright/test';
-import { latestSnapshot, observeWorkers, openSkirmish, place } from './helpers';
+import { latestFrame, observeWorkers, openSkirmish, place } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -54,7 +54,7 @@ test(
       for (let second = 0; second < 8; second++) {
         // Wall-clock throughput sampling (ticks per real second), not a wait for a condition.
         await page.waitForTimeout(1000);
-        const snap = await latestSnapshot(page);
+        const snap = await latestFrame(page);
         samples.push({
           wallMs: Date.now() - started,
           tick: snap?.tick ?? 0,
@@ -86,10 +86,7 @@ test(
         let lastSnapTime: number | null = null;
         for (let i = 0; i < worker.received.length; i++) {
           const m = worker.received[i];
-          if (
-            (m.type === 'snapshot' || m.type === 'compactSnapshot') &&
-            m.battleId === activeBattleId
-          ) {
+          if (m.type === 'compactSnapshot' && m.battleId === activeBattleId) {
             if (firstSnapTime === null) firstSnapTime = worker.times[i];
             lastSnapTime = worker.times[i];
             if (m.stepTiming && m.stepTiming.steps > 0) {
@@ -115,8 +112,7 @@ test(
         };
       });
       const shots =
-        (await latestSnapshot(page))?.units.reduce((total, unit) => total + unit.shotsFired, 0) ??
-        0;
+        (await latestFrame(page))?.units.reduce((total, unit) => total + unit.shotsFired, 0) ?? 0;
       const last = samples.at(-1)!;
       const measuredWallMs = activeWallMs > 0 ? activeWallMs : last.wallMs;
       await testInfo.attach(`${id}-performance`, {
@@ -205,9 +201,7 @@ test(
         });
         const wallMs = performance.now() - started;
         const snaps = received.filter(
-          (message) =>
-            (message.type === 'snapshot' || message.type === 'compactSnapshot') &&
-            message.battleId === battleId,
+          (message) => message.type === 'compactSnapshot' && message.battleId === battleId,
         );
         const latest = snaps.at(-1);
         let totalSteps = 0;
@@ -215,11 +209,7 @@ test(
         let worstBatchMs = 0;
         let timingSamples = 0;
         for (const msg of snaps) {
-          if (
-            (msg.type === 'snapshot' || msg.type === 'compactSnapshot') &&
-            msg.stepTiming &&
-            msg.stepTiming.steps > 0
-          ) {
+          if (msg.type === 'compactSnapshot' && msg.stepTiming && msg.stepTiming.steps > 0) {
             totalSteps += msg.stepTiming.steps;
             totalStepMs += msg.stepTiming.totalMs;
             if (msg.stepTiming.worstBatchMs > worstBatchMs) {
@@ -234,12 +224,7 @@ test(
         measurements.push({
           id: preset.id,
           wallMs,
-          tick:
-            latest?.type === 'snapshot'
-              ? latest.snapshot.tick
-              : latest?.type === 'compactSnapshot'
-                ? latest.tick
-                : 0,
+          tick: latest?.type === 'compactSnapshot' ? latest.tick : 0,
           finished: received.some(
             (message) => message.type === 'result' && message.battleId === battleId,
           ),
