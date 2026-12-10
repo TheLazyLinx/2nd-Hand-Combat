@@ -2,105 +2,26 @@
 
 use super::*;
 
-pub(super) fn apply_with_provenance(
-    effective: &mut Doctrine,
-    provenance: &mut DoctrineProvenance,
-    overrides: &DoctrineOverrides,
-    source: &DoctrineSource,
-) {
-    if let Some(v) = overrides.engagement_distance {
-        effective.engagement_distance = v;
-        provenance.engagement_distance = source.clone();
-    }
-    if let Some(v) = overrides.fallback_hp {
-        effective.fallback_hp = v;
-        provenance.fallback_hp = source.clone();
-    }
-    if let Some(v) = overrides.position_preference {
-        effective.position_preference = v;
-        provenance.position_preference = source.clone();
-    }
-    if let Some(v) = overrides.route_preference {
-        effective.route_preference = v;
-        provenance.route_preference = source.clone();
-    }
-    if let Some(ref v) = overrides.grenades {
-        effective.grenades = v.clone();
-        provenance.grenades = source.clone();
-    }
-    if let Some(ref v) = overrides.medical {
-        effective.medical = v.clone();
-        provenance.medical = source.clone();
-    }
-    if let Some(v) = overrides.out_of_ammo_behavior {
-        effective.out_of_ammo_behavior = v;
-        provenance.out_of_ammo_behavior = source.clone();
-    }
-    if let Some(v) = overrides.fire_while_moving {
-        effective.fire_while_moving = v;
-        provenance.fire_while_moving = source.clone();
-    }
-    if let Some(v) = overrides.mission {
-        effective.mission = v;
-        provenance.mission = source.clone();
-    }
-    if let Some(v) = overrides.charge_distance {
-        effective.charge_distance = v;
-        provenance.charge_distance = source.clone();
-    }
-    if let Some(v) = overrides.bayonet {
-        effective.bayonet = v;
-        provenance.bayonet = source.clone();
-    }
-    if let Some(v) = overrides.max_shooters_per_target {
-        effective.max_shooters_per_target = v;
-        provenance.max_shooters_per_target = source.clone();
-    }
-    if let Some(v) = overrides.fire_at_suspected {
-        effective.fire_at_suspected = v;
-        provenance.fire_at_suspected = source.clone();
-    }
-    if let Some(v) = overrides.formation {
-        effective.formation = v;
-        provenance.formation = source.clone();
-    }
-    if let Some(v) = overrides.formation_spacing {
-        effective.formation_spacing = v;
-        provenance.formation_spacing = source.clone();
-    }
-    if let Some(v) = overrides.formation_over_cover {
-        effective.formation_over_cover = v;
-        provenance.formation_over_cover = source.clone();
-    }
-    if let Some(v) = overrides.fire_discipline {
-        effective.fire_discipline = v;
-        provenance.fire_discipline = source.clone();
-    }
-    if let Some(v) = overrides.fire_posture {
-        effective.fire_posture = v;
-        provenance.fire_posture = source.clone();
-    }
-    if let Some(v) = overrides.fire_while_rushing {
-        effective.fire_while_rushing = v;
-        provenance.fire_while_rushing = source.clone();
-    }
-    if let Some(v) = overrides.fire_tempo {
-        effective.fire_tempo = v;
-        provenance.fire_tempo = source.clone();
-    }
-    if let Some(v) = overrides.tempo_latitude {
-        effective.tempo_latitude = v;
-        provenance.tempo_latitude = source.clone();
-    }
-    if let Some(v) = overrides.initiative {
-        effective.initiative = v;
-        provenance.initiative = source.clone();
-    }
-    if let Some(v) = overrides.deployment_inertia {
-        effective.deployment_inertia = v;
-        provenance.deployment_inertia = source.clone();
-    }
+macro_rules! apply_with_provenance_impl {
+    ($($field:ident),*) => {
+        /// Applies `overrides` onto `effective`, recording `source` as each set field's origin.
+        pub(super) fn apply_with_provenance(
+            effective: &mut Doctrine,
+            provenance: &mut DoctrineProvenance,
+            overrides: &DoctrineOverrides,
+            source: &DoctrineSource,
+        ) {
+            let DoctrineOverrides { $($field),* } = overrides;
+            $(
+                if let Some(v) = $field {
+                    effective.$field = v.clone();
+                    provenance.$field = source.clone();
+                }
+            )*
+        }
+    };
 }
+crate::types::with_doctrine_fields!(apply_with_provenance_impl);
 
 /// Collects group ancestors from root down to `leaf_id` (inclusive), stopping safely if a draft
 /// contains a missing parent, cycle, or depth overflow.
@@ -122,49 +43,26 @@ pub(super) fn ancestor_chain(s: &Scenario, leaf_id: u32) -> Vec<&GroupDefinition
     chain
 }
 
-/// Resolves effective doctrine and per-field provenance for a group:
-/// `game default -> faction overrides -> ancestor groups (root to leaf)`.
-pub fn resolve_group_doctrine(s: &Scenario, group_id: u32) -> (Doctrine, DoctrineProvenance) {
+/// `game default -> faction overrides -> ancestor groups of `group_id` (root to leaf)`, skipping
+/// ancestors of another faction. Shared by the group and unit resolvers, which differ only in
+/// where the faction comes from and what follows.
+fn resolve_inherited(
+    s: &Scenario,
+    faction_id: u32,
+    group_id: Option<u32>,
+) -> (Doctrine, DoctrineProvenance) {
     let mut effective = crate::definitions::default_doctrine();
     let mut provenance = DoctrineProvenance::game_default();
-    let Some(group) = s.group(group_id) else {
-        return (effective, provenance);
-    };
-    if let Some(faction) = s.faction(group.faction) {
+    if let Some(faction) = s.faction(faction_id) {
         let src = DoctrineSource::Faction {
             faction_id: faction.id,
             name: faction.name.clone(),
         };
         apply_with_provenance(&mut effective, &mut provenance, &faction.doctrine, &src);
     }
-    for ancestor in ancestor_chain(s, group_id) {
-        if ancestor.faction != group.faction {
-            continue;
-        }
-        let src = DoctrineSource::Group {
-            group_id: ancestor.id,
-            name: ancestor.name.clone(),
-        };
-        apply_with_provenance(&mut effective, &mut provenance, &ancestor.doctrine, &src);
-    }
-    (effective, provenance)
-}
-
-/// Resolves effective doctrine and per-field provenance for a unit placement:
-/// `game default -> faction overrides -> ancestor groups (root to leaf) -> unit overrides`.
-pub fn resolve_unit_doctrine(s: &Scenario, unit: &UnitPlacement) -> (Doctrine, DoctrineProvenance) {
-    let mut effective = crate::definitions::default_doctrine();
-    let mut provenance = DoctrineProvenance::game_default();
-    if let Some(faction) = s.faction(unit.faction) {
-        let src = DoctrineSource::Faction {
-            faction_id: faction.id,
-            name: faction.name.clone(),
-        };
-        apply_with_provenance(&mut effective, &mut provenance, &faction.doctrine, &src);
-    }
-    if let Some(group_id) = unit.group {
+    if let Some(group_id) = group_id {
         for ancestor in ancestor_chain(s, group_id) {
-            if ancestor.faction != unit.faction {
+            if ancestor.faction != faction_id {
                 continue;
             }
             let src = DoctrineSource::Group {
@@ -174,6 +72,27 @@ pub fn resolve_unit_doctrine(s: &Scenario, unit: &UnitPlacement) -> (Doctrine, D
             apply_with_provenance(&mut effective, &mut provenance, &ancestor.doctrine, &src);
         }
     }
+    (effective, provenance)
+}
+
+/// Resolves effective doctrine and per-field provenance for a group:
+/// `game default -> faction overrides -> ancestor groups (root to leaf)`. An unknown group gets
+/// the game default.
+pub fn resolve_group_doctrine(s: &Scenario, group_id: u32) -> (Doctrine, DoctrineProvenance) {
+    match s.group(group_id) {
+        Some(group) => resolve_inherited(s, group.faction, Some(group_id)),
+        None => (
+            crate::definitions::default_doctrine(),
+            DoctrineProvenance::game_default(),
+        ),
+    }
+}
+
+/// Resolves effective doctrine and per-field provenance for a unit placement:
+/// `game default -> faction overrides -> ancestor groups (root to leaf) -> unit overrides`. The
+/// faction is the unit's own; an unknown group contributes nothing.
+pub fn resolve_unit_doctrine(s: &Scenario, unit: &UnitPlacement) -> (Doctrine, DoctrineProvenance) {
+    let (mut effective, mut provenance) = resolve_inherited(s, unit.faction, unit.group);
     let unit_src = DoctrineSource::Unit { unit_id: unit.id };
     apply_with_provenance(&mut effective, &mut provenance, &unit.doctrine, &unit_src);
     (effective, provenance)

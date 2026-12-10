@@ -5,7 +5,7 @@
 //! Invariant: `DoctrineProvenance` has one field per `Doctrine` field, with matching `serde`
 //! and `ts-rs` attributes.
 
-use super::Doctrine;
+use super::{with_doctrine_fields, Doctrine};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -65,35 +65,18 @@ pub struct DoctrineProvenance {
     pub tempo_latitude: DoctrineSource,
 }
 
-impl DoctrineProvenance {
-    pub fn game_default() -> Self {
-        Self {
-            engagement_distance: DoctrineSource::GameDefault,
-            fallback_hp: DoctrineSource::GameDefault,
-            position_preference: DoctrineSource::GameDefault,
-            route_preference: DoctrineSource::GameDefault,
-            grenades: DoctrineSource::GameDefault,
-            medical: DoctrineSource::GameDefault,
-            out_of_ammo_behavior: DoctrineSource::GameDefault,
-            fire_while_moving: DoctrineSource::GameDefault,
-            mission: DoctrineSource::GameDefault,
-            charge_distance: DoctrineSource::GameDefault,
-            bayonet: DoctrineSource::GameDefault,
-            max_shooters_per_target: DoctrineSource::GameDefault,
-            fire_at_suspected: DoctrineSource::GameDefault,
-            formation: DoctrineSource::GameDefault,
-            formation_spacing: DoctrineSource::GameDefault,
-            formation_over_cover: DoctrineSource::GameDefault,
-            fire_discipline: DoctrineSource::GameDefault,
-            initiative: DoctrineSource::GameDefault,
-            deployment_inertia: DoctrineSource::GameDefault,
-            fire_posture: DoctrineSource::GameDefault,
-            fire_while_rushing: DoctrineSource::GameDefault,
-            fire_tempo: DoctrineSource::GameDefault,
-            tempo_latitude: DoctrineSource::GameDefault,
+macro_rules! provenance_game_default {
+    ($($field:ident),*) => {
+        impl DoctrineProvenance {
+            pub fn game_default() -> Self {
+                Self {
+                    $($field: DoctrineSource::GameDefault),*
+                }
+            }
         }
-    }
+    };
 }
+with_doctrine_fields!(provenance_game_default);
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
