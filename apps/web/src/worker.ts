@@ -252,6 +252,7 @@ async function command(message: WorkerCommand) {
       throw new Error(`Unsupported playback speed: ${String(message.speed)}.`);
     }
     const next = new WasmBattle(JSON.stringify(message.scenario));
+    next.set_exact_enemy_hp(message.exactEnemyHp ?? true);
     if (message.viewer) {
       try {
         next.set_viewer_json(JSON.stringify(message.viewer));

@@ -142,7 +142,7 @@ fn hit_rate_falls_with_range_for_fixed_exposed_target() {
             assert_eq!(impacts.len(), 1);
             if impacts[0].kind == ImpactKind::Soldier && impacts[0].hit_unit_id == Some(2) {
                 assert!(!impacts[0].friendly_fire);
-                assert!(snap.units[1].hp < 100.0);
+                assert!(snap.units[1].hp.unwrap() < 100.0);
                 hits += 1;
             }
         }
@@ -239,8 +239,8 @@ fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
             // The friendly takes a full rifle hit: exact ADR 0023 §3 trauma for the zone struck.
             let wound = snap.units[1].vitals.as_ref().expect("infantry has wounds");
             common::assert_first_hit(100.0, wound, rifle_damage, &format!("seed {seed}"));
-            assert_eq!(wound.condition, snap.units[1].hp);
-            assert_eq!(snap.units[2].hp, 100.0);
+            assert_eq!(wound.condition, snap.units[1].hp.unwrap());
+            assert_eq!(snap.units[2].hp.unwrap(), 100.0);
             friendly_hits += 1;
         }
     }
@@ -346,10 +346,10 @@ fn wall_shields_soldier_from_dispersed_grenade_blast() {
         if (landing.x - shielded_pos.x).hypot(landing.y - shielded_pos.y) <= 1.5 {
             shielded_in_radius += 1;
         }
-        if snap.units[1].hp < 100.0 {
+        if snap.units[1].hp.unwrap() < 100.0 {
             exposed_damaged += 1;
         }
-        if snap.units[2].hp < 100.0 {
+        if snap.units[2].hp.unwrap() < 100.0 {
             shielded_damaged += 1;
         }
     }
@@ -401,7 +401,7 @@ fn dispersed_grenade_can_cause_friendly_fire_near_safety_margin() {
         let (snap, impacts) = single_shot_outcome(map, units, seed);
         assert_eq!(impacts.len(), 1);
         assert_eq!(impacts[0].source, ImpactSource::Blast);
-        if snap.units[2].hp < 100.0 {
+        if snap.units[2].hp.unwrap() < 100.0 {
             assert!(impacts[0].friendly_fire);
             ally_hits += 1;
         }

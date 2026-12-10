@@ -60,15 +60,19 @@ export function liveUnitState(
   );
 }
 
-/** True while a compact frame's inspected soldier has no inventory reply yet. */
+/**
+ * True while a compact frame's inspected soldier has no inventory reply yet. Never true for an
+ * enemy whose supply fog of war withholds: the Worker sends no inventory for it.
+ */
 export function inventoryPending(
   frame: LiveFrame | null,
   unitId: number | null,
   inspectedInventory: { unitId: number } | null,
 ): boolean {
-  return (
-    !!frame && isCompactFrame(frame) && unitId !== null && inspectedInventory?.unitId !== unitId
-  );
+  if (!frame || !isCompactFrame(frame) || unitId === null) return false;
+  if (inspectedInventory?.unitId === unitId) return false;
+  const index = frame.indexOf(unitId);
+  return index === undefined || !frame.supplyWithheld(index);
 }
 
 /** Nearest visible, unfled soldier within `radius` m of `(x, y)` in either frame kind. */

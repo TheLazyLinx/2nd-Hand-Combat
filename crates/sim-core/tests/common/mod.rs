@@ -1,7 +1,10 @@
 //! Shared helpers for `sim-core` integration tests: the documented ADR 0023 §3 single-hit trauma
 //! contract, so tests can assert exact wound outcomes instead of "some damage happened".
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each integration test binary uses only some of these shared helpers"
+)]
 
 use sim_core::{HitZone, InjuryState, WoundSnapshot};
 

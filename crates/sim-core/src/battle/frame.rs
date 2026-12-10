@@ -38,6 +38,13 @@ impl Battle {
 }
 
 impl ViewerFrame<'_> {
+    /// Applies the player's "Exact enemy health" option: with `exact` false, every filtered part
+    /// of this frame withholds a visible enemy's HP (`AllSeeing` frames are unaffected).
+    pub fn with_exact_enemy_hp(mut self, exact: bool) -> Self {
+        self.vis.set_exact_enemy_hp(exact);
+        self
+    }
+
     fn all_seeing(&self) -> bool {
         matches!(self.viewer, Viewer::AllSeeing)
     }
@@ -120,8 +127,7 @@ impl ViewerFrame<'_> {
             &b.units,
             b.terrain.view(&b.scenario.map),
             b.tick,
-            self.vis.visible_flags(),
-            self.vis.viewer_unit_flags(),
+            &self.vis,
             b.mounts.enabled().then_some(&b.mounts),
             out,
         )
@@ -138,16 +144,18 @@ impl ViewerFrame<'_> {
     }
 
     /// `(version, InventorySnapshot)` for `unit_id` when its inventory version differs from
-    /// `last_version` (pass `0` for the initial fetch); `None` for units the viewer cannot see.
+    /// `last_version` (pass `0` for the initial fetch); `None` for units the viewer cannot see
+    /// and for visible enemies, whose inventory fog of war withholds.
     pub fn unit_inventory_if_changed(
         &self,
         unit_id: u32,
         last_version: u32,
     ) -> Option<(u32, InventorySnapshot)> {
-        if !self.all_seeing() && !self.vis.is_id_visible(&self.battle.units, unit_id) {
+        let idx = self.unit_index(unit_id)?;
+        if !self.vis.is_index_visible(idx) || !self.vis.shows_supply(idx) {
             return None;
         }
-        let unit = &self.battle.units[self.unit_index(unit_id)?];
+        let unit = &self.battle.units[idx];
         let version = unit.inventory.version();
         (version != last_version).then(|| (version, unit.inventory.snapshot()))
     }

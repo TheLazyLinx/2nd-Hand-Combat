@@ -276,6 +276,33 @@ pub(crate) fn decide_with_compliance(
     }
 }
 
+/// Hold in place: `Engaging` with a visible enemy inside engagement distance, `Defending` with
+/// a known threat, otherwise `Searching`.
+fn hold_position(ctx: &DecisionContext<'_>) -> Decision {
+    let me = ctx.input.unit;
+    let behavior =
+        if ctx.input.visible_enemy.is_some_and(|e| {
+            me.nav.position.distance(e.position) <= me.effective_engagement_distance()
+        }) {
+            Behavior::Engaging
+        } else if ctx.threat.is_some() {
+            Behavior::Defending
+        } else {
+            Behavior::Searching
+        };
+    Decision::hold(behavior, None, me.nav.patrol_index)
+}
+
+/// Move to formation slot `slot`: `Advancing` with a known threat, otherwise `Searching`.
+fn move_to_slot(ctx: &DecisionContext<'_>, slot: Point) -> Decision {
+    let behavior = if ctx.threat.is_some() {
+        Behavior::Advancing
+    } else {
+        Behavior::Searching
+    };
+    Decision::move_to(behavior, slot, None, ctx.input.unit.nav.patrol_index, None)
+}
+
 /// Doctrine proposals in priority order. `investigation` reports any use of the wide
 /// investigation search budget.
 fn decide_doctrine(
@@ -288,16 +315,7 @@ fn decide_doctrine(
     if let Some(form) = input.formation {
         // Low-initiative leaderless/out-of-voice/succession stall: hold ground, self-defence only (ADR 0018 §5).
         if form.hold_in_place {
-            let behavior = if input.visible_enemy.is_some_and(|e| {
-                me.nav.position.distance(e.position) <= me.effective_engagement_distance()
-            }) {
-                Behavior::Engaging
-            } else if ctx.threat.is_some() {
-                Behavior::Defending
-            } else {
-                Behavior::Searching
-            };
-            return Decision::hold(behavior, None, me.nav.patrol_index);
+            return hold_position(ctx);
         }
         // Low-initiative followers only initiate a charge when their leader is charging/in melee.
         if !form.wait_on_leader || form.leader_charging {
@@ -310,23 +328,9 @@ fn decide_doctrine(
             let slot_dist = me.nav.position.distance(slot);
             if form.leader_moving {
                 if slot_dist > crate::definitions::TUNING.orders.formation_slot_tolerance_m {
-                    let beh = if ctx.threat.is_some() {
-                        Behavior::Advancing
-                    } else {
-                        Behavior::Searching
-                    };
-                    return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
+                    return move_to_slot(ctx, slot);
                 }
-                let beh = if input.visible_enemy.is_some_and(|e| {
-                    me.nav.position.distance(e.position) <= me.effective_engagement_distance()
-                }) {
-                    Behavior::Engaging
-                } else if ctx.threat.is_some() {
-                    Behavior::Defending
-                } else {
-                    Behavior::Searching
-                };
-                return Decision::hold(beh, None, me.nav.patrol_index);
+                return hold_position(ctx);
             }
             let stationary_tol = if form.formation_over_cover {
                 crate::formations::FORMATION_OVER_COVER_RADIUS_M
@@ -337,12 +341,7 @@ fn decide_doctrine(
                     .min(crate::formations::FORMATION_LOCAL_COVER_RADIUS_M)
             };
             if slot_dist > stationary_tol {
-                let beh = if ctx.threat.is_some() {
-                    Behavior::Advancing
-                } else {
-                    Behavior::Searching
-                };
-                return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
+                return move_to_slot(ctx, slot);
             }
             if let Some(decision) = reposition::propose(ctx, scratch) {
                 if mission::allows(ctx, &decision) {
@@ -352,23 +351,9 @@ fn decide_doctrine(
             if slot_dist > crate::definitions::TUNING.orders.formation_slot_tolerance_m
                 && input.visible_enemy.is_none()
             {
-                let beh = if ctx.threat.is_some() {
-                    Behavior::Advancing
-                } else {
-                    Behavior::Searching
-                };
-                return Decision::move_to(beh, slot, None, me.nav.patrol_index, None);
+                return move_to_slot(ctx, slot);
             }
-            let beh = if input.visible_enemy.is_some_and(|e| {
-                me.nav.position.distance(e.position) <= me.effective_engagement_distance()
-            }) {
-                Behavior::Engaging
-            } else if ctx.threat.is_some() {
-                Behavior::Defending
-            } else {
-                Behavior::Searching
-            };
-            return Decision::hold(beh, None, me.nav.patrol_index);
+            return hold_position(ctx);
         }
     } else if let Some(decision) = charge::propose(ctx) {
         return decision;

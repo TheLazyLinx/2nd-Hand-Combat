@@ -1,3 +1,10 @@
+/**
+ * `BattleClient`: the only owner of the simulation Worker (ESLint enforces this). It sends
+ * `WorkerCommand`s, routes `WorkerReply`s, and turns request/reply pairs into promises.
+ *
+ * Invariants: every request settles exactly once (reply, error, timeout, restart, or dispose);
+ * replies to requests settle by request ID; other replies for a replaced battle are dropped.
+ */
 import type {
   OrderInput,
   PlaybackSpeed,
@@ -9,10 +16,22 @@ import type {
   WorkerReply,
 } from './types';
 
+/** Rejects a battle-scoped request whose battle was replaced by `start` or `reset`. */
+export class BattleRestartedError extends Error {
+  constructor() {
+    super('The battle was restarted before the simulation answered.');
+    this.name = 'BattleRestartedError';
+  }
+}
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
 interface PendingRequest {
   resolve: (value: never) => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  /** The battle an order request targets; `undefined` for validation and analysis. */
+  battleId: number | undefined;
 }
 
 export class BattleClient {
@@ -27,15 +46,10 @@ export class BattleClient {
     this.worker.onmessage = (event: MessageEvent<WorkerReply>) => {
       if (this.disposed) return;
       const message = event.data;
-      if (
-        'battleId' in message &&
-        message.battleId !== undefined &&
-        message.battleId !== this.battleId
-      )
-        return;
+      // Replies to requests settle by request ID alone; `start` and `reset` already rejected
+      // any order request whose battle they replaced, so a stale reply finds nothing pending.
       if (message.type === 'validation') {
-        const pending = this.take(message.requestId);
-        pending?.resolve(message.validation as never);
+        this.take(message.requestId)?.resolve(message.validation as never);
       } else if (message.type === 'analysis') {
         this.take(message.requestId)?.resolve(message.analysis as never);
       } else if (message.type === 'orderIssued') {
@@ -44,7 +58,11 @@ export class BattleClient {
         this.take(message.requestId)?.resolve(message.refusal as never);
       } else if (message.type === 'error' && message.requestId !== undefined) {
         this.take(message.requestId)?.reject(new Error(message.message));
-      } else {
+      } else if (
+        !('battleId' in message) ||
+        message.battleId === undefined ||
+        message.battleId === this.battleId
+      ) {
         this.onMessage(message);
       }
     };
@@ -69,6 +87,41 @@ export class BattleClient {
     this.dispose();
   }
 
+  /**
+   * Sends the command built for a fresh request ID and resolves with its reply. Rejects after
+   * `REQUEST_TIMEOUT_MS` with `timeoutMessage`, and, for a `battleScoped` request, as soon as a
+   * newer battle starts or resets (the Worker drops commands for replaced battles unanswered).
+   */
+  private request<T>(
+    build: (requestId: number) => WorkerCommand,
+    timeoutMessage: string,
+    battleScoped: boolean,
+  ): Promise<T> {
+    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
+    const requestId = ++this.requestId;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.take(requestId)?.reject(new Error(timeoutMessage));
+      }, REQUEST_TIMEOUT_MS);
+      this.pending.set(requestId, {
+        resolve: resolve as (value: never) => void,
+        reject,
+        timer,
+        battleId: battleScoped ? this.battleId : undefined,
+      });
+      this.send(build(requestId));
+    });
+  }
+
+  /** Rejects every pending order request for a battle other than the current one. */
+  private rejectReplacedBattleRequests() {
+    for (const [id, pending] of this.pending) {
+      if (pending.battleId !== undefined && pending.battleId !== this.battleId) {
+        this.take(id)?.reject(new BattleRestartedError());
+      }
+    }
+  }
+
   private send(message: WorkerCommand) {
     if (this.disposed) throw new Error('This simulation session has been closed.');
     this.worker.postMessage(message);
@@ -79,29 +132,19 @@ export class BattleClient {
   }
 
   validate(scenario: Scenario, forStart: boolean): Promise<Validation> {
-    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
-    const requestId = ++this.requestId;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.take(requestId)?.reject(
-          new Error('The simulation did not respond to validation. Reopen Skirmish to retry.'),
-        );
-      }, 10_000);
-      this.pending.set(requestId, { resolve, reject, timer });
-      this.send({ type: 'validate', requestId, scenario, forStart });
-    });
+    return this.request(
+      (requestId) => ({ type: 'validate', requestId, scenario, forStart }),
+      'The simulation did not respond to validation. Reopen Skirmish to retry.',
+      false,
+    );
   }
 
   analyze(scenario: Scenario, revision: number): Promise<ScenarioAnalysis> {
-    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
-    const requestId = ++this.requestId;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.take(requestId)?.reject(new Error('The simulation did not respond to analysis.'));
-      }, 10_000);
-      this.pending.set(requestId, { resolve, reject, timer });
-      this.send({ type: 'analyze', requestId, revision, scenario });
-    });
+    return this.request(
+      (requestId) => ({ type: 'analyze', requestId, revision, scenario }),
+      'The simulation did not respond to analysis.',
+      false,
+    );
   }
 
   start(
@@ -111,16 +154,20 @@ export class BattleClient {
       viewer?: Viewer;
       speed?: PlaybackSpeed;
       pauseOnContact?: boolean;
+      exactEnemyHp?: boolean;
     },
   ) {
+    this.battleId++;
+    this.rejectReplacedBattleRequests();
     this.send({
       type: 'start',
-      battleId: ++this.battleId,
+      battleId: this.battleId,
       scenario,
       ...(options?.compact !== undefined ? { compact: options.compact } : {}),
       ...(options?.viewer !== undefined ? { viewer: options.viewer } : {}),
       ...(options?.speed !== undefined ? { speed: options.speed } : {}),
       ...(options?.pauseOnContact !== undefined ? { pauseOnContact: options.pauseOnContact } : {}),
+      ...(options?.exactEnemyHp !== undefined ? { exactEnemyHp: options.exactEnemyHp } : {}),
     });
     return this.battleId;
   }
@@ -141,30 +188,24 @@ export class BattleClient {
   }
 
   issueOrder(order: OrderInput): Promise<number> {
-    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
     if (this.battleId === 0) return Promise.reject(new Error('No battle has been started.'));
-    const requestId = ++this.requestId;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.take(requestId)?.reject(new Error('The simulation did not acknowledge the order.'));
-      }, 10_000);
-      this.pending.set(requestId, { resolve, reject, timer });
-      this.send({ type: 'issueOrder', requestId, battleId: this.battleId, order });
-    });
+    const battleId = this.battleId;
+    return this.request(
+      (requestId) => ({ type: 'issueOrder', requestId, battleId, order }),
+      'The simulation did not acknowledge the order.',
+      true,
+    );
   }
 
   /** Rust's refusal for `order` (`null` when it would be accepted); nothing is queued. */
   checkOrder(order: OrderInput): Promise<string | null> {
-    if (this.disposed) return Promise.reject(new Error('This simulation session has been closed.'));
     if (this.battleId === 0) return Promise.reject(new Error('No battle has been started.'));
-    const requestId = ++this.requestId;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.take(requestId)?.reject(new Error('The simulation did not check the order.'));
-      }, 10_000);
-      this.pending.set(requestId, { resolve, reject, timer });
-      this.send({ type: 'checkOrder', requestId, battleId: this.battleId, order });
-    });
+    const battleId = this.battleId;
+    return this.request(
+      (requestId) => ({ type: 'checkOrder', requestId, battleId, order }),
+      'The simulation did not check the order.',
+      true,
+    );
   }
 
   inspect(unitId: number | null) {
@@ -183,7 +224,9 @@ export class BattleClient {
   }
 
   reset() {
-    this.send({ type: 'reset', battleId: ++this.battleId });
+    this.battleId++;
+    this.rejectReplacedBattleRequests();
+    this.send({ type: 'reset', battleId: this.battleId });
     return this.battleId;
   }
 

@@ -791,7 +791,7 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
         if snap
             .units
             .iter()
-            .any(|u| u.id == 5 && (u.hp <= 0.0 || u.behavior == Behavior::Incapacitated))
+            .any(|u| u.id == 5 && (u.hp.unwrap() <= 0.0 || u.behavior == Behavior::Incapacitated))
         {
             leader_died = true;
             break;
@@ -834,7 +834,7 @@ fn acting_leader_returns_none_when_all_direct_members_are_dead() {
     for _ in 0..1200 {
         b.step();
         let u0 = &b.snapshot().units[0];
-        if u0.hp <= 0.0 || u0.behavior == Behavior::Incapacitated {
+        if u0.hp.unwrap() <= 0.0 || u0.behavior == Behavior::Incapacitated {
             died = true;
             break;
         }

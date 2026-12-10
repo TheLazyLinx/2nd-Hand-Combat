@@ -117,6 +117,11 @@
     <h3>Inventory</h3>
     <p data-testid="inventory-pending">Loading live inventory…</p>
   </section>
-{:else}
+{:else if state.inventory}
   <InventoryDisplay {catalog} inventory={state.inventory} live={state} />
+{:else}
+  <section class="editor inventory" data-testid="inventory">
+    <h3>Inventory</h3>
+    <p data-testid="inventory-withheld">Enemy kit and supplies are hidden by fog of war.</p>
+  </section>
 {/if}

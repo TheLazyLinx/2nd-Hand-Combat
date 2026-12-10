@@ -1,8 +1,8 @@
 //! Melee, bayonet, and charge specifications (ADR 0015).
 //!
-//! Invariant: every value is provisional tuning data. Weapons without a `MeleeSpec` (including
-//! the legacy `rifle`) can never strike, fix a bayonet, or charge, so legacy battles never create
-//! a melee pairing and their outcomes stay bit-identical.
+//! Invariant: every value is provisional tuning data. Weapons without a `MeleeSpec` can never
+//! strike, fix a bayonet, or charge. The generic `rifle` has a butt stroke and takes the
+//! standard bayonet (`weapons.rs`).
 
 use crate::const_table::{join, part_total};
 use crate::inventory::{ItemId, ITEM_BAYONET};
@@ -33,10 +33,15 @@ pub(crate) struct MeleeSpec {
 pub(crate) struct BayonetSpec {
     pub item: ItemId,
     pub melee: MeleeSpec,
-    // Recorded physical dimensions, reserved for future terrain collision (ADR 0017 §8).
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "recorded physical dimension, reserved for future terrain collision (ADR 0017 §8)"
+    )]
     pub blade_length_mm: u32,
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "recorded physical dimension, reserved for future terrain collision (ADR 0017 §8)"
+    )]
     pub overall_length_mm: u32,
     /// How far the tip extends past the muzzle when fixed (ADR 0017 §8).
     pub projection_mm: u32,
@@ -51,8 +56,10 @@ pub(crate) struct BladeSpec {
     pub item: ItemId,
     pub melee: MeleeSpec,
     pub blade_length_mm: u32,
-    // Reserved for future terrain collision (ADR 0017 §8).
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "recorded physical dimension, reserved for future terrain collision (ADR 0017 §8)"
+    )]
     pub overall_length_mm: u32,
     pub draw_seconds: f64,
     pub sheathe_seconds: f64,

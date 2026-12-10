@@ -147,17 +147,7 @@ pub(super) fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
                 FirePermission::Allow | FirePermission::DegradedSelfDefense => Release::Aimed,
             };
             let moving = is_moving_behavior(&u.combat.behavior);
-            match plan_shot(
-                u,
-                skill,
-                weapon,
-                target,
-                ctx.units,
-                ctx.terrain,
-                ctx.tick,
-                moving,
-                release,
-            ) {
+            match plan_shot(&aim_ctx, skill, weapon, target, moving, release) {
                 ShotPlan::Start(start) => return Some(aiming(Some(start))),
                 ShotPlan::Wait => return Some(aiming(None)),
                 ShotPlan::Fire { aim_seconds } => Some(aim_seconds),

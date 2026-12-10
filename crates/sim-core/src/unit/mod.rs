@@ -55,7 +55,7 @@ pub(crate) struct Unit {
     /// Flat resolved doctrine (game default -> faction -> ancestor groups -> unit), computed once at battle start.
     pub doctrine: Doctrine,
     /// Current body/posture spec used by every sight, shot, and movement query. Equals
-    /// `standing_def` unless the unit is prone (ADR 0014 §8).
+    /// `standing_def` unless the unit is prone (ADR 0014 §8) or kneeling (ADR 0025).
     pub def: &'static UnitSpec,
     /// The unit type's standing spec (resolved from `placement.definition_id`).
     pub standing_def: &'static UnitSpec,

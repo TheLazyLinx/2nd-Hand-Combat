@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 7 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation, Sprint E Phases 20–26, and Sprint F Phases 27–33 are complete and merged. **Sprint G (Phases 34–43, health, balance & fire discipline) is complete on its branch**, driven by the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md). 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) and [docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md); earlier plans are in [SPRINT_E.md](docs/sprints/SPRINT_E.md) and [SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: in progress (updated 10 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation, Sprint E Phases 20–26, Sprint F Phases 27–33, and Sprint G Phases 34–43 (health, balance & fire discipline, driven by the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md)) are complete and merged. **Next: the [Post-Sprint-G Review Remediation](#post-sprint-g-review-remediation-planned--10-december-2026)** from the [9 December 2026 code review](docs/reviews/2026-12-09-code-review.md). 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) and [docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md); earlier plans are in [SPRINT_E.md](docs/sprints/SPRINT_E.md) and [SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -547,7 +547,7 @@ Full multi-sprint direction lives in [docs/sprints/ROADMAP.md](docs/sprints/ROAD
   - [x] Phase 31: Checkpoint 2 approved 5 December 2026; single `schemaVersion` 6 → 7 bump with in-memory v1–v6 → v7 migration (v6 changes only its version), Map Maker authoring of heavy MGs (`emplaced` tool), soldier MG training/condition/illness/officer experience, and group standing plans with numbered route stops, plus a per-battle commander experience choice in the Officer Mode briefing. Tests: Rust `types/schema_tests.rs`; browser `tests/browser/schema-v7.spec.ts`.
   - [x] Phase 32 (5–6 December 2026): the two new built-in scenarios, the extended `report1914`, and the bridge congestion fix are done (`10.3 ms` on seed 1, owner-accepted; `9.18 ms` over seeds 1–3), and emplaced MGs now answer whoever fires on their crew first (owner request). A third fire discipline, `holdFire`, keeps squads and guns silent until fired upon or an enemy closes within 25 m (owner request; within the unreleased schema v7). Fire postures and kneeling, movement under fire (`fireWhileRushing`), the Gewehr 98 single-cartridge top-up and 2.7 s bolt, and the sustained volley cadence followed (owner requests, ADR 0025, ADR 0016 and ADR 0018 amendments; tables below). The 3:1 tests are recorded; *Château-Bois* still favours the defender, and further balance passes are deferred by the owner. Also split the oversized Svelte screens into rune controllers (`components/live-battle.svelte.ts`, `skirmish/skirmish-setup.svelte.ts`, `officer/officer-orders.svelte.ts`, `maker/maker-{session,library}.svelte.ts`, `maker/maker-{gestures,edits}.ts`) with no behaviour change beyond the fixes listed in the handoff.
   - [x] Phase 33 (6 December 2026): full verification, unloaded benchmarks, `report1914` (10 seeds, all four scenarios), `mg-study`, real Chromium WASM `@stress` checks, the order-route fix below, F7 file caps, and the documentation sweep. Checkpoint 5 approved 6 December 2026; `MVP.md` and `SCOPE.md` now describe Sprint F.
-- **Sprint G — *Health, Balance & Fire Discipline* ([docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md), Phases 34–43; complete on the branch, 7 December 2026; BAL-1 left for a manual balance pass):** remediation of the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md), the *La Ferté* flank fix, the squad-arrival plan condition, [ADR 0026](docs/decisions/0026-aiming-time-fire-tempo-and-command-paced-volleys.md) (Accepted), one schema v8 bump, and calibration to the owner targets (3:1 wins 25–33%; rifle duel 55–60% at 100 m, 50–55% beyond). Plan approved 6 December 2026 (Checkpoint G0). Checklists live in the sprint file.
+- **Sprint G — *Health, Balance & Fire Discipline* ([docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md), Phases 34–43; complete and merged (`f002c5e`), 7 December 2026; BAL-1 left for a manual balance pass):** remediation of the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md), the *La Ferté* flank fix, the squad-arrival plan condition, [ADR 0026](docs/decisions/0026-aiming-time-fire-tempo-and-command-paced-volleys.md) (Accepted), one schema v8 bump, and calibration to the owner targets (3:1 wins 25–33%; rifle duel 55–60% at 100 m, 50–55% beyond). Plan approved 6 December 2026 (Checkpoint G0). Checklists live in the sprint file.
 
 **Phase 32 bridge congestion (*Vaux-sur-Semois*, Loose Skirmish control, seed 1, `report1914 --variant "Loose Skirmish" --seeds 1 --threads 1`, release, unloaded, 5 December 2026):**
 
@@ -864,6 +864,119 @@ The *La Ferté* 3:1 flank row is the new covered, joint-charge plan; *Vaux* gain
 - **File caps:** every ARCH-1 file is under its cap. Five files that grew during Sprint G were split by pure moves. The files still over the cap, with reasons, are listed in [SPRINT_G.md](docs/sprints/SPRINT_G.md) Phase 43.
 - **Review closed:** all 27 findings in the [code health review](docs/reviews/2026-12-06-code-health-review.md#resolution-sprint-g-closed-7-december-2026) are fixed or deferred with a reason; BAL-1 stays open for a manual balance pass (owner, G2).
 - **Checkpoint G3 (owner, 7 December 2026):** `MVP.md` and `SCOPE.md` describe Sprint G.
+
+---
+
+## Post-Sprint-G Review Remediation (planned — 10 December 2026)
+
+Source: the [9 December 2026 code review](docs/reviews/2026-12-09-code-review.md) and its [verification](docs/reviews/2026-12-09-code-review.md#verification-10-december-2026). IDs **C1–C9** and **N1–N5** refer to that section.
+
+The work is five PRs, each kept separate from feature work. PRs 1 and 2 need no approval. PRs 3–5 each wait on an owner decision listed under [Open decisions](#open-decisions-remediation).
+
+### PR 1 — Quick defects and tidy-up (no simulation change; fingerprints unchanged)
+
+Done on `fix/fix-plan-3` (10 December 2026), not yet merged. Where the build differs from the plan, the note says so.
+
+- [x] **Toolchain parity:** `pages.yml` now runs `verify.yml`'s `rustup toolchain install` and `rustc` version check.
+- [x] **Fog redaction** (`fog/mod.rs`, `snapshot.rs`, `compact_snapshot.rs`, `battle/frame.rs`; [ADR 0011](docs/decisions/0011-contact-sharing-and-fog-of-war.md) §4 amended):
+  - For units hostile to a non-omniscient viewer, inventory, sustainment, and mobility factor are withheld. `UnitSnapshot` fields are `None`; the compact record zeroes them, clears both shortage flags, and sets the new `COMPACT_FLAG_SUPPLY_WITHHELD` (flags bit 6); the inventory query returns `None`.
+  - Sibling-group units of the viewer's faction keep theirs, and the all-seeing viewer still gets everything.
+  - *Changed from the plan:* shot count stays visible. It shows nothing tracers don't, and hiding it would touch 65 Rust test reads.
+  - Behavior stays, because the renderer needs dead, fled, and charging.
+- [x] **Exact enemy health option** (decision 1, resolved by the owner: an Options toggle, on by default; off shows nothing):
+  - Rust withholds the value, not the UI. `ViewerFrame::with_exact_enemy_hp(false)` makes a visible enemy's `UnitSnapshot.hp` `None` and sets `COMPACT_FLAG_HP_WITHHELD` (flags bit 7) with HP written as zero. Own-faction units keep their HP, and All-seeing ignores the option.
+  - `WasmBattle::set_exact_enemy_hp` is set once from the Worker's `start` command, since the Options screen can't be opened during a battle.
+  - The renderer draws no health bar and the roster shows no HP number when HP is withheld.
+  - All 8 flag bits are now used. PR 3 frees three (protection and the two shortages), so it ends with 3 spare.
+  - `fog.rs` passed 400 lines, so it is now `fog/mod.rs`, with viewer contact deduplication moved unchanged into `fog/contacts.rs`.
+- [x] **Fog UI:**
+  - *Changed from the plan:* the "withheld" signal is on the unit record (the `None` fields, or the compact flag), not on the inspection reply. The hostility rule stays in Rust, and the inventory version protocol is unchanged.
+  - `inventoryPending` is false for a withheld unit, and `LiveUnitStatus.svelte` shows "Enemy kit and supplies are hidden by fog of war" in place of the inventory panel.
+  - `sim-types.ts` regenerated.
+- [x] **Order requests across restarts (N3):**
+  - `client.ts` has a private `request<T>()` helper in place of the four timeout wrappers. Request replies settle by `requestId`, before the battle filter.
+  - `start()` and `reset()` reject pending `issueOrder` / `checkOrder` at once with `BattleRestartedError`, which `LiveBattle.issueOrder` ignores. `validate` and `analyze` are unaffected.
+- [x] **Lint:**
+  - `plan_shot` takes the call site's existing `AimContext` (6 arguments, no allowance) rather than a new struct.
+  - The workspace enables `clippy::allow_attributes_without_reason`, and all 9 allowances state their reason. The ones whose lint fires are now `#[expect(…)]`.
+- [x] **Copy-paste:** `decisions/mod.rs` has `hold_position` and `move_to_slot` helpers. The hold block was repeated three times, not twice.
+- [x] **Comments:** fixed the four stale ones (`scenario-library.ts`, `unit/mod.rs`, `definitions/melee.rs`, `sim-bench/src/main.rs`).
+- [x] **Tests:**
+  - Rust: `crates/sim-core/tests/fog_supply.rs` (7 tests: JSON snapshot, compact record, inventory query, all-seeing, and three for the HP option: off, on by default, and ignored by all-seeing).
+  - Browser: a new `skirmish-transport.spec.ts` test turns the option off and checks that a spotted German shows no HP under French fog, a French soldier still does, and All-seeing restores it.
+  - Browser: the compact fog test in `skirmish-transport.spec.ts` now asserts that an inspected enemy shows the withheld note and never the loading text, and that All-seeing restores the panel.
+  - Browser: `tests/browser/battle-client.spec.ts` (3 tests, run in Node against a stand-in Worker) checks that an order pending across a reset or a new start rejects at once and that validation is unaffected.
+
+### PR 2 — Single-source `Doctrine` (fingerprints unchanged)
+
+- [ ] **Rust macro:** one declarative macro in `sim-core` generates `Doctrine::apply_overrides`, `apply_with_provenance`, and `DoctrineProvenance::game_default`. It unpacks `DoctrineOverrides` with no `..`, so a missed field fails to compile (C2).
+- [ ] **Resolvers:** `resolve_group_doctrine` and `resolve_unit_doctrine` share one private helper taking a faction and an optional group. Each keeps its current faction source and missing-group behavior (C1).
+- [ ] **Depth constant:** export `ENGINE_MAX_GROUP_DEPTH` with the other generated constants and remove `MAX_GROUP_WALK` from `doctrine.ts`.
+- [ ] **`FIELDS` table:**
+  - Keep the ordered tuple array in `doctrine-overrides.ts` and its current validation order.
+  - Add a compile-time check that it covers every key of `DoctrineOverrides` (`as const` plus an `Exclude<…>` that must be `never`).
+  - `doctrine.ts` loops over it instead of mirroring all 23 assignments (C2, N4).
+- [ ] **Parity test:** a browser test compares `resolveUnitDoctrineLocal` and `resolveGroupDoctrineLocal` with the Worker's analysis on a nested-group fixture, including one override at each level (N4).
+
+### PR 3 — One live snapshot format (needs decision 2; ADR 0007 checkpoint 4)
+
+Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply fields move into the inspection reply, so the UI still knows an enemy's supply is withheld rather than pending.
+
+- [ ] **Worker:** always stream `compactSnapshot`. Remove the `< 32`-unit JSON branch and the `compact` start option from `worker.ts` and `client.ts`, and the dual-format forks in `live-frame.ts`, `live-battle.svelte.ts`, and `tests/browser/helpers.ts`.
+- [ ] **Rust:** keep `ViewerFrame::snapshot()` for native tests. Add a native test that the JSON `Snapshot` and the compact record agree per unit, if none exists.
+- [ ] **Compact record (C4, N5):**
+  - Move nutrition, hydration, needs factor, mobility factor, elevation, movement multiplier, protection, and surface into the inspection reply.
+  - Keep `shotsFired`.
+  - The record becomes 48 bytes: 43 bytes of data plus an explicit 5-byte `reserved` field, so the tiling check in `compact_layout.rs` still holds.
+  - Protection, and its raycast, is computed only for the inspected soldier.
+  - Regenerate `COMPACT_LAYOUT`.
+- [ ] **Browser tests (flagged edits):**
+  - Port the 11 specs that read `type === 'snapshot'` to compact frames.
+  - In `skirmish-transport.spec.ts`, drop only the `runOne(false)` JSON half and keep the high-ID `compactTargets` assertions (C3).
+  - In `skirmish-live.spec.ts`, keep the compact half of "impact events cross both JSON and compact snapshots".
+  - Write byte-length assertions in terms of `COMPACT_UNIT_BYTES`.
+- [ ] **Docs:** update the layout note in `compact_layout.rs`, and the `sim-wasm` paragraph in `ARCHITECTURE.md` ("small-battle snapshots", "`>= 32` units", "`72` bytes/unit").
+
+### PR 4 — Retire legacy pre-1.0 code (needs decision 3; ADR 0007 checkpoints 3 and 4)
+
+- [ ] **4a — One infantry firing model:**
+  - Give `INFANTRY_SPEC` an `AimSkill`.
+  - Refresh `fingerprints.json` with before/after `report:doctrine` summaries.
+  - Then remove `Option` gates and `TacticsSpec` toggles that only kept the old model's outcomes. Each removal is listed in the PR.
+- [ ] **4b — Schema floor:**
+  - Drop in-memory migration below the chosen floor in `scenario-document.ts`.
+  - Delete `library-legacy-v1-v3.spec.ts` and `library-legacy-v4-v6.spec.ts`, and the v6 and v7 migration tests in `schema-v7.spec.ts` and `schema-v8.spec.ts`. Keep their other tests (C5).
+  - Update the five files that build pre-v8 documents to v8.
+  - Opening an older save or file shows a clear "unsupported scenario version" error, with a browser test.
+
+### PR 5 — CI speed (needs decision 4; ADR 0006 amendment)
+
+- [ ] **Re-check N2** with `npm run bench:rust:check` on a quiet machine. Record the result here.
+  - 10 December 2026, inside the PR 1 `npm run verify`: `1914-vaux-loose` mean 7.83 ms, p99 35.83 ms, worst 48.85 ms, 0 steps over 50 ms, so within its 50 ms exception. That suggests the earlier 83 ms run was machine load, but the margin is small.
+- [ ] **Benchmark gate (N1):** take `bench:rust` out of the blocking `npm run verify`. Run `bench:rust:check` in its own job that runs on a schedule or doesn't block.
+- [ ] **Parallel jobs:** split `verify.yml` into Rust (fmt, clippy, tests, deny), web (lint, boundaries, privacy, build, check), and Playwright.
+- [ ] **Playwright shards:** spread Playwright across separate jobs (`--shard`), each running one worker on its own runner. This avoids the graphics contention that ruled out `workers: 2`.
+- [ ] **Build cache (optional):** a Rust build cache, pinned by commit SHA like the other actions. Treat it as a dependency approval.
+- [ ] **Stress checks (optional):** move the wall-clock `@stress` checks off the Pages deploy gate.
+
+### Optional follow-ups
+
+- [ ] Group `Battle`'s scratch buffers, routing cursors, and search budgets into one `BattleScratch` struct.
+- [ ] Prune finished study harnesses in `crates/sim-bench`, keeping `report1914_variants` (C7).
+- [ ] Merge duplicated Rust test builders only when touching those files: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common` (C6).
+
+### Out of scope on purpose
+
+- **Line-cap splits:** don't split `formations/mod.rs` (528 lines), `melee/mod.rs` (502), or the large Rust test files just to meet the cap. Judge refactors by coupling across modules and by `pub(crate)` surface.
+- **1914 art and screenshot GIF:** leave them in place (C8).
+- **Compact record width:** don't widen it ahead of need (C4).
+
+### Open decisions (remediation)
+
+1. ~~Should visible enemies keep showing exact HP, a coarse band, or nothing (PR 1)?~~ Resolved 10 December 2026: an "Exact enemy health" option, on by default; off shows nothing.
+2. Approve the PR 3 test edits: port 11 browser specs and drop the JSON half of the high-ID transport test?
+3. Approve PR 4a's fingerprint refresh, and PR 4b's schema floor (v7 or v8) and test deletions? 4b means players' older saves stop opening.
+4. Amend ADR 0006 to take `bench:rust` and, optionally, `@stress` off the blocking gate? Add a pinned Rust build-cache action?
 
 ---
 

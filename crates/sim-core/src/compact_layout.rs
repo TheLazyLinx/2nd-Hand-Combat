@@ -87,6 +87,12 @@ pub const COMPACT_FLAG_HYDRATION_SHORTAGE: u8 = 1 << 3;
 pub const COMPACT_FLAG_HAS_TARGET: u8 = 1 << 4;
 /// Kneeling fire posture (ADR 0025); private like the prone bit in byte 71.
 pub const COMPACT_FLAG_KNEELING: u8 = 1 << 5;
+/// The unit is hostile to the viewer: `mobility_factor`, `nutrition`, `hydration`, and
+/// `needs_factor` are written as `0.0` and the shortage flags are clear (fog of war).
+pub const COMPACT_FLAG_SUPPLY_WITHHELD: u8 = 1 << 6;
+/// The unit is a visible enemy and the player turned "Exact enemy health" off: `hp` is written
+/// as `0.0`.
+pub const COMPACT_FLAG_HP_WITHHELD: u8 = 1 << 7;
 
 /// Byte 71: the morale state code occupies the low three bits.
 pub const COMPACT_MORALE_STATE_MASK: u8 = 0b111;

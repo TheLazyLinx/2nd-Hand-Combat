@@ -1,4 +1,5 @@
-//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, and `rifle-study` subcommands).
+//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, `rifle-study`, and `mg-study`
+//! subcommands).
 
 use sim_bench::{
     bench::{

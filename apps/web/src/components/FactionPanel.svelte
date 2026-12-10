@@ -70,7 +70,13 @@
         </small>
       </span>
       <span class="unit-hp">
-        {live ? `${live.hp} HP` : !editable ? '—' : `${unitDef?.maxHp} HP`}
+        {live
+          ? live.hp === null
+            ? ''
+            : `${live.hp} HP`
+          : !editable
+            ? '—'
+            : `${unitDef?.maxHp} HP`}
       </span>
     </button>
   {/each}

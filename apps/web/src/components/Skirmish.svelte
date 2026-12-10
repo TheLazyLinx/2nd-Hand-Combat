@@ -24,6 +24,8 @@
 
   interface Props {
     showHp?: boolean;
+    /** Show a visible enemy's exact HP under fog of war. */
+    exactEnemyHp?: boolean;
     initialDocument?: ScenarioDocument | null;
     onBack: () => void;
     returnToMaker?: boolean;
@@ -33,6 +35,7 @@
 
   let {
     showHp = true,
+    exactEnemyHp = true,
     initialDocument = null,
     onBack,
     returnToMaker = false,
@@ -57,6 +60,7 @@
         setup.selected = null;
     },
     pauseWhenHidden: true,
+    exactEnemyHp: () => exactEnemyHp,
   });
   const setup = new SkirmishSetup(battle);
 

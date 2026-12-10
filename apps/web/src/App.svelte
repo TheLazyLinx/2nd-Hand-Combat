@@ -11,6 +11,7 @@
   let editorSession = $state.raw<EditorSession | null>(null);
   let initialDocument = $state.raw<ScenarioDocument | null>(null);
   let showHp = $state(true);
+  let exactEnemyHp = $state(true);
   let fullscreen = $state(false);
   let error = $state('');
 
@@ -97,6 +98,17 @@
         </div>
         <label class="check"><input type="checkbox" bind:checked={showHp} /> Show</label>
       </div>
+      <div class="option-row">
+        <div>
+          <strong>Exact enemy health</strong><small>
+            Show the health of enemies you can see. Off hides it under fog of war; the All-seeing
+            view always shows it.
+          </small>
+        </div>
+        <label class="check">
+          <input type="checkbox" aria-label="Exact enemy health" bind:checked={exactEnemyHp} /> Show
+        </label>
+      </div>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
     </section>
   </main>
@@ -114,10 +126,11 @@
     }}
   />
 {:else if screen === 'officer'}
-  <OfficerMode {showHp} onBack={() => (screen = 'home')} />
+  <OfficerMode {showHp} {exactEnemyHp} onBack={() => (screen = 'home')} />
 {:else}
   <Skirmish
     {showHp}
+    {exactEnemyHp}
     {initialDocument}
     returnToMaker={editorSession !== null && initialDocument !== null}
     onOpenInMaker={(document) => {

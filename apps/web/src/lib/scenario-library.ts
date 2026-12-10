@@ -2,7 +2,7 @@
  * IndexedDB scenario library (`2nd-hand-combat` / `scenarios`) and JSON export. Every record
  * read or written passes through `parseScenarioDocument` (`scenario-document.ts`).
  *
- * Invariant: opening legacy v1-v6 records from IndexedDB upgrades only the in-memory copy;
+ * Invariant: opening legacy v1-v7 records from IndexedDB upgrades only the in-memory copy;
  * stored records are never rewritten automatically until an explicit Save or Rename.
  */
 

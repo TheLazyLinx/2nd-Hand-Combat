@@ -1,6 +1,6 @@
 # Sprint G — Health, Balance & Fire Discipline
 
-Status: **Phases 34–43 complete (7 December 2026).** BAL-1 stays open for a separate manual balance pass (owner, Checkpoint G2). Branch `feat/sprint-g-health-balance-fire-discipline` from `main` `3530a5b`. The plan was approved by the owner on 6 December 2026 (Checkpoint G0) with three changes: the 3:1 target, the rifle duel bands, and the answers for Phases 39 and 42.
+Status: **Complete and merged to `main` (PR #26, `f002c5e`, 7 December 2026).** BAL-1 stays open for a separate manual balance pass (owner, Checkpoint G2). Branch `feat/sprint-g-health-balance-fire-discipline` from `main` `3530a5b`. The plan was approved by the owner on 6 December 2026 (Checkpoint G0) with three changes: the 3:1 target, the rifle duel bands, and the answers for Phases 39 and 42.
 Home in the repository: `docs/sprints/SPRINT_G.md`.
 Forward context: [docs/sprints/ROADMAP.md](ROADMAP.md) · Previous sprint: [docs/sprints/SPRINT_F.md](SPRINT_F.md) · Source of findings: [docs/reviews/2026-12-06-code-health-review.md](../reviews/2026-12-06-code-health-review.md).
 

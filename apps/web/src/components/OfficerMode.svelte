@@ -29,10 +29,12 @@
 
   interface Props {
     showHp?: boolean;
+    /** Show a visible enemy's exact HP under fog of war. */
+    exactEnemyHp?: boolean;
     onBack: () => void;
   }
 
-  let { showHp = true, onBack }: Props = $props();
+  let { showHp = true, exactEnemyHp = true, onBack }: Props = $props();
 
   // Briefing choices; `scenario` carries them in its `officerMode` block.
   let scenario = $state.raw<Scenario | null>(null);
@@ -49,6 +51,7 @@
     onReady: chooseDefaultScenario,
     onMapClick: (x, y) => orders.mapClick(x, y),
     liveErrorsAsOrderErrors: true,
+    exactEnemyHp: () => exactEnemyHp,
   });
   const orders = new OfficerOrders(battle);
 

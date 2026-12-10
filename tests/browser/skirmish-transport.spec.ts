@@ -211,7 +211,8 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   await expect(page.getByTestId('inventory')).not.toContainText('Out of ammunition');
 
   // Under Republic of France fog of war, a spotted German soldier shows terrain status but hides
-  // private morale and weapon/magazine readouts.
+  // private morale and weapon/magazine readouts, and its kit and supplies (never a stuck
+  // "Loading live inventory…").
   await page.getByTestId('viewer-select').selectOption('faction:0');
   const spottedGerman = page
     .getByTestId('faction-1')
@@ -222,11 +223,49 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   await expect(page.getByTestId('unit-terrain-status')).toBeVisible();
   await expect(page.getByTestId('unit-morale')).toHaveCount(0);
   await expect(page.getByTestId('unit-weapon-status')).toHaveCount(0);
+  await expect(page.getByTestId('inventory-withheld')).toBeVisible();
+  await expect(page.getByTestId('inventory-pending')).toHaveCount(0);
+  await expect(page.getByTestId('inventory-items')).toHaveCount(0);
+  await expect(page.getByTestId('inventory-needs')).toHaveCount(0);
 
-  // Switching back to All-seeing restores the inspected German soldier's morale and weapon readouts.
+  // Switching back to All-seeing restores the inspected German soldier's morale, weapon, and
+  // inventory readouts.
   await page.getByTestId('viewer-select').selectOption('all');
   await expect(page.getByTestId('unit-morale')).toBeVisible();
   await expect(page.getByTestId('unit-weapon-status')).toBeVisible();
+  await expect(page.getByTestId('inventory-items')).toBeVisible();
+  await expect(page.getByTestId('inventory-needs')).toBeVisible();
+  await expect(page.getByTestId('inventory-withheld')).toHaveCount(0);
+});
+
+test('turning off exact enemy health hides a spotted enemy HP readout under fog but not in All-seeing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Options/ }).click();
+  await page.getByRole('checkbox', { name: 'Exact enemy health' }).uncheck();
+  await page.getByRole('button', { name: /Back/ }).click();
+  await page.getByRole('button', { name: /01 Skirmish/ }).click();
+  await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-clock')).toContainText(/\d+\.\ds/, { timeout: 15_000 });
+  await page.getByTestId('pause-battle').click();
+
+  await page.getByTestId('viewer-select').selectOption('faction:0');
+  const ownHp = page.getByTestId('faction-0').locator('.roster-unit .unit-hp').first();
+  const spottedGermanHp = page
+    .getByTestId('faction-1')
+    .locator('.roster-unit:not([disabled]) .unit-hp')
+    .first();
+  await expect(spottedGermanHp).toBeAttached({ timeout: 10_000 });
+  await expect(spottedGermanHp).toHaveText('');
+  await expect(ownHp).toHaveText(/^\d+(\.\d+)? HP$/);
+
+  await page.getByTestId('viewer-select').selectOption('all');
+  await expect(page.getByTestId('faction-1').locator('.roster-unit .unit-hp').first()).toHaveText(
+    /^\d+(\.\d+)? HP$/,
+  );
 });
 
 test('compact binary frames preserve high unsigned 32-bit target IDs matching JSON snapshots', async ({

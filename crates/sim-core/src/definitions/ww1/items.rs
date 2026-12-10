@@ -3,7 +3,10 @@
 use super::*;
 
 // ------------------------------------------------------------------ items
-#[allow(clippy::too_many_arguments)] // one positional row per catalog item keeps the table readable
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one positional row per catalog item keeps the table readable"
+)]
 pub(super) const fn item(
     id: &'static str,
     name: &'static str,
