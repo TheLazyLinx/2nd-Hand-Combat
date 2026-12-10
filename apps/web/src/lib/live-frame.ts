@@ -1,9 +1,9 @@
 /**
  * Live battle-frame helpers shared by the Skirmish and Officer Mode workspaces: builds the
  * `CompactSnapshotView` for a Worker `compactSnapshot` reply and resolves the inspected soldier's
- * live state from either frame kind. Presentation only; decodes what the Worker sent.
+ * live state from it and the inspection replies. Presentation only; decodes what the Worker sent.
  */
-import { CompactSnapshotView, isCompactFrame, type LiveFrame } from './compact-snapshot';
+import { CompactSnapshotView } from './compact-snapshot';
 import type { InventorySnapshot, UnitContactsUpdate, UnitSnapshot, WorkerReply } from './types';
 
 /** Placeholder inventory while the inspected soldier's inventory is still in flight. */
@@ -38,61 +38,43 @@ export function compactFrameFromMessage(message: CompactReply): CompactSnapshotV
   );
 }
 
-/** Live state of soldier `unitId` in `frame`, filled with the latest inspection replies. */
+/**
+ * Live state of soldier `unitId` in `frame`, filled with the latest inspection replies; `null`
+ * until the first inspection reply for him arrives (one Worker round trip after selecting him).
+ */
 export function liveUnitState(
-  frame: LiveFrame | null,
+  frame: CompactSnapshotView | null,
   unitId: number | null,
   inspectedInventory: { unitId: number; inventory: InventorySnapshot } | null,
-  inspectedContacts: UnitContactsUpdate | null,
+  inspection: UnitContactsUpdate | null,
 ): UnitSnapshot | null {
-  if (!frame || unitId === null) return null;
-  if (!isCompactFrame(frame)) return frame.units.find((u) => u.id === unitId) ?? null;
+  if (!frame || unitId === null || inspection?.unitId !== unitId) return null;
   const inv =
     inspectedInventory?.unitId === unitId ? inspectedInventory.inventory : EMPTY_INVENTORY;
-  const inspected = inspectedContacts?.unitId === unitId ? inspectedContacts : null;
-  return frame.unitSnapshot(
-    unitId,
-    inv,
-    inspected?.contacts ?? [],
-    inspected?.morale ?? null,
-    inspected?.weapon ?? null,
-    inspected?.vitals ?? null,
-  );
+  return frame.unitSnapshot(unitId, inv, inspection);
 }
 
 /**
- * True while a compact frame's inspected soldier has no inventory reply yet. Never true for an
- * enemy whose supply fog of war withholds: the Worker sends no inventory for it.
+ * True while the inspected soldier has no inventory reply yet. Never true for an enemy whose
+ * supply fog of war withholds: the Worker sends no inventory for it.
  */
 export function inventoryPending(
-  frame: LiveFrame | null,
+  frame: CompactSnapshotView | null,
   unitId: number | null,
   inspectedInventory: { unitId: number } | null,
 ): boolean {
-  if (!frame || !isCompactFrame(frame) || unitId === null) return false;
+  if (!frame || unitId === null) return false;
   if (inspectedInventory?.unitId === unitId) return false;
   const index = frame.indexOf(unitId);
   return index === undefined || !frame.supplyWithheld(index);
 }
 
-/** Nearest visible, unfled soldier within `radius` m of `(x, y)` in either frame kind. */
+/** Nearest visible, unfled soldier within `radius` m of `(x, y)`. */
 export function nearestLiveUnit(
-  frame: LiveFrame | null,
+  frame: CompactSnapshotView | null,
   x: number,
   y: number,
   radius: number,
 ): number | null {
-  if (!frame) return null;
-  if (isCompactFrame(frame)) return frame.findNearest(x, y, radius);
-  let bestId: number | null = null;
-  let bestDist = radius;
-  for (const u of frame.units) {
-    if (u.behavior === 'fled') continue;
-    const d = Math.hypot(u.position.x - x, u.position.y - y);
-    if (d < bestDist) {
-      bestDist = d;
-      bestId = u.id;
-    }
-  }
-  return bestId;
+  return frame ? frame.findNearest(x, y, radius) : null;
 }

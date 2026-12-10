@@ -4,11 +4,11 @@
  * `unit-state.ts`); composes the tactical,
  * officer, contacts and impact-effects (`effects-layer.ts`) layers.
  *
- * Invariant: consumes snapshots (`Snapshot` or `CompactSnapshotView`) read-only; never changes state.
+ * Invariant: consumes compact frames (`CompactSnapshotView`) read-only; never changes state.
  */
 
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { isCompactFrame, type LiveFrame } from '../compact-snapshot';
+import type { CompactSnapshotView } from '../compact-snapshot';
 import { resolveUnitDoctrineLocal } from '../doctrine';
 import type { RouteStop } from '../order-plan';
 import { factionColor, resolvedHeldWeaponRange, unitDefinition } from '../factions';
@@ -135,7 +135,7 @@ export class BattleLayer {
 
   update(
     scenario: Scenario,
-    snapshot: LiveFrame | null,
+    snapshot: CompactSnapshotView | null,
     selected: number | null,
     showHp: boolean,
     running: boolean,
@@ -155,11 +155,6 @@ export class BattleLayer {
         this.units.delete(id);
       }
     }
-    const compact = isCompactFrame(snapshot) ? snapshot : null;
-    const snapshots =
-      snapshot && !isCompactFrame(snapshot)
-        ? new Map(snapshot.units.map((unit) => [unit.id, unit]))
-        : null;
     const officer = snapshot?.officer ?? null;
     this.activeCommanderId = officer?.activeCommanderId ?? null;
     const snapshotGroups = snapshot?.groups ?? [];
@@ -174,7 +169,7 @@ export class BattleLayer {
     const showLabels = allocateLabels && this.mapView.scene.scale.x >= 8;
 
     for (const placement of scenario.units) {
-      const state = readUnitState(placement, compact, snapshots);
+      const state = readUnitState(placement, snapshot);
       const { hasState, x: stateX, y: stateY } = state;
       const hiddenByFog = snapshot !== null && !hasState;
       const baseColor = factionColor(scenario.factions, placement.faction);

@@ -297,6 +297,12 @@ pub struct UnitInventoryUpdate {
 pub struct UnitContactsUpdate {
     pub unit_id: u32,
     pub contacts: Vec<ContactSnapshot>,
+    // Terrain under the inspected unit. Protection is `None` unless the unit is the viewer's own
+    // and has a target (review 2026-12-09 C4 and N5: computed only for the inspected unit).
+    pub terrain: TerrainStatus,
+    // `None` for a visible enemy, whose supply fog of war withholds (ADR 0011 §4).
+    pub sustainment: Option<Sustainment>,
+    pub mobility_factor: Option<f64>,
     // Inspected unit's live morale readout for compact-snapshot mode (ADR 0014 §11).
     #[serde(default)]
     pub morale: Option<MoraleSnapshot>,

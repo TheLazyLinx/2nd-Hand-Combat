@@ -1,5 +1,21 @@
 import { expect, type Page } from '@playwright/test';
-import type { Snapshot, WorkerCommand, WorkerReply } from '../../apps/web/src/lib/types';
+import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
+import type {
+  InventorySnapshot,
+  Snapshot,
+  UnitContactsUpdate,
+  UnitSnapshot,
+  WorkerCommand,
+  WorkerReply,
+} from '../../apps/web/src/lib/types';
+
+/** One soldier's per-frame fields, decoded from his compact record. */
+export type FrameUnit = Pick<
+  UnitSnapshot,
+  'id' | 'faction' | 'position' | 'hp' | 'behavior' | 'targetId' | 'shotsFired'
+>;
+/** A `compactSnapshot` reply with its unit records decoded. */
+export type Frame = Omit<Snapshot, 'units'> & { units: FrameUnit[] };
 
 declare global {
   interface Window {
@@ -11,12 +27,48 @@ declare global {
       sent: WorkerCommand[];
       terminated: boolean;
     }[];
+    /** Decodes a `compactSnapshot` reply in the page; `null` for any other message. */
+    decodeFrame: (message: WorkerReply) => Frame | null;
   }
 }
 
-/** Observe actual browser Workers without replacing their execution or messages. */
+/**
+ * Observe actual browser Workers without replacing their execution or messages, and install
+ * `window.decodeFrame`, which reads compact records with the generated `COMPACT_LAYOUT`.
+ */
 export async function observeWorkers(page: Page) {
-  await page.addInitScript(() => {
+  await page.addInitScript((layout: typeof COMPACT_LAYOUT) => {
+    window.decodeFrame = (message) => {
+      if (message.type !== 'compactSnapshot') return null;
+      const view = new DataView(message.buffer);
+      const O = layout.offset;
+      const units: FrameUnit[] = [];
+      for (let i = 0; i < message.unitCount; i++) {
+        const base = i * layout.unitBytes;
+        const flags = view.getUint8(base + O.flags);
+        units.push({
+          id: view.getUint32(base + O.id, true),
+          faction: view.getUint32(base + O.faction, true),
+          position: { x: view.getFloat64(base + O.x, true), y: view.getFloat64(base + O.y, true) },
+          hp: flags & layout.flag.hpWithheld ? null : view.getFloat64(base + O.hp, true),
+          behavior: layout.behaviors[view.getUint8(base + O.behavior)] ?? 'dead',
+          targetId: flags & layout.flag.hasTarget ? view.getUint32(base + O.targetId, true) : null,
+          shotsFired: view.getUint32(base + O.shotsFired, true),
+        });
+      }
+      return {
+        tick: message.tick,
+        elapsed: message.elapsed,
+        result: message.result,
+        impacts: message.impacts,
+        viewerContacts: message.viewerContacts,
+        groups: message.groups,
+        objectives: message.objectives,
+        emplacedWeapons: message.emplacedWeapons,
+        officer: message.officer ?? undefined,
+        units,
+      };
+    };
     window.observedWorkers = [];
     const RealWorker = window.Worker;
     window.Worker = class extends RealWorker {
@@ -46,7 +98,7 @@ export async function observeWorkers(page: Page) {
         super.terminate();
       }
     };
-  });
+  }, COMPACT_LAYOUT);
 }
 
 export async function openSkirmish(page: Page) {
@@ -80,21 +132,68 @@ export async function place(page: Page, faction: number, x: number, y: number) {
   await expect(page.getByTestId('selected-unit')).toBeVisible();
 }
 
-export async function latestSnapshot(page: Page): Promise<Snapshot | null> {
+/** The newest frame from the newest Worker, decoded. */
+export async function latestFrame(page: Page): Promise<Frame | null> {
   return page.evaluate(() => {
     const messages = window.observedWorkers.at(-1)?.received ?? [];
-    const latest = messages.findLast((message) => message.type === 'snapshot');
-    return latest?.type === 'snapshot' ? latest.snapshot : null;
+    const latest = messages.findLast((message) => message.type === 'compactSnapshot');
+    return latest ? window.decodeFrame(latest) : null;
   });
 }
 
-/** Snapshot and compact frames the page has received from the newest Worker. */
+/** A frame with the inspected soldier's latest inventory and inspection replies. */
+export interface InspectedState {
+  frame: Frame;
+  inventory: InventorySnapshot;
+  inspection: UnitContactsUpdate;
+}
+
+/**
+ * Soldier `unitId`'s state in the newest Worker's messages, or `null` until it is complete:
+ * - by default, the latest frame with his latest inventory and inspection replies;
+ * - with `battleId`, the first frame of that battle at or after `minTick` (default 0) that itself
+ *   carries his inspection, so frame and inspection describe the same tick, with his inventory as
+ *   known by then.
+ */
+export async function inspectedState(
+  page: Page,
+  unitId: number,
+  first?: { battleId: number; minTick?: number },
+): Promise<InspectedState | null> {
+  return page.evaluate(
+    ({ unitId, first }) => {
+      let frame: Frame | null = null;
+      let inventory: InventorySnapshot | null = null;
+      let inspection: UnitContactsUpdate | null = null;
+      for (const m of window.observedWorkers.at(-1)?.received ?? []) {
+        if (first && 'battleId' in m && m.battleId !== first.battleId) continue;
+        if (m.type === 'compactSnapshot') {
+          frame = window.decodeFrame(m);
+          if (m.inspectedInventory?.unitId === unitId) inventory = m.inspectedInventory.inventory;
+          if (m.inspectedContacts?.unitId === unitId) inspection = m.inspectedContacts;
+          const carriesInspection = m.inspectedContacts?.unitId === unitId;
+          if (first && frame && inventory && carriesInspection && m.tick >= (first.minTick ?? 0)) {
+            return { frame, inventory, inspection: m.inspectedContacts! };
+          }
+        } else if (m.type === 'unitInventory' && m.update.unitId === unitId) {
+          inventory = m.update.inventory;
+        } else if (m.type === 'unitContacts' && m.update.unitId === unitId) {
+          inspection = m.update;
+        }
+      }
+      if (first || !frame || !inventory || !inspection) return null;
+      return { frame, inventory, inspection };
+    },
+    { unitId, first },
+  );
+}
+
+/** Frames the page has received from the newest Worker. */
 async function receivedFrames(page: Page): Promise<number> {
   return page.evaluate(
     () =>
-      (window.observedWorkers.at(-1)?.received ?? []).filter(
-        (m) => m.type === 'snapshot' || m.type === 'compactSnapshot',
-      ).length,
+      (window.observedWorkers.at(-1)?.received ?? []).filter((m) => m.type === 'compactSnapshot')
+        .length,
   );
 }
 

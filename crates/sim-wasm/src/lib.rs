@@ -7,7 +7,7 @@
 
 use sim_core::{
     analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, OrderInput, Scenario,
-    UnitContactsUpdate, UnitInventoryUpdate, Viewer, ViewerFrame, COMPACT_UNIT_BYTES,
+    UnitInventoryUpdate, Viewer, ViewerFrame, COMPACT_UNIT_BYTES,
 };
 use wasm_bindgen::prelude::*;
 
@@ -46,7 +46,8 @@ pub struct CompactFrame {
     pub inspection: Inspection,
 }
 
-/// The inspected unit's changed inventory and its contacts readout (`None` when hidden).
+/// The inspected unit's changed inventory and its readout (`None` when hidden): contacts,
+/// terrain, supply, and, for the viewer's own units, morale, weapon, and vitals.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone, Default)]
 pub struct Inspection {
@@ -72,15 +73,7 @@ fn inspection(
         .map_err(js_error)?;
     let contacts_json = frame
         .unit_inspection(unit_id)
-        .map(|(contacts, morale, weapon, vitals)| {
-            serde_json::to_string(&UnitContactsUpdate {
-                unit_id,
-                contacts,
-                morale,
-                weapon,
-                vitals,
-            })
-        })
+        .map(|update| serde_json::to_string(&update))
         .transpose()
         .map_err(js_error)?;
     Ok(Inspection {
@@ -171,10 +164,6 @@ impl WasmBattle {
 
     pub fn unit_count(&self) -> u32 {
         self.battle.unit_count() as u32
-    }
-
-    pub fn snapshot_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.frame().snapshot()).map_err(js_error)
     }
 
     pub fn order_log_json(&self) -> Result<String, JsValue> {

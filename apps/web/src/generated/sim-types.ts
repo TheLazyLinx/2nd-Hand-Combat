@@ -652,6 +652,9 @@ export type TerrainStatus = {
 export type UnitContactsUpdate = {
   unitId: number;
   contacts: Array<ContactSnapshot>;
+  terrain: TerrainStatus;
+  sustainment: Sustainment | null;
+  mobilityFactor: number | null;
   morale: MoraleSnapshot | null;
   weapon: WeaponStatusSnapshot | null;
   vitals: WoundSnapshot | null;
@@ -763,7 +766,7 @@ export type WoundSnapshot = {
 
 /** Compact unit record layout (`crates/sim-core/src/compact_layout.rs`). */
 export const COMPACT_LAYOUT = {
-  unitBytes: 72,
+  unitBytes: 48,
   offset: {
     x: 0,
     y: 8,
@@ -772,28 +775,12 @@ export const COMPACT_LAYOUT = {
     faction: 28,
     shotsFired: 32,
     targetId: 36,
-    elevation: 40,
-    movementMultiplier: 44,
-    protection: 48,
-    mobilityFactor: 52,
-    nutrition: 56,
-    hydration: 60,
-    needsFactor: 64,
-    behavior: 68,
-    surface: 69,
-    flags: 70,
-    morale: 71,
+    behavior: 40,
+    flags: 41,
+    morale: 42,
+    reserved: 43,
   },
-  flag: {
-    revealed: 1,
-    hasProtection: 2,
-    nutritionShortage: 4,
-    hydrationShortage: 8,
-    hasTarget: 16,
-    kneeling: 32,
-    supplyWithheld: 64,
-    hpWithheld: 128,
-  },
+  flag: { hasTarget: 1, kneeling: 2, supplyWithheld: 4, hpWithheld: 8 },
   morale: {
     stateMask: 7,
     prone: 8,
@@ -820,7 +807,6 @@ export const COMPACT_LAYOUT = {
   ],
   moraleStates: [null, 'steady', 'shaken', 'pinned', 'broken', 'surrendered'],
   injuryStates: ['healthy', 'lightlyWounded', 'incapacitated', 'killed'],
-  surfaces: ['open', 'road', 'mud', 'brush', 'woodland'],
 } as const;
 
 /** Officer Mode plan limits enforced by `validate_order_plan` (`orders/experience.rs`). */

@@ -706,11 +706,11 @@ fn weapon_status_snapshot_tracks_magazine_reload_blade_fog_and_accurate_uses() {
         enemy_view.units.iter().find(|u| u.id == 1).unwrap().weapon,
         None
     );
-    let (_, _, inspected_weapon, inspected_vitals) = b
+    let inspected = b
         .unit_inspection_for_viewer(&Viewer::Faction { faction_id: 1 }, 1)
         .expect("unit 1 is visible to enemy");
-    assert_eq!(inspected_weapon, None);
-    assert_eq!(inspected_vitals, None);
+    assert_eq!(inspected.weapon, None);
+    assert_eq!(inspected.vitals, None);
 
     // Charging officer shows drawn blade and switching state.
     let mut b_off = battle(

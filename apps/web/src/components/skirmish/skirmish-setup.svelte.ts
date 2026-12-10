@@ -217,7 +217,7 @@ export class SkirmishSetup {
     if (!(await this.battle.start(structuredClone(skirmishRun(setup)), this.viewer))) return;
     this.startingMapId = mapAtStart;
     this.startingSetup = setup;
-    this.selected = null;
+    // A soldier selected in setup stays selected, so the inspector follows him into the battle.
     this.placement = null;
   }
 

@@ -10,7 +10,7 @@
 import { tick } from 'svelte';
 import { Battlefield } from '../lib/battlefield';
 import { BattleClient, BattleRestartedError } from '../lib/client';
-import type { LiveFrame } from '../lib/compact-snapshot';
+import type { CompactSnapshotView } from '../lib/compact-snapshot';
 import { compactFrameFromMessage } from '../lib/live-frame';
 import { listScenarios, type SavedScenario } from '../lib/scenario-library';
 import type {
@@ -35,7 +35,7 @@ export interface LiveBattleOptions {
   /** Map hover in cell coordinates, when the screen shows terrain under the cursor. */
   onHover?: (x: number, y: number) => void;
   /** A new live frame arrived (e.g. to drop a selection that left the frame). */
-  onFrame?: (frame: LiveFrame) => void;
+  onFrame?: (frame: CompactSnapshotView) => void;
   /** Keep the battle paused while the browser tab is hidden. */
   pauseWhenHidden?: boolean;
   /** Report Worker errors during a battle as order errors instead of failing the screen. */
@@ -52,7 +52,7 @@ export class LiveBattle {
   analysis = $state.raw<ScenarioAnalysis | null>(null);
   /** The validated scenario of the current battle, restored by `reset`. */
   starting = $state.raw<Scenario | null>(null);
-  snapshot = $state.raw<LiveFrame | null>(null);
+  snapshot = $state.raw<CompactSnapshotView | null>(null);
   inspectedInventory = $state.raw<{ unitId: number; inventory: InventorySnapshot } | null>(null);
   inspectedContacts = $state.raw<UnitContactsUpdate | null>(null);
   result = $state.raw<BattleResult | null>(null);
@@ -195,11 +195,6 @@ export class LiveBattle {
         this.error = '';
         break;
       }
-      case 'snapshot':
-        this.snapshot = reply.snapshot;
-        this.options.onFrame?.(reply.snapshot);
-        if (reply.snapshot.result) this.finish(reply.snapshot.result);
-        break;
       case 'compactSnapshot': {
         const frame = compactFrameFromMessage(reply);
         this.snapshot = frame;

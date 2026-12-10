@@ -7,7 +7,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { latestSnapshot, observeWorkers } from './helpers';
+import { latestFrame, observeWorkers } from './helpers';
 import { applyAt, openFromLibrary, storedSchemaVersion, storeRecord } from './library-helpers';
 
 async function openMaker(page: Page) {
@@ -146,7 +146,7 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
   await page.getByTestId('start-battle').click();
   await expect
     .poll(async () => {
-      const mount = (await latestSnapshot(page))?.emplacedWeapons[0];
+      const mount = (await latestFrame(page))?.emplacedWeapons[0];
       return mount && { state: mount.state, faction: mount.faction, group: mount.assignedGroup };
     })
     .toEqual({ state: 'emplaced', faction: 0, group: 1 });
@@ -216,13 +216,8 @@ test('the Officer Mode briefing sets the starting commander experience and its p
     .poll(() =>
       page.evaluate(() => {
         const msgs = window.observedWorkers.at(-1)?.received ?? [];
-        const snap = msgs.findLast((m) => m.type === 'compactSnapshot' || m.type === 'snapshot');
-        const officer =
-          snap?.type === 'compactSnapshot'
-            ? snap.officer
-            : snap?.type === 'snapshot'
-              ? snap.snapshot.officer
-              : undefined;
+        const snap = msgs.findLast((m) => m.type === 'compactSnapshot');
+        const officer = snap?.type === 'compactSnapshot' ? snap.officer : undefined;
         return officer
           ? {
               experience: officer.commanderExperience,

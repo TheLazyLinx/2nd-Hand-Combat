@@ -1,6 +1,6 @@
 // Skirmish terrain: map selection and inspection, terrain movement and sight in real Workers, and preset layouts.
 import { test, expect } from '@playwright/test';
-import { latestSnapshot, observeWorkers, openSkirmish, place } from './helpers';
+import { latestFrame, observeWorkers, openSkirmish, place } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -23,7 +23,7 @@ test('map selection clears deployment and exposes authoritative terrain inspecti
   await page.getByTestId('fallback-hp').fill('0');
   await page.getByTestId('start-battle').click();
   await expect
-    .poll(async () => (await latestSnapshot(page))?.tick ?? 0, { timeout: 10_000 })
+    .poll(async () => (await latestFrame(page))?.tick ?? 0, { timeout: 10_000 })
     .toBeGreaterThan(20);
   await page
     .getByTestId('faction-0')
@@ -122,15 +122,10 @@ test('real Workers apply terrain movement and sight and reject malformed terrain
             else if (message.type === 'error') {
               clearTimeout(timeout);
               reject(new Error(message.message));
-            } else if (
-              message.type === 'snapshot' &&
-              message.snapshot.tick >= (index < 2 ? 45 : 2)
-            ) {
+            } else if (message.type === 'compactSnapshot' && message.tick >= (index < 2 ? 45 : 2)) {
               clearTimeout(timeout);
-              resolve({
-                x: message.snapshot.units[0].position.x,
-                target: message.snapshot.units[0].targetId,
-              });
+              const unit = window.decodeFrame(message)!.units[0];
+              resolve({ x: unit.position.x, target: unit.targetId });
             }
           });
           worker.postMessage({ type: 'initialize' });

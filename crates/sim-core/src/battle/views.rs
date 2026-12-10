@@ -95,14 +95,15 @@ impl Battle {
         unit_id: u32,
     ) -> Option<(Vec<ContactSnapshot>, Option<MoraleSnapshot>)> {
         self.unit_inspection_for_viewer(viewer, unit_id)
-            .map(|(contacts, morale, _, _)| (contacts, morale))
+            .map(|inspection| (inspection.contacts, inspection.morale))
     }
-    /// Viewer-gated contacts, live morale, live weapon status, and wound vitals in one visibility pass.
+    /// The inspected unit's viewer-gated readout (`ViewerFrame::unit_inspection`) in one
+    /// visibility pass.
     pub fn unit_inspection_for_viewer(
         &self,
         viewer: &Viewer,
         unit_id: u32,
-    ) -> Option<UnitInspection> {
+    ) -> Option<UnitContactsUpdate> {
         self.viewer_frame(viewer).unit_inspection(unit_id)
     }
     pub fn snapshot(&self) -> Snapshot {

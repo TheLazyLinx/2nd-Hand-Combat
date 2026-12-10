@@ -4,7 +4,7 @@
  * `EditorOverlay` (MapMaker gizmos, brush preview, steep-slope and validation annotations).
  */
 
-import type { LiveFrame } from './compact-snapshot';
+import type { CompactSnapshotView } from './compact-snapshot';
 import { BattleLayer } from './renderer/battle-layer';
 import { EditorOverlay, type EditorOptions } from './renderer/editor-overlay';
 import { MapView, type Camera } from './renderer/map-view';
@@ -48,7 +48,7 @@ export class Battlefield {
 
   update(
     scenario: Scenario,
-    snapshot: LiveFrame | null,
+    snapshot: CompactSnapshotView | null,
     selected: number | null,
     showHp: boolean,
     running: boolean,

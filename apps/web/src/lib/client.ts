@@ -150,7 +150,6 @@ export class BattleClient {
   start(
     scenario: Scenario,
     options?: {
-      compact?: boolean;
       viewer?: Viewer;
       speed?: PlaybackSpeed;
       pauseOnContact?: boolean;
@@ -163,7 +162,6 @@ export class BattleClient {
       type: 'start',
       battleId: this.battleId,
       scenario,
-      ...(options?.compact !== undefined ? { compact: options.compact } : {}),
       ...(options?.viewer !== undefined ? { viewer: options.viewer } : {}),
       ...(options?.speed !== undefined ? { speed: options.speed } : {}),
       ...(options?.pauseOnContact !== undefined ? { pauseOnContact: options.pauseOnContact } : {}),

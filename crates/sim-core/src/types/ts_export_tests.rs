@@ -649,6 +649,15 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         &UnitContactsUpdate {
             unit_id: 1,
             contacts: vec![],
+            terrain: TerrainStatus {
+                surface: Surface::Open,
+                elevation: 0.0,
+                movement_multiplier: 1.0,
+                revealed: false,
+                protection: None,
+            },
+            sustainment: None,
+            mobility_factor: None,
             morale: None,
             weapon: None,
             vitals: None,
@@ -689,6 +698,21 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         &UnitContactsUpdate {
             unit_id: 1,
             contacts: vec![],
+            terrain: TerrainStatus {
+                surface: Surface::Woodland,
+                elevation: 2.5,
+                movement_multiplier: 0.6,
+                revealed: true,
+                protection: Some(0.4),
+            },
+            sustainment: Some(Sustainment {
+                nutrition: 90.0,
+                hydration: 80.0,
+                needs_factor: 1.0,
+                nutrition_shortage: false,
+                hydration_shortage: false,
+            }),
+            mobility_factor: Some(0.9),
             morale: Some(morale_snapshot.clone()),
             weapon: Some(weapon_snapshot.clone()),
             vitals: Some(wound_snapshot),

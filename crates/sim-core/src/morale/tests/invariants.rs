@@ -116,12 +116,13 @@ fn compact_morale_byte_encodes_state_and_prone_bit() {
     assert_eq!(
         buf.len(),
         stride * battle.unit_count(),
-        "stride stays 72 bytes"
+        "one record per unit"
     );
     // Units are sorted by ID: 1..=3 riflemen (morale), 10..=12 legacy infantry (no morale).
-    assert_eq!(buf[71], 1, "steady rifleman");
+    let morale = crate::compact_layout::COMPACT_OFFSET_MORALE;
+    assert_eq!(buf[morale], 1, "steady rifleman");
     assert_eq!(
-        buf[3 * stride + 71],
+        buf[3 * stride + morale],
         0,
         "legacy infantry has no morale byte"
     );

@@ -51,16 +51,6 @@ fn compact_layout() -> String {
         (
             "flag",
             object(&[
-                ("revealed", COMPACT_FLAG_REVEALED.to_string()),
-                ("hasProtection", COMPACT_FLAG_HAS_PROTECTION.to_string()),
-                (
-                    "nutritionShortage",
-                    COMPACT_FLAG_NUTRITION_SHORTAGE.to_string(),
-                ),
-                (
-                    "hydrationShortage",
-                    COMPACT_FLAG_HYDRATION_SHORTAGE.to_string(),
-                ),
                 ("hasTarget", COMPACT_FLAG_HAS_TARGET.to_string()),
                 ("kneeling", COMPACT_FLAG_KNEELING.to_string()),
                 ("supplyWithheld", COMPACT_FLAG_SUPPLY_WITHHELD.to_string()),
@@ -81,7 +71,6 @@ fn compact_layout() -> String {
         ("behaviors", string_list(&BEHAVIOR_CODES)),
         ("moraleStates", morale_states),
         ("injuryStates", string_list(&INJURY_CODES)),
-        ("surfaces", string_list(&SURFACE_CODES)),
     ])
 }
 
@@ -140,7 +129,6 @@ mod tests {
         serde_names(&BEHAVIOR_CODES);
         serde_names(&MORALE_STATE_CODES);
         serde_names(&INJURY_CODES);
-        serde_names(&SURFACE_CODES);
     }
 
     #[test]

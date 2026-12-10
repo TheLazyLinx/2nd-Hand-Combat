@@ -6,7 +6,6 @@
    * state in `skirmish/skirmish-setup.svelte.ts`; this component owns the layout and wiring.
    */
   import { onMount } from 'svelte';
-  import { frameUnitSummary } from '../lib/compact-snapshot';
   import { presetDocument } from '../lib/editor';
   import { factionName, unitDefinition } from '../lib/factions';
   import { inventoryPending, liveUnitState } from '../lib/live-frame';
@@ -56,7 +55,7 @@
       setup.inspectY = y;
     },
     onFrame: (frame) => {
-      if (setup.selected !== null && frameUnitSummary(frame, setup.selected) === null)
+      if (setup.selected !== null && frame.unitSummary(setup.selected) === null)
         setup.selected = null;
     },
     pauseWhenHidden: true,
