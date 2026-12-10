@@ -81,8 +81,11 @@ export class CompactSnapshotView {
   y(index: number): number {
     return this.view.getFloat64(index * COMPACT_UNIT_BYTES + O.y, true);
   }
-  hp(index: number): number {
-    return this.view.getFloat64(index * COMPACT_UNIT_BYTES + O.hp, true);
+  /** Exact HP, or `null` for a visible enemy when the "Exact enemy health" option is off. */
+  hp(index: number): number | null {
+    const base = index * COMPACT_UNIT_BYTES;
+    if ((this.view.getUint8(base + O.flags) & FLAG.hpWithheld) !== 0) return null;
+    return this.view.getFloat64(base + O.hp, true);
   }
   id(index: number): number {
     return this.view.getUint32(index * COMPACT_UNIT_BYTES + O.id, true);
@@ -126,6 +129,10 @@ export class CompactSnapshotView {
   crewingMount(index: number): boolean {
     return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.crewingMount) !== 0;
   }
+  /** True when fog of war withholds this enemy's inventory, sustainment, and mobility. */
+  supplyWithheld(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.supplyWithheld) !== 0;
+  }
   indexOf(id: number): number | undefined {
     return this.idToIndex.get(id);
   }
@@ -144,12 +151,16 @@ export class CompactSnapshotView {
     return bestId;
   }
 
-  unitSummary(id: number): { hp: number; behavior: Behavior } | null {
+  unitSummary(id: number): { hp: number | null; behavior: Behavior } | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
     return { hp: this.hp(index), behavior: this.behavior(index) };
   }
 
+  /**
+   * The full `UnitSnapshot` for soldier `id`. `inventory` is the latest inspection reply; for an
+   * enemy whose supply fog of war withholds, inventory, sustainment, and mobility are `null`.
+   */
   unitSnapshot(
     id: number,
     inventory: InventorySnapshot,
@@ -162,6 +173,7 @@ export class CompactSnapshotView {
     if (index === undefined) return null;
     const base = index * COMPACT_UNIT_BYTES;
     const flags = this.view.getUint8(base + O.flags);
+    const withheld = (flags & FLAG.supplyWithheld) !== 0;
     return {
       id: this.view.getUint32(base + O.id, true),
       faction: this.view.getUint32(base + O.faction, true),
@@ -169,7 +181,7 @@ export class CompactSnapshotView {
         x: this.view.getFloat64(base + O.x, true),
         y: this.view.getFloat64(base + O.y, true),
       },
-      hp: this.view.getFloat64(base + O.hp, true),
+      hp: this.hp(index),
       behavior: BEHAVIORS[this.view.getUint8(base + O.behavior)] ?? 'dead',
       targetId: this.targetId(index),
       shotsFired: this.view.getUint32(base + O.shotsFired, true),
@@ -183,15 +195,17 @@ export class CompactSnapshotView {
             ? this.view.getFloat32(base + O.protection, true)
             : null,
       },
-      inventory,
-      sustainment: {
-        nutrition: this.view.getFloat32(base + O.nutrition, true),
-        hydration: this.view.getFloat32(base + O.hydration, true),
-        needsFactor: this.view.getFloat32(base + O.needsFactor, true),
-        nutritionShortage: (flags & FLAG.nutritionShortage) !== 0,
-        hydrationShortage: (flags & FLAG.hydrationShortage) !== 0,
-      },
-      mobilityFactor: this.view.getFloat32(base + O.mobilityFactor, true),
+      inventory: withheld ? null : inventory,
+      sustainment: withheld
+        ? null
+        : {
+            nutrition: this.view.getFloat32(base + O.nutrition, true),
+            hydration: this.view.getFloat32(base + O.hydration, true),
+            needsFactor: this.view.getFloat32(base + O.needsFactor, true),
+            nutritionShortage: (flags & FLAG.nutritionShortage) !== 0,
+            hydrationShortage: (flags & FLAG.hydrationShortage) !== 0,
+          },
+      mobilityFactor: withheld ? null : this.view.getFloat32(base + O.mobilityFactor, true),
       contacts,
       morale,
       weapon,
@@ -209,7 +223,7 @@ export function isCompactFrame(frame: LiveFrame | null): frame is CompactSnapsho
 export function frameUnitSummary(
   frame: LiveFrame | null,
   id: number,
-): { hp: number; behavior: Behavior } | null {
+): { hp: number | null; behavior: Behavior } | null {
   if (!frame) return null;
   if (isCompactFrame(frame)) return frame.unitSummary(id);
   const unit = frame.units.find((u) => u.id === id);

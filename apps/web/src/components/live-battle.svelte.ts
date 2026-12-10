@@ -9,7 +9,7 @@
  */
 import { tick } from 'svelte';
 import { Battlefield } from '../lib/battlefield';
-import { BattleClient } from '../lib/client';
+import { BattleClient, BattleRestartedError } from '../lib/client';
 import type { LiveFrame } from '../lib/compact-snapshot';
 import { compactFrameFromMessage } from '../lib/live-frame';
 import { listScenarios, type SavedScenario } from '../lib/scenario-library';
@@ -40,6 +40,8 @@ export interface LiveBattleOptions {
   pauseWhenHidden?: boolean;
   /** Report Worker errors during a battle as order errors instead of failing the screen. */
   liveErrorsAsOrderErrors?: boolean;
+  /** The "Exact enemy health" option, read when a battle starts (default true). */
+  exactEnemyHp?: () => boolean;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -259,6 +261,8 @@ export class LiveBattle {
       const seq = await this.client.issueOrder(order);
       this.orderNotice = `Order #${seq} dispatched.`;
     } catch (e) {
+      // The battle the order targeted is gone; the new one has nothing to report.
+      if (e instanceof BattleRestartedError) return;
       this.orderError = message(e);
     }
   }
@@ -296,6 +300,7 @@ export class LiveBattle {
         ...(viewer ? { viewer } : {}),
         speed: this.playbackSpeed,
         pauseOnContact: this.pauseOnContact,
+        exactEnemyHp: this.options.exactEnemyHp?.() ?? true,
       });
       this.runOrPauseIfHidden();
       return true;

@@ -751,7 +751,10 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         &UnitInventoryUpdate {
             unit_id: 1,
             version: 1,
-            inventory: snap.units[0].inventory.clone(),
+            inventory: snap.units[0]
+                .inventory
+                .clone()
+                .expect("all-seeing inventory"),
         },
         false,
     );

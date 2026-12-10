@@ -1,6 +1,8 @@
 //! Viewer-filtered JSON `UnitSnapshot` assembly extracted from `battle.rs` (E13).
 //!
 //! Invariant: purely read-only projection of immutable battle state using `ViewerVisibility`.
+//! A visible enemy's inventory, sustainment, and mobility are `None` (`shows_supply`), and so is
+//! its HP when the player turned exact enemy health off (`shows_hp`).
 
 use crate::{
     compact_snapshot,
@@ -33,11 +35,12 @@ pub(crate) fn build_unit_snapshots(
         .filter(|(idx, _)| vis.is_index_visible(*idx))
         .map(|(idx, u)| {
             let hide_private = !vis.is_viewer_unit(idx);
+            let show_supply = vis.shows_supply(idx);
             UnitSnapshot {
                 id: u.placement.id,
                 faction: u.placement.faction,
                 position: u.nav.position,
-                hp: u.vitals.hp,
+                hp: vis.shows_hp(idx).then_some(u.vitals.hp),
                 behavior: u.combat.behavior.clone(),
                 target_id: if hide_private {
                     None
@@ -45,15 +48,15 @@ pub(crate) fn build_unit_snapshots(
                     u.perception.target
                 },
                 shots_fired: u.combat.shots,
-                inventory: u.inventory.snapshot(),
-                sustainment: Sustainment {
+                inventory: show_supply.then(|| u.inventory.snapshot()),
+                sustainment: show_supply.then(|| Sustainment {
                     nutrition: u.sustainment.nutrition,
                     hydration: u.sustainment.hydration,
                     needs_factor: u.needs_factor(),
                     nutrition_shortage: sustainment::shortage(u.sustainment.nutrition),
                     hydration_shortage: sustainment::shortage(u.sustainment.hydration),
-                },
-                mobility_factor: u.inventory.load_factor() * u.needs_factor(),
+                }),
+                mobility_factor: show_supply.then(|| u.inventory.load_factor() * u.needs_factor()),
                 contacts: if hide_private {
                     Vec::new()
                 } else {

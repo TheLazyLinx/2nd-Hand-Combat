@@ -698,14 +698,14 @@ export type UnitSnapshot = {
   id: number;
   faction: number;
   position: Point;
-  hp: number;
+  hp: number | null;
   behavior: Behavior;
   targetId: number | null;
   shotsFired: number;
   terrain: TerrainStatus;
-  inventory: InventorySnapshot;
-  sustainment: Sustainment;
-  mobilityFactor: number;
+  inventory: InventorySnapshot | null;
+  sustainment: Sustainment | null;
+  mobilityFactor: number | null;
   contacts: Array<ContactSnapshot>;
   morale: MoraleSnapshot | null;
   weapon: WeaponStatusSnapshot | null;
@@ -791,6 +791,8 @@ export const COMPACT_LAYOUT = {
     hydrationShortage: 8,
     hasTarget: 16,
     kneeling: 32,
+    supplyWithheld: 64,
+    hpWithheld: 128,
   },
   morale: {
     stateMask: 7,

@@ -658,7 +658,7 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
         let snap = battle.snapshot();
         let leader5 = unit_snap(&snap, 5);
         if leader_died_tick.is_none()
-            && (leader5.hp <= 0.0 || leader5.behavior == Behavior::Incapacitated)
+            && (leader5.hp.unwrap() <= 0.0 || leader5.behavior == Behavior::Incapacitated)
         {
             leader_died_tick = Some(snap.tick);
             assert_eq!(battle.acting_leader(2), Some(3));

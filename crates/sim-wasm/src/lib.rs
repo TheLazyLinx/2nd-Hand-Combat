@@ -94,6 +94,8 @@ pub struct WasmBattle {
     battle: Battle,
     /// Presentation-only fog-of-war viewer; never passed into `Battle::step()`.
     viewer: Viewer,
+    /// The player's "Exact enemy health" option; presentation-only like `viewer`.
+    exact_enemy_hp: bool,
 }
 
 #[wasm_bindgen]
@@ -103,13 +105,29 @@ impl WasmBattle {
         let scenario: Scenario = serde_json::from_str(json).map_err(js_error)?;
         let battle = Battle::new(scenario).map_err(js_error)?;
         let viewer = battle.initial_viewer();
-        Ok(Self { battle, viewer })
+        Ok(Self {
+            battle,
+            viewer,
+            exact_enemy_hp: true,
+        })
     }
 
     pub fn set_viewer_json(&mut self, json: &str) -> Result<(), JsValue> {
         let requested: Viewer = serde_json::from_str(json).map_err(js_error)?;
         self.viewer = self.battle.resolve_viewer(requested).map_err(js_error)?;
         Ok(())
+    }
+
+    /// Shows (`true`, the default) or withholds visible enemies' HP under fog of war.
+    pub fn set_exact_enemy_hp(&mut self, exact: bool) {
+        self.exact_enemy_hp = exact;
+    }
+
+    /// The viewer's filtered frame with the player's presentation options applied.
+    fn frame(&self) -> ViewerFrame<'_> {
+        self.battle
+            .viewer_frame(&self.viewer)
+            .with_exact_enemy_hp(self.exact_enemy_hp)
     }
 
     /// The refusal `issue_order_json` would give for this order, or `None` when it would be
@@ -156,7 +174,7 @@ impl WasmBattle {
     }
 
     pub fn snapshot_json(&self) -> Result<String, JsValue> {
-        serde_json::to_string(&self.battle.snapshot_for_viewer(&self.viewer)).map_err(js_error)
+        serde_json::to_string(&self.frame().snapshot()).map_err(js_error)
     }
 
     pub fn order_log_json(&self) -> Result<String, JsValue> {
@@ -171,7 +189,7 @@ impl WasmBattle {
         inspected_unit_id: Option<u32>,
         inspected_inventory_version: u32,
     ) -> Result<CompactFrame, JsValue> {
-        let frame = self.battle.viewer_frame(&self.viewer);
+        let frame = self.frame();
         let mut units = Vec::with_capacity(self.battle.unit_count() * COMPACT_UNIT_BYTES);
         frame.write_compact_units(&mut units);
         let inspection = match inspected_unit_id {
@@ -199,11 +217,7 @@ impl WasmBattle {
 
     /// The inspected unit's changed inventory and contacts readout, from one visibility pass.
     pub fn inspect_unit(&self, unit_id: u32, last_version: u32) -> Result<Inspection, JsValue> {
-        inspection(
-            &self.battle.viewer_frame(&self.viewer),
-            unit_id,
-            last_version,
-        )
+        inspection(&self.frame(), unit_id, last_version)
     }
 
     pub fn result_json(&self) -> Result<Option<String>, JsValue> {

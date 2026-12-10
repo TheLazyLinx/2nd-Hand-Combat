@@ -11,7 +11,7 @@
 //! - Soldiers without an `AimSkill` (generic infantry, test specs) never reach this module: they
 //!   keep the legacy fire model, so the standard doctrine fingerprints are unchanged.
 
-use super::AimTarget;
+use super::{AimContext, AimTarget};
 use crate::{
     definitions::{AimSkill, WeaponSpec, STEP},
     dispersion,
@@ -316,20 +316,23 @@ fn phase_seconds(
     }
 }
 
-/// What an aim-skilled soldier does with `target` this tick: start a line-up (new target,
-/// changed posture or movement), keep aiming, or fire with the aim time he has had.
-#[allow(clippy::too_many_arguments)]
+/// What the aim-skilled soldier `ctx.unit` does with `target` this tick: start a line-up (new
+/// target, changed posture or movement), keep aiming, or fire with the aim time he has had.
 pub(crate) fn plan_shot(
-    unit: &Unit,
+    ctx: &AimContext<'_>,
     skill: &AimSkill,
     weapon: &WeaponSpec,
     target: AimTarget,
-    units: &[Unit],
-    terrain: Terrain<'_>,
-    tick: u32,
     moving: bool,
     release: Release,
 ) -> ShotPlan {
+    let AimContext {
+        unit,
+        units,
+        terrain,
+        tick,
+        ..
+    } = *ctx;
     let key = key_of(target, units);
     let stance = stance_of(unit);
     let state = &unit.combat.aim;

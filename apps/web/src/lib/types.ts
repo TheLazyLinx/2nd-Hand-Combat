@@ -44,6 +44,8 @@ export type WorkerCommand =
       viewer?: Viewer;
       speed?: PlaybackSpeed;
       pauseOnContact?: boolean;
+      /** Show a visible enemy's exact HP under fog of war (default true). */
+      exactEnemyHp?: boolean;
     }
   | { type: 'setViewer'; battleId: number; viewer: Viewer }
   | { type: 'setSpeed'; battleId: number; speed: PlaybackSpeed }

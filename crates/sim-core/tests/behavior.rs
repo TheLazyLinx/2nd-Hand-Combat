@@ -225,7 +225,7 @@ fn cover_changes_hit_probability_without_reducing_hit_damage() {
             }
             // The 0.9 m wall hides the limb zone, and a round that clears it lands with the full,
             // unattenuated ADR 0023 §3 trauma of the torso or head it strikes.
-            let zone = common::assert_first_hit(before.hp, wa, rifle_damage, "over cover");
+            let zone = common::assert_first_hit(before.hp.unwrap(), wa, rifle_damage, "over cover");
             assert!(
                 matches!(zone, HitZone::Torso | HitZone::Head),
                 "a 0.9 m wall must stop limb hits, got {zone:?}"
@@ -456,7 +456,7 @@ fn seeded_combat_reproduces_every_snapshot_through_result() {
         hits |= actual
             .units
             .iter()
-            .any(|u| u.hp < catalog().units[0].max_hp);
+            .any(|u| u.hp.unwrap() < catalog().units[0].max_hp);
         if actual.result.is_some() {
             finished = true;
             break;
@@ -573,7 +573,7 @@ fn three_faction_battle_continues_until_no_hostile_pair_survives_and_lists_all_f
         let alive_factions = snap
             .units
             .iter()
-            .filter(|u| u.hp > 0.0 && u.behavior != Behavior::Incapacitated)
+            .filter(|u| u.hp.unwrap() > 0.0 && u.behavior != Behavior::Incapacitated)
             .count();
         if alive_factions == 2 && snap.result.is_none() {
             saw_two_alive_continuing = true;
@@ -627,9 +627,15 @@ fn custom_named_and_inline_loadouts_control_starting_gear_and_withdrawal() {
     s.units.push(extra_enemy);
     let mut battle = Battle::new(s).unwrap();
     let start = battle.snapshot();
-    assert_eq!(start.units[0].inventory.entries.len(), 2);
-    assert_eq!(start.units[1].inventory.entries.len(), 1);
-    assert!(start.units[1].inventory.left_hand.is_none());
+    let inventory = |i: usize| {
+        start.units[i]
+            .inventory
+            .as_ref()
+            .expect("all-seeing inventory")
+    };
+    assert_eq!(inventory(0).entries.len(), 2);
+    assert_eq!(inventory(1).entries.len(), 1);
+    assert!(inventory(1).left_hand.is_none());
     let withdrew = run_until(&mut battle, 160, |snap| {
         snap.units[0].shots_fired == 2 && snap.units[0].behavior == Behavior::FallingBack
     });
@@ -786,11 +792,12 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
         "engaging soldier should fire 2 rifle shots in 90 ticks (stagger + 3.5 s cycle) at the exposed enemy"
     );
     assert_eq!(
-        snap.units[1].hp, 100.0,
+        snap.units[1].hp.unwrap(),
+        100.0,
         "nearer enemy behind shot-blocking cover must remain undamaged"
     );
     assert!(
-        snap.units[2].hp < 100.0,
+        snap.units[2].hp.unwrap() < 100.0,
         "farther exposed enemy must receive fire and take damage"
     );
 }

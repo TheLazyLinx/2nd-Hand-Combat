@@ -130,7 +130,10 @@ impl MoraleSystem {
 
     /// Runs the per-tick morale stage. Returns `true` if any unit fled off the map this tick
     /// (signalling the caller to rebuild `SpatialGrid` immediately).
-    #[allow(clippy::too_many_arguments)] // `units` is mutated here, so it cannot travel in a `WorldView`
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "`units` is mutated here, so it cannot travel in a `WorldView`"
+    )]
     pub(crate) fn update(
         &mut self,
         units: &mut [Unit],

@@ -22,7 +22,8 @@ export interface UnitView {
   started: number;
   textureKey: string;
   role: UnitRole;
-  hp: number;
+  /** `null` when the frame withholds the soldier's exact HP: no health bar is drawn. */
+  hp: number | null;
   maxHp: number;
   hasState: boolean;
   dead: boolean;
@@ -88,7 +89,7 @@ export function drawUnitStatus(g: Graphics, view: UnitView, selected: boolean, s
       });
     }
   }
-  if (showHp && view.hasState && !view.surrendered) {
+  if (showHp && view.hasState && !view.surrendered && view.hp !== null) {
     const ratio = Math.max(0, Math.min(1, view.hp / view.maxHp));
     const fill = view.incapacitated ? 0xc94a3c : view.lightlyWounded ? 0xd99b52 : 0xe4c77e;
     g.rect(view.x - 0.4, view.y - 0.65, 0.8, 0.09).fill(0x302f25);

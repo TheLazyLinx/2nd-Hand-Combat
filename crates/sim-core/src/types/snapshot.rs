@@ -211,14 +211,17 @@ pub struct UnitSnapshot {
     pub id: u32,
     pub faction: u32,
     pub position: Point,
-    pub hp: f64,
+    // `None` for a visible enemy when the player turned "Exact enemy health" off.
+    pub hp: Option<f64>,
     pub behavior: Behavior,
     pub target_id: Option<u32>,
     pub shots_fired: u32,
     pub terrain: TerrainStatus,
-    pub inventory: InventorySnapshot,
-    pub sustainment: Sustainment,
-    pub mobility_factor: f64,
+    // Inventory, sustainment, and mobility are `None` when the unit is hostile to a
+    // non-omniscient viewer: fog of war withholds an enemy's kit and needs.
+    pub inventory: Option<InventorySnapshot>,
+    pub sustainment: Option<Sustainment>,
+    pub mobility_factor: Option<f64>,
     #[serde(default)]
     pub contacts: Vec<ContactSnapshot>,
     // `None` for units without a morale model (legacy infantry) or private hostile state.

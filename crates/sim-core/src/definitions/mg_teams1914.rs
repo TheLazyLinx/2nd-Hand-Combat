@@ -6,7 +6,10 @@
 
 use crate::types::*;
 
-#[allow(clippy::too_many_arguments)] // one positional call per gun team keeps the order of battle readable
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one positional call per gun team keeps the order of battle readable"
+)]
 /// A three-man crew squad (leader on the gun, two behind at `behind_x`) under `parent`.
 pub(super) fn mg_team(
     faction: u32,

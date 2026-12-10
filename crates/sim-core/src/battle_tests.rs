@@ -164,12 +164,15 @@ fn threshold_crossing_interrupts_engagement() {
     let rifle = crate::catalog().weapons[0].damage;
     let (lo, hi) =
         crate::wounds::condition_loss_range(zone, rifle, &crate::wounds::STANDARD_WOUNDS);
-    let loss = 80.0 - snap.units[0].hp;
+    let loss = 80.0 - snap.units[0].hp.unwrap();
     assert!(
         (lo - 1e-9..=hi + 1e-9).contains(&loss),
         "{zone:?} hit must cost {lo}..{hi} condition, cost {loss}"
     );
-    assert!(snap.units[0].hp < 50.0, "the hit must cross fallback_hp");
+    assert!(
+        snap.units[0].hp.unwrap() < 50.0,
+        "the hit must cross fallback_hp"
+    );
     battle.step();
     assert_eq!(battle.snapshot().units[0].behavior, Behavior::FallingBack);
 }
@@ -323,21 +326,23 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
             "the long battle must reach a hydration shortage"
         );
         assert!(
-            (unit.hp - (100.0 - loss)).abs() < 1e-9,
+            (unit.hp.unwrap() - (100.0 - loss)).abs() < 1e-9,
             "condition must fall by exactly the shortage drain {loss}, got {}",
-            unit.hp
+            unit.hp.unwrap()
         );
         assert_eq!(unit.shots_fired, 0);
+        let inventory = unit.inventory.as_ref().expect("all-seeing inventory");
+        let sustainment = unit.sustainment.as_ref().expect("all-seeing sustainment");
         // Starts at 9,244 g / 6,080 mL (after filling 8-round tube), then consumes 2 rations + 2 waters.
-        assert_eq!(unit.inventory.weight_grams, 7244);
-        assert_eq!(unit.inventory.stowed_volume_ml, 3480);
-        assert_eq!(unit.sustainment.hydration, 0.0);
-        assert!((unit.sustainment.nutrition - 80.0).abs() < 1e-7);
-        assert!(unit.sustainment.hydration_shortage);
-        assert!((unit.mobility_factor - 0.6559875).abs() < 1e-7);
+        assert_eq!(inventory.weight_grams, 7244);
+        assert_eq!(inventory.stowed_volume_ml, 3480);
+        assert_eq!(sustainment.hydration, 0.0);
+        assert!((sustainment.nutrition - 80.0).abs() < 1e-7);
+        assert!(sustainment.hydration_shortage);
+        assert!((unit.mobility_factor.expect("all-seeing mobility") - 0.6559875).abs() < 1e-7);
         for id in ["ration", "water"] {
             assert_eq!(
-                unit.inventory
+                inventory
                     .uses
                     .iter()
                     .find(|used| used.item_id == id)

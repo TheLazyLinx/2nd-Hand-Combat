@@ -652,10 +652,11 @@ fn weapon_status_snapshot_tracks_magazine_reload_blade_fog_and_accurate_uses() {
     // Tick 0: battle-start magazine fill must not inflate `uses`; bayonet and magazine show up.
     let snap0 = b.snapshot();
     let u0 = snap0.units.iter().find(|u| u.id == 1).unwrap();
+    let inv0 = u0.inventory.as_ref().expect("all-seeing inventory");
     assert!(
-        u0.inventory.uses.is_empty(),
+        inv0.uses.is_empty(),
         "battle-start magazine fill must not be counted as fired uses: {:?}",
-        u0.inventory.uses
+        inv0.uses
     );
     let w0 = u0.weapon.as_ref().expect("weapon status present");
     assert_eq!(w0.ready_item_id.as_deref(), Some("lebel-1886"));
@@ -680,6 +681,8 @@ fn weapon_status_snapshot_tracks_magazine_reload_blade_fog_and_accurate_uses() {
     assert_eq!(wf.magazine_loaded, Some(8 - fired));
     let ammo_uses = uf
         .inventory
+        .as_ref()
+        .expect("all-seeing inventory")
         .uses
         .iter()
         .find(|e| e.item_id == "8mm-lebel")

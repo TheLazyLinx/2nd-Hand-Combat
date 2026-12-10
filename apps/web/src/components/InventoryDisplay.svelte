@@ -57,18 +57,20 @@
     ).toFixed(2)} L<br />Load factor: {inventory.loadFactor.toFixed(2)}
   </p>
   {#if live}
-    <p data-testid="inventory-needs">
-      Nutrition: {live.sustainment.nutrition.toFixed(1)}%<br />Hydration: {live.sustainment.hydration.toFixed(
-        1,
-      )}%<br />Needs factor: {live.sustainment.needsFactor.toFixed(2)}<br />Combined mobility: {live.mobilityFactor.toFixed(
-        2,
-      )}
-    </p>
+    {#if live.sustainment && live.mobilityFactor !== null}
+      <p data-testid="inventory-needs">
+        Nutrition: {live.sustainment.nutrition.toFixed(1)}%<br />Hydration: {live.sustainment.hydration.toFixed(
+          1,
+        )}%<br />Needs factor: {live.sustainment.needsFactor.toFixed(2)}<br />Combined mobility: {live.mobilityFactor.toFixed(
+          2,
+        )}
+      </p>
+    {/if}
     {#if equippedAmmoId !== null && quantity(equippedAmmoId) === 0 && (live.weapon?.magazineLoaded ?? 0) === 0}<p>
         Out of ammunition
       </p>{/if}
-    {#if live.sustainment.nutritionShortage}<p>Nutrition shortage</p>{/if}
-    {#if live.sustainment.hydrationShortage}<p>Hydration shortage</p>{/if}
+    {#if live.sustainment?.nutritionShortage}<p>Nutrition shortage</p>{/if}
+    {#if live.sustainment?.hydrationShortage}<p>Hydration shortage</p>{/if}
     <p>Item uses</p>
     <ul data-testid="inventory-uses">
       {#each inventory.uses as use (use.itemId)}<li>

@@ -22,7 +22,8 @@ export interface UnitState {
   hasState: boolean;
   x: number;
   y: number;
-  hp: number;
+  /** `null` when the frame withholds the soldier's exact HP (an enemy, option off). */
+  hp: number | null;
   dead: boolean;
   incapacitated: boolean;
   lightlyWounded: boolean;

@@ -4,6 +4,8 @@ Baseline reviewed: `origin/main` at `f002c5e` (PR #26, Sprint G merged 7 Decembe
 
 This review focuses on whether the codebase is becoming bloated and unwieldy, following the Sprint D–G expansion and the cancelled `Verify` deployment gate on `f002c5e`. Findings are derived from static inspection, Git history metrics via `git archive`, and GitHub Actions run metadata for `f002c5e` and PR #26–#27. It records current state alongside the previous closed review ([2026-12-06-code-health-review.md](2026-12-06-code-health-review.md)).
 
+**Status: verified 10 December 2026 against `ce05f63`.** Every finding was checked against the code. Where [Verification](#verification-10-december-2026) corrects a finding below, the correction wins. The remediation plan is in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md#post-sprint-g-review-remediation-planned--10-december-2026) and replaces [Recommended next steps](#recommended-next-steps-prioritized).
+
 ## Verdict
 
 - **Not bloated with sloppy spaghetti or dependency sprawl.** Surface hygiene is strict: two web runtime dependencies (`pixi.js` and `svelte`), enforced Rust/Worker/renderer boundaries, generated TypeScript contracts, a thin WASM adapter, and zero files in `apps/web/src` at or above 400 lines.
@@ -89,3 +91,78 @@ Major Sprints D–G systems sit behind optional capability gates: `.morale` (94 
 3. **Eliminate `Doctrine` mirroring:** Use a small declarative Rust macro across `apply_overrides`, `apply_with_provenance`, and `DoctrineProvenance::game_default`, delegate `resolve_unit_doctrine` to `resolve_group_doctrine`, and replace the manual optimistic mirror (and `MAX_GROUP_WALK`) in [doctrine.ts](../../apps/web/src/lib/doctrine.ts).
 4. **Retire legacy pre-1.0 baggage (requires owner approval per ADR 0007):** Decide whether unreleased schemas v1–v7 (and 1,013 lines of migration specs) still need live support, and consider moving `INFANTRY_SPEC` onto `AimSkill` (fingerprint refresh) so production has one infantry firing pipeline.
 5. **Measure complexity by coupling, not line caps alone:** Keep cleanup PRs separate from feature sprints, and avoid splitting files slightly over cap (`formations/mod.rs` 528 lines, `melee/mod.rs` 502) or large Rust test files purely for line-count compliance.
+
+## Verification (10 December 2026)
+
+Checked against `ce05f63` (PR #28 merged; same tree as `71b3f78`). Method: code reading plus one local run of `npm run bench:rust`. Browser suites were not re-run.
+
+### Confirmed findings
+
+| Finding | Result |
+| --- | --- |
+| 6. `pages.yml` toolchain | Confirmed. Its step is named "Install pinned Rust toolchain" but only prints `rustc --version`; it neither installs the pinned channel nor checks it. |
+| 6. Fog of war | Confirmed, and players can see it. [LiveUnitStatus.svelte](../../apps/web/src/components/skirmish/LiveUnitStatus.svelte#L121) shows inventory, sustainment and mobility for any inspected unit, so clicking a visible enemy reveals them. The nutrition and hydration shortage flags in the compact record leak too. No test asserts that hostile data is exposed, so the fix adds tests without editing any. |
+| 6. Lint allowances | Confirmed: 9 `#[allow]` in non-test code, 8 in `sim-core` and 1 in `sim-bench`. The three `dead_code` allowances in `melee.rs` have a comment on the line above, just not on the attribute. |
+| 3. `Doctrine` mirroring | Confirmed: 23 fields, mirrored by hand in `doctrine.rs`, `inherit.rs`, `doctrine.ts`, and `doctrine-overrides.ts`. `MAX_GROUP_WALK = 8` copies `ENGINE_MAX_GROUP_DEPTH`. |
+| 2. `INFANTRY_SPEC` | Confirmed: `aim: None`. (`prone` is set: `INFANTRY_SPEC` overrides `INFANTRY_BASE`'s `None`.) Skirmish places `catalog.units[0]` by default. |
+| 5. Dual snapshot paths, byte 71 | Confirmed. |
+| 1. `Battle` | Confirmed: 33 fields. |
+| Low: copy-paste | Confirmed: the move-to-slot block appears 3 times and the hold block twice in `decisions/mod.rs`; the timeout wrapper appears 4 times in `client.ts`. |
+| Low: comment drift | Confirmed, all four. The legacy `rifle` now has a butt-stroke `MeleeSpec` ([weapons.rs](../../crates/sim-core/src/definitions/weapons.rs#L54)). |
+
+### Corrections
+
+- **C1 — The doctrine resolvers are not duplicates.**
+  - [`resolve_unit_doctrine`](../../crates/sim-core/src/groups/inherit.rs#L155) applies the *unit's* faction and filters ancestors by it.
+  - It also still applies that faction when the unit's group is missing.
+  - [`resolve_group_doctrine`](../../crates/sim-core/src/groups/inherit.rs#L127) uses the group's faction and returns the game default when the group is missing.
+  - Delegating one to the other would change results for invalid drafts, which Map Maker analyses.
+  - Fix: share one private helper that takes the faction and an optional group.
+- **C2 — The doctrine mirror must fail to compile when a field is missed.**
+  - A macro that only lists field names would silently skip a new field. It must unpack `DoctrineOverrides` completely, with no `..`.
+  - On the TS side, [`FIELDS`](../../apps/web/src/lib/doctrine-overrides.ts#L12) promises a stable validation order. Keep the ordered tuple array and add a compile-time check that it covers every key, rather than converting it to an object.
+- **C3 — Removing the JSON snapshot path edits many tests.**
+  - 11 browser spec files read `type === 'snapshot'`, including `helpers.ts`.
+  - [skirmish-transport.spec.ts](../../tests/browser/skirmish-transport.spec.ts#L232) compares the JSON and compact paths, and also guards that target IDs `0x80000002` and `0xffffffff` survive the binary record. Drop only its JSON half and keep the high-ID assertions.
+  - Both changes are ADR 0007 checkpoint 4.
+- **C4 — Widening the stride to 80 bytes is the wrong fix.**
+  - Only the inspector panel reads nutrition, hydration, needs factor, mobility factor, elevation, movement multiplier, protection, and surface; the renderer never does.
+  - Moving those 29 bytes to the on-demand inspection reply leaves 43 bytes of data, padded to a 48-byte record with 5 reserved bytes.
+  - That frees three flag bits (protection and the two shortages), for 5 spare in all, or 3 once the supply-withheld and HP-withheld flags (bits 6 and 7, remediation PR 1) are counted.
+  - `shotsFired` stays in the record: `stress-presets`, `inventory`, `skirmish-live`, and `playback-and-overlays` specs read it without inspecting a unit.
+- **C5 — The schema floor deletes less than claimed and touches more.**
+  - The 1,013 lines include `schema-v8.spec.ts`, which tests the current schema.
+  - `schema-v7.spec.ts` and `schema-v8.spec.ts` also cover heavy-MG authoring, the Officer Mode briefing, and standing plans.
+  - Only `library-legacy-v1-v3.spec.ts` and `library-legacy-v4-v6.spec.ts` (554 lines) and the two v6/v7 migration tests can go.
+  - Five other files build pre-v8 documents and would need updating: `inventory`, `map-maker`, `skirmish-fog`, `stress-large-battles`, and `library-helpers`.
+  - The game is public on GitHub Pages, so players may hold old saves in IndexedDB. Those need a clear "unsupported version" error.
+- **C6 — The test builders cannot share one helper.**
+  - The 9 `soldier()` copies have different signatures, and some return `Unit` while others return `UnitPlacement`.
+  - In-crate tests and integration tests compile separately, and [tests/common/mod.rs](../../crates/sim-core/tests/common/mod.rs) already serves the integration side.
+  - Low value; do it only when touching those tests.
+- **C7 — Not every study module in `sim-bench` is one-off.** `report1914_variants` is used by [la_ferte_flank.rs](../../crates/sim-bench/tests/la_ferte_flank.rs#L6).
+- **C8 — The 1914 art needs no action.** It is registered in [ASSETS.md](../../ASSETS.md) as deferred to an art sprint and not bundled ([ROADMAP.md](../sprints/ROADMAP.md)), and it is 264 KB. Deleting the screenshot GIF would not shrink history.
+- **C9 — `bench:rust` is not a check.** See N1.
+
+### New findings
+
+- **N1 — Medium: the benchmark in full verify can never fail.**
+  - `npm run verify` runs `bench:rust` (`bench --sweep`) without `--check-budgets`, so its exit code ignores budgets ([main.rs](../../crates/sim-bench/src/main.rs#L54)).
+  - A local run on 10 December took 144 s (31 s of it compiling) and printed a `FAIL` row, yet exited 0.
+  - In CI that is a few minutes per run that gate nothing.
+- **N2 — Medium, unconfirmed: `1914-vaux-loose` over budget once.**
+  - The same local run gave worst step 83.09 ms, p99 52.07 ms, and 13 steps over 50 ms, against the 50 ms accepted exception.
+  - Phase 43 recorded 46.16 ms worst unloaded.
+  - Re-run `npm run bench:rust:check` on a quiet machine before acting on it.
+  - Later the same day, inside a full `npm run verify`, the worst step was 48.85 ms (p99 35.83 ms, 0 steps over 50 ms): within the exception, with little margin.
+- **N3 — Low: order requests are lost when a battle restarts.**
+  - [client.ts](../../apps/web/src/lib/client.ts#L30-L35) drops replies from another battle before matching them to their request, so a reply the Worker sent just before a restart is lost.
+  - [worker.ts](../../apps/web/src/worker.ts#L303) also drops commands from old battles without replying.
+  - Either way, `issueOrder` and `checkOrder` wait 10 s and fail with a misleading "did not acknowledge" error.
+- **N4 — Low: TS doctrine drift is not caught.**
+  - `FIELDS` is not checked for completeness, so a new Rust field passes `check:types-sync` without TS validation.
+  - No test compares the TS optimistic resolver (`resolve*DoctrineLocal`) with Rust's resolved doctrines.
+- **N5 — Low: per-frame work for inspector-only data.**
+  - Every compact frame runs a `shot_fraction_t` raycast for each visible own unit with a target ([compact_snapshot.rs](../../crates/sim-core/src/compact_snapshot.rs#L44-L58)).
+  - Its result is shown only for the one inspected soldier.
+  - C4 removes it.

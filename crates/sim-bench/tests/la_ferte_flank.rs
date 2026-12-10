@@ -35,7 +35,7 @@ fn flank_arrival(seed: u32) -> Option<f64> {
         }
         let arrived = battle.snapshot().units.iter().any(|u| {
             flank.contains(&u.id)
-                && u.hp > 0.0
+                && u.hp.unwrap() > 0.0
                 && (u.position.x - LA_FERTE_ASSAULT_LINE.x)
                     .hypot(u.position.y - LA_FERTE_ASSAULT_LINE.y)
                     <= ARRIVAL_RADIUS_M

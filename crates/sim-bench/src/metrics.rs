@@ -1,6 +1,6 @@
 //! Metric collection and deterministic FNV-1a outcome fingerprints for headless battles.
 
-use sim_core::{Battle, Behavior, Scenario, Snapshot, Surface};
+use sim_core::{Battle, Behavior, Scenario, Snapshot, Surface, UnitSnapshot};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default)]
@@ -83,6 +83,11 @@ impl RunMetrics {
     }
 }
 
+/// `u`'s HP; benchmark snapshots are All-seeing, which always show it.
+fn known_hp(u: &UnitSnapshot) -> f64 {
+    u.hp.expect("an all-seeing snapshot shows every unit's HP")
+}
+
 fn behavior_key(behavior: &Behavior) -> &'static str {
     match behavior {
         Behavior::Searching => "searching",
@@ -131,7 +136,7 @@ pub fn fingerprint_snapshot(snapshot: &Snapshot) -> u64 {
         h = fnv1a_update(h, &u.faction.to_le_bytes());
         let qx = (u.position.x * 1e6).round() as i64;
         let qy = (u.position.y * 1e6).round() as i64;
-        let qhp = (u.hp * 1e6).round() as i64;
+        let qhp = (known_hp(u) * 1e6).round() as i64;
         h = fnv1a_update(h, &qx.to_le_bytes());
         h = fnv1a_update(h, &qy.to_le_bytes());
         h = fnv1a_update(h, &qhp.to_le_bytes());
@@ -139,6 +144,8 @@ pub fn fingerprint_snapshot(snapshot: &Snapshot) -> u64 {
         h = fnv1a_update(h, &u.shots_fired.to_le_bytes());
         let mut uses: Vec<(&str, u32)> = u
             .inventory
+            .as_ref()
+            .expect("an all-seeing snapshot shows every inventory")
             .uses
             .iter()
             .map(|entry| (entry.item_id.as_str(), entry.count))
@@ -165,7 +172,8 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
             ..Default::default()
         })
         .collect();
-    let mut prev_hp: BTreeMap<u32, f64> = initial.units.iter().map(|u| (u.id, u.hp)).collect();
+    let mut prev_hp: BTreeMap<u32, f64> =
+        initial.units.iter().map(|u| (u.id, known_hp(u))).collect();
     let mut prev_shots: BTreeMap<u32, u32> = initial
         .units
         .iter()
@@ -184,11 +192,11 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
                 .iter_mut()
                 .find(|f| f.faction == u.faction)
                 .expect("known faction");
-            let before_hp = *prev_hp.get(&u.id).unwrap_or(&u.hp);
-            if u.hp < before_hp {
-                fm.damage_taken += before_hp - u.hp;
+            let before_hp = *prev_hp.get(&u.id).unwrap_or(&known_hp(u));
+            if known_hp(u) < before_hp {
+                fm.damage_taken += before_hp - known_hp(u);
             }
-            prev_hp.insert(u.id, u.hp);
+            prev_hp.insert(u.id, known_hp(u));
 
             let before_shots = *prev_shots.get(&u.id).unwrap_or(&0);
             if u.shots_fired > before_shots {
@@ -206,7 +214,7 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
             }
             prev_shots.insert(u.id, u.shots_fired);
 
-            if u.hp > 0.0 && u.behavior != Behavior::Incapacitated {
+            if known_hp(u) > 0.0 && u.behavior != Behavior::Incapacitated {
                 fm.living_unit_ticks += 1;
                 *fm.behavior_ticks
                     .entry(behavior_key(&u.behavior).into())
@@ -231,13 +239,17 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
     let final_snap = battle.snapshot();
     for fm in &mut factions {
         for u in final_snap.units.iter().filter(|u| u.faction == fm.faction) {
-            if u.hp > 0.0 && u.behavior != Behavior::Incapacitated {
+            if known_hp(u) > 0.0 && u.behavior != Behavior::Incapacitated {
                 fm.survivors += 1;
             } else {
                 fm.casualties += 1;
             }
             fm.shots_fired += u.shots_fired;
-            for item_use in &u.inventory.uses {
+            let inventory = u
+                .inventory
+                .as_ref()
+                .expect("an all-seeing snapshot shows every inventory");
+            for item_use in &inventory.uses {
                 *fm.item_uses.entry(item_use.item_id.clone()).or_default() += item_use.count;
             }
         }

@@ -164,7 +164,7 @@ fn mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry() 
     let attackers_hit = snap
         .units
         .iter()
-        .filter(|u| u.faction == 1 && u.hp < 100.0)
+        .filter(|u| u.faction == 1 && u.hp.unwrap() < 100.0)
         .count();
     assert!(
         attackers_hit >= 2,

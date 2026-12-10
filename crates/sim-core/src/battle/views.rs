@@ -57,7 +57,8 @@ impl Battle {
     ) -> Option<(u32, InventorySnapshot)> {
         self.unit_inventory_if_changed_for_viewer(&Viewer::AllSeeing, unit_id, last_version)
     }
-    /// Viewer-gated variant of `unit_inventory_if_changed`; returns `None` for hidden enemies.
+    /// Viewer-gated variant of `unit_inventory_if_changed`; returns `None` for hidden and for
+    /// visible enemies.
     pub fn unit_inventory_if_changed_for_viewer(
         &self,
         viewer: &Viewer,

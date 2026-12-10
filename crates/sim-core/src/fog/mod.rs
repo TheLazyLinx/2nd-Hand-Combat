@@ -1,4 +1,5 @@
-//! Presentation-only fog-of-war snapshot filtering and viewer contact deduplication (ADR 0011, Phase 12).
+//! Presentation-only fog-of-war snapshot filtering (ADR 0011, Phase 12); viewer contact
+//! deduplication lives in `contacts.rs`.
 //!
 //! Invariant:
 //! - Every function here borrows battle state immutably (`&`); changing the `Viewer` can never
@@ -6,16 +7,14 @@
 //! - In non-omniscient views (`Faction` or `Group`), snapshots omit live state for enemies that no
 //!   living viewer unit currently sees, clear private enemy contact memories, and omit `origin`
 //!   from impact events whose shooter is unseen.
+//! - A visible enemy's inventory, sustainment, and mobility are withheld; units of the viewer's
+//!   own faction (sibling groups included) keep them (`shows_supply`).
+//! - With the player's "Exact enemy health" option off, a visible enemy's HP is withheld too
+//!   (`shows_hp`).
 
-use crate::{
-    definitions::{STEP, TUNING},
-    map,
-    perception::Sighting,
-    terrain::Terrain,
-    types::*,
-    unit::Unit,
-};
-use std::collections::BTreeMap;
+mod contacts;
+
+use crate::{map, perception::Sighting, terrain::Terrain, types::*, unit::Unit};
 
 /// Confirms whether a held sighting is currently physically detectable before exposing live
 /// enemy state to a non-omniscient viewer (H1). Fresh sightings already passed `detectable_t`
@@ -52,7 +51,12 @@ pub(crate) struct ViewerVisibility {
     viewer_units: Vec<usize>,
     viewer_unit_mask: Vec<bool>,
     visible_unit: Vec<bool>,
+    /// Units not hostile to the viewer's faction. Their inventory, sustainment, and mobility are
+    /// shown; a visible enemy's are withheld.
+    friendly_unit: Vec<bool>,
     currently_seen_enemy: Vec<bool>,
+    /// Whether a visible enemy's HP is shown; the player's "Exact enemy health" option.
+    exact_enemy_hp: bool,
 }
 
 impl ViewerVisibility {
@@ -70,7 +74,9 @@ impl ViewerVisibility {
                 viewer_units: Vec::new(),
                 viewer_unit_mask: Vec::new(),
                 visible_unit: Vec::new(),
+                friendly_unit: Vec::new(),
                 currently_seen_enemy: Vec::new(),
+                exact_enemy_hp: true,
             };
         }
 
@@ -96,7 +102,9 @@ impl ViewerVisibility {
                         viewer_units: Vec::new(),
                         viewer_unit_mask: vec![false; units.len()],
                         visible_unit: vec![false; units.len()],
+                        friendly_unit: vec![false; units.len()],
                         currently_seen_enemy: vec![false; units.len()],
+                        exact_enemy_hp: true,
                     };
                 };
                 let vf = Some(root.faction);
@@ -138,17 +146,19 @@ impl ViewerVisibility {
                 is_all_seeing: false,
                 viewer_units,
                 viewer_unit_mask,
+                friendly_unit: vec![false; units.len()],
                 visible_unit,
                 currently_seen_enemy,
+                exact_enemy_hp: true,
             };
         };
 
         // Friendly non-hostile units of the viewer's faction are always visible.
-        for (idx, u) in units.iter().enumerate() {
-            if !is_hostile(u.placement.faction, vf) {
-                visible_unit[idx] = true;
-            }
-        }
+        let friendly_unit: Vec<bool> = units
+            .iter()
+            .map(|u| !is_hostile(u.placement.faction, vf))
+            .collect();
+        visible_unit.copy_from_slice(&friendly_unit);
 
         // Enemies are visible only when at least one living viewer unit currently sees them.
         for &v_idx in &viewer_units {
@@ -199,7 +209,9 @@ impl ViewerVisibility {
             viewer_units,
             viewer_unit_mask,
             visible_unit,
+            friendly_unit,
             currently_seen_enemy,
+            exact_enemy_hp: true,
         }
     }
 
@@ -215,14 +227,33 @@ impl ViewerVisibility {
         self.is_all_seeing || self.viewer_unit_mask.get(idx).copied().unwrap_or(false)
     }
 
+    /// True when the viewer may see the unit's inventory, sustainment, and mobility: every unit
+    /// for `AllSeeing`, otherwise units not hostile to the viewer's faction (sibling groups
+    /// included). A visible enemy's are withheld.
     #[inline]
-    pub(crate) fn visible_flags(&self) -> Option<&[bool]> {
-        (!self.is_all_seeing).then_some(self.visible_unit.as_slice())
+    pub(crate) fn shows_supply(&self, idx: usize) -> bool {
+        self.is_all_seeing || self.friendly_unit.get(idx).copied().unwrap_or(false)
     }
 
+    /// Applies the player's "Exact enemy health" option (on by default).
+    pub(crate) fn set_exact_enemy_hp(&mut self, exact: bool) {
+        self.exact_enemy_hp = exact;
+    }
+
+    /// True when the viewer may see the unit's HP: always, unless the player turned exact enemy
+    /// health off, in which case a visible enemy's HP is withheld (`AllSeeing` still shows it).
     #[inline]
-    pub(crate) fn viewer_unit_flags(&self) -> Option<&[bool]> {
-        (!self.is_all_seeing).then_some(self.viewer_unit_mask.as_slice())
+    pub(crate) fn shows_hp(&self, idx: usize) -> bool {
+        self.exact_enemy_hp || self.shows_supply(idx)
+    }
+
+    /// Number of units this viewer can see (all of them for `AllSeeing`).
+    pub(crate) fn visible_count(&self, unit_count: usize) -> usize {
+        if self.is_all_seeing {
+            unit_count
+        } else {
+            self.visible_unit.iter().filter(|&&v| v).count()
+        }
     }
 
     #[inline]
@@ -244,69 +275,6 @@ impl ViewerVisibility {
             .ok()
             .or_else(|| units.iter().position(|u| u.placement.id == unit_id));
         idx.is_some_and(|i| self.is_index_visible(i))
-    }
-
-    /// Computes the deduplicated union of living viewer units' current sightings, unexpired
-    /// memories (`Seen` and `Reported`), and optional delayed commander reports, keeping the
-    /// freshest entry per enemy ID.
-    pub(crate) fn viewer_contacts_with_extra(
-        &self,
-        units: &[Unit],
-        tick: u32,
-        extra: &[ViewerContact],
-    ) -> Vec<ViewerContact> {
-        if self.is_all_seeing {
-            return Vec::new();
-        }
-        let mut by_enemy: BTreeMap<u32, ViewerContact> = BTreeMap::new();
-        for (seen_idx, &is_seen) in self.currently_seen_enemy.iter().enumerate() {
-            if !is_seen {
-                continue;
-            }
-            let enemy = &units[seen_idx];
-            if enemy.is_dead() || enemy.is_incapacitated() {
-                continue;
-            }
-            let candidate = ViewerContact {
-                enemy_id: enemy.placement.id,
-                faction: enemy.placement.faction,
-                position: enemy.nav.position,
-                source: ContactSource::Seen,
-                currently_seen: true,
-                observed_tick: tick,
-                age_seconds: 0.0,
-                hops: 0,
-                error_radius: 0.0,
-            };
-            merge_contact(&mut by_enemy, candidate);
-        }
-        for &v_idx in &self.viewer_units {
-            let observer = &units[v_idx];
-            if !observer.can_act() {
-                continue;
-            }
-            for mem in observer.perception.threats_slice() {
-                if tick.saturating_sub(mem.tick) > TUNING.memory_expiry_ticks {
-                    continue;
-                }
-                let candidate = ViewerContact {
-                    enemy_id: mem.id,
-                    faction: mem.faction,
-                    position: mem.position,
-                    source: mem.source,
-                    currently_seen: false,
-                    observed_tick: mem.tick,
-                    age_seconds: tick.saturating_sub(mem.tick) as f64 * STEP,
-                    hops: mem.hops,
-                    error_radius: mem.error_radius,
-                };
-                merge_contact(&mut by_enemy, candidate);
-            }
-        }
-        for candidate in extra {
-            merge_contact(&mut by_enemy, candidate.clone());
-        }
-        by_enemy.into_values().collect()
     }
 
     /// Filters impact events for this viewer: omits `origin` when the shooter is unseen,
@@ -341,30 +309,4 @@ impl ViewerVisibility {
             })
             .collect()
     }
-}
-
-fn merge_contact(by_enemy: &mut BTreeMap<u32, ViewerContact>, candidate: ViewerContact) {
-    match by_enemy.get_mut(&candidate.enemy_id) {
-        Some(existing) => {
-            if is_fresher(&candidate, existing) {
-                *existing = candidate;
-            }
-        }
-        None => {
-            by_enemy.insert(candidate.enemy_id, candidate);
-        }
-    }
-}
-
-fn is_fresher(candidate: &ViewerContact, existing: &ViewerContact) -> bool {
-    if candidate.currently_seen != existing.currently_seen {
-        return candidate.currently_seen;
-    }
-    if candidate.observed_tick != existing.observed_tick {
-        return candidate.observed_tick > existing.observed_tick;
-    }
-    if candidate.source != existing.source {
-        return candidate.source == ContactSource::Seen;
-    }
-    candidate.hops < existing.hops
 }

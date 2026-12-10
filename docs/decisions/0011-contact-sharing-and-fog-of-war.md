@@ -46,6 +46,8 @@ Information flows strictly along the scenario's group tree:
   - In non-omniscient views, snapshots omit live unit entries for enemies no viewer unit currently sees, ensuring the browser never holds state the viewer cannot know.
   - Rust computes the viewer's deduplicated contact list (union of viewer units' current sightings and `Seen`/`Reported` memories, keeping the freshest observation per enemy ID) for rendering hollow reported markers with error rings and fading last-known ghosts.
   - Impact events whose shooter no viewer unit currently sees omit the shot origin.
+  - *Amended 10 December 2026 ([code review](../reviews/2026-12-09-code-review.md)):* a visible enemy's inventory, sustainment, and mobility factor are withheld. They are `None` in `UnitSnapshot`, zeroed under `COMPACT_FLAG_SUPPLY_WITHHELD` in the compact record, and absent from the inventory query. Units of the viewer's own faction, sibling groups included, keep them, and `AllSeeing` shows everything. Position, HP, behavior, and shot count stay visible.
+  - *Amended 10 December 2026:* the player's "Exact enemy health" option (on by default) can withhold a visible enemy's HP too. With it off, `UnitSnapshot.hp` is `None` and the compact record writes HP as zero under `COMPACT_FLAG_HP_WITHHELD`; the UI then draws no health bar and shows no HP number for that enemy. The same units keep their HP as keep their supply, and `AllSeeing` ignores the option. It is presentation only: `ViewerFrame::with_exact_enemy_hp` changes no battle state, so outcomes are unchanged.
 
 ## Consequences
 

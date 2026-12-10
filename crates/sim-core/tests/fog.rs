@@ -641,7 +641,7 @@ fn dead_high_conspicuity_enemy_remains_visible_past_base_spotting_range() {
             .snapshot()
             .units
             .iter()
-            .any(|u| u.id == 2 && u.hp <= 0.0)
+            .any(|u| u.id == 2 && u.hp.unwrap() <= 0.0)
         {
             died = true;
             break;
@@ -650,7 +650,7 @@ fn dead_high_conspicuity_enemy_remains_visible_past_base_spotting_range() {
     assert!(died, "unit 2 should be killed by the adjacent German");
     let group_snap = battle.snapshot_for_viewer(&Viewer::Group { group_id: 1 });
     assert!(
-        group_snap.units.iter().any(|u| u.id == 2 && u.hp <= 0.0),
+        group_snap.units.iter().any(|u| u.id == 2 && u.hp.unwrap() <= 0.0),
         "dead French soldier (conspicuity 1.25) at 340 m must stay visible to 300 m German observer"
     );
 }

@@ -1,10 +1,14 @@
 //! Fixed-stride little-endian binary snapshot encoder for high-frequency unit state. The record
 //! layout, flags, and enum codes live in `compact_layout.rs`.
 //!
-//! Invariant: `write_units` writes the fields in `COMPACT_FIELDS` order, so the layout's
-//! compile-time tiling check also covers this writer.
+//! Invariants: `write_units` writes the fields in `COMPACT_FIELDS` order, so the layout's
+//! compile-time tiling check also covers this writer. A visible enemy's record carries
+//! `COMPACT_FLAG_SUPPLY_WITHHELD` with zeroed mobility and sustainment and no shortage flags,
+//! and `COMPACT_FLAG_HP_WITHHELD` with zero HP when exact enemy health is off.
 
-use crate::{compact_layout::*, map, terrain::Terrain, types::*, unit::Unit};
+use crate::{
+    compact_layout::*, fog::ViewerVisibility, map, terrain::Terrain, types::*, unit::Unit,
+};
 
 #[inline]
 pub(crate) fn find_living_unit_by_id(units: &[Unit], id: u32) -> Option<&Unit> {
@@ -21,23 +25,31 @@ pub(crate) fn write_units(
     units: &[Unit],
     terrain: Terrain<'_>,
     tick: u32,
-    visible_filter: Option<&[bool]>,
-    viewer_unit_mask: Option<&[bool]>,
+    vis: &ViewerVisibility,
     mounts: Option<&crate::mounts::MountSystem>,
     out: &mut Vec<u8>,
 ) -> usize {
     out.clear();
-    let count = visible_filter.map_or(units.len(), |f| f.iter().filter(|&&v| v).count());
-    out.reserve(count * COMPACT_UNIT_BYTES);
+    out.reserve(vis.visible_count(units.len()) * COMPACT_UNIT_BYTES);
     let mut written = 0usize;
     for (idx, u) in units.iter().enumerate() {
-        if visible_filter.is_some_and(|f| !f.get(idx).copied().unwrap_or(false)) {
+        if !vis.is_index_visible(idx) {
             continue;
         }
         written += 1;
-        let hide_private = viewer_unit_mask.is_some_and(|m| !m.get(idx).copied().unwrap_or(false));
-        let needs_factor = u.needs_factor();
-        let mobility_factor = u.inventory.load_factor() * needs_factor;
+        let hide_private = !vis.is_viewer_unit(idx);
+        let show_supply = vis.shows_supply(idx);
+        let (needs_factor, mobility_factor, nutrition, hydration) = if show_supply {
+            let needs = u.needs_factor();
+            (
+                needs,
+                u.inventory.load_factor() * needs,
+                u.sustainment.nutrition,
+                u.sustainment.hydration,
+            )
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
         let surface = map::surface(terrain.map, u.nav.position);
         let elevation = terrain.cache.ground_height(terrain.map, u.nav.position);
         let revealed = tick < u.combat.revealed_until;
@@ -69,11 +81,21 @@ pub(crate) fn write_units(
         if protection.is_some() {
             flags |= COMPACT_FLAG_HAS_PROTECTION;
         }
-        if crate::sustainment::shortage(u.sustainment.nutrition) {
-            flags |= COMPACT_FLAG_NUTRITION_SHORTAGE;
-        }
-        if crate::sustainment::shortage(u.sustainment.hydration) {
-            flags |= COMPACT_FLAG_HYDRATION_SHORTAGE;
+        let hp = if vis.shows_hp(idx) {
+            u.vitals.hp
+        } else {
+            flags |= COMPACT_FLAG_HP_WITHHELD;
+            0.0
+        };
+        if !show_supply {
+            flags |= COMPACT_FLAG_SUPPLY_WITHHELD;
+        } else {
+            if crate::sustainment::shortage(nutrition) {
+                flags |= COMPACT_FLAG_NUTRITION_SHORTAGE;
+            }
+            if crate::sustainment::shortage(hydration) {
+                flags |= COMPACT_FLAG_HYDRATION_SHORTAGE;
+            }
         }
         if target_opt.is_some() {
             flags |= COMPACT_FLAG_HAS_TARGET;
@@ -89,7 +111,7 @@ pub(crate) fn write_units(
 
         out.extend_from_slice(&u.nav.position.x.to_le_bytes());
         out.extend_from_slice(&u.nav.position.y.to_le_bytes());
-        out.extend_from_slice(&u.vitals.hp.to_le_bytes());
+        out.extend_from_slice(&hp.to_le_bytes());
         out.extend_from_slice(&u.placement.id.to_le_bytes());
         out.extend_from_slice(&u.placement.faction.to_le_bytes());
         out.extend_from_slice(&u.combat.shots.to_le_bytes());
@@ -98,8 +120,8 @@ pub(crate) fn write_units(
         out.extend_from_slice(&(u.nav.movement_multiplier as f32).to_le_bytes());
         out.extend_from_slice(&(protection.unwrap_or(0.0) as f32).to_le_bytes());
         out.extend_from_slice(&(mobility_factor as f32).to_le_bytes());
-        out.extend_from_slice(&(u.sustainment.nutrition as f32).to_le_bytes());
-        out.extend_from_slice(&(u.sustainment.hydration as f32).to_le_bytes());
+        out.extend_from_slice(&(nutrition as f32).to_le_bytes());
+        out.extend_from_slice(&(hydration as f32).to_le_bytes());
         out.extend_from_slice(&(needs_factor as f32).to_le_bytes());
         out.push(encode_behavior(&u.combat.behavior));
         out.push(encode_surface(surface));
@@ -209,7 +231,7 @@ mod tests {
             let rec = &bytes[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES];
             assert_eq!(read_f64(rec, 0), u.position.x);
             assert_eq!(read_f64(rec, 8), u.position.y);
-            assert_eq!(read_f64(rec, 16), u.hp);
+            assert_eq!(read_f64(rec, 16), u.hp.unwrap());
             assert_eq!(read_u32(rec, 24), u.id);
             assert_eq!(read_u32(rec, 28), u.faction);
             assert_eq!(read_u32(rec, 32), u.shots_fired);
@@ -225,19 +247,22 @@ mod tests {
             if let Some(prot) = u.terrain.protection {
                 assert!((read_f32(rec, 48) as f64 - prot).abs() < 1e-5);
             }
-            assert!((read_f32(rec, 52) as f64 - u.mobility_factor).abs() < 1e-5);
-            assert!((read_f32(rec, 56) as f64 - u.sustainment.nutrition).abs() < 1e-4);
-            assert!((read_f32(rec, 60) as f64 - u.sustainment.hydration).abs() < 1e-4);
-            assert!((read_f32(rec, 64) as f64 - u.sustainment.needs_factor).abs() < 1e-5);
+            let sustainment = u.sustainment.as_ref().expect("all-seeing sustainment");
+            let mobility = u.mobility_factor.expect("all-seeing mobility");
+            assert!((read_f32(rec, 52) as f64 - mobility).abs() < 1e-5);
+            assert!((read_f32(rec, 56) as f64 - sustainment.nutrition).abs() < 1e-4);
+            assert!((read_f32(rec, 60) as f64 - sustainment.hydration).abs() < 1e-4);
+            assert!((read_f32(rec, 64) as f64 - sustainment.needs_factor).abs() < 1e-5);
             assert_eq!(rec[68], encode_behavior(&u.behavior));
             assert_eq!(rec[69], encode_surface(u.terrain.surface));
+            assert_eq!(flags & COMPACT_FLAG_SUPPLY_WITHHELD, 0);
             assert_eq!(
                 flags & COMPACT_FLAG_NUTRITION_SHORTAGE != 0,
-                u.sustainment.nutrition_shortage
+                sustainment.nutrition_shortage
             );
             assert_eq!(
                 flags & COMPACT_FLAG_HYDRATION_SHORTAGE != 0,
-                u.sustainment.hydration_shortage
+                sustainment.hydration_shortage
             );
         }
 
@@ -250,7 +275,7 @@ mod tests {
                 .unit_inventory_if_changed(shooter.id, initial_inv.0)
                 .expect("a firing unit's inventory changes");
             assert!(updated.0 > initial_inv.0);
-            assert_eq!(updated.1, shooter.inventory);
+            assert_eq!(Some(updated.1), shooter.inventory);
             assert!(battle
                 .unit_inventory_if_changed(shooter.id, updated.0)
                 .is_none());
