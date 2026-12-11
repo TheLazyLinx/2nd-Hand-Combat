@@ -2,17 +2,39 @@
  * IndexedDB scenario library (`2nd-hand-combat` / `scenarios`) and JSON export. Every record
  * read or written passes through `parseScenarioDocument` (`scenario-document.ts`).
  *
- * Invariant: opening legacy v1-v7 records from IndexedDB upgrades only the in-memory copy;
- * stored records are never rewritten automatically until an explicit Save or Rename.
+ * Invariants:
+ * - Stored records are never rewritten automatically, only by an explicit Save or Rename.
+ * - A record saved by another version of the game is listed as unsupported, not opened, so it
+ *   never hides the rest of the library and can still be deleted.
  */
 
-import { parseScenarioDocument, record, text, type MigrationDefaults } from './scenario-document';
+import {
+  parseScenarioDocument,
+  record,
+  text,
+  UnsupportedScenarioVersionError,
+} from './scenario-document';
 import type { ScenarioDocument } from './types';
 
 export interface SavedScenario {
   id: string;
   updatedAt: string;
   document: ScenarioDocument;
+}
+
+/** A stored record from another version of the game: listed so it can be deleted, never opened. */
+export interface UnsupportedSavedScenario {
+  id: string;
+  updatedAt: string;
+  /** The record's name, when it has a usable one. */
+  name: string;
+  /** Why it cannot open, naming the version found. */
+  reason: string;
+}
+
+export interface ScenarioLibrary {
+  saved: SavedScenario[];
+  unsupported: UnsupportedSavedScenario[];
 }
 
 const DATABASE = '2nd-hand-combat';
@@ -103,17 +125,34 @@ async function transaction<T>(
   });
 }
 
-export async function listScenarios(defaults: MigrationDefaults): Promise<SavedScenario[]> {
+const newestFirst = (a: { id: string; updatedAt: string }, b: { id: string; updatedAt: string }) =>
+  b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+
+/** Every stored record, newest first; one from another version of the game is `unsupported`. */
+export async function listScenarios(): Promise<ScenarioLibrary> {
   const entries = await transaction<unknown[]>('readonly', (store) => store.getAll());
-  return entries
-    .map((value) => {
-      const entry = record(value, 'Saved scenario');
-      text(entry.id, 'Saved scenario ID', 100, true);
-      text(entry.updatedAt, 'Modification time', 100, true);
-      const document = parseScenarioDocument(JSON.stringify(entry.document), defaults);
-      return { id: entry.id, updatedAt: entry.updatedAt, document };
-    })
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+  const library: ScenarioLibrary = { saved: [], unsupported: [] };
+  for (const value of entries) {
+    const entry = record(value, 'Saved scenario');
+    text(entry.id, 'Saved scenario ID', 100, true);
+    text(entry.updatedAt, 'Modification time', 100, true);
+    try {
+      const document = parseScenarioDocument(JSON.stringify(entry.document));
+      library.saved.push({ id: entry.id, updatedAt: entry.updatedAt, document });
+    } catch (error) {
+      if (!(error instanceof UnsupportedScenarioVersionError)) throw error;
+      const name = (entry.document as { name?: unknown } | undefined)?.name;
+      library.unsupported.push({
+        id: entry.id,
+        updatedAt: entry.updatedAt,
+        name: typeof name === 'string' && name.trim() ? name.slice(0, 100) : 'Untitled scenario',
+        reason: error.message,
+      });
+    }
+  }
+  library.saved.sort(newestFirst);
+  library.unsupported.sort(newestFirst);
+  return library;
 }
 
 /** Caller must obtain structural approval from Rust before saving this editable document. */
@@ -132,11 +171,7 @@ export async function saveScenario(
  * and writes it back inside a single IndexedDB read-write transaction so stale tabs cannot
  * revert newer edits or resurrect deleted scenarios.
  */
-export async function renameScenario(
-  id: string,
-  name: string,
-  defaults: MigrationDefaults,
-): Promise<SavedScenario> {
+export async function renameScenario(id: string, name: string): Promise<SavedScenario> {
   text(name, 'Scenario name', 100, true);
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -181,7 +216,7 @@ export async function renameScenario(
         const entry = record(raw, 'Saved scenario');
         text(entry.id, 'Saved scenario ID', 100, true);
         text(entry.updatedAt, 'Modification time', 100, true);
-        const document = parseScenarioDocument(JSON.stringify(entry.document), defaults);
+        const document = parseScenarioDocument(JSON.stringify(entry.document));
         document.name = name;
         const safe = parseScenarioDocument(JSON.stringify(document));
         updated = { id: entry.id, updatedAt: new Date().toISOString(), document: safe };

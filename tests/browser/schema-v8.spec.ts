@@ -1,16 +1,15 @@
 /**
  * Schema v8 (ADR 0026 §7, Sprint G Phase 41) browser coverage: doctrine `fireTempo` and
  * `tempoLatitude` and the heavy MG "ranged in" flag authored in Map Maker, through export, the
- * IndexedDB library and the real Worker start command; the v7 -> v8 in-memory upgrade that gives
- * each gun `rangedIn` from its starting state, leaves doctrine to inherit, and leaves stored
- * records alone; and the plan builder's "another squad's step" condition (ADR 0024 §2a).
+ * IndexedDB library and the real Worker start command; a stored pre-v8 save, which is listed as
+ * unsupported rather than upgraded (remediation PR 4b); and the plan builder's "another squad's
+ * step" condition (ADR 0024 §2a).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { observeWorkers } from './helpers';
 import {
   applyAt,
   exported,
-  importFile,
   openFromLibrary,
   openMaker,
   storedSchemaVersion,
@@ -105,54 +104,51 @@ test('fire tempo, tempo latitude and a ranged-in gun survive export and the libr
     .toEqual({ fireTempo: 'deliberate', tempoLatitude: 'free', rangedIn: false });
 });
 
-test('a v7 record and a v7 file open as v8 with rangedIn from each gun and doctrine left to inherit', async ({
+test('a stored pre-v8 save is listed as unsupported and can be deleted, without hiding current saves', async ({
   page,
 }, info) => {
   await openMaker(page);
-  await page.getByLabel('Name', { exact: true }).fill('Legacy v7 scenario');
+  await page.getByLabel('Name', { exact: true }).fill('Current scenario');
   await placeOpposingSoldiers(page);
-  await placeGun(page, 12);
-  await page.getByTestId('emplaced-state').selectOption('emplaced');
-  await placeGun(page, 14);
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   const current = await exported(page, info.outputPath('current.json'));
 
-  // A v7 document has no v8 fields at all.
-  const v7 = structuredClone(current);
-  v7.schemaVersion = 7;
-  for (const mount of v7.scenario.emplacedWeapons) delete mount.rangedIn;
-  expect(v7.scenario.emplacedWeapons.map((m: { initialState: string }) => m.initialState)).toEqual([
-    'emplaced',
-    'packed',
-  ]);
+  // Before beta, saves from older versions are not upgraded (remediation PR 4b).
+  const v7 = { ...structuredClone(current), schemaVersion: 7, name: 'Old v7 scenario' };
   await storeRecord(page, 'legacy-v7-record', v7, '2026-12-06T00:00:00.000Z');
   await page.reload();
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
-  await openFromLibrary(page, 'Legacy v7 scenario');
-  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-
-  // The emplaced gun is ranged in and the packed one is not; nothing else is injected.
-  const upgraded = structuredClone(v7);
-  upgraded.schemaVersion = 8;
-  upgraded.scenario.emplacedWeapons[0].rangedIn = true;
-  upgraded.scenario.emplacedWeapons[1].rangedIn = false;
-  expect(await exported(page, info.outputPath('v7-record-upgraded.json'))).toEqual(upgraded);
+  const unsupported = page.getByTestId('unsupported-saved');
+  await expect(unsupported).toHaveCount(1);
+  await expect(unsupported).toContainText('Old v7 scenario');
+  await expect(unsupported).toContainText(
+    'This scenario version (format 7) is not supported: it was made by an older version of the game.',
+  );
+  await expect(unsupported.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
+  await openFromLibrary(page, 'Current scenario');
   expect(await storedSchemaVersion(page, 'legacy-v7-record')).toBe(7);
 
-  // Doctrine without the new fields inherits the game defaults.
-  await page.getByRole('button', { name: '#1 North', exact: true }).click();
-  await page.getByTestId('squad-doctrine-section').locator('summary').click();
-  await expect(page.getByTestId('fire-tempo')).toHaveValue('aimed');
-  await expect(page.getByTestId('tempo-latitude')).toHaveValue('limited');
-  await expect(page.getByTestId('source-fireTempo')).toHaveText('Game default');
+  // Skirmish offers only the save this version can open.
+  await page.getByRole('button', { name: 'Main menu', exact: true }).click();
+  await page.getByRole('button', { name: /01 Skirmish/ }).click();
+  const presets = page.getByTestId('map-preset').locator('option');
+  await expect(presets.filter({ hasText: 'Current scenario' })).toHaveCount(1);
+  await expect(presets.filter({ hasText: 'Old v7 scenario' })).toHaveCount(0);
 
-  // The same document imported as a v7 file upgrades the same way.
-  const file = { ...v7, name: 'Imported v7 scenario' };
-  await importFile(page, file);
-  expect(await exported(page, info.outputPath('v7-file-upgraded.json'))).toEqual({
-    ...upgraded,
-    name: file.name,
-  });
+  // Deleting it removes the stored record and leaves the current save.
+  await page.goto('/');
+  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await unsupported.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete scenario', exact: true })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expect(unsupported).toHaveCount(0);
+  await expect(page.locator('.library-item').filter({ hasText: 'Current scenario' })).toHaveCount(
+    1,
+  );
 });
 
 test("a standing plan waits for another squad's step, and Rust checks the step exists", async ({

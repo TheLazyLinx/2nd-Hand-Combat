@@ -45,7 +45,7 @@ test(
       }));
       return {
         format: '2nd-hand-combat-scenario',
-        schemaVersion: 1,
+        schemaVersion: 8,
         name: 'Large mixed field',
         description: 'Performance scenario',
         scenario: {
@@ -58,7 +58,7 @@ test(
             patrol: [],
           },
           seed: catalog.defaultSeed,
-          factions: [0, 1],
+          factions: catalog.defaultFactions,
           units,
           timeLimit: catalog.defaultTimeLimit,
         },

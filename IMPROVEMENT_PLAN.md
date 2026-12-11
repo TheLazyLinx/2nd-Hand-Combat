@@ -979,12 +979,16 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
     | fire_on_move_off | 0 / 0 / 0.0 / 143.0 / 0 | 0 / 0 / 0.0 / 149.8 / 0 | `32f8e13cce5285f3` → `7d85a649f2846848` |
 
   - Every doctrine pair still differs in the measure its test checks. `position_cover` and `position_balanced` were already identical before. `route_protected` is the weakest: the enemy now fires on F0 behind the parapet (31 damage), but F0 never fires back within 60 s. At 30 m engagement it was a full stalemate again, and at 40 m the two routes became identical.
-- [ ] **4b — Schema floor:**
-  - The floor is v8, the current schema. Before beta, older saves need not open (owner, 10 December 2026).
-  - Drop all in-memory migration below v8 in `scenario-document.ts`.
-  - Delete `library-legacy-v1-v3.spec.ts` and `library-legacy-v4-v6.spec.ts`, and the v6 and v7 migration tests in `schema-v7.spec.ts` and `schema-v8.spec.ts`. Keep their other tests (C5).
-  - Update the five files that build pre-v8 documents to v8.
-  - Opening an older save or file shows a clear "unsupported scenario version" error, with a browser test.
+- [x] **4b — Schema floor:**
+  - The floor is v8, the current schema. Before beta, older saves need not open (owner, 10 December 2026). No `schemaVersion` bump.
+  - `scenario-document.ts` drops all migration below v8 (`MigrationDefaults` and the catalog-defaults parameter go with it, as does `defaultLegacyFaction` in `factions.ts`). Any other version raises `UnsupportedScenarioVersionError`, whose message names the format and says whether an older or a newer version of the game made it. Behaviour for v8 documents is unchanged.
+  - **Stored older saves:** one unsupported record must not break the whole library, so `listScenarios` returns `{ saved, unsupported }`. Map Maker lists unsupported records after the saved ones, with the reason and only a Delete action; Skirmish and Officer Mode leave them out of their pickers. Records are never rewritten.
+  - **Tests (owner decision 3, 10 December 2026):**
+    - Deleted `library-legacy-v1-v3.spec.ts` and `library-legacy-v4-v6.spec.ts`, the v6 migration test in `schema-v7.spec.ts`, and the v7 migration test in `schema-v8.spec.ts`. Their other tests stay.
+    - `library-helpers.ts`: `fixture()` is now a v8 document; the `upgraded`, `upgradedV2` and `upgradedV3` helpers are gone, and `defaultDoctrine(page)` reads the catalog's doctrine for whole nested settings. `library-authoring`, `library-doctrine` and `library-persistence` compare against the fixture itself instead of its upgraded copy.
+    - `library-doctrine.spec.ts`, rejected imports: dropped the v3 "unit doctrine without `medical`" case, since in v8 doctrine is a partial override and a missing field is valid. The v1 partial-grenades case is now a v8 one. Expected errors unchanged.
+    - `inventory`, `map-maker`, `skirmish-fog` and `stress-large-battles` build v8 documents (catalog faction definitions instead of numeric IDs).
+    - New: `library-persistence.spec.ts` imports a v7 file and expects the "older version of the game" error with the draft intact (beside the existing v9 case, which now also checks "newer"). `schema-v8.spec.ts` stores a v7 record and checks that Map Maker lists it as unsupported without hiding the v8 save, that Skirmish offers only the v8 save, that the record is not rewritten, and that Delete removes it.
 
 ### PR 5 — CI speed (decisions 4 and 5 approved 10 December 2026; ADR 0006 amendment)
 

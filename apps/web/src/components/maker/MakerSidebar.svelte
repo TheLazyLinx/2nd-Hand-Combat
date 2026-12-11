@@ -1,7 +1,7 @@
 <script lang="ts">
   /** MapMaker sidebar: scenario metadata, factions, groups, map resize, entity lists, and saved library. */
   import { factionColorHex, factionName, unitDefinition } from '../../lib/factions';
-  import type { SavedScenario } from '../../lib/scenario-library';
+  import type { SavedScenario, UnsupportedSavedScenario } from '../../lib/scenario-library';
   import type {
     Catalog,
     OfficerModeConfig,
@@ -16,6 +16,8 @@
     doc: ScenarioDocument;
     scenario: Scenario;
     saved: SavedScenario[];
+    /** Stored records from another version of the game: they can only be deleted. */
+    unsupported: UnsupportedSavedScenario[];
     selectedGroupId: number | null;
     selectedFactionId: number | null;
     selectedObjectiveId: number | null;
@@ -55,6 +57,7 @@
     doc,
     scenario,
     saved,
+    unsupported,
     selectedGroupId,
     selectedFactionId,
     selectedObjectiveId,
@@ -364,6 +367,13 @@
         >
           Duplicate
         </button><button onclick={() => onRequestDelete(item.id)}>Delete</button>
+      </div>{/each}{#each unsupported as item (item.id)}<div
+        class="library-item unsupported"
+        data-testid="unsupported-saved"
+      >
+        <strong>{item.name}</strong>
+        <p class="note">{item.reason}</p>
+        <button onclick={() => onRequestDelete(item.id)}>Delete</button>
       </div>{/each}
   </section>
 </aside>

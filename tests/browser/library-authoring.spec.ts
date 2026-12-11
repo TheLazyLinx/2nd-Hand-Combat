@@ -1,7 +1,7 @@
 // Map Maker authoring saved through the library: resizing, layout errors, terrain tools, imported IDs, obstacles, patrol points, and brush strokes.
 import { test, expect } from '@playwright/test';
 import { observeWorkers } from './helpers';
-import { exported, fixture, importFile, openMaker, upgraded } from './library-helpers';
+import { exported, fixture, importFile, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -9,7 +9,7 @@ test('shrinking clips authored objects and undo restores every scenario field', 
   page,
 }, info) => {
   await openMaker(page);
-  const original = await upgraded(page, fixture('Resize authored terrain'));
+  const original = fixture('Resize authored terrain');
   original.scenario.map.surfaces[9] = 'road';
   original.scenario.map.elevations[10] = -0.2;
   await importFile(page, original);
@@ -35,7 +35,7 @@ test('layout errors remain portable drafts and fixing the selected soldier enabl
   page,
 }, info) => {
   await openMaker(page);
-  const draft = await upgraded(page, fixture('Blocked soldier draft'));
+  const draft = fixture('Blocked soldier draft');
   draft.scenario.units[0].position = { x: 3.5, y: 3.5 };
   await importFile(page, draft);
   await expect(page.getByRole('button', { name: 'Test battle' })).toBeDisabled();
@@ -72,7 +72,11 @@ test('imported faction and unit IDs remain usable when authoring and deploying',
 }) => {
   await openMaker(page);
   const document = fixture('Stable imported IDs');
-  document.scenario.factions = [10, 20];
+  const [north, south] = document.scenario.factions;
+  document.scenario.factions = [
+    { ...north, id: 10 },
+    { ...south, id: 20 },
+  ];
   document.scenario.units[0].faction = 10;
   document.scenario.units[0].id = 0xffffffff;
   document.scenario.units[1].faction = 20;

@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { observeWorkers } from './helpers';
-import { fixture, importFile, openMaker, upgraded } from './library-helpers';
+import { fixture, importFile, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -20,7 +20,7 @@ test(
     const download = await downloadEvent;
     const path = info.outputPath('scenario.json');
     await download.saveAs(path);
-    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(await upgraded(page, document));
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(document);
     await page.reload();
     await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
     const entry = page.locator('.library-item').filter({ hasText: document.name });
@@ -43,6 +43,17 @@ test('unsupported and malformed imports leave the current draft intact', async (
     buffer: Buffer.from(JSON.stringify({ ...fixture(), schemaVersion: 9 })),
   });
   await expect(page.getByRole('alert')).toContainText(/version.*not supported/i);
+  await expect(page.getByRole('alert')).toContainText('a newer version of the game');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(originalName);
+  // Before beta, files from older versions are not upgraded (remediation PR 4b).
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'older.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...fixture(), schemaVersion: 7 })),
+  });
+  await expect(page.getByRole('alert')).toContainText(
+    'This scenario version (format 7) is not supported: it was made by an older version of the game.',
+  );
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(originalName);
   await page.locator('input[type=file]').setInputFiles({
     name: 'broken.json',
@@ -106,9 +117,8 @@ test('a saved full scenario loads through Skirmish and reset restores its detach
     window.observedWorkers.at(-1)!.sent.filter((message) => message.type === 'start'),
   );
   expect(starts).toHaveLength(2);
-  const normalized = await upgraded(page, document);
   for (const start of starts)
-    if (start.type === 'start') expect(start.scenario).toEqual(normalized.scenario);
+    if (start.type === 'start') expect(start.scenario).toEqual(document.scenario);
 });
 
 test('library duplication, rename and confirmed deletion affect only the chosen record', async ({

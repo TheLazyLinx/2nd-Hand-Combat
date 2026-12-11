@@ -99,7 +99,7 @@ Area guide for Rust simulation work. Follow root [AGENTS.md](../../AGENTS.md) (i
 3. Populate defaults and numeric bounds in `src/definitions/` (`catalog().default_doctrine`, `doctrine_rules()`).
 4. Add range and consistency checks in `src/validation/`.
 5. Consume the option in `src/decisions/` (positioning/movement intentions) and/or `src/item_actions/` (per-tick combat/item actions).
-6. Update `ts_export_tests` in `src/types/ts_export_tests.rs` and run `npm run gen:types`. If portable scenarios need a `schemaVersion` bump, get human approval and follow [apps/web/AGENTS.md](../../apps/web/AGENTS.md) for UI and migration wiring.
+6. Update `ts_export_tests` in `src/types/ts_export_tests.rs` and run `npm run gen:types`. If portable scenarios need a `schemaVersion` bump, get human approval and follow [apps/web/AGENTS.md](../../apps/web/AGENTS.md) for UI and parsing wiring.
 7. Add controlled same-scenario, same-seed tests proving the option produces an observable, understandable difference in unit behavior ([AGENTS.md](../../AGENTS.md) rule 10), then run `npm run verify:fast`.
 
 ### Adding a terrain surface
@@ -118,7 +118,7 @@ Area guide for Rust simulation work. Follow root [AGENTS.md](../../AGENTS.md) (i
 3. Update `Catalog` defaults and presets in `src/definitions/`, and add validation/analysis checks in `src/validation/` (keep safety bounds in `structural_problem`; keep editable draft/start checks in `validate_scenario` and `analyze_scenario`).
 4. Wire simulation behavior in `src/battle.rs`, `src/results.rs`, or the owning subsystem.
 5. Update `ts_export_tests` in `src/types/ts_export_tests.rs` and run `npm run gen:types` (verify with `npm run check:types-sync`).
-6. Wire UI controls, `blankDocument`, and legacy in-memory migration in `apps/web` (see [apps/web/AGENTS.md](../../apps/web/AGENTS.md)).
+6. Wire UI controls, `blankDocument`, and scenario parsing in `apps/web` (see [apps/web/AGENTS.md](../../apps/web/AGENTS.md)).
 7. Add Rust validation/simulation tests and browser round-trip tests; update [MAP_MAKER.md](../../MAP_MAKER.md) if the portable JSON envelope changed; run `npm run verify:fast`.
 
 ## Useful commands

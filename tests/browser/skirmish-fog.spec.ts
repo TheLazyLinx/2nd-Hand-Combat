@@ -11,7 +11,7 @@ test('grouped contact sharing exposes Seen and Reported contacts in live UI and 
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
 
-  // Build a v4 grouped scenario: #1 sees enemy #3 directly, #2 is behind a full wall within voice range.
+  // Build a v8 grouped scenario: #1 sees enemy #3 directly, #2 is behind a full wall within voice range.
   const doc = await page.evaluate(() => {
     const ready = window.observedWorkers.at(-1)!.received.find((m) => m.type === 'ready');
     if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
@@ -19,7 +19,7 @@ test('grouped contact sharing exposes Seen and Reported contacts in live UI and 
     const height = 14;
     return {
       format: '2nd-hand-combat-scenario',
-      schemaVersion: 4,
+      schemaVersion: 8,
       name: 'Contact sharing UI test',
       description: 'Verifies Seen vs Reported contact inspection',
       scenario: {
@@ -172,7 +172,7 @@ test(
       const height = 16;
       return {
         format: '2nd-hand-combat-scenario',
-        schemaVersion: 4,
+        schemaVersion: 8,
         name: 'Fog of war E2E',
         description: 'Verifies faction/group fog of war and All-seeing toggle',
         scenario: {

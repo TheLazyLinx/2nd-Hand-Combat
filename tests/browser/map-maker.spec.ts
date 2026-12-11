@@ -81,13 +81,13 @@ test(
         height = 128;
       return {
         format: '2nd-hand-combat-scenario',
-        schemaVersion: 1,
+        schemaVersion: 8,
         name: 'Extreme cliffs',
         description: '',
         scenario: {
           seed: 1,
           timeLimit: 180,
-          factions: [0, 1],
+          factions: ready.catalog.defaultFactions,
           units: [],
           map: {
             width,

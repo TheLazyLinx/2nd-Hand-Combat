@@ -1,14 +1,13 @@
 /**
  * Schema v7 (Sprint F Phase 31) browser coverage: Map Maker authoring of heavy MGs, soldier
  * training and condition, and group standing plans through export, the IndexedDB library and a
- * real WASM test battle; the v6 -> v7 in-memory upgrade that leaves stored records alone; and the
- * Officer Mode briefing choice of commander experience (ADR 0024 §1). Documents now export as the
+ * real WASM test battle; and the Officer Mode briefing choice of commander experience (ADR 0024 §1). Documents now export as the
  * current schema (v8, ADR 0026 §7); the v8 fields have their own coverage in `schema-v8.spec.ts`.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { latestFrame, observeWorkers } from './helpers';
-import { applyAt, openFromLibrary, storedSchemaVersion, storeRecord } from './library-helpers';
+import { applyAt, openFromLibrary } from './library-helpers';
 
 async function openMaker(page: Page) {
   await page.goto('/');
@@ -150,53 +149,6 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
       return mount && { state: mount.state, faction: mount.faction, group: mount.assignedGroup };
     })
     .toEqual({ state: 'emplaced', faction: 0, group: 1 });
-});
-
-test('a stored v6 record and a v6 file open as v8 unchanged without rewriting IndexedDB', async ({
-  page,
-}, info) => {
-  await openMaker(page);
-  await page.getByLabel('Name', { exact: true }).fill('Legacy v6 scenario');
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
-  await page.getByLabel('Faction', { exact: true }).selectOption('0');
-  await applyAt(page, 4, 4);
-  await page.getByLabel('Faction', { exact: true }).selectOption('1');
-  await applyAt(page, 30, 20);
-  await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
-  const current = await exported(page, info.outputPath('current.json'));
-
-  // A v6 document has no v7 fields at all.
-  const v6 = structuredClone(current);
-  v6.schemaVersion = 6;
-  delete v6.scenario.emplacedWeapons;
-  await storeRecord(page, 'legacy-v6-record', v6, '2026-12-05T00:00:00.000Z');
-  await page.reload();
-  await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
-  await openFromLibrary(page, 'Legacy v6 scenario');
-  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-
-  // Only the version changes: no mounts, condition or standing plans are injected.
-  const upgraded = { ...v6, schemaVersion: 8 };
-  expect(await exported(page, info.outputPath('v6-record-upgraded.json'))).toEqual(upgraded);
-  expect(await storedSchemaVersion(page, 'legacy-v6-record')).toBe(6);
-
-  // The same document imported as a v6 file upgrades the same way.
-  const file = { ...v6, name: 'Imported v6 scenario' };
-  await page.locator('input[type=file]').setInputFiles({
-    name: 'scenario.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(file)),
-  });
-  const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
-  await expect(async () => {
-    if (await guard.isVisible())
-      await guard.getByRole('button', { name: 'Discard', exact: true }).click();
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(file.name);
-  }).toPass({ timeout: 10_000 });
-  expect(await exported(page, info.outputPath('v6-file-upgraded.json'))).toEqual({
-    ...file,
-    schemaVersion: 8,
-  });
 });
 
 test('the Officer Mode briefing sets the starting commander experience and its plan capacity', async ({

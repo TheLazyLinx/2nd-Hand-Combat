@@ -311,6 +311,7 @@
         doc={m.doc}
         scenario={m.scenario}
         saved={library.saved}
+        unsupported={library.unsupported}
         selectedGroupId={m.selectedGroup?.id ?? null}
         selectedFactionId={m.selectedFaction?.id ?? null}
         selectedObjectiveId={m.selectedObjective?.id ?? null}

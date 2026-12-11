@@ -182,9 +182,10 @@ export class LiveBattle {
         const catalog = reply.catalog;
         this.catalog = catalog;
         const current = this.generationId;
-        listScenarios(catalog)
-          .then((items) => {
-            if (current === this.generationId) this.saved = items;
+        // Records from another version of the game are listed only in Map Maker, to delete them.
+        listScenarios()
+          .then((library) => {
+            if (current === this.generationId) this.saved = library.saved;
           })
           .catch((e) => {
             if (current === this.generationId) this.error = message(e);

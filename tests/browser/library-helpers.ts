@@ -1,18 +1,25 @@
-// Shared steps for the scenario library specs: a v1 fixture, its catalog-filled v2, v3 and v8
-// upgrades, opening Map Maker, importing a file, and exporting the current document.
+// Shared steps for the scenario library specs: a v8 fixture, opening Map Maker, importing a file,
+// and exporting the current document.
 import { expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+/** A small current-version (v8) document: two soldiers with partial doctrine overrides. */
 export function fixture(name = 'Library round trip') {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 1,
+    schemaVersion: 8,
     name,
     description: 'Portable custom setup',
     scenario: {
       seed: 42,
       timeLimit: 90,
-      factions: [0, 1],
+      factions: [
+        { id: 0, name: 'North', color: 0x315f62, patrolDirection: 'forward', doctrine: {} },
+        { id: 1, name: 'South', color: 0xa24f32, patrolDirection: 'reverse', doctrine: {} },
+      ],
+      groups: [],
+      loadouts: [],
+      objectiveZones: [],
       map: {
         width: 8,
         height: 8,
@@ -34,104 +41,20 @@ export function fixture(name = 'Library round trip') {
           fallbackHp: 35,
           positionPreference: 'cover',
           routePreference: 'protected',
-        },
+        } as Record<string, unknown>,
       })),
     },
   };
 }
-export async function upgradedV2(page: Page, document: ReturnType<typeof fixture>) {
-  return page.evaluate((document) => {
+/** The game's default doctrine from the Worker catalog, for filling whole nested settings. */
+export function defaultDoctrine(page: Page) {
+  return page.evaluate(() => {
     const ready = window.observedWorkers
       .at(-1)!
       .received.find((message) => message.type === 'ready');
     if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
-    const defaults = ready.catalog.defaultDoctrine;
-    return {
-      ...document,
-      schemaVersion: 2 as const,
-      scenario: {
-        ...document.scenario,
-        units: document.scenario.units.map((unit) => ({
-          ...unit,
-          doctrine: {
-            ...unit.doctrine,
-            grenades: structuredClone(defaults.grenades),
-            medical: structuredClone(defaults.medical),
-            outOfAmmoBehavior: defaults.outOfAmmoBehavior,
-          },
-        })),
-      },
-    };
-  }, document);
-}
-export async function upgradedV3(page: Page, document: ReturnType<typeof fixture>) {
-  return page.evaluate((document) => {
-    const ready = window.observedWorkers
-      .at(-1)!
-      .received.find((message) => message.type === 'ready');
-    if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
-    const defaults = ready.catalog.defaultDoctrine;
-    const defaultFactions = ready.catalog.defaultFactions;
-    return {
-      ...document,
-      schemaVersion: 3 as const,
-      scenario: {
-        ...document.scenario,
-        factions: document.scenario.factions.map((id, index) => ({
-          id,
-          name: defaultFactions[index].name,
-          color: defaultFactions[index].color,
-          patrolDirection: defaultFactions[index].patrolDirection,
-        })),
-        loadouts: [],
-        units: document.scenario.units.map((unit) => ({
-          ...unit,
-          doctrine: {
-            ...unit.doctrine,
-            grenades: structuredClone(defaults.grenades),
-            medical: structuredClone(defaults.medical),
-            outOfAmmoBehavior: defaults.outOfAmmoBehavior,
-            fireWhileMoving: defaults.fireWhileMoving,
-          },
-        })),
-      },
-    };
-  }, document);
-}
-export async function upgraded(page: Page, document: ReturnType<typeof fixture>) {
-  return page.evaluate((document) => {
-    const ready = window.observedWorkers
-      .at(-1)!
-      .received.find((message) => message.type === 'ready');
-    if (!ready || ready.type !== 'ready') throw new Error('Catalog unavailable');
-    const defaults = ready.catalog.defaultDoctrine;
-    const defaultFactions = ready.catalog.defaultFactions;
-    return {
-      ...document,
-      schemaVersion: 8 as const,
-      scenario: {
-        ...document.scenario,
-        factions: document.scenario.factions.map((id, index) => ({
-          ...structuredClone(defaultFactions[index]),
-          id,
-          doctrine: {},
-        })),
-        groups: [],
-        loadouts: [],
-        objectiveZones: [],
-        units: document.scenario.units.map((unit) => ({
-          ...unit,
-          doctrine: {
-            ...unit.doctrine,
-            grenades: structuredClone(defaults.grenades),
-            medical: structuredClone(defaults.medical),
-            outOfAmmoBehavior: defaults.outOfAmmoBehavior,
-            fireWhileMoving: defaults.fireWhileMoving,
-          },
-        })),
-      },
-    };
-  }, document);
+    return ready.catalog.defaultDoctrine;
+  });
 }
 export async function openMaker(page: Page) {
   await page.goto('/');
@@ -213,7 +136,7 @@ export function storedSchemaVersion(page: Page, id: string) {
   );
 }
 
-/** Writes a raw library record straight into IndexedDB, bypassing the app (a legacy record). */
+/** Writes a raw library record straight into IndexedDB, bypassing the app (for example an older-version save). */
 export function storeRecord(page: Page, id: string, document: unknown, updatedAt: string) {
   return page.evaluate(
     ({ id, document, updatedAt }) =>
