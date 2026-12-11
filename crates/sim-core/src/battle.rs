@@ -3,18 +3,9 @@
 //! victory evaluation.
 
 use crate::{
-    formations::FormationSystem,
-    morale::MoraleSystem,
-    navigation::SearchScratch,
-    objectives::ObjectiveSystem,
-    orders::OrderSystem,
-    perception,
-    sharing::SharingState,
-    spatial::SpatialGrid,
-    terrain::TerrainCache,
-    types::*,
-    unit::{ThreatInfo, Unit},
-    validation::validate_scenario,
+    formations::FormationSystem, morale::MoraleSystem, objectives::ObjectiveSystem,
+    orders::OrderSystem, perception, sharing::SharingState, spatial::SpatialGrid,
+    terrain::TerrainCache, types::*, unit::Unit, validation::validate_scenario,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -31,6 +22,7 @@ pub use frame::ViewerFrame;
 
 mod decide;
 mod frame;
+mod scratch;
 mod step;
 mod views;
 
@@ -38,31 +30,13 @@ pub struct Battle {
     scenario: Scenario,
     terrain: TerrainCache,
     spatial: SpatialGrid,
-    scratch: SearchScratch,
-    threats_buf: Vec<ThreatInfo>,
-    allies_scratch: Vec<(usize, Point)>,
-    allies_buf: Vec<Point>,
+    /// Reused per-tick buffers and the search budgets (`battle/scratch.rs`).
+    scratch: scratch::BattleScratch,
     pre_observations: Vec<Vec<perception::Sighting>>,
     post_observations: Vec<Vec<perception::Sighting>>,
     sight_marks: perception::SightMarks,
-    /// Per unit: received a full routing plan (protected stage or capped fallback) this tick.
-    routing_planned: Vec<bool>,
-    /// Per unit: held in place waiting for a budgeted protected routing search (M7).
-    routing_awaiting: Vec<bool>,
-    /// Round-robin cursor ensuring fair protected-routing budget allocation across ticks (M7).
-    routing_search_cursor: usize,
-    /// Protected routing planner invocations on the most recent step (for budget instrumentation).
-    last_step_routing_searches: usize,
-    /// Wide investigation searches left this tick and whose turn it is (PERF-1).
-    investigation_budget: decide::InvestigationBudget,
+    /// Per unit: moved this tick; morale reads it on the next tick.
     moved: Vec<bool>,
-    compliance_scratch: Vec<(usize, ComplianceEventKind)>,
-    /// Per-tick buffers kept across ticks (PERF-3): routing grants, decisions, contact
-    /// observations, and the combat stage's buffers.
-    routing_granted: Vec<bool>,
-    decision_scratch: Vec<Option<crate::decisions::Decision>>,
-    contact_scratch: Vec<step::ContactObservation>,
-    combat_scratch: crate::combat::CombatScratch,
     recent_impacts: Vec<ImpactEvent>,
     sharing: SharingState,
     morale: MoraleSystem,
@@ -110,7 +84,7 @@ impl Battle {
         }
         let terrain = TerrainCache::new(&scenario.map);
         let spatial = SpatialGrid::new(scenario.map.width, scenario.map.height);
-        let scratch = SearchScratch::new(terrain.width, terrain.height);
+        let scratch = scratch::BattleScratch::new(terrain.width, terrain.height);
         let sharing = SharingState::new(&scenario.groups, &units);
         let morale = MoraleSystem::new(&scenario, &units);
         let formations = FormationSystem::new(&scenario, &units);
@@ -124,23 +98,10 @@ impl Battle {
             terrain,
             spatial,
             scratch,
-            threats_buf: Vec::new(),
-            allies_scratch: Vec::new(),
-            allies_buf: Vec::new(),
             pre_observations: vec![Vec::new(); unit_count],
             post_observations: vec![Vec::new(); unit_count],
             sight_marks: perception::SightMarks::default(),
-            routing_planned: vec![false; unit_count],
-            routing_awaiting: vec![false; unit_count],
-            routing_search_cursor: 0,
-            last_step_routing_searches: 0,
-            investigation_budget: Default::default(),
             moved: vec![false; unit_count],
-            compliance_scratch: Vec::new(),
-            routing_granted: Vec::new(),
-            decision_scratch: Vec::new(),
-            contact_scratch: Vec::new(),
-            combat_scratch: Default::default(),
             recent_impacts: Vec::new(),
             sharing,
             morale,
@@ -242,7 +203,7 @@ impl Battle {
     }
     #[cfg(test)]
     pub(crate) fn last_step_routing_searches(&self) -> usize {
-        self.last_step_routing_searches
+        self.scratch.routing.last_step_searches
     }
     /// Test helper for verifying ungrouped battles are bit-identical with sharing enabled vs disabled.
     #[cfg(test)]

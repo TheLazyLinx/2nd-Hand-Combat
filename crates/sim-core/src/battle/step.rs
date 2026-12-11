@@ -72,7 +72,7 @@ impl Battle {
             &mut self.units,
             &self.pre_observations,
             self.tick,
-            &mut self.contact_scratch,
+            &mut self.scratch.contacts,
         );
         self.sharing
             .step(&mut self.units, terrain, self.tick, &mut self.rng);
@@ -115,7 +115,7 @@ impl Battle {
     /// Hands this stage's disobedience and compliance events to the order system, in order.
     pub(super) fn record_compliance(&mut self) {
         let terrain = self.terrain.view(&self.scenario.map);
-        for (u_idx, kind) in self.compliance_scratch.drain(..) {
+        for (u_idx, kind) in self.scratch.compliance.drain(..) {
             self.orders.record_compliance(
                 u_idx,
                 kind,
@@ -136,8 +136,8 @@ impl Battle {
         crate::movement::execute_with(
             &mut self.units,
             terrain,
-            &mut self.scratch,
-            &mut self.threats_buf,
+            &mut self.scratch.search,
+            &mut self.scratch.threats,
             self.tick,
             speed_mults,
             &mut self.moved,
@@ -172,8 +172,8 @@ impl Battle {
                 morale: Some(&mut self.morale),
                 formations,
                 mounts,
-                compliance_out: &mut self.compliance_scratch,
-                scratch: &mut self.combat_scratch,
+                compliance_out: &mut self.scratch.compliance,
+                scratch: &mut self.scratch.combat,
             },
             timer,
         );
