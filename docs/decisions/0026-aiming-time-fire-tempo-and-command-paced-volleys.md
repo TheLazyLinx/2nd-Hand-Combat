@@ -149,6 +149,8 @@ Version 8 adds fields only. The in-memory migration in `scenario-library.ts` fil
 
 `rifle-study`, identical line infantry, only the rifle swapped:
 
+*Note, 11 December 2026: the `rifle-study` and `mg-study` harnesses were deleted from `sim-bench` (owner decision, remediation follow-up). Checking these targets again means restoring them from `main` at `89fbff4` (`crates/sim-bench/src/rifle_study.rs`, `rifle_study_scenario.rs`, `mg_study.rs`).*
+
 | Range | G98 win rate, at will and volley |
 | --- | --- |
 | 100 m open | 55–60% |
