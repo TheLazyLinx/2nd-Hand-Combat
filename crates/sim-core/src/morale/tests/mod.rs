@@ -7,10 +7,12 @@
 //! - `invariants`: no unseen-enemy leak, viewer invariance, compact morale byte.
 //! - `casualties`: thresholded casualty shock with the 1914 spec.
 //! - `routing`: routing search bounds (nearest threats only).
-//! - `posture`: fire postures (ADR 0025) with the 1914 specs.
+//! - `posture`: fire postures (ADR 0025) with the 1914 specs, fitted to cover (ADR 0027).
+//! - `duck`: ducking behind cover between shots (ADR 0027 Phase 3).
 
 mod approach;
 mod casualties;
+mod duck;
 mod invariants;
 mod noise;
 mod posture;

@@ -183,7 +183,7 @@ pub(crate) fn decide_with_compliance(
     let threat = input.visible_enemy.or_else(|| {
         me.perception.primary().map(|m| ThreatInfo {
             position: m.position,
-            def: m.def,
+            body: m.body,
         })
     });
     me.perception.fill_threats(threats_buf);

@@ -7,14 +7,12 @@
 //! intersection tests; `grenade.rs` grenade landing and blast line of sight.
 
 use crate::{
-    consumables,
-    definitions::UnitSpec,
-    dispersion,
+    consumables, dispersion,
     map::{self, EPS},
     spatial::SpatialGrid,
     terrain::Terrain,
     types::{ImpactKind, Point},
-    unit::Unit,
+    unit::{Body, Unit},
 };
 
 mod grenade;
@@ -79,7 +77,7 @@ pub(crate) fn trace_shot(
     rng: &mut u64,
     near_misses: &mut Vec<NearMiss>,
 ) -> ShotTrace {
-    let muzzle_height = units[params.shooter_idx].def.muzzle_height;
+    let muzzle_height = units[params.shooter_idx].body().muzzle_height();
     trace_shot_from_muzzle(
         units,
         spatial,
@@ -145,7 +143,7 @@ pub(crate) fn trace_shot_from_muzzle(
             hit_unit_idx: None,
             hit_height_above_ground: None,
             approach: a,
-            approach_height: shooter.def.muzzle_height,
+            approach_height: shooter.body().muzzle_height(),
         };
     }
 
@@ -198,7 +196,7 @@ pub(crate) fn trace_shot_from_muzzle(
         let target = &units[idx];
         let g = terrain.cache.ground_height(terrain.map, entry.position);
         if collect && target.morale.is_some() && candidate_count < candidates.len() {
-            if let Some((t_near, gap)) = closest_approach(ray, entry.position, g, target.def) {
+            if let Some((t_near, gap)) = closest_approach(ray, entry.position, g, target.body()) {
                 if t_near < best_t - 1e-9 && gap < params.suppression_pad {
                     candidates[candidate_count] = (idx, t_near, gap);
                     candidate_count += 1;
@@ -208,9 +206,9 @@ pub(crate) fn trace_shot_from_muzzle(
         let Some(t_hit) = ray_cylinder_hit(
             ray,
             entry.position,
-            target.def.body_radius,
+            target.body().body_radius(),
             g,
-            g + target.def.body_height,
+            g + target.body().body_height(),
             best_t,
         ) else {
             return;
@@ -267,7 +265,7 @@ pub(crate) fn trace_shot_from_muzzle(
 /// after the muzzle) and the gap between the ray and the body cylinder, or `None` when the
 /// closest point lies at or behind the muzzle.
 #[inline]
-fn closest_approach(ray: RaySegment, p: Point, ground: f64, def: &UnitSpec) -> Option<(f64, f64)> {
+fn closest_approach(ray: RaySegment, p: Point, ground: f64, body: Body) -> Option<(f64, f64)> {
     let dx = ray.b.x - ray.a.x;
     let dy = ray.b.y - ray.a.y;
     let len_sq = dx * dx + dy * dy;
@@ -283,6 +281,6 @@ fn closest_approach(ray: RaySegment, p: Point, ground: f64, def: &UnitSpec) -> O
     let cy = ray.a.y + dy * t;
     let dh = (p.x - cx).hypot(p.y - cy);
     let z = ray.z0 + ray.dz_total * t;
-    let dz = (ground - z).max(z - (ground + def.body_height)).max(0.0);
-    Some((t, (dh.hypot(dz) - def.body_radius).max(0.0)))
+    let dz = (ground - z).max(z - (ground + body.body_height())).max(0.0);
+    Some((t, (dh.hypot(dz) - body.body_radius()).max(0.0)))
 }

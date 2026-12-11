@@ -200,7 +200,7 @@ fn apply_hit(unit: &mut Unit, hit: IncomingHit, tick: u32, rng: &mut u64) {
         .morale
         .as_ref()
         .is_some_and(|m| m.stance == Stance::Prone);
-    let zone = zones::resolve_hit_zone(hit, unit.def.body_height, prone, rng);
+    let zone = zones::resolve_hit_zone(hit, unit.body().body_height(), prone, rng);
     let outcome = zones::resolve_trauma(
         zone,
         hit.damage,

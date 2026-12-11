@@ -112,6 +112,14 @@ export class CompactSnapshotView {
   kneeling(index: number): boolean {
     return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.kneeling) !== 0;
   }
+  /** Crouched below his posture to fit his cover or a gun's sights (ADR 0027); private. */
+  crouched(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.crouched) !== 0;
+  }
+  /** Ducked below his cover between shots (ADR 0027); private. */
+  ducked(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.ducked) !== 0;
+  }
   injuryState(index: number): InjuryState {
     const code =
       (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.morale) & MORALE.injuryMask) >>

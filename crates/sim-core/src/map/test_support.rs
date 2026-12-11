@@ -16,37 +16,37 @@ pub(crate) fn visible(m: &ArenaMap, a: Point, b: Point, ah: f64, bh: f64) -> boo
 
 pub(crate) fn clear(m: &ArenaMap, a: Point, b: Point) -> bool {
     let cache = TerrainCache::without_neighbors(m);
-    let unit = crate::definitions::default_unit_spec();
+    let unit = Body::upright(crate::definitions::default_unit_spec());
     clear_t(cache.view(m), a, b, unit, unit)
 }
 
 pub(crate) fn shot_fraction(m: &ArenaMap, a: Point, b: Point) -> f64 {
     let cache = TerrainCache::without_neighbors(m);
-    let unit = crate::definitions::default_unit_spec();
+    let unit = Body::upright(crate::definitions::default_unit_spec());
     shot_fraction_t(cache.view(m), a, b, unit, unit)
 }
 
 pub(crate) fn spotting_cost(m: &ArenaMap, a: Point, b: Point) -> f64 {
     let cache = TerrainCache::without_neighbors(m);
-    let unit = crate::definitions::default_unit_spec();
+    let unit = Body::upright(crate::definitions::default_unit_spec());
     spotting_cost_t(cache.view(m), a, b, unit, unit)
 }
 
 pub(crate) fn detectable(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> bool {
     let cache = TerrainCache::without_neighbors(m);
-    let unit = crate::definitions::default_unit_spec();
+    let unit = Body::upright(crate::definitions::default_unit_spec());
     detectable_t(cache.view(m), a, b, unit, unit, revealed)
 }
 
 pub(crate) fn exposure(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> f64 {
     let cache = TerrainCache::without_neighbors(m);
-    let unit = crate::definitions::default_unit_spec();
+    let unit = Body::upright(crate::definitions::default_unit_spec());
     exposure_t(cache.view(m), a, b, unit, unit, revealed)
 }
 
 pub(crate) fn exposed(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> bool {
     let cache = TerrainCache::without_neighbors(m);
-    let unit = crate::definitions::default_unit_spec();
+    let unit = Body::upright(crate::definitions::default_unit_spec());
     exposed_t(cache.view(m), a, b, unit, unit, revealed)
 }
 

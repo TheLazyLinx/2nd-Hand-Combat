@@ -304,7 +304,7 @@ fn phase_seconds(
             let difficulty = line_up_difficulty(exposed, spot_mult);
             let line_up = line_up_seconds(skill, weapon, distance, follow_up, difficulty, stress);
             let charging = t.combat.behavior == Behavior::Charging;
-            let height = exposed * t.def.body_height;
+            let height = exposed * t.body().body_height();
             let aim = doctrine_aim_seconds(unit, skill, weapon, distance, height, charging);
             (line_up, aim)
         }

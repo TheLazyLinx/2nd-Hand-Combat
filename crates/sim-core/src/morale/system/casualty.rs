@@ -64,7 +64,7 @@ impl MoraleSystem {
         let faction = victim.placement.faction;
         let group = victim.placement.group;
         let was_leader = c.was_leader;
-        let target_height = victim.def.target_heights[1];
+        let target_height = victim.body().target_heights()[1];
         self.hits.clear();
         let hits = &mut self.hits;
         spatial.query_ally_radius(c.position, self.notice_radius, faction, |entry| {
@@ -92,7 +92,7 @@ impl MoraleSystem {
                     terrain,
                     entry.position,
                     c.position,
-                    observer.def.eye_height,
+                    observer.body().eye_height(),
                     target_height,
                 );
             if heard || saw {

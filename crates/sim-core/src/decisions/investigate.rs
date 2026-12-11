@@ -5,7 +5,7 @@
 //! one of this tick's investigation searches; otherwise the proposal defers (PERF-1).
 
 use super::{scored_threats, Decision, DecisionContext, InvestigationSearch};
-use crate::{map, navigation::SearchScratch, types::*};
+use crate::{map, navigation::SearchScratch, types::*, unit::Body};
 
 pub(crate) enum InvestigateOutcome {
     Decision(Decision),
@@ -54,8 +54,8 @@ pub(crate) fn propose(
             ctx.terrain,
             me.nav.position,
             memory.position,
-            me.def,
-            memory.def,
+            me.body(),
+            memory.body,
         )
     {
         if map::travel_time_t(ctx.terrain, me.nav.position, memory.position, me.def.speed).is_some()
@@ -93,18 +93,18 @@ pub(crate) fn propose(
     let max_radius = me.def.tactics.investigate_max_radius;
     let spotting_range = me.def.spotting_range;
     let target_pos = memory.position;
-    let target_def = memory.def;
+    let target_body = memory.body;
     let start_pos = me.nav.position;
 
     // Already observing the remembered spot from here: nothing to investigate within the post.
     if bounded
-        && start_pos.distance(target_pos) <= spotting_range * target_def.conspicuity
+        && start_pos.distance(target_pos) <= spotting_range * target_body.conspicuity()
         && map::exposed_t(
             ctx.terrain,
             start_pos,
             target_pos,
-            me.def,
-            target_def,
+            me.body(),
+            target_body,
             false,
         )
     {
@@ -151,10 +151,17 @@ pub(crate) fn propose(
         max_cost,
         search_radius,
         |p| {
-            p.distance(target_pos) <= spotting_range * target_def.conspicuity
+            p.distance(target_pos) <= spotting_range * target_body.conspicuity()
                 && p.distance(start_pos) <= max_radius
                 && within_hold(p)
-                && map::exposed_t(ctx.terrain, p, target_pos, me.def, target_def, false)
+                && map::exposed_t(
+                    ctx.terrain,
+                    p,
+                    target_pos,
+                    Body::upright(me.def),
+                    target_body,
+                    false,
+                )
         },
     ) {
         let route = scratch.route_with_threats(ctx.terrain, goal, params.threats, ctx.preference);

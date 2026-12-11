@@ -34,8 +34,8 @@ pub(crate) fn terrain_status(
                         terrain,
                         other.nav.position,
                         u.nav.position,
-                        other.def,
-                        u.def,
+                        other.body(),
+                        u.body(),
                     )
                 })
         } else {

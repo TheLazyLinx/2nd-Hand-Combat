@@ -47,13 +47,13 @@ pub(crate) fn blast_reaches(
     terrain: Terrain<'_>,
     landing: Point,
     victim_pos: Point,
-    victim_def: &UnitSpec,
+    victim: Body,
 ) -> bool {
     map::any_target_ray_clear_t(
         terrain,
         landing,
         victim_pos,
         consumables::BLAST_HEIGHT,
-        victim_def.target_heights,
+        victim.target_heights(),
     )
 }

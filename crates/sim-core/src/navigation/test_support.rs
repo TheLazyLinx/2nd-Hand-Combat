@@ -20,7 +20,10 @@ impl Route {
         let threat_infos: Vec<_> = threats
             .iter()
             .copied()
-            .map(|position| ThreatInfo { position, def })
+            .map(|position| ThreatInfo {
+                position,
+                body: crate::unit::Body::upright(def),
+            })
             .collect();
         self.prepare_with(
             cache.view(map),
@@ -57,7 +60,10 @@ pub(super) fn weighted(
     let threat_infos: Vec<_> = threats
         .iter()
         .copied()
-        .map(|position| ThreatInfo { position, def })
+        .map(|position| ThreatInfo {
+            position,
+            body: crate::unit::Body::upright(def),
+        })
         .collect();
     let params = SearchParams {
         start: a,

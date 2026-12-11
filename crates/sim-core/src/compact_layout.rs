@@ -6,7 +6,8 @@
 //! when `None`; see `COMPACT_FLAG_HAS_TARGET`); then the `behavior`, `flags`, and `morale` bytes
 //! and 5 reserved zero bytes. The `morale` byte packs the morale state code (bits 0-2, `0` = none
 //! or private), the prone bit, the injury state (bits 4-5), the bleeding bit, and the
-//! crewing-a-mount bit.
+//! crewing-a-mount bit. The `flags` byte packs has-target, kneeling, supply-withheld,
+//! HP-withheld, and the crouched and ducked body bits (ADR 0027).
 //!
 //! The record holds what the renderer and roster need every frame. What only the inspector
 //! panel shows (terrain, protection, sustainment, mobility) travels in the inspected unit's
@@ -86,6 +87,11 @@ pub const COMPACT_FLAG_SUPPLY_WITHHELD: u8 = 1 << 2;
 /// The unit is a visible enemy and the player turned "Exact enemy health" off: `hp` is written
 /// as `0.0`.
 pub const COMPACT_FLAG_HP_WITHHELD: u8 = 1 << 3;
+/// Crouched below his posture to fit his cover, or to a gun's sights (ADR 0027); private like
+/// the posture bits. Never set together with `COMPACT_FLAG_DUCKED`.
+pub const COMPACT_FLAG_CROUCHED: u8 = 1 << 4;
+/// Ducked below his cover between shots (ADR 0027 Phase 3); private like the posture bits.
+pub const COMPACT_FLAG_DUCKED: u8 = 1 << 5;
 
 /// The `morale` byte: the morale state code occupies the low three bits.
 pub const COMPACT_MORALE_STATE_MASK: u8 = 0b111;

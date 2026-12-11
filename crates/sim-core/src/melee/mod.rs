@@ -310,8 +310,8 @@ fn melee_clear(terrain: crate::terrain::Terrain<'_>, attacker: &Unit, defender: 
         terrain,
         attacker.nav.position,
         defender.nav.position,
-        attacker.def.muzzle_height,
-        defender.def.target_heights,
+        attacker.body().muzzle_height(),
+        defender.body().target_heights(),
     )
 }
 

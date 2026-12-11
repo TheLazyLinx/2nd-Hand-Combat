@@ -11,6 +11,7 @@
 //! - Morale reads only the unit's own perception memory, physical events, and friendly state.
 
 pub(crate) mod approach;
+pub(crate) mod duck;
 pub(crate) mod events;
 mod gate;
 pub(crate) mod noise;
@@ -30,7 +31,7 @@ use crate::{
     map,
     terrain::Terrain,
     types::{Behavior, MoraleSnapshot, MoraleStateKind, Point, Stance},
-    unit::Unit,
+    unit::{Body, Unit},
 };
 
 /// Deterministic per-unit spread in `0..=window` ticks (no RNG): a multiplicative hash spreads
@@ -57,6 +58,8 @@ pub(crate) struct MoraleState {
     pub stance: Stance,
     /// Pending stance change and the tick at which it completes.
     pub stance_change: Option<(Stance, u32)>,
+    /// Fire posture fitted to the primary threat (ADR 0027), kept between posture re-checks.
+    pub fit: posture::Fit,
     pub band: Band,
     pub pinned: bool,
     pub surrendered: bool,
@@ -95,6 +98,7 @@ impl MoraleState {
             exertion: 0.0,
             stance: Stance::Standing,
             stance_change: None,
+            fit: posture::Fit::upright(Stance::Standing),
             band: Band::Steady,
             pinned: false,
             surrendered: false,
@@ -302,6 +306,8 @@ pub(crate) fn apply_stance_transitions(units: &mut [Unit], tick: u32) {
         };
         if !can_act {
             m.stance_change = None;
+            u.crouch = 0.0;
+            duck::stand_down(u);
             continue;
         }
         let Some((target, ready)) = m.stance_change else {
@@ -334,10 +340,15 @@ pub(crate) fn in_cover_from(
     terrain: Terrain<'_>,
     unit: &Unit,
     threat_pos: Point,
-    threat_def: &UnitSpec,
+    threat_body: Body,
 ) -> bool {
     unit.morale.as_ref().is_some_and(|m| {
-        1.0 - map::shot_fraction_t(terrain, threat_pos, unit.nav.position, threat_def, unit.def)
-            >= m.spec.cover_protection_threshold
+        1.0 - map::shot_fraction_t(
+            terrain,
+            threat_pos,
+            unit.nav.position,
+            threat_body,
+            unit.body(),
+        ) >= m.spec.cover_protection_threshold
     })
 }

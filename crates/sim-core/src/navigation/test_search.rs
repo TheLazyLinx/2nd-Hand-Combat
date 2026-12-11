@@ -11,11 +11,11 @@ pub(crate) struct Search {
 #[cfg(test)]
 impl Search {
     pub(super) fn threat_infos(threats: &[Point]) -> Vec<ThreatInfo> {
-        let def = default_unit_spec();
+        let body = crate::unit::Body::upright(default_unit_spec());
         threats
             .iter()
             .copied()
-            .map(|position| ThreatInfo { position, def })
+            .map(|position| ThreatInfo { position, body })
             .collect()
     }
     pub(crate) fn new(

@@ -103,7 +103,7 @@ fn mount_visible_to_viewer(
             terrain,
             u.nav.position,
             m.position,
-            u.def.eye_height,
+            u.body().eye_height(),
             mount_height,
         ) {
             continue;
@@ -111,7 +111,8 @@ fn mount_visible_to_viewer(
         if revealed || d <= 2.0 {
             return true;
         }
-        let spot_cost = map::spotting_cost_t(terrain, u.nav.position, m.position, u.def, u.def);
+        let spot_cost =
+            map::spotting_cost_t(terrain, u.nav.position, m.position, u.body(), u.body());
         if spot_cost <= u.def.spotting_range + map::EPS {
             return true;
         }

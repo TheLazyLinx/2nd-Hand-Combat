@@ -582,7 +582,10 @@ fn exposed_matches_positive_exposure_on_1914_scenario_maps_for_every_unit_pair()
                     y: (a.y + p.y - 60.0).clamp(0.5, m.height as f64 - 0.5),
                 }
             };
-            let (shooter, target) = (specs[k % specs.len()], specs[(k / 4) % specs.len()]);
+            let (shooter, target) = (
+                crate::unit::Body::upright(specs[k % specs.len()]),
+                crate::unit::Body::upright(specs[(k / 4) % specs.len()]),
+            );
             for revealed in [false, true] {
                 let expected = map::exposure_t(t, a, b, shooter, target, revealed) > 0.0;
                 assert_eq!(
@@ -785,7 +788,10 @@ fn astar_single_goal_matches_dijkstra_oracle_costs_across_presets_and_generated_
             let threat_infos: Vec<_> = active_threats
                 .iter()
                 .copied()
-                .map(|position| crate::unit::ThreatInfo { position, def })
+                .map(|position| crate::unit::ThreatInfo {
+                    position,
+                    body: crate::unit::Body::upright(def),
+                })
                 .collect();
             let params = navigation::SearchParams {
                 start,

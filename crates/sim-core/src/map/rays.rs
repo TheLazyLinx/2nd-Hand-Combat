@@ -337,31 +337,25 @@ pub(crate) fn any_target_ray_clear_t(
     open.into_iter().any(|ok| ok)
 }
 
-pub(crate) fn clear_t(
-    t: Terrain<'_>,
-    a: Point,
-    b: Point,
-    observer: &UnitSpec,
-    target: &UnitSpec,
-) -> bool {
-    visible_t(t, a, b, observer.eye_height, target.eye_height)
+pub(crate) fn clear_t(t: Terrain<'_>, a: Point, b: Point, observer: Body, target: Body) -> bool {
+    visible_t(t, a, b, observer.eye_height(), target.eye_height())
 }
 
 pub(crate) fn shot_fraction_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    shooter: &UnitSpec,
-    target: &UnitSpec,
+    shooter: Body,
+    target: Body,
 ) -> f64 {
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    let th = target.target_heights;
+    let th = target.target_heights();
     let open = eval_rays_chunked_t(
         t,
         a,
         b,
-        [ga + shooter.muzzle_height; 3],
+        [ga + shooter.muzzle_height(); 3],
         [gb + th[0], gb + th[1], gb + th[2]],
         RayExit::Exhausted,
     );

@@ -780,7 +780,7 @@ export const COMPACT_LAYOUT = {
     morale: 42,
     reserved: 43,
   },
-  flag: { hasTarget: 1, kneeling: 2, supplyWithheld: 4, hpWithheld: 8 },
+  flag: { hasTarget: 1, kneeling: 2, supplyWithheld: 4, hpWithheld: 8, crouched: 16, ducked: 32 },
   morale: {
     stateMask: 7,
     prone: 8,

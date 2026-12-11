@@ -6,7 +6,13 @@
 //! out-of-voice allies.
 
 use super::AimTarget;
-use crate::{definitions::UnitSpec, map, terrain::Terrain, types::*, unit::Unit, world::WorldView};
+use crate::{
+    map,
+    terrain::Terrain,
+    types::*,
+    unit::{Body, Unit},
+    world::WorldView,
+};
 
 // Provisional constants (ADR 0019 §2, §4).
 pub(crate) const BEATEN_ZONE_AIM_HEIGHT_M: f64 = 0.75;
@@ -40,10 +46,10 @@ pub(crate) enum FireCompliance {
 pub(crate) fn muzzle_clear(
     terrain: Terrain<'_>,
     shooter_pos: Point,
-    shooter_def: &UnitSpec,
+    shooter: Body,
     center: Point,
 ) -> bool {
-    muzzle_clear_from(terrain, shooter_pos, shooter_def.muzzle_height, center)
+    muzzle_clear_from(terrain, shooter_pos, shooter.muzzle_height(), center)
 }
 
 /// `muzzle_clear` from an explicit muzzle height above ground: an emplaced gun fires from its
@@ -79,8 +85,8 @@ pub(crate) fn is_known_friendly(terrain: Terrain<'_>, shooter: &Unit, ally: &Uni
         terrain,
         shooter.nav.position,
         ally.nav.position,
-        shooter.def,
-        ally.def,
+        shooter.body(),
+        ally.body(),
         false,
     )
 }
@@ -123,7 +129,7 @@ pub(crate) fn assess_friendly_safety(
         y: a.y + uy * s_end,
     };
     let max_half_width = FRIENDLY_CORRIDOR_MIN_M.max(s_end * 3.0 * sigma_rad);
-    let z0 = terrain.cache.ground_height(terrain.map, a) + shooter.def.muzzle_height;
+    let z0 = terrain.cache.ground_height(terrain.map, a) + shooter.body().muzzle_height();
     let z_target = terrain.cache.ground_height(terrain.map, center) + BEATEN_ZONE_AIM_HEIGHT_M;
     let dz_per_m = (z_target - z0) / dist;
 
@@ -154,7 +160,7 @@ pub(crate) fn assess_friendly_safety(
         let ally = &units[idx];
         let ray_z = z0 + dz_per_m * s;
         let ally_top =
-            terrain.cache.ground_height(terrain.map, entry.position) + ally.def.body_height;
+            terrain.cache.ground_height(terrain.map, entry.position) + ally.body().body_height();
         if ray_z > ally_top + FRIENDLY_OVERHEAD_CLEARANCE_M {
             return;
         }

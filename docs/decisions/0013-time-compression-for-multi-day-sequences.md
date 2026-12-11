@@ -68,6 +68,7 @@ Five invariants guarantee reproducible simulation across playback speeds and reg
 Sustainment should support two explicit, data-driven **rate profiles** (selected by scenario/mode in `TUNING` / scenario metadata) so existing short Skirmish tests and baseline fingerprints remain untouched while multi-day scenarios use physically grounded human rates:
 
 - **Skirmish-compressed profile (existing default for short sandbox battles):** Preserves today's `0.5/s` nutrition and `1.0/s` hydration rates ([INVENTORY.md](../../INVENTORY.md)) so 3–10 minute skirmishes exercise rationing without breaking existing tests or fingerprints.
+  - **Retired (11 December 2026, owner-approved):** the 1914 scenarios run up to 30 minutes, and with the ADR 0023 shortage drain these rates wore every soldier down to the sustainment floor mid-battle. Battles now drain at the combat rates below (resting rate × 2.5: food `0.00145/s`, water `0.0029/s`); outcome fingerprints were refreshed.
 - **Operational real-time profile (for multi-day sequences):** Anchored to real-world dismounted infantry physiology carrying ~10–25 kg equipment in temperate conditions (all numbers remain provisional starting points until playtested):
 
 | Need / State | Physical reference | Proposed baseline rate (0–100 scale or hours) | Activity / condition scaling | Recovery & tactical effect |

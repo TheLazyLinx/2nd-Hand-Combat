@@ -60,7 +60,7 @@ pub(crate) fn record_shot(ctx: &mut FireContext<'_>, shooter_idx: usize, trace: 
                 terrain,
                 entry.position,
                 trace.approach,
-                u.def.eye_height,
+                u.body().eye_height(),
                 trace.approach_height.max(0.0),
             )
         {
@@ -90,7 +90,7 @@ pub(crate) fn record_blast(
         };
         let r = consumables::BLAST_RADIUS * m.spec.blast_suppression_radius_factor;
         let d = entry.position.distance(landing);
-        if d < r && ballistics::blast_reaches(terrain, landing, entry.position, u.def) {
+        if d < r && ballistics::blast_reaches(terrain, landing, entry.position, u.body()) {
             merge_max(scratch, idx, m.spec.blast_suppression * (1.0 - d / r));
         }
     });

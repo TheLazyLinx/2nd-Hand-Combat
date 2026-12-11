@@ -216,8 +216,8 @@ fn direct_candidate(ctx: &AimContext<'_>, s: Sighting, max_range: f64) -> Option
         ctx.terrain,
         u.nav.position,
         target.nav.position,
-        u.def,
-        target.def,
+        u.body(),
+        target.body(),
         revealed,
     )?;
     Some(AimTarget::Unit {
@@ -309,7 +309,7 @@ fn check_beaten_zone(
     let AimTarget::BeatenZone { center, radius, .. } = target else {
         return FireCompliance::Allow;
     };
-    let muzzle_ok = muzzle_clear(ctx.terrain, ctx.unit.nav.position, ctx.unit.def, center);
+    let muzzle_ok = muzzle_clear(ctx.terrain, ctx.unit.nav.position, ctx.unit.body(), center);
     if !muzzle_ok {
         return evaluate_fire_compliance(ctx.unit, target, false, FriendlySafety::Clear);
     }

@@ -60,6 +60,13 @@ pub(crate) fn write_units(
         {
             flags |= COMPACT_FLAG_KNEELING;
         }
+        if !hide_private && u.crouch > 0.0 {
+            flags |= if u.combat.duck.ducked {
+                COMPACT_FLAG_DUCKED
+            } else {
+                COMPACT_FLAG_CROUCHED
+            };
+        }
         let target_id = target_opt.unwrap_or(0);
 
         out.extend_from_slice(&u.nav.position.x.to_le_bytes());

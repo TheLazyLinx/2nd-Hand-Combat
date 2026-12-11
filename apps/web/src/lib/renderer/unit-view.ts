@@ -1,6 +1,6 @@
 /**
- * Per-soldier render state (`UnitView`) and its batched overlays: fog/viewport visibility of the
- * sprite and id label, the selection ring, status rings (WIA, surrender, broken, pinned,
+ * Per-soldier render state (`UnitView`) and its batched overlays: the sprite's posture style
+ * (`bodySpriteStyle`), fog/viewport visibility of the sprite and id label, the selection ring, status rings (WIA, surrender, broken, pinned,
  * charging, shaken, lightly wounded) and the condition bar.
  *
  * Invariant: presentation only; reads snapshot-derived view state, never simulation state.
@@ -33,10 +33,45 @@ export interface UnitView {
   surrendered: boolean;
   prone: boolean;
   kneeling: boolean;
+  crouched: boolean;
+  ducked: boolean;
   moraleState: MoraleStateKind | null;
   behavior: Behavior | null;
   hiddenByFog: boolean;
   visible: boolean;
+}
+
+/** How a soldier's sprite is scaled and shaded for the way he holds his body. */
+export interface BodySpriteStyle {
+  scaleX: number;
+  scaleY: number;
+  tint: number;
+}
+
+const SPRITE_SCALE = 0.01;
+/** Each step lower (kneeling, crouched to cover) shows a slightly smaller silhouette from above. */
+const LOWER_STEP = 0.92;
+/** Ducked below his cover: a small, shaded silhouette, his head down behind the wall. */
+const DUCKED_SCALE = 0.0078;
+const DUCKED_TINT = 0x8c8c8c;
+const NO_TINT = 0xffffff;
+
+/**
+ * Sprite scale and shade for a soldier's posture (ADR 0025, ADR 0027): men lying down
+ * (incapacitated or prone) are stretched out; standing, kneeling, and crouched to cover shrink a
+ * step at a time; ducked behind cover between shots is smallest and shaded. A soldier
+ * alternating between firing over his cover and ducking behind it bobs in and out of view.
+ */
+export function bodySpriteStyle(
+  body: Pick<UnitView, 'incapacitated' | 'prone' | 'kneeling' | 'crouched' | 'ducked'>,
+): BodySpriteStyle {
+  if (body.incapacitated) return { scaleX: 0.011, scaleY: 0.0065, tint: NO_TINT };
+  if (body.prone) return { scaleX: 0.011, scaleY: 0.007, tint: NO_TINT };
+  if (body.ducked) return { scaleX: DUCKED_SCALE, scaleY: DUCKED_SCALE, tint: DUCKED_TINT };
+  let scale = SPRITE_SCALE;
+  if (body.kneeling) scale *= LOWER_STEP;
+  if (body.crouched) scale *= LOWER_STEP;
+  return { scaleX: scale, scaleY: scale, tint: NO_TINT };
 }
 
 /** Shows or hides `view`'s sprite and label for fog, viewport and label policy. */

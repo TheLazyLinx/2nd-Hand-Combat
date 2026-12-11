@@ -99,7 +99,7 @@ pub(crate) fn conflict(
         OrderPayload::Hold { .. } => (EXPOSED_HOLD_BASE, None),
         _ => return None,
     };
-    let exposed = threat.is_some_and(|t| !in_cover_from(terrain, unit, t.position, t.def));
+    let exposed = threat.is_some_and(|t| !in_cover_from(terrain, unit, t.position, t.body));
     (exposed || refusal.is_some()).then_some(Conflict {
         base,
         exposed,
@@ -168,12 +168,12 @@ fn decision_threat(unit: &Unit, seen: Option<&Vec<Sighting>>) -> Option<ThreatIn
     seen.and_then(|s| s.first())
         .map(|s| ThreatInfo {
             position: s.position,
-            def: s.def,
+            body: s.body,
         })
         .or_else(|| {
             unit.perception.primary().map(|m| ThreatInfo {
                 position: m.position,
-                def: m.def,
+                body: m.body,
             })
         })
 }

@@ -260,3 +260,26 @@ test('on-map storytelling renders distinct unit roles, objective zones, squad li
     .poll(async () => field.evaluate((el) => Number(el.dataset.renderedFormationCues ?? 0)))
     .toBeGreaterThanOrEqual(1);
 });
+
+test('soldiers behind cover are drawn crouched to it and ducked below it (ADR 0027)', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await observeWorkers(page);
+  await openSkirmish(page);
+  await page.getByTestId('map-preset').selectOption('scenario:la-ferte-1914');
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await page.getByTestId('speed-4').click();
+  const field = page.getByTestId('battlefield');
+  const bodies = () =>
+    field.evaluate((el) => ({
+      crouched: Number(el.dataset.crouchedUnits ?? 0),
+      ducked: Number(el.dataset.duckedUnits ?? 0),
+    }));
+
+  // The machine-gun crews have nothing to fire at yet: they lie below their parapets.
+  await expect.poll(async () => (await bodies()).ducked, { timeout: 20_000 }).toBeGreaterThan(0);
+  // Keeping watch, an MG 08 gunner rises to his sights every few seconds, crouched to them.
+  await expect.poll(async () => (await bodies()).crouched, { timeout: 60_000 }).toBeGreaterThan(0);
+});

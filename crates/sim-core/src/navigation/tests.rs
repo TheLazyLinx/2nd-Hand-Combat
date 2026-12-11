@@ -24,7 +24,7 @@ mod routes {
         let goal = Point { x: 50.5, y: 5.5 };
         let threat = |x: f64| ThreatInfo {
             position: Point { x, y: 18.5 },
-            def,
+            body: crate::unit::Body::upright(def),
         };
         let mut route = Route::default();
         let start = Point { x: 5.5, y: 5.5 };
@@ -368,7 +368,7 @@ mod coarse_risk_tests {
         let enemy = Point { x: 7.5, y: 0.5 };
         let threats = [ThreatInfo {
             position: enemy,
-            def,
+            body: crate::unit::Body::upright(def),
         }];
         let exposure_along = |preference: RoutePreference, coarse_risk: bool| {
             let mut scratch = SearchScratch::new(cache.width, cache.height);

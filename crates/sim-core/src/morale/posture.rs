@@ -1,14 +1,21 @@
-//! Fire postures (ADR 0025): with doctrine `firePosture: auto`, a soldier who has stopped to
-//! fight takes the lowest posture (prone, then kneeling, then standing) from which he still sees
-//! and can shoot his primary known threat, and stands to move; a forced `standing`, `kneeling`, or
-//! `prone` doctrine holds that posture whenever he is stopped. Repositioning scores candidate
-//! cells in the posture he would take there.
+//! Fire postures (ADR 0025) fitted to cover (ADR 0027): with doctrine `firePosture: auto`, a
+//! soldier who has stopped to fight takes the lowest posture (prone, then kneeling, then
+//! standing) from which he still sees and can shoot his primary known threat, then crouches in
+//! it as far as that line stays open, so behind a wall he shows only what he needs to fire over
+//! it. He stands to move; a forced `standing`, `kneeling`, or `prone` doctrine holds that posture,
+//! uncrouched, whenever he is stopped. A gunner seated on an emplaced gun lays it through its
+//! sights whatever his doctrine. Repositioning scores candidate cells in the fitted body he would
+//! take there.
 //!
 //! Invariants:
 //! - Reads only the unit's own perception memory and static terrain; never an unseen enemy.
-//! - "Sees and can shoot" means the posture's eye and muzzle rays to the target are open
+//! - "Sees and can shoot" means the body's eye and muzzle rays to the target are open
 //!   (`map::exposed_t` geometry) and spotting through vegetation costs no more than standing, so
-//!   a lower posture is never chosen at the cost of seeing the threat less well.
+//!   a lower posture is never chosen at the cost of seeing the threat less well. A crouch must
+//!   also keep the muzzle on as much of the target's body as the uncrouched posture reaches
+//!   (`map::shot_aim_t`), so it never costs the shot.
+//! - A crouch never lowers the eye below the next lower posture's; the lowest posture is never
+//!   crouched.
 //! - Units without a prone spec only ever stand; a spec without kneeling chooses prone or
 //!   standing. Pinned soldiers go prone through the morale latch, not through this module.
 //! - Pure functions of unit state, terrain, and tick: no RNG.
@@ -19,7 +26,7 @@ use crate::{
     morale::posture_def,
     terrain::Terrain,
     types::{Behavior, FirePosture, Point, Stance},
-    unit::Unit,
+    unit::{Body, Unit},
 };
 
 /// Seconds between posture re-checks for a stopped soldier (staggered by unit ID).
@@ -27,9 +34,41 @@ const POSTURE_CHECK_SECONDS: f64 = 0.5;
 /// Inside this range (or the doctrine's charge distance, if larger) an `auto` soldier fights
 /// upright: he fires at once and stays ready for a rush instead of getting down first.
 pub(crate) const POSTURE_CLOSE_RANGE_M: f64 = 25.0;
+/// Halvings of the crouch search: under 1 cm on the 0.45 m between kneeling and standing eyes.
+const FIT_STEPS: u32 = 6;
+
+/// A posture and how far the soldier crouches in it (ADR 0027).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Fit {
+    pub stance: Stance,
+    pub crouch: f64,
+    /// Fitted over cover (a lower posture could not fire from here) or laying a gun: getting
+    /// lower would put cover between him and his threat, so he may duck between shots.
+    pub covered: bool,
+}
+
+impl Fit {
+    pub(crate) const fn upright(stance: Stance) -> Self {
+        Self {
+            stance,
+            crouch: 0.0,
+            covered: false,
+        }
+    }
+
+    /// The body this fit gives a soldier whose standing spec is `standing`.
+    pub(crate) fn body(&self, standing: &'static UnitSpec) -> Body {
+        Body {
+            spec: posture_def(standing, self.stance),
+            crouch: self.crouch,
+        }
+    }
+}
 
 /// Postures from lowest to highest that `standing` offers, with their body geometry.
-fn postures(standing: &'static UnitSpec) -> impl Iterator<Item = (Stance, &'static UnitSpec)> {
+pub(crate) fn postures(
+    standing: &'static UnitSpec,
+) -> impl Iterator<Item = (Stance, &'static UnitSpec)> {
     let prone = standing.prone;
     let low = prone.map(|p| (Stance::Prone, p.posture));
     let kneel = prone
@@ -41,49 +80,100 @@ fn postures(standing: &'static UnitSpec) -> impl Iterator<Item = (Stance, &'stat
 }
 
 /// The lowest posture at `at` with open eye and muzzle rays to a target at `target` that sees it
-/// no worse than standing does (vegetation spotting cost), or `None` when even standing has no
-/// open line. Detection range and concealment are left to perception.
-pub(crate) fn lowest_firing_posture(
+/// no worse than standing does (vegetation spotting cost), crouched as far as that still holds;
+/// `None` when even standing has no open line. Detection range and concealment are left to
+/// perception.
+pub(crate) fn fitted_firing_body(
     terrain: Terrain<'_>,
     at: Point,
     standing: &'static UnitSpec,
     target: Point,
-    target_def: &UnitSpec,
-) -> Option<(Stance, &'static UnitSpec)> {
+    target_body: Body,
+) -> Option<Fit> {
     let mut standing_cost = None;
-    postures(standing).find(|&(stance, def)| {
-        if !map::exposed_t(terrain, at, target, def, target_def, true) {
-            return false;
+    let mut cost_limit = || {
+        *standing_cost.get_or_insert_with(|| {
+            map::spotting_cost_t(terrain, at, target, Body::upright(standing), target_body)
+        }) + 1e-9
+    };
+    // Share of the target's body samples the muzzle reaches (`map::shot_aim_t`).
+    let share = |body: Body| {
+        map::shot_aim_t(terrain, at, target, body, target_body, true).map_or(0.0, |(_, s)| s)
+    };
+    let mut lower: Option<&'static UnitSpec> = None;
+    for (stance, def) in postures(standing) {
+        let upright = Body::upright(def);
+        let found = map::exposed_t(terrain, at, target, upright, target_body, true)
+            && (stance == Stance::Standing
+                || map::spotting_cost_t(terrain, at, target, upright, target_body) <= cost_limit());
+        if !found {
+            lower = Some(def);
+            continue;
         }
-        if stance == Stance::Standing {
-            return true;
+        // The lower posture could not fire from here: crouch toward it while the line holds.
+        let Some(lower) = lower else {
+            return Some(Fit::upright(stance));
+        };
+        let max = (def.eye_height - lower.eye_height).max(0.0);
+        let limit = cost_limit();
+        let full_share = share(upright) - 1e-9;
+        let sees = |body: Body| {
+            share(body) >= full_share
+                && map::spotting_cost_t(terrain, at, target, body, target_body) <= limit
+        };
+        let crouched = |crouch| Body { spec: def, crouch };
+        let fit = |crouch| Fit {
+            stance,
+            crouch,
+            covered: true,
+        };
+        if max <= 0.0 || sees(crouched(max)) {
+            return Some(fit(max));
         }
-        let standing_cost = *standing_cost
-            .get_or_insert_with(|| map::spotting_cost_t(terrain, at, target, standing, target_def));
-        map::spotting_cost_t(terrain, at, target, def, target_def) <= standing_cost + 1e-9
-    })
+        let (mut lo, mut hi) = (0.0, max);
+        for _ in 0..FIT_STEPS {
+            let mid = 0.5 * (lo + hi);
+            if sees(crouched(mid)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        return Some(fit(lo));
+    }
+    None
 }
 
-/// The posture `standing` would fire from at `at` under doctrine `policy`, with its body, or
-/// `None` when that posture has no open line to `target`. `Auto` is `lowest_firing_posture`.
-pub(crate) fn firing_posture_at(
+/// The body `standing` would fire from at `at` under doctrine `policy`, or `None` when it has no
+/// open line to `target`. `Auto` is `fitted_firing_body`; a forced posture is never crouched.
+pub(crate) fn firing_body_at(
     terrain: Terrain<'_>,
     policy: FirePosture,
     at: Point,
     standing: &'static UnitSpec,
     target: Point,
-    target_def: &UnitSpec,
-) -> Option<(Stance, &'static UnitSpec)> {
+    target_body: Body,
+) -> Option<Fit> {
     let forced = match policy {
-        FirePosture::Auto => {
-            return lowest_firing_posture(terrain, at, standing, target, target_def)
-        }
+        FirePosture::Auto => return fitted_firing_body(terrain, at, standing, target, target_body),
         FirePosture::Standing => Stance::Standing,
         FirePosture::Kneeling => Stance::Kneeling,
         FirePosture::Prone => Stance::Prone,
     };
-    let body = posture_def(standing, forced);
-    map::exposed_t(terrain, at, target, body, target_def, true).then_some((forced, body))
+    let fit = Fit::upright(forced);
+    map::exposed_t(terrain, at, target, fit.body(standing), target_body, true).then_some(fit)
+}
+
+/// The gun-laying body of a gunner whose gun's sights stand `sight` metres above the ground: the
+/// lowest posture whose eye reaches the sight line, crouched down to it (ADR 0027 Phase 2).
+pub(crate) fn gun_laying_fit(standing: &'static UnitSpec, sight: f64) -> Fit {
+    postures(standing)
+        .find(|(_, def)| def.eye_height >= sight)
+        .map_or(Fit::upright(Stance::Standing), |(stance, def)| Fit {
+            stance,
+            crouch: def.eye_height - sight,
+            covered: true,
+        })
 }
 
 /// True while `u` has stopped with a fight to take up: not moving, not running, charging, or in
@@ -103,45 +193,54 @@ fn stopped_to_fight(u: &Unit, moved: bool) -> bool {
             .is_none_or(|g| g.distance(u.nav.position) <= TUNING.advance_arrive_distance)
 }
 
-/// The fire posture `u` should hold this tick, given the posture it is in or moving to
-/// (`current`). Under `auto`, stands a soldier who moves, knows no threat, or has one within
-/// `POSTURE_CLOSE_RANGE_M` or his charge distance; otherwise re-checks the lowest firing posture
-/// every `POSTURE_CHECK_SECONDS` and keeps `current` in between.
-pub(crate) fn fire_stance(
+/// The fitted fire posture `u` should hold this tick, given the one it is in or moving to
+/// (`current`). A gunner at his gun lays it (`gun_laying_fit`) every tick. Under `auto`, stands
+/// a soldier who moves, knows no threat, or has one within `POSTURE_CLOSE_RANGE_M` or his charge
+/// distance; otherwise re-fits his posture every `POSTURE_CHECK_SECONDS` and keeps `current` in
+/// between.
+pub(crate) fn fire_fit(
     u: &Unit,
     terrain: Terrain<'_>,
     tick: u32,
     moved: bool,
-    current: Stance,
-) -> Stance {
-    if u.standing_def.prone.is_none() || !stopped_to_fight(u, moved) {
-        return Stance::Standing;
+    current: Fit,
+) -> Fit {
+    const STAND: Fit = Fit::upright(Stance::Standing);
+    if u.standing_def.prone.is_none() {
+        return STAND;
+    }
+    // Within the seat radius a gunner shuffles onto the gun at its sight line, not upright.
+    if let Some(sight) = u.combat.gun_sight {
+        return gun_laying_fit(u.standing_def, sight);
+    }
+    if !stopped_to_fight(u, moved) {
+        return STAND;
     }
     match u.doctrine.fire_posture {
         FirePosture::Auto => {}
-        FirePosture::Standing => return Stance::Standing,
-        FirePosture::Kneeling => return Stance::Kneeling,
-        FirePosture::Prone => return Stance::Prone,
+        FirePosture::Standing => return STAND,
+        FirePosture::Kneeling => return Fit::upright(Stance::Kneeling),
+        FirePosture::Prone => return Fit::upright(Stance::Prone),
     }
     let Some(threat) = u.perception.primary() else {
-        return Stance::Standing;
+        return STAND;
     };
     let close = POSTURE_CLOSE_RANGE_M.max(u.doctrine.charge_distance);
     if threat.position.distance(u.nav.position) <= close {
-        return Stance::Standing;
+        return STAND;
     }
     let period = (POSTURE_CHECK_SECONDS / STEP).round().max(1.0) as u32;
     if !tick.wrapping_add(u.placement.id).is_multiple_of(period) {
         return current;
     }
-    lowest_firing_posture(
+    fitted_firing_body(
         terrain,
         u.nav.position,
         u.standing_def,
         threat.position,
-        threat.def,
+        threat.body,
     )
-    .map_or(Stance::Standing, |(stance, _)| stance)
+    .unwrap_or(STAND)
 }
 
 /// Starts a soldier whose doctrine forces `kneeling` or `prone` in that posture: he took up his

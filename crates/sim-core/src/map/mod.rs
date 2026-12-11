@@ -8,11 +8,7 @@
 //! Invariant: all `*_t` queries backed by `TerrainCache` match the reference oracles in `oracles.rs`
 //! (solid obstacles block at `>=`, ground blocks at `>`, corner grazing blocks both directions).
 
-use crate::{
-    definitions::{surface_definition, UnitSpec},
-    terrain::Terrain,
-    types::*,
-};
+use crate::{definitions::surface_definition, terrain::Terrain, types::*, unit::Body};
 
 mod exposure;
 mod geometry;
