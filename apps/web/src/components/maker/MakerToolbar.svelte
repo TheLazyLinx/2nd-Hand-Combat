@@ -1,7 +1,11 @@
 <script lang="ts">
-  /** MapMaker tool palette, brush/coordinate controls, terrain inspector, and legend. */
+  /**
+   * MapMaker tool palette (terrain, placement incl. squad templates, select), the active tool's
+   * settings, coordinate entry, terrain inspector, and legend. Laid out for the left dock.
+   */
   import { isBrushTool, type EditorTool } from '../../lib/editor';
-  import type { Catalog, Scenario, Surface, TerrainCellInfo } from '../../lib/types';
+  import { formationLabel } from '../../lib/squads';
+  import type { Catalog, Formation, Scenario, Surface, TerrainCellInfo } from '../../lib/types';
 
   const TOOLS: readonly EditorTool[] = [
     'surface',
@@ -13,6 +17,7 @@
     'select',
     'patrol',
     'soldier',
+    'squad',
     'objective',
     'emplaced',
   ];
@@ -31,6 +36,9 @@
     objectiveShape: 'circle' | 'rect';
     objectiveRadius: number;
     emplacedDefinitionId: string;
+    squadTemplateId: string;
+    /** Drill formation for the squad tool; `null` is open order. */
+    squadFormation: Formation | null;
     x: number;
     y: number;
     terrainOverlay: boolean;
@@ -55,6 +63,8 @@
     objectiveShape = $bindable(),
     objectiveRadius = $bindable(),
     emplacedDefinitionId = $bindable(),
+    squadTemplateId = $bindable(),
+    squadFormation = $bindable(),
     x = $bindable(),
     y = $bindable(),
     terrainOverlay = $bindable(),
@@ -64,6 +74,12 @@
     onChangeTool,
     onCoordinateAction,
   }: Props = $props();
+
+  const squadFormations = $derived(
+    catalog.squadTemplates
+      .find((t) => t.id === squadTemplateId)
+      ?.formations.map((l) => l.formation) ?? [],
+  );
 </script>
 
 <div class="tools" aria-label="Editor tools">
@@ -106,7 +122,7 @@
         </option>
       </select>
     </label>{/if}
-  {#if tool === 'soldier' || tool === 'emplaced'}<label>
+  {#if tool === 'soldier' || tool === 'squad' || tool === 'emplaced'}<label>
       Faction <select aria-label="Faction" bind:value={faction}>
         {#each scenario.factions as side (side.id)}<option value={side.id}>
             {side.name}
@@ -120,6 +136,31 @@
           </option>{/each}
       </select>
     </label>{/if}
+  {#if tool === 'squad'}<label>
+      Squad <select
+        aria-label="Squad template"
+        data-testid="squad-tool-template"
+        bind:value={squadTemplateId}
+      >
+        {#each catalog.squadTemplates as def (def.id)}<option value={def.id}>
+            {def.name}
+          </option>{/each}
+      </select>
+    </label>{#if squadFormations.length > 0}<label>
+        Formation <select
+          aria-label="Squad formation"
+          data-testid="squad-tool-formation"
+          value={squadFormation ?? ''}
+          onchange={(e) => (squadFormation = (e.currentTarget.value || null) as Formation | null)}
+        >
+          {#each [null, ...squadFormations] as f (f ?? 'open')}<option value={f ?? ''}>
+              {formationLabel(f)}
+            </option>{/each}
+        </select>
+      </label>{/if}{/if}
+  {#if tool === 'select'}<p class="tool-help">
+      Shift/Ctrl-click soldiers or drag a box to select several; drag them to move together.
+    </p>{/if}
   {#if tool === 'emplaced'}<label>
       Heavy MG <select
         aria-label="Heavy MG type"
@@ -166,7 +207,7 @@
 <div class="controls">
   <label>
     <input type="checkbox" bind:checked={terrainOverlay} /> Elevation overlay
-  </label><span>Wheel to zoom; middle or right drag to pan.</span>
+  </label><span class="tool-help">Wheel to zoom; middle or right drag to pan.</span>
 </div>
 <div class="controls" aria-label="Terrain inspector">
   <label>

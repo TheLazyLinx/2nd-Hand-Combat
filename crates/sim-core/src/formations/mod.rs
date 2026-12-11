@@ -24,7 +24,7 @@ mod tests;
 #[cfg(test)]
 mod volley_tests;
 
-pub(crate) use slots::project_clear;
+pub(crate) use slots::{local_offset, project_clear};
 pub(crate) use volley::{
     FirePermission, LOW_INIT_COOLDOWN_MULTIPLIER, LOW_INIT_SELF_DEFENSE_RANGE_M,
 };

@@ -1,11 +1,16 @@
-/** Faction presentation helpers, unit definition lookup, and Rust-resolved analysis accessors. */
+/**
+ * Faction presentation helpers, unit definition lookup, the nations of the catalog and of a
+ * faction (deploy palette filter), and Rust-resolved analysis accessors.
+ */
 
 import type {
   Behavior,
   Catalog,
   FactionDefinition,
   InventorySnapshot,
+  Scenario,
   ScenarioAnalysis,
+  TerrainCellInfo,
   UnitDefinition,
   UnitPlacement,
 } from './types';
@@ -126,4 +131,46 @@ export function engagementMax(
     .map((u) => analysis.unitInventories.find((entry) => entry.unitId === u.id)?.heldWeaponRange)
     .filter((r): r is number => r !== null && r !== undefined);
   return ranges.length ? Math.min(rule.max, Math.max(rule.min, ...ranges)) : rule.max;
+}
+
+/** Rust's terrain analysis of cell (`x`, `y`), or null when the cell is off the map or not whole. */
+export function analysisCell(
+  scenario: Scenario | null,
+  analysis: ScenarioAnalysis | null,
+  x: number,
+  y: number,
+): TerrainCellInfo | null {
+  if (!scenario || !analysis || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+  const { width, height } = scenario.map;
+  if (x < 0 || y < 0 || x >= width || y >= height) return null;
+  return analysis.cells[y * width + x] ?? null;
+}
+
+/** The nations the catalog's units, squads and guns belong to, sorted. */
+export function catalogNations(catalog: Catalog): string[] {
+  const all = [...catalog.units, ...catalog.squadTemplates, ...catalog.emplacedWeapons];
+  return [...new Set(all.flatMap((d) => (d.nation ? [d.nation] : [])))].sort();
+}
+
+/**
+ * The nation `faction` fields: that of most of its soldiers, or, with none yet, the nation at its
+ * position among the factions (the first faction the first nation, and so on); `null` when the
+ * catalog has none.
+ */
+export function factionNation(
+  scenario: Scenario,
+  catalog: Catalog,
+  faction: number,
+): string | null {
+  const nations = catalogNations(catalog);
+  const counts = new Map<string, number>();
+  for (const u of scenario.units) {
+    if (u.faction !== faction) continue;
+    const nation = catalog.units.find((d) => d.id === u.definitionId)?.nation;
+    if (nation) counts.set(nation, (counts.get(nation) ?? 0) + 1);
+  }
+  const most = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  if (most) return most[0];
+  const index = scenario.factions.findIndex((f) => f.id === faction);
+  return nations.length > 0 ? nations[Math.max(0, index) % nations.length] : null;
 }

@@ -1,8 +1,12 @@
 <script lang="ts">
-  /** Skirmish map controls, viewer selector, time-limit controls, terrain inspector/legend, and coordinate deploy. */
+  /**
+   * Skirmish mission strip above the map: camera, map / scenario picker (with Open in Map Maker;
+   * the description shows as its tooltip and in the left dock), time limit, fog-of-war viewer and
+   * the terrain overlay toggle. Presentation only.
+   */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import type { SavedScenario } from '../../lib/scenario-library';
-  import type { Catalog, Scenario, TerrainCellInfo, Viewer } from '../../lib/types';
+  import type { Catalog, Scenario, Viewer } from '../../lib/types';
 
   interface Props {
     catalog: Catalog;
@@ -14,12 +18,6 @@
     busy: boolean;
     viewer: Viewer;
     terrainOverlay: boolean;
-    inspectX: number;
-    inspectY: number;
-    inspected: TerrainCellInfo | null;
-    placementActive: boolean;
-    deployX: number;
-    deployY: number;
     onFit: () => void;
     onZoom: (factor: number) => void;
     onChangeMap: (id: string) => void;
@@ -27,9 +25,6 @@
     onTimeLimitInput: (input: HTMLInputElement) => void;
     onToggleNoTimeLimit: (unlimited: boolean) => void;
     onOverlayChange: (enabled: boolean) => void;
-    onInspectChange: (x: number, y: number) => void;
-    onDeployChange: (x: number, y: number) => void;
-    onPlaceAt: (x: number, y: number) => void;
     /** Opens an unsaved Map Maker copy of the selected built-in scenario (absent: hidden). */
     onOpenInMaker?: () => void;
   }
@@ -44,12 +39,6 @@
     busy,
     viewer,
     terrainOverlay,
-    inspectX,
-    inspectY,
-    inspected,
-    placementActive,
-    deployX,
-    deployY,
     onFit,
     onZoom,
     onChangeMap,
@@ -57,9 +46,6 @@
     onTimeLimitInput,
     onToggleNoTimeLimit,
     onOverlayChange,
-    onInspectChange,
-    onDeployChange,
-    onPlaceAt,
     onOpenInMaker,
   }: Props = $props();
 
@@ -84,13 +70,23 @@
   }
 </script>
 
-<div class="terrain-controls">
-  <button onclick={onFit}>Fit map</button><button onclick={() => onZoom(1.25)}>
-    Zoom in
-  </button><button onclick={() => onZoom(0.8)}> Zoom out </button>
+<div class="terrain-controls mission-strip">
+  <span class="camera-buttons">
+    <button aria-label="Fit map" title="Fit map" onclick={onFit}>&#x2922;</button><button
+      aria-label="Zoom in"
+      title="Zoom in"
+      onclick={() => onZoom(1.25)}
+    >
+      +
+    </button><button aria-label="Zoom out" title="Zoom out" onclick={() => onZoom(0.8)}>
+      &minus;
+    </button>
+  </span>
   <label>
     Map <select
+      class="map-picker"
       data-testid="map-preset"
+      title={description}
       value={mapId}
       disabled={phase !== 'setup' || busy}
       onchange={(e) => onChangeMap(e.currentTarget.value)}
@@ -119,9 +115,8 @@
     >
       Open in Map Maker
     </button>{/if}
-  <span>{description}</span><small> Selecting a map or scenario replaces the current setup. </small>
   <label>
-    Time limit (min) <input
+    Time (min) <input
       data-testid="time-limit-minutes"
       type="number"
       min="0.05"
@@ -138,7 +133,7 @@
       disabled={phase !== 'setup' || busy}
       checked={scenario.timeLimit === null}
       onchange={(e) => onToggleNoTimeLimit(e.currentTarget.checked)}
-    /> No time limit
+    /> No limit
   </label>
   <label>
     Viewer <select
@@ -172,67 +167,6 @@
       type="checkbox"
       checked={terrainOverlay}
       onchange={(e) => onOverlayChange(e.currentTarget.checked)}
-    /> Terrain grid and elevation shading
+    /> Terrain grid
   </label>
 </div>
-<div class="terrain-inspector" aria-label="Terrain inspector">
-  <strong>Inspect terrain</strong><label>
-    Column <input
-      aria-label="Inspect column"
-      type="number"
-      min="0"
-      max={scenario.map.width - 1}
-      value={inspectX}
-      oninput={(e) => onInspectChange(Number(e.currentTarget.value), inspectY)}
-    />
-  </label><label>
-    Row <input
-      aria-label="Inspect row"
-      type="number"
-      min="0"
-      max={scenario.map.height - 1}
-      value={inspectY}
-      oninput={(e) => onInspectChange(inspectX, Number(e.currentTarget.value))}
-    />
-  </label>
-  {#if inspected}<span data-testid="terrain-readout">
-      {catalog.surfaces.find((surface) => surface.id === inspected.surface)?.name}: elevation
-      {inspected.elevation.toFixed(1)} m | movement x{inspected.movementMultiplier.toFixed(2)} |
-      {inspected.traversable ? 'traversable' : 'blocked'}
-    </span>{:else}<span>Choose a valid cell.</span>{/if}
-</div>
-<div class="terrain-legend" aria-label="Terrain legend">
-  {#each catalog.surfaces as surface (surface.id)}<span>
-      <i style={`background:#${surface.color.toString(16).padStart(6, '0')}`}></i>{surface.name}
-    </span>{/each}
-</div>
-{#if placementActive}<div class="coordinate-entry">
-    <span>Or enter a grid position:</span><label>
-      Column <input
-        type="number"
-        min="0"
-        max={scenario.map.width - 1}
-        value={deployX}
-        oninput={(e) => onDeployChange(Number(e.currentTarget.value), deployY)}
-      />
-    </label><label>
-      Row <input
-        type="number"
-        min="0"
-        max={scenario.map.height - 1}
-        value={deployY}
-        oninput={(e) => onDeployChange(deployX, Number(e.currentTarget.value))}
-      />
-    </label><button
-      disabled={busy ||
-        !Number.isInteger(deployX) ||
-        !Number.isInteger(deployY) ||
-        deployX < 0 ||
-        deployY < 0 ||
-        deployX >= scenario.map.width ||
-        deployY >= scenario.map.height}
-      onclick={() => onPlaceAt(deployX + 0.5, deployY + 0.5)}
-    >
-      Place soldier
-    </button>
-  </div>{/if}

@@ -28,6 +28,9 @@ pub struct UnitDefinition {
     pub default_loadout: Vec<LoadoutEntry>,
     #[serde(default)]
     pub default_proficiencies: Vec<WeaponProficiency>,
+    // The nation the soldier serves (palette filter); none for generic definitions.
+    #[serde(default)]
+    pub nation: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

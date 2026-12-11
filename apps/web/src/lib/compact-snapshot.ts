@@ -154,10 +154,12 @@ export class CompactSnapshotView {
     return bestId;
   }
 
-  unitSummary(id: number): { hp: number | null; behavior: Behavior } | null {
+  unitSummary(
+    id: number,
+  ): { hp: number | null; behavior: Behavior; morale: MoraleStateKind | null } | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
-    return { hp: this.hp(index), behavior: this.behavior(index) };
+    return { hp: this.hp(index), behavior: this.behavior(index), morale: this.moraleState(index) };
   }
 
   /**

@@ -1,7 +1,7 @@
 /**
  * Pure Skirmish setup helpers: the empty scenario for a built-in map, soldier placement on a
- * cell centre, per-soldier patches and doctrine edits, soldier removal (clearing group leader
- * links), the scenario a Skirmish battle runs, time-limit parsing, and the battle clock label.
+ * cell centre, per-soldier patches and doctrine edits, clearing the deployment, the scenario a
+ * Skirmish battle runs, time-limit parsing, and the battle clock label.
  * Each returns a new scenario; Rust validates placements and starting setups before they are
  * kept or started.
  */
@@ -31,6 +31,11 @@ export function emptySkirmishScenario(catalog: Catalog, map: ArenaMap): Scenario
   };
 }
 
+/** Centre of the map cell holding `p`, where a single soldier or gun is set down. */
+export function cellCentre(p: Point): Point {
+  return { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 };
+}
+
 /** `scenario` plus a new soldier at the centre of the cell holding `point`, and its id. */
 export function withPlacedUnit(
   scenario: Scenario,
@@ -46,7 +51,7 @@ export function withPlacedUnit(
     id,
     faction,
     definitionId,
-    position: { x: Math.floor(point.x) + 0.5, y: Math.floor(point.y) + 0.5 },
+    position: cellCentre(point),
     doctrine: {},
   });
   return { scenario: candidate, id };
@@ -78,20 +83,6 @@ export function unitDoctrineAfter(
   return next;
 }
 
-/** `scenario` without soldier `id`; groups it led lose their designated leader. */
-export function withoutUnit(scenario: Scenario, id: number): Scenario {
-  return {
-    ...scenario,
-    groups: scenario.groups.map((g) => {
-      if (g.leader !== id) return g;
-      const next = { ...g };
-      delete next.leader;
-      return next;
-    }),
-    units: scenario.units.filter((unit) => unit.id !== id),
-  };
-}
-
 /**
  * The scenario a Skirmish battle runs for `setup`: a Vanilla run without its Officer Mode block.
  * Skirmish has no order screen and offers every viewer, while an Officer Mode battle locks the
@@ -118,4 +109,15 @@ export function formatClock(seconds: number): string {
   const mins = Math.floor(whole / 60);
   const secs = whole % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * `scenario` with no soldiers, squads or guns: the deployment cleared. The map, factions,
+ * objectives, named loadouts and time limit stay; an Officer Mode block, which names a
+ * commander, goes with the soldiers.
+ */
+export function withForcesCleared(scenario: Scenario): Scenario {
+  const next: Scenario = { ...scenario, units: [], groups: [], emplacedWeapons: [] };
+  delete next.officerMode;
+  return next;
 }

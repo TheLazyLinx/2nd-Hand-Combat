@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
 import type {
   InventorySnapshot,
+  Scenario,
   Snapshot,
   UnitContactsUpdate,
   UnitSnapshot,
@@ -108,21 +109,41 @@ export async function openSkirmish(page: Page) {
   await expect(page.getByTestId('battlefield').locator('canvas')).toBeVisible();
 }
 
-export async function clickMap(page: Page, x: number, y: number) {
-  const canvas = page.getByTestId('battlefield').locator('canvas');
+/** Position of map point (`x`, `y`) on the fitted battlefield canvas, relative to the canvas and
+ * to the page. The map's size is read from the battlefield's data attributes unless `size` is
+ * given (Map Maker's canvas, `.maker canvas`, has none). */
+export async function mapPosition(
+  page: Page,
+  x: number,
+  y: number,
+  canvas = page.getByTestId('battlefield').locator('canvas'),
+  size?: { width: number; height: number },
+) {
   const box = await canvas.boundingBox();
   if (!box) throw new Error('Battlefield canvas has no visible bounds.');
-  const dimensions = await page.getByTestId('battlefield').evaluate((element) => ({
-    width: Number(element.dataset.mapWidth),
-    height: Number(element.dataset.mapHeight),
-  }));
+  const dimensions =
+    size ??
+    (await page.getByTestId('battlefield').evaluate((element) => ({
+      width: Number(element.dataset.mapWidth),
+      height: Number(element.dataset.mapHeight),
+    })));
   const scale = Math.min(box.width / dimensions.width, box.height / dimensions.height);
-  await canvas.click({
-    position: {
-      x: (box.width - dimensions.width * scale) / 2 + scale * x,
-      y: (box.height - dimensions.height * scale) / 2 + scale * y,
-    },
-  });
+  const position = {
+    x: (box.width - dimensions.width * scale) / 2 + scale * x,
+    y: (box.height - dimensions.height * scale) / 2 + scale * y,
+  };
+  return { position, page: { x: box.x + position.x, y: box.y + position.y } };
+}
+
+export async function clickMap(
+  page: Page,
+  x: number,
+  y: number,
+  modifiers: ('Shift' | 'Control')[] = [],
+) {
+  const canvas = page.getByTestId('battlefield').locator('canvas');
+  const { position } = await mapPosition(page, x, y, canvas);
+  await canvas.click({ position, modifiers });
 }
 
 export async function place(page: Page, faction: number, x: number, y: number) {
@@ -214,4 +235,30 @@ export async function expectNoFramesWhilePaused(page: Page, frames = 20) {
     frames,
   );
   expect(await receivedFrames(page)).toBe(before);
+}
+
+/** The scenario most recently sent to the Worker for analysis: the screen's current setup. */
+export function analyzed(page: Page): Promise<Scenario | null> {
+  return page.evaluate(() => {
+    const sent = window.observedWorkers.at(-1)?.sent ?? [];
+    const last = sent.findLast((message) => message.type === 'analyze');
+    return last?.type === 'analyze' ? last.scenario : null;
+  });
+}
+
+/** Units of `scenario`'s first squad named `name`, with the squad. */
+export function squadNamed(scenario: Scenario | null, name: string) {
+  const group = scenario?.groups.find((g) => g.name === name);
+  if (!scenario || !group) return null;
+  return { group, units: scenario.units.filter((u) => u.group === group.id) };
+}
+
+/** Presses at map point `from`, drags to `to` in steps, and releases. */
+export async function dragOnMap(page: Page, from: [number, number], to: [number, number]) {
+  const start = (await mapPosition(page, ...from)).page;
+  const end = (await mapPosition(page, ...to)).page;
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 8 });
+  await page.mouse.up();
 }

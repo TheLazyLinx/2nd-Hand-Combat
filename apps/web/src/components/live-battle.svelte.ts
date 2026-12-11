@@ -8,7 +8,7 @@
  * analysis (`analysisRevision`) are ignored, so a fast screen change never applies stale data.
  */
 import { tick } from 'svelte';
-import { Battlefield } from '../lib/battlefield';
+import { Battlefield, type PointerModifiers } from '../lib/battlefield';
 import { BattleClient, BattleRestartedError } from '../lib/client';
 import type { CompactSnapshotView } from '../lib/compact-snapshot';
 import { compactFrameFromMessage } from '../lib/live-frame';
@@ -19,6 +19,7 @@ import type {
   InventorySnapshot,
   OrderInput,
   PlaybackSpeed,
+  Point,
   Scenario,
   ScenarioAnalysis,
   UnitContactsUpdate,
@@ -31,9 +32,13 @@ export type BattlePhase = 'loading' | 'setup' | 'running' | 'paused' | 'finished
 export interface LiveBattleOptions {
   /** The catalog arrived: build the initial setup scenario. */
   onReady: (catalog: Catalog) => void;
-  onMapClick: (x: number, y: number) => void;
+  onMapClick: (x: number, y: number, modifiers: PointerModifiers) => void;
   /** Map hover in cell coordinates, when the screen shows terrain under the cursor. */
   onHover?: (x: number, y: number) => void;
+  /** The pointer's map position (`null` off the map), e.g. for a placement ghost. */
+  onPointer?: (point: Point | null) => void;
+  /** A right click that did not pan the camera. */
+  onSecondaryClick?: (point: Point) => void;
   /** A new live frame arrived (e.g. to drop a selection that left the frame). */
   onFrame?: (frame: CompactSnapshotView) => void;
   /** Keep the battle paused while the browser tab is hidden. */
@@ -93,11 +98,12 @@ export class LiveBattle {
     const element = host();
     if (current !== this.generationId || !element) return;
     try {
-      const field = new Battlefield(
-        element,
-        (x, y) => this.options.onMapClick(x, y),
-        (x, y) => this.options.onHover?.(x, y),
-      );
+      const field = new Battlefield(element, {
+        onClick: (x, y, modifiers) => this.options.onMapClick(x, y, modifiers),
+        onHover: (x, y) => this.options.onHover?.(x, y),
+        onPointer: (point) => this.options.onPointer?.(point),
+        onSecondaryClick: (point) => this.options.onSecondaryClick?.(point),
+      });
       await field.init();
       if (current !== this.generationId) {
         field.destroy();

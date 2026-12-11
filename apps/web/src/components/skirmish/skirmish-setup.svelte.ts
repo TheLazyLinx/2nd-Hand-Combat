@@ -1,9 +1,12 @@
 /**
  * Skirmish setup controller (Svelte 5 runes): the setup scenario and its source (built-in map,
- * built-in scenario, saved record or Map Maker document), soldier selection and placement,
- * per-soldier edits, time limit, fog-of-war viewer, and terrain inspection coordinates. Starts
- * and resets battles through the shared `LiveBattle`; scenario edits use the pure
- * `lib/skirmish-setup.ts` helpers, and Rust validates placements, saved records and starts.
+ * built-in scenario, saved record or Map Maker document), the soldier selection (one or many) or
+ * the selected heavy MG, validated scenario changes (`apply`), per-soldier and squad edits,
+ * undo/redo of every kept change (`setup-history.svelte.ts`), clearing the deployment, time
+ * limit, fog-of-war viewer, and terrain inspection coordinates. Starts and resets battles through
+ * the shared `LiveBattle`; deployment gestures live in `skirmish-deploy.svelte.ts`, scenario
+ * edits in the pure `lib/skirmish-setup.ts` / `lib/squads.ts` helpers, and Rust validates
+ * placements, saved records and starts.
  * Invariant: async results apply only within the battle session (`LiveBattle.generation`) that
  * requested them, and setup edits are refused while a request is in flight (`busy`).
  */
@@ -12,29 +15,22 @@ import {
   emptySkirmishScenario,
   skirmishRun,
   timeLimitSeconds,
-  withoutUnit,
-  withPlacedUnit,
+  withForcesCleared,
   withUnitPatch,
 } from '../../lib/skirmish-setup';
 import type { Catalog, Scenario, ScenarioDocument, UnitPlacement, Viewer } from '../../lib/types';
+import { idSet, PICK_RADIUS_M } from '../../lib/unit-selection';
 import type { LiveBattle } from '../live-battle.svelte';
-
-/** Click radius (metres) for selecting a soldier on the map. */
-const PICK_RADIUS_M = 0.65;
+import { SetupHistory, type SetupEntry } from './setup-history.svelte';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-export interface Placement {
-  faction: number;
-  definitionId: string;
-}
 
 export class SkirmishSetup {
   scenario = $state.raw<Scenario | null>(null);
   description = $state('');
-  selected = $state<number | null>(null);
-  /** The soldier type waiting for a map click, if any. */
-  placement = $state.raw<Placement | null>(null);
+  /** The selected heavy MG, when no soldier is selected. */
+  selectedGun = $state<number | null>(null);
+  #selection = $state.raw<number[]>([]);
   /** `editor`, a map id, `scenario:<id>` or `saved:<id>`. */
   mapId = $state('');
   viewer = $state.raw<Viewer>({ kind: 'allSeeing' });
@@ -42,9 +38,14 @@ export class SkirmishSetup {
   inspectY = $state(0);
 
   readonly selectedUnit = $derived(
-    this.scenario?.units.find((unit) => unit.id === this.selected) ?? null,
+    this.selection.length === 1
+      ? (this.scenario?.units.find((unit) => unit.id === this.selection[0]) ?? null)
+      : null,
   );
+  /** The selection as a set, for the renderer. */
+  readonly selectedSet = $derived(idSet(this.selection));
 
+  readonly history = new SetupHistory();
   private startingMapId = '';
   /** The setup as it stood when the battle started, Officer Mode defaults included. */
   private startingSetup: Scenario | null = null;
@@ -52,7 +53,32 @@ export class SkirmishSetup {
 
   constructor(private readonly battle: LiveBattle) {}
 
-  private get editable() {
+  /** Selected soldiers, in the order they were chosen; selecting any clears the gun selection. */
+  get selection(): number[] {
+    return this.#selection;
+  }
+
+  set selection(ids: number[]) {
+    this.#selection = ids;
+    if (ids.length > 0) this.selectedGun = null;
+  }
+
+  /** Selects gun `id` (or nothing) in place of any soldiers. */
+  selectGun(id: number | null) {
+    this.#selection = [];
+    this.selectedGun = id;
+  }
+
+  /** The one selected soldier, or `null` when none or several are selected. */
+  get selected(): number | null {
+    return this.selection.length === 1 ? this.selection[0] : null;
+  }
+
+  set selected(id: number | null) {
+    this.selection = id === null ? [] : [id];
+  }
+
+  get editable() {
     return !!this.scenario && this.battle.phase === 'setup' && !this.battle.busy;
   }
 
@@ -65,74 +91,97 @@ export class SkirmishSetup {
       : emptySkirmishScenario(catalog, catalog.maps[0].map);
     this.scenario = next;
     this.lastNumericTimeLimit = next.timeLimit ?? catalog.defaultTimeLimit;
-    this.selected = null;
-    this.placement = null;
+    this.selection = [];
+    this.history.clear();
   }
 
   clear() {
     this.scenario = null;
-    this.selected = null;
-    this.placement = null;
+    this.history.clear();
+    this.selection = [];
     this.viewer = { kind: 'allSeeing' };
   }
 
   select(id: number | null) {
     this.selected = id;
-    this.placement = null;
   }
 
-  async mapClick(x: number, y: number) {
-    const scenario = this.scenario;
-    if (!scenario || !this.battle.catalog || this.battle.busy) return;
-    if (this.battle.phase !== 'setup') {
-      this.selected = nearestLiveUnit(this.battle.snapshot, x, y, PICK_RADIUS_M);
-    } else if (this.placement !== null) {
-      await this.place(scenario, this.placement, x, y);
-    } else {
-      const nearest = scenario.units.find(
-        (unit) => Math.hypot(unit.position.x - x, unit.position.y - y) < PICK_RADIUS_M,
-      );
-      this.selected = nearest?.id ?? null;
-    }
+  /** A click on the live battle map inspects the nearest visible soldier. */
+  liveClick(x: number, y: number) {
+    if (!this.scenario || this.battle.phase === 'setup' || this.battle.busy) return;
+    this.selected = nearestLiveUnit(this.battle.snapshot, x, y, PICK_RADIUS_M);
   }
 
-  /** Adds a soldier at the clicked cell if Rust accepts the resulting setup. */
-  private async place(
-    current: Scenario,
-    { faction, definitionId }: Placement,
-    x: number,
-    y: number,
-  ) {
+  /**
+   * Keeps `candidate` (and selects `selection`) if Rust accepts it as a setup; otherwise shows
+   * Rust's reasons and keeps the current setup. Resolves to whether it was kept.
+   */
+  async apply(candidate: Scenario, selection: number[]): Promise<boolean> {
     const battle = this.battle;
     const client = battle.client;
-    if (!client) return;
-    const { scenario: candidate, id } = withPlacedUnit(current, faction, definitionId, { x, y });
+    if (!client || !this.editable) return false;
     const token = battle.generation;
     battle.busy = true;
     battle.error = '';
     try {
       const validation = await client.validate(candidate, false);
-      if (token !== battle.generation) return;
+      if (token !== battle.generation) return false;
       if (validation.valid) {
+        this.remember();
         this.scenario = candidate;
-        this.selected = id;
-        this.placement = null;
-      } else battle.error = validation.issues.map((issue) => issue.message).join(' ');
+        this.selection = selection;
+        return true;
+      }
+      battle.error = validation.issues.map((issue) => issue.message).join(' ');
     } catch (e) {
       if (token === battle.generation) battle.error = message(e);
     } finally {
       if (token === battle.generation) battle.busy = false;
     }
+    return false;
+  }
+
+  /**
+   * Replaces the setup with `next` for edits Rust checks at analysis (doctrine, names); quick
+   * successive edits of the same selection undo as one step.
+   */
+  edit(next: Scenario) {
+    if (!this.editable) return;
+    this.remember(`edit:${this.selection.join(',')}`);
+    this.scenario = next;
   }
 
   editUnit(id: number, patch: Partial<UnitPlacement>) {
-    if (this.scenario && this.editable) this.scenario = withUnitPatch(this.scenario, id, patch);
+    if (!this.scenario || !this.editable) return;
+    this.remember(`unit:${id}`);
+    this.scenario = withUnitPatch(this.scenario, id, patch);
   }
 
-  removeSelected() {
-    if (!this.scenario || this.selected === null || this.battle.busy) return;
-    this.scenario = withoutUnit(this.scenario, this.selected);
-    this.selected = null;
+  /** The setup as it stands, for the history. */
+  private entry(): SetupEntry | null {
+    const scenario = this.scenario;
+    return scenario && { scenario, selection: this.selection, gun: this.selectedGun };
+  }
+
+  /** Records the current setup before a change replaces it. */
+  private remember(coalesce: string | null = null) {
+    const before = this.entry();
+    if (before) this.history.record(before, coalesce);
+  }
+
+  private restore(entry: SetupEntry | null) {
+    if (!entry) return;
+    this.battle.error = '';
+    this.scenario = entry.scenario;
+    this.#selection = entry.selection;
+    this.selectedGun = entry.gun;
+  }
+
+  /** Steps the setup back (Ctrl+Z) or forward (Ctrl+Y / Ctrl+Shift+Z). */
+  travel(direction: 'undo' | 'redo') {
+    const current = this.entry();
+    if (!current || !this.editable) return;
+    this.restore(direction === 'undo' ? this.history.undo(current) : this.history.redo(current));
   }
 
   changeTimeLimitMinutes(input: HTMLInputElement) {
@@ -181,11 +230,11 @@ export class SkirmishSetup {
       this.description = entry.document.description;
     } else return;
     this.scenario = next;
+    this.history.clear();
     if (!preset) this.lastNumericTimeLimit = next.timeLimit ?? catalog.defaultTimeLimit;
     this.mapId = id;
     this.viewer = { kind: 'allSeeing' };
-    this.selected = null;
-    this.placement = null;
+    this.selectGun(null);
     this.inspectX = 0;
     this.inspectY = 0;
     this.battle.error = '';
@@ -210,6 +259,16 @@ export class SkirmishSetup {
     return null;
   }
 
+  /** Removes every soldier, squad and gun; the map, objectives and time limit stay. */
+  clearForces() {
+    const scenario = this.scenario;
+    if (!scenario || !this.editable) return;
+    this.battle.error = '';
+    this.remember();
+    this.selectGun(null);
+    this.scenario = withForcesCleared(scenario);
+  }
+
   async start() {
     if (!this.scenario) return;
     const mapAtStart = this.mapId;
@@ -217,8 +276,9 @@ export class SkirmishSetup {
     if (!(await this.battle.start(structuredClone(skirmishRun(setup)), this.viewer))) return;
     this.startingMapId = mapAtStart;
     this.startingSetup = setup;
-    // A soldier selected in setup stays selected, so the inspector follows him into the battle.
-    this.placement = null;
+    // A soldier selected in setup stays selected, so the inspector follows him into the battle;
+    // a group selection does not.
+    if (this.selection.length > 1) this.selection = [];
   }
 
   reset() {
@@ -227,8 +287,7 @@ export class SkirmishSetup {
     // defaults included.
     this.scenario = structuredClone(this.startingSetup);
     this.mapId = this.startingMapId;
-    this.selected = null;
-    this.placement = null;
+    this.selectGun(null);
   }
 
   changeViewer(next: Viewer) {

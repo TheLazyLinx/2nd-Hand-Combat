@@ -1,25 +1,31 @@
 <script lang="ts">
   /**
-   * Skirmish workspace: map / built-in / saved scenario choice, soldier deployment and per-soldier
-   * doctrine, time limit and fog-of-war viewer, then the autonomous battle with live inspection.
-   * The battle lifecycle lives in the shared `LiveBattle` (`live-battle.svelte.ts`) and the setup
-   * state in `skirmish/skirmish-setup.svelte.ts`; this component owns the layout and wiring.
+   * Skirmish workspace (map-first): the deploy palette and terrain panel dock on the left, the
+   * mission strip, tactical map and battle controls fill the centre, and the roster with the
+   * selection's editor docks on the right. The battle lifecycle lives in the shared `LiveBattle`
+   * (`live-battle.svelte.ts`), setup state in `skirmish/skirmish-setup.svelte.ts`, and deployment
+   * gestures in `skirmish/skirmish-deploy.svelte.ts`, keyboard shortcuts in
+   * `skirmish/skirmish-shortcuts.ts`; this component owns layout, the hover card and wiring.
    */
   import { onMount } from 'svelte';
   import { presetDocument } from '../lib/editor';
-  import { factionName, unitDefinition } from '../lib/factions';
-  import { inventoryPending, liveUnitState } from '../lib/live-frame';
+  import { analysisCell, factionName, unitDefinition } from '../lib/factions';
+  import { squadDoctrineMarks } from '../lib/doctrine-marks';
+  import { gunsOf } from '../lib/guns';
+  import { hoverCard } from '../lib/hover-card';
   import type { ScenarioDocument } from '../lib/types';
-  import FactionPanel from './FactionPanel.svelte';
   import { LiveBattle } from './live-battle.svelte';
-  import Results from './Results.svelte';
-  import UnitPicker from './UnitPicker.svelte';
-  import LiveUnitStatus from './skirmish/LiveUnitStatus.svelte';
+  import StageHead from './StageHead.svelte';
+  import DeployPalette from './skirmish/DeployPalette.svelte';
+  import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
   import SkirmishMapFrame from './skirmish/SkirmishMapFrame.svelte';
+  import SkirmishRosterDock from './skirmish/SkirmishRosterDock.svelte';
   import SkirmishSetupBar from './skirmish/SkirmishSetupBar.svelte';
-  import SkirmishUnitEditor from './skirmish/SkirmishUnitEditor.svelte';
+  import TerrainPanel from './skirmish/TerrainPanel.svelte';
+  import { SkirmishDeploy, type Deployable } from './skirmish/skirmish-deploy.svelte';
   import { SkirmishSetup } from './skirmish/skirmish-setup.svelte';
+  import { skirmishShortcuts } from './skirmish/skirmish-shortcuts';
 
   interface Props {
     showHp?: boolean;
@@ -41,19 +47,23 @@
     onOpenInMaker,
   }: Props = $props();
 
-  let modalFaction = $state<number | null>(null);
-  let deployX = $state(0);
-  let deployY = $state(0);
   let terrainOverlay = $state(true);
+  let leftOpen = $state(true);
+  let rightOpen = $state(true);
   let host = $state<HTMLElement>();
+  /** A palette entry being dragged toward the map. */
+  let dragging = $state.raw<Deployable | null>(null);
+  let shortcutsOpen = $state(false);
 
   const battle = new LiveBattle({
     onReady: (catalog) => setup.fromCatalog(catalog, initialDocument),
-    onMapClick: (x, y) => void setup.mapClick(x, y),
+    onMapClick: (x, y) => setup.liveClick(x, y),
     onHover: (x, y) => {
       setup.inspectX = x;
       setup.inspectY = y;
     },
+    onPointer: (point) => (deploy.pointer = point),
+    onSecondaryClick: () => deploy.arm(null),
     onFrame: (frame) => {
       if (setup.selected !== null && frame.unitSummary(setup.selected) === null)
         setup.selected = null;
@@ -62,48 +72,64 @@
     exactEnemyHp: () => exactEnemyHp,
   });
   const setup = new SkirmishSetup(battle);
+  const deploy = new SkirmishDeploy(setup, battle);
 
   const phase = $derived(battle.phase);
   const catalog = $derived(battle.catalog);
   const analysis = $derived(battle.analysis);
   const scenario = $derived(setup.scenario);
-  const selectedUnit = $derived(setup.selectedUnit);
   const setupBlockingIssue = $derived.by(() => {
     if (!analysis || analysis.canStart) return '';
     const errors = analysis.issues.filter((issue) => issue.severity === 'error');
     if (errors.some((i) => i.code === 'emptyFaction' || i.code === 'tooFewFactions')) return '';
     return errors[0]?.message ?? '';
   });
-  const inspected = $derived.by(() => {
-    const { inspectX: x, inspectY: y } = setup;
-    if (!scenario || !analysis || !Number.isInteger(x) || !Number.isInteger(y)) return null;
-    const { width, height } = scenario.map;
-    if (x < 0 || y < 0 || x >= width || y >= height) return null;
-    return analysis.cells[y * width + x];
+  const inspected = $derived(analysisCell(scenario, analysis, setup.inspectX, setup.inspectY));
+  const terrainReadout = $derived.by(() => {
+    if (!inspected || !catalog) return '';
+    const name = catalog.surfaces.find((s) => s.id === inspected.surface)?.name ?? '';
+    const pass = inspected.traversable ? '' : ' · BLOCKED';
+    return `${setup.inspectX},${setup.inspectY} · ${name.toUpperCase()} · ${inspected.elevation.toFixed(1)} M · ×${inspected.movementMultiplier.toFixed(2)}${pass}`;
   });
-  const selectedInventoryPending = $derived(
-    inventoryPending(battle.snapshot, setup.selected, battle.inspectedInventory),
+  /** The selected squad's doctrine rings and summary, in setup. */
+  const doctrineMarks = $derived(
+    scenario && catalog && phase === 'setup'
+      ? squadDoctrineMarks(scenario, analysis, catalog, setup.selection)
+      : null,
   );
-  const selectedState = $derived(
-    liveUnitState(
-      battle.snapshot,
-      setup.selected,
-      battle.inspectedInventory,
-      battle.inspectedContacts,
-    ),
+  /** The soldier or gun under the pointer, unless a placement or box selection is under way. */
+  const hovered = $derived(
+    scenario && catalog && deploy.pointer && !deploy.armed && !deploy.box
+      ? hoverCard(scenario, catalog, phase === 'setup' ? null : battle.snapshot, deploy.pointer)
+      : null,
   );
   const mapHint = $derived.by(() => {
-    const placing = setup.placement;
-    if (placing && catalog) {
-      const side = factionName(scenario?.factions ?? [], placing.faction).toUpperCase();
-      const type = unitDefinition(catalog, placing.definitionId).name.toUpperCase();
-      return `CLICK THE MAP TO PLACE ${side} ${type} · ESC TO CANCEL`;
+    const armed = deploy.armed;
+    if (armed && catalog) {
+      const side = factionName(scenario?.factions ?? [], deploy.faction).toUpperCase();
+      const what =
+        armed.kind === 'squad'
+          ? (catalog.squadTemplates.find((t) => t.id === armed.id)?.name ?? armed.id)
+          : armed.kind === 'gun'
+            ? (catalog.emplacedWeapons.find((d) => d.id === armed.id)?.name ?? armed.id)
+            : unitDefinition(catalog, armed.id).name;
+      return `PLACING ${side} ${what.toUpperCase()} · SHIFT KEEPS PLACING · R TURNS · ESC CANCELS`;
     }
-    return phase === 'setup' ? 'SELECT A SOLDIER TO EDIT DOCTRINE' : 'AUTONOMOUS COMBAT';
+    if (phase !== 'setup') return 'AUTONOMOUS COMBAT · CLICK A SOLDIER TO INSPECT';
+    if (doctrineMarks) return doctrineMarks.summary.toUpperCase();
+    if (setup.selectedGun !== null) return 'DRAG THE GUN TO MOVE IT · R TURNS IT · DEL REMOVES IT';
+    return 'CLICK OR BOX-SELECT · SHIFT/CTRL ADDS · DRAG TO MOVE · G FORMS A SQUAD';
   });
 
   $effect(() => {
     if (scenario && battle.client) battle.analyze(scenario);
+  });
+
+  $effect(() => {
+    const s = scenario;
+    if (s && !s.factions.some((f) => f.id === deploy.faction)) {
+      deploy.faction = s.factions[0]?.id ?? 0;
+    }
   });
 
   $effect(() => {
@@ -112,7 +138,7 @@
     field.update(
       scenario,
       battle.snapshot,
-      setup.selected,
+      setup.selectedSet,
       showHp,
       phase === 'running',
       catalog,
@@ -121,12 +147,40 @@
     );
   });
 
+  // Setup takes map drags as deployment gestures; a live battle takes plain clicks.
+  $effect(() => {
+    const field = battle.battlefield;
+    if (!field) return;
+    field.setGestures(
+      phase === 'setup'
+        ? {
+            onStart: (p, m) => deploy.gestureStart(p, m),
+            onMove: (p) => deploy.gestureMove(p),
+            onEnd: (p, m) => void deploy.gestureEnd(p, m),
+          }
+        : null,
+    );
+  });
+
+  $effect(() => {
+    const field = battle.battlefield;
+    if (!field) return;
+    field.setGhost(phase === 'setup' ? deploy.ghost : null);
+    field.setSelectionBox(phase === 'setup' ? deploy.box : null);
+    field.setGunFocus(phase === 'setup' ? deploy.gunFocus : null);
+    field.setDoctrineMarks(phase === 'setup' ? doctrineMarks : null);
+  });
+
+  $effect(() => {
+    if (phase !== 'setup') deploy.arm(null);
+  });
+
   $effect(() => battle.inspect(setup.selected));
 
   function closeAll() {
     battle.close();
     setup.clear();
-    modalFaction = null;
+    deploy.arm(null);
   }
 
   function back() {
@@ -141,17 +195,27 @@
     onOpenInMaker(presetDocument(builtIn, scenario));
   }
 
+  function dropOnMap(clientX: number, clientY: number) {
+    const what = dragging;
+    dragging = null;
+    const point = battle.battlefield?.worldAt(clientX, clientY);
+    if (what && point) void deploy.placeAt(point, false, what);
+    deploy.arm(null);
+  }
+
   const open = () => void battle.open(() => host);
 
   onMount(() => {
     const visibility = () => {
       if (document.hidden) battle.pause();
     };
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      modalFaction = null;
-      setup.placement = null;
-    };
+    const keydown = skirmishShortcuts({
+      setup,
+      deploy,
+      inSetup: () => phase === 'setup',
+      sheetOpen: () => shortcutsOpen,
+      setSheetOpen: (open) => (shortcutsOpen = open),
+    });
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('keydown', keydown);
     open();
@@ -163,12 +227,12 @@
   });
 </script>
 
-<main class="workspace">
+<main class="workspace shell">
   <header class="topbar">
     <button class="back" onclick={back}>
       &larr; {returnToMaker ? 'Return to MapMaker' : 'Main menu'}
     </button>
-    <div class="brand">2ND HAND <span>COMBAT</span></div>
+    <div class="brand">2ND HAND <span>COMBAT</span> <em>/ SKIRMISH</em></div>
     <div class="top-status" data-testid="battle-status">
       <i></i>{phase === 'setup' ? 'SETUP' : phase.toUpperCase()}
     </div>
@@ -181,17 +245,75 @@
         Back to menu
       </button>
     </div>{/if}
-  <div class:hidden={phase === 'loading' || phase === 'error'} class="battle-layout">
-    <section class="field-column">
-      <div class="field-heading">
-        <div>
-          <p class="eyebrow">OPERATION / SKIRMISH</p>
-          <h1>Battlefield<span class="period">.</span></h1>
-        </div>
-        <div class="field-meta">
-          {scenario?.map.width} × {scenario?.map.height} <span> / </span> SEED {scenario?.seed}
-        </div>
-      </div>
+  <div
+    class:hidden={phase === 'loading' || phase === 'error'}
+    class="shell-body"
+    class:left-closed={!leftOpen}
+    class:right-closed={!rightOpen}
+  >
+    <aside class="dock dock-left" aria-label="Deployment and terrain">
+      {#if setup.description}<p class="dock-description">{setup.description}</p>{/if}
+      {#if catalog && scenario}
+        {#if phase === 'setup'}
+          <DeployPalette
+            {catalog}
+            {scenario}
+            faction={deploy.faction}
+            armed={deploy.armed}
+            busy={battle.busy}
+            onFaction={(f) => (deploy.faction = f)}
+            onArm={(what) => deploy.arm(what)}
+            formation={deploy.formation}
+            formations={deploy.formations}
+            onFormation={(f) => (deploy.formation = f)}
+            onDragStart={(what) => {
+              dragging = what;
+              deploy.arm(what);
+            }}
+            onDragEnd={() => {
+              if (dragging) deploy.arm(null);
+              dragging = null;
+            }}
+            onPlaceAt={(x, y) => void deploy.placeAt({ x, y }, false)}
+          />
+        {/if}
+        <TerrainPanel
+          {catalog}
+          {scenario}
+          inspectX={setup.inspectX}
+          inspectY={setup.inspectY}
+          {inspected}
+          onInspectChange={(x, y) => {
+            setup.inspectX = x;
+            setup.inspectY = y;
+          }}
+        />
+      {/if}
+    </aside>
+    <section class="stage">
+      <StageHead bind:leftOpen bind:rightOpen>
+        {#if catalog && scenario}
+          <SkirmishSetupBar
+            {catalog}
+            {scenario}
+            saved={battle.saved}
+            mapId={setup.mapId}
+            description={setup.description}
+            {phase}
+            busy={battle.busy}
+            viewer={setup.viewer}
+            {terrainOverlay}
+            onFit={() => battle.battlefield?.fit()}
+            onZoom={(factor) => battle.battlefield?.zoomBy(factor)}
+            onChangeMap={(id) => setup.changeMap(id)}
+            onOpenInMaker={onOpenInMaker && !returnToMaker ? openInMaker : undefined}
+            onViewerChange={(next) => setup.changeViewer(next)}
+            onTimeLimitInput={(input) => setup.changeTimeLimitMinutes(input)}
+            onToggleNoTimeLimit={(unlimited) => setup.toggleNoTimeLimit(unlimited)}
+            onOverlayChange={(enabled) => (terrainOverlay = enabled)}
+          />
+        {/if}
+      </StageHead>
       <SkirmishMapFrame
         {scenario}
         elapsed={battle.snapshot?.elapsed ?? null}
@@ -201,44 +323,15 @@
         playbackSpeed={battle.playbackSpeed}
         defaultTimeLimit={catalog?.defaultTimeLimit ?? 600}
         hint={mapHint}
+        {terrainReadout}
+        onDragOver={phase === 'setup'
+          ? (cx, cy) => (deploy.pointer = battle.battlefield?.worldAt(cx, cy) ?? null)
+          : undefined}
+        onDrop={phase === 'setup' ? dropOnMap : undefined}
+        hoverCard={hovered}
+        onShortcuts={() => (shortcutsOpen = true)}
         bind:host
       />
-      {#if catalog && scenario}
-        <SkirmishSetupBar
-          {catalog}
-          {scenario}
-          saved={battle.saved}
-          mapId={setup.mapId}
-          description={setup.description}
-          {phase}
-          busy={battle.busy}
-          viewer={setup.viewer}
-          {terrainOverlay}
-          inspectX={setup.inspectX}
-          inspectY={setup.inspectY}
-          {inspected}
-          placementActive={setup.placement !== null}
-          {deployX}
-          {deployY}
-          onFit={() => battle.battlefield?.fit()}
-          onZoom={(factor) => battle.battlefield?.zoomBy(factor)}
-          onChangeMap={(id) => setup.changeMap(id)}
-          onOpenInMaker={onOpenInMaker && !returnToMaker ? openInMaker : undefined}
-          onViewerChange={(next) => setup.changeViewer(next)}
-          onTimeLimitInput={(input) => setup.changeTimeLimitMinutes(input)}
-          onToggleNoTimeLimit={(unlimited) => setup.toggleNoTimeLimit(unlimited)}
-          onOverlayChange={(enabled) => (terrainOverlay = enabled)}
-          onInspectChange={(x, y) => {
-            setup.inspectX = x;
-            setup.inspectY = y;
-          }}
-          onDeployChange={(x, y) => {
-            deployX = x;
-            deployY = y;
-          }}
-          onPlaceAt={(x, y) => void setup.mapClick(x, y)}
-        />
-      {/if}
       {#if battle.error}<p class="error" role="alert">{battle.error}</p>{/if}
       <SkirmishActionBar
         {phase}
@@ -254,66 +347,17 @@
         onResume={() => battle.resume()}
         onEndBattle={() => battle.endBattle()}
         onReset={() => setup.reset()}
+        canClear={!!scenario && (scenario.units.length > 0 || gunsOf(scenario).length > 0)}
+        onClear={() => setup.clearForces()}
+        canUndo={setup.history.canUndo}
+        canRedo={setup.history.canRedo}
+        onUndo={() => setup.travel('undo')}
+        onRedo={() => setup.travel('redo')}
         onChangeSpeed={(speed) => battle.changeSpeed(speed)}
         onTogglePauseOnContact={(enabled) => battle.togglePauseOnContact(enabled)}
       />
-      {#if battle.result}<Results result={battle.result} factions={scenario?.factions ?? []} />{/if}
     </section>
-    <aside class="sidebar">
-      <div class="sidebar-head">
-        <p class="eyebrow">FORCE ROSTER</p>
-        <h2>Deploy units</h2>
-        <p>Build each side, then adjust individual doctrine.</p>
-      </div>
-      {#each scenario?.factions ?? [] as faction, side (faction.id)}
-        <FactionPanel
-          {faction}
-          {side}
-          {scenario}
-          snapshot={battle.snapshot}
-          {catalog}
-          selected={setup.selected}
-          editable={phase === 'setup'}
-          busy={battle.busy}
-          onSelect={(id) => setup.select(id)}
-          onAdd={() => {
-            modalFaction = faction.id;
-            setup.placement = null;
-          }}
-        />
-      {/each}
-      {#if catalog && scenario && selectedUnit && phase === 'setup'}
-        <SkirmishUnitEditor
-          {catalog}
-          {scenario}
-          {analysis}
-          unit={selectedUnit}
-          busy={battle.busy}
-          onDoctrine={(doctrine) => setup.editUnit(selectedUnit.id, { doctrine })}
-          onClose={() => (setup.selected = null)}
-          onRemove={() => setup.removeSelected()}
-        />
-      {:else if catalog && selectedUnit && selectedState}
-        <LiveUnitStatus
-          {catalog}
-          unit={selectedUnit}
-          state={selectedState}
-          inventoryPending={selectedInventoryPending}
-        />
-      {/if}
-    </aside>
+    <SkirmishRosterDock {battle} {setup} {deploy} />
   </div>
+  {#if shortcutsOpen}<ShortcutSheet onClose={() => (shortcutsOpen = false)} />{/if}
 </main>
-{#if modalFaction !== null && catalog}
-  <UnitPicker
-    name={factionName(scenario?.factions ?? [], modalFaction)}
-    units={catalog.units}
-    onClose={() => (modalFaction = null)}
-    onChoose={(definitionId) => {
-      setup.placement = { faction: modalFaction!, definitionId };
-      modalFaction = null;
-      setup.selected = null;
-      battle.error = '';
-    }}
-  />
-{/if}

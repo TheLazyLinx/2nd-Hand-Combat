@@ -6,8 +6,8 @@ use super::{
     EmplacedWeaponDefinition, EmplacedWeaponPlacement, InventorySnapshot, ItemDefinition,
     ItemUseProperties, MapPreset, NamedLoadout, NonBattleCondition, OfficerExperience,
     OfficerModeConfig, OrderPlan, Point, ResolvedGroupDoctrine, ResolvedUnitDoctrine,
-    SurfaceDefinition, TerrainCellInfo, UnitDefinition, UnitLoadout, WeaponDefinition,
-    WeaponProficiency,
+    SquadTemplate, SurfaceDefinition, TerrainCellInfo, UnitDefinition, UnitLoadout,
+    WeaponDefinition, WeaponProficiency,
 };
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -352,6 +352,12 @@ pub struct Catalog {
     pub units: Vec<UnitDefinition>,
     pub weapons: Vec<WeaponDefinition>,
     pub emplaced_weapons: Vec<EmplacedWeaponDefinition>,
+    // Metres within which a gun's assigned squad sends soldiers to crew it, and within which any
+    // friendly soldier takes up a gun without a crew (deployment screens show both).
+    pub gun_crew_radius: f64,
+    pub gun_pickup_radius: f64,
+    // Whole-squad deployment recipes for Skirmish and Map Maker.
+    pub squad_templates: Vec<SquadTemplate>,
     pub default_factions: Vec<FactionDefinition>,
     pub default_doctrine: Doctrine,
     pub doctrine_presets: Vec<DoctrinePreset>,

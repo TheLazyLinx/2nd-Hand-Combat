@@ -38,7 +38,7 @@ export class BattleLayer {
 
   private readonly unitTextures: UnitTextureCache;
   private units = new Map<number, UnitView>();
-  private selectedId: number | null = null;
+  private selectedIds: ReadonlySet<number> = new Set();
   private activeCommanderId: number | null = null;
   private showHp = true;
   private snapshotTick: number | null = null;
@@ -112,7 +112,7 @@ export class BattleLayer {
       if (view.crouched) crouchedUnits++;
       if (view.ducked) duckedUnits++;
       renderedIds.push(view.id);
-      drawUnitStatus(this.hpLayer, view, view.id === this.selectedId, this.showHp);
+      drawUnitStatus(this.hpLayer, view, this.selectedIds.has(view.id), this.showHp);
     }
     renderedIds.sort((a, b) => a - b);
     let nonRifleRoles = 0;
@@ -131,7 +131,7 @@ export class BattleLayer {
   applyCulling() {
     const showLabels = this.showUnitLabels();
     for (const view of this.units.values()) {
-      syncUnitVisibility(view, this.mapView, showLabels, this.selectedId);
+      syncUnitVisibility(view, this.mapView, showLabels, this.selectedIds);
     }
     this.drawUnitOverlays();
     this.tacticalLayer.redraw();
@@ -142,14 +142,14 @@ export class BattleLayer {
   update(
     scenario: Scenario,
     snapshot: CompactSnapshotView | null,
-    selected: number | null,
+    selected: ReadonlySet<number>,
     showHp: boolean,
     running: boolean,
     catalog: Catalog,
     analysis: ScenarioAnalysis | null = null,
   ) {
     this.running = running;
-    this.selectedId = selected;
+    this.selectedIds = selected;
     this.showHp = showHp;
     if (!this.mapView.ready) return;
 
@@ -196,7 +196,7 @@ export class BattleLayer {
         sprite.scale.set(0.01);
         this.unitsLayer.addChild(sprite);
         const label =
-          allocateLabels || selected === placement.id ? this.createLabel(placement.id) : null;
+          allocateLabels || selected.has(placement.id) ? this.createLabel(placement.id) : null;
         view = {
           id: placement.id,
           sprite,
@@ -214,7 +214,7 @@ export class BattleLayer {
         };
         this.units.set(placement.id, view);
       }
-      if (!view.label && (allocateLabels || selected === placement.id)) {
+      if (!view.label && (allocateLabels || selected.has(placement.id))) {
         view.label = this.createLabel(placement.id);
       }
       if (view.textureKey !== textureKey) {
@@ -263,13 +263,15 @@ export class BattleLayer {
       view.moraleState = state.moraleState;
       view.behavior = state.behavior;
       view.hiddenByFog = hiddenByFog;
-      syncUnitVisibility(view, this.mapView, showLabels, this.selectedId);
+      syncUnitVisibility(view, this.mapView, showLabels, this.selectedIds);
     }
 
     this.drawUnitOverlays();
     this.snapshotTick = snapshot?.tick ?? null;
     this.range.clear();
-    const selection = !snapshot ? scenario.units.find((unit) => unit.id === selected) : undefined;
+    // A lone selected soldier shows his engagement range before the battle.
+    const only = selected.size === 1 ? selected.values().next().value : undefined;
+    const selection = !snapshot ? scenario.units.find((unit) => unit.id === only) : undefined;
     if (selection) {
       const effectiveEngagement = resolveUnitDoctrineLocal(
         scenario,
@@ -311,7 +313,7 @@ export class BattleLayer {
       const t = Math.min(1, (now - view.started) / 100);
       view.x = view.from.x + (view.target.x - view.from.x) * t;
       view.y = view.from.y + (view.target.y - view.from.y) * t;
-      syncUnitVisibility(view, this.mapView, showLabels, this.selectedId);
+      syncUnitVisibility(view, this.mapView, showLabels, this.selectedIds);
     }
     this.drawUnitOverlays();
     this.tacticalLayer.redraw();

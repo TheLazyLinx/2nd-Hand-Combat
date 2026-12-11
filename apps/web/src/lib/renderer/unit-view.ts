@@ -79,7 +79,7 @@ export function syncUnitVisibility(
   view: UnitView,
   mapView: MapView,
   showLabels: boolean,
-  selectedId: number | null,
+  selectedIds: ReadonlySet<number>,
 ) {
   const visible = !view.hiddenByFog && mapView.inView(view.x, view.y);
   view.visible = visible;
@@ -88,7 +88,7 @@ export function syncUnitVisibility(
     view.sprite.position.set(view.x, view.y);
   }
   if (view.label) {
-    const labelVisible = visible && (showLabels || view.id === selectedId);
+    const labelVisible = visible && (showLabels || selectedIds.has(view.id));
     view.label.visible = labelVisible;
     if (labelVisible) view.label.position.set(view.x, view.y + 0.4);
   }

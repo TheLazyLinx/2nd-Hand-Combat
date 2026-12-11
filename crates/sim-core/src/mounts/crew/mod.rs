@@ -14,8 +14,10 @@ mod directive;
 use candidates::*;
 pub(in crate::mounts) use directive::*;
 
-pub(super) const ASSIGNED_RECRUIT_RADIUS_M: f64 = 12.0;
-pub(super) const OPPORTUNISTIC_RECRUIT_RADIUS_M: f64 = 2.5;
+/// An assigned squad's soldiers within this distance walk to and crew its gun.
+pub(crate) const ASSIGNED_RECRUIT_RADIUS_M: f64 = 12.0;
+/// Any friendly soldier this close takes up a gun that has no crew.
+pub(crate) const OPPORTUNISTIC_RECRUIT_RADIUS_M: f64 = 2.5;
 pub(super) const CAPTURE_RADIUS_M: f64 = 2.5;
 pub(super) const SEAT_RADIUS_M: f64 = 1.5;
 pub(super) const LOADER_ASSIST_RADIUS_M: f64 = 3.5;

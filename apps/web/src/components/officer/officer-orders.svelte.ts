@@ -1,10 +1,12 @@
 /**
  * Officer Mode order drafting controller (Svelte 5 runes, ADR 0021 Part B / ADR 0024 §2–§3):
- * the armed map tool, order recipient, route and beaten-zone options, follow settings, and the
- * stacked-plan draft with its recording slot. Map clicks become a commander move, a soldier
- * inspection, a plan step (while recording) or an immediate squad / voice order. Dispatch goes
- * through `LiveBattle.issueOrder`; Rust re-validates every order and plan, and `checkPlan` shows
- * Rust's refusal for the draft before it is sent.
+ * the armed map tool, order recipients (one squad or the voice; Shift-click adds more squads),
+ * route and beaten-zone options, follow settings, and the stacked-plan draft with its recording
+ * slot. A click on a friendly soldier selects his squad and inspects him; other map clicks become
+ * a commander move, a soldier inspection, a plan step (while recording) or an immediate squad /
+ * voice order, sent once to each selected squad. Dispatch goes through `LiveBattle.issueOrder`;
+ * Rust re-validates every order and plan, and `checkPlan` shows Rust's refusal for the draft
+ * before it is sent.
  */
 import { nearestLiveUnit } from '../../lib/live-frame';
 import {
@@ -18,7 +20,9 @@ import {
   type PlanDraft,
   type PlanSlot,
 } from '../../lib/order-plan';
-import type { RoutePreference } from '../../lib/types';
+import type { PointerModifiers } from '../../lib/battlefield';
+import type { OrderInput, RoutePreference, Scenario } from '../../lib/types';
+import { PICK_RADIUS_M, soldiersOf } from '../../lib/unit-selection';
 import type { LiveBattle } from '../live-battle.svelte';
 
 /** Click radius (metres) for picking a visible soldier to inspect. */
@@ -41,14 +45,29 @@ export class OfficerOrders {
   private planCheck = 0;
   /** Soldier shown in the live status card. */
   selectedUnitId = $state<number | null>(null);
+  /** Squads Shift-clicked on the map besides the recipient; orders go to each of them too. */
+  extraGroups = $state.raw<number[]>([]);
 
   readonly planGroupId = $derived(
     this.selectedTarget.startsWith('group:')
       ? Number(this.selectedTarget.slice('group:'.length))
       : null,
   );
+  /** Every squad an order goes to: the recipient, then the extra squads. */
+  readonly targetGroups: number[] = $derived(
+    this.planGroupId === null
+      ? []
+      : [this.planGroupId, ...this.extraGroups.filter((g) => g !== this.planGroupId)],
+  );
+  /** Soldiers to ring on the map: the ordered squads and the inspected soldier. */
+  readonly highlighted: ReadonlySet<number> = $derived.by(() =>
+    soldiersOf(this.scenario(), this.targetGroups, this.selectedUnitId),
+  );
 
-  constructor(private readonly battle: LiveBattle) {}
+  constructor(
+    private readonly battle: LiveBattle,
+    private readonly scenario: () => Scenario | null,
+  ) {}
 
   /** Clears the plan draft and stops recording. */
   resetPlan() {
@@ -65,7 +84,43 @@ export class OfficerOrders {
 
   selectTarget(target: string) {
     this.selectedTarget = target;
+    this.extraGroups = [];
     this.resetPlan();
+  }
+
+  /** Shift-click on a squad: add it to (or remove it from) the ordered squads. */
+  toggleSquad(groupId: number) {
+    if (this.planGroupId === null) {
+      this.selectTarget(`group:${groupId}`);
+    } else if (groupId === this.planGroupId) {
+      const [next, ...rest] = this.extraGroups;
+      if (next === undefined) return;
+      this.selectTarget(`group:${next}`);
+      this.extraGroups = rest;
+    } else {
+      this.extraGroups = this.extraGroups.includes(groupId)
+        ? this.extraGroups.filter((g) => g !== groupId)
+        : [...this.extraGroups, groupId];
+    }
+  }
+
+  /** Sends `order`; a squad order goes to every selected squad, one order each. */
+  async issue(order: OrderInput) {
+    if (order.target.kind !== 'group' || this.extraGroups.length === 0) {
+      await this.battle.issueOrder(order);
+      return;
+    }
+    for (const groupId of this.targetGroups) {
+      await this.battle.issueOrder({ ...order, target: { kind: 'group', groupId } });
+    }
+  }
+
+  /** The visible soldier of the commander's faction under `(x, y)`, if any. */
+  private friendlyAt(x: number, y: number) {
+    const faction = this.battle.officer?.playerFaction;
+    const id = nearestLiveUnit(this.battle.snapshot, x, y, PICK_RADIUS_M);
+    const unit = id === null ? null : this.scenario()?.units.find((u) => u.id === id);
+    return unit && unit.faction === faction ? unit : null;
   }
 
   /** Asks Rust whether the current draft would be accepted; a newer check supersedes this one. */
@@ -90,9 +145,18 @@ export class OfficerOrders {
     if (!this.battle.orderError) this.resetPlan();
   }
 
-  mapClick(x: number, y: number) {
+  mapClick(x: number, y: number, modifiers: PointerModifiers = { additive: false }) {
     const battle = this.battle;
     if (!battle.live) return;
+    const friend = this.friendlyAt(x, y);
+    const selecting =
+      modifiers.additive || this.armedTool === 'commanderMove' || this.armedTool === 'inspect';
+    if (friend && friend.group !== undefined && selecting && this.planRecording === null) {
+      if (modifiers.additive) this.toggleSquad(friend.group);
+      else this.selectTarget(`group:${friend.group}`);
+      this.selectedUnitId = friend.id;
+      return;
+    }
     if (this.armedTool === 'inspect') {
       this.selectedUnitId = nearestLiveUnit(battle.snapshot, x, y, INSPECT_PICK_RADIUS_M);
       return;
@@ -127,7 +191,7 @@ export class OfficerOrders {
             kind: 'nearbyVoice',
             radiusM: Math.max(5, Math.round(battle.officer?.effectiveVoiceRange ?? 30)),
           } as const);
-    void battle.issueOrder({ target, payload });
+    void this.issue({ target, payload });
     this.armedTool = 'commanderMove';
   }
 }

@@ -1,4 +1,4 @@
-/* Modals, the unit picker, and the options page. */
+/* Modals and the options page. */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -22,26 +22,6 @@
   font-size: 13px;
   line-height: 1.5;
   color: #7e8475;
-}
-.unit-choice {
-  margin-top: 24px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  text-align: left;
-  width: 100%;
-  padding: 14px;
-  border: 1px solid #c5c9b7;
-  background: #ebece0;
-  color: #30382d;
-}
-.unit-choice span:nth-child(2) {
-  flex: 1;
-}
-.unit-choice small {
-  font-size: 11px;
-  color: #7e8475;
-  margin-top: 5px;
 }
 .options-page {
   min-height: 100vh;

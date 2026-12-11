@@ -25,6 +25,7 @@ mod gun_laying_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use crew::{ASSIGNED_RECRUIT_RADIUS_M, OPPORTUNISTIC_RECRUIT_RADIUS_M};
 pub(crate) use spec::{emplaced_weapon_definitions, mount_spec, MountSpec};
 
 use crate::{aim::FireContext, perception::Sighting, terrain::Terrain, types::*, unit::Unit};

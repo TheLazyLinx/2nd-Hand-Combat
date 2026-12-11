@@ -1,0 +1,119 @@
+<script lang="ts">
+  /**
+   * Skirmish right dock: the force roster grouped by squad (scrolling on top) and the details of
+   * the selection below it: the after-action report, the squad / multi-soldier card, the selected
+   * gun's card, the selected soldier's setup editor, or his live status during the battle. Wires roster clicks and squad
+   * actions to the `SkirmishDeploy` and `SkirmishSetup` controllers.
+   */
+  import { inventoryPending, liveUnitState } from '../../lib/live-frame';
+  import FactionPanel from '../FactionPanel.svelte';
+  import type { LiveBattle } from '../live-battle.svelte';
+  import Results from '../Results.svelte';
+  import SquadSelection from '../SquadSelection.svelte';
+  import GunCard from './GunCard.svelte';
+  import LiveUnitStatus from './LiveUnitStatus.svelte';
+  import type { SkirmishDeploy } from './skirmish-deploy.svelte';
+  import type { SkirmishSetup } from './skirmish-setup.svelte';
+  import SkirmishUnitEditor from './SkirmishUnitEditor.svelte';
+
+  interface Props {
+    battle: LiveBattle;
+    setup: SkirmishSetup;
+    deploy: SkirmishDeploy;
+  }
+
+  let { battle, setup, deploy }: Props = $props();
+
+  const phase = $derived(battle.phase);
+  const catalog = $derived(battle.catalog);
+  const analysis = $derived(battle.analysis);
+  const scenario = $derived(setup.scenario);
+  const selectedUnit = $derived(setup.selectedUnit);
+  const selectedInventoryPending = $derived(
+    inventoryPending(battle.snapshot, setup.selected, battle.inspectedInventory),
+  );
+  const selectedState = $derived(
+    liveUnitState(
+      battle.snapshot,
+      setup.selected,
+      battle.inspectedInventory,
+      battle.inspectedContacts,
+    ),
+  );
+</script>
+
+<aside class="dock dock-right sidebar split-dock" aria-label="Force roster">
+  <div class="roster-pane">
+    <div class="sidebar-head">
+      <p class="eyebrow">FORCE ROSTER</p>
+      <h2>Forces</h2>
+      {#if phase === 'setup'}<p>
+          Click a soldier or squad; Shift/Ctrl-click to add more, then form a squad.
+        </p>{/if}
+    </div>
+    {#each scenario?.factions ?? [] as faction, side (faction.id)}
+      <FactionPanel
+        {faction}
+        {side}
+        {scenario}
+        snapshot={battle.snapshot}
+        {catalog}
+        selection={setup.selection}
+        editable={phase === 'setup'}
+        busy={battle.busy}
+        onSelect={(id, modifiers) =>
+          phase === 'setup' ? deploy.rosterClick(id, modifiers) : setup.select(id)}
+        onSelectSquad={(groupId, modifiers) => deploy.selectSquad(groupId, modifiers)}
+        selectedGun={setup.selectedGun}
+        onSelectGun={phase === 'setup' ? (id) => setup.selectGun(id) : undefined}
+      />
+    {/each}
+  </div>
+  <div class="detail-pane">
+    {#if battle.result}<Results result={battle.result} factions={scenario?.factions ?? []} />{/if}
+    {#if catalog && scenario && phase === 'setup' && setup.selection.length > 1}
+      <SquadSelection
+        {catalog}
+        {scenario}
+        {analysis}
+        selection={setup.selection}
+        busy={battle.busy}
+        onEdit={(next) => setup.edit(next)}
+        onFormSquad={() => void deploy.formSquad()}
+        onJoinSquad={(groupId) => void deploy.joinSquad(groupId)}
+        onDisband={(groupId) => void deploy.disband(groupId)}
+        onRemove={() => void deploy.removeSelected()}
+        onClear={() => (setup.selection = [])}
+      />
+    {:else if catalog && scenario && phase === 'setup' && setup.selectedGun !== null}
+      <GunCard
+        {catalog}
+        {scenario}
+        gunId={setup.selectedGun}
+        busy={battle.busy}
+        onCrew={(groupId) => void deploy.guns.setCrew(groupId)}
+        onTurn={(delta) => void deploy.guns.turn(delta)}
+        onRemove={() => void deploy.removeSelected()}
+        onClose={() => setup.selectGun(null)}
+      />
+    {:else if catalog && scenario && selectedUnit && phase === 'setup'}
+      <SkirmishUnitEditor
+        {catalog}
+        {scenario}
+        {analysis}
+        unit={selectedUnit}
+        busy={battle.busy}
+        onDoctrine={(doctrine) => setup.editUnit(selectedUnit.id, { doctrine })}
+        onClose={() => (setup.selected = null)}
+        onRemove={() => void deploy.removeSelected()}
+      />
+    {:else if catalog && selectedUnit && selectedState}
+      <LiveUnitStatus
+        {catalog}
+        unit={selectedUnit}
+        state={selectedState}
+        inventoryPending={selectedInventoryPending}
+      />
+    {/if}
+  </div>
+</aside>
