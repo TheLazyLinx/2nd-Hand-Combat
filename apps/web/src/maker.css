@@ -121,6 +121,10 @@
   display: block;
   margin-bottom: 0.4rem;
 }
+.maker .library-item.unsupported .note {
+  margin: 0 0 0.4rem;
+  color: #6b5a3a;
+}
 .maker .faction-row {
   display: flex;
   align-items: center;

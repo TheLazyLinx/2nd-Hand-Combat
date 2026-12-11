@@ -1,7 +1,7 @@
 // Inventory and fire-distribution doctrine in portable scenarios: round trips, rejected and out-of-range imports, and provenance.
 import { test, expect } from '@playwright/test';
 import { observeWorkers } from './helpers';
-import { exported, fixture, importFile, openMaker, upgraded, upgradedV3 } from './library-helpers';
+import { defaultDoctrine, exported, fixture, importFile, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -73,20 +73,18 @@ test('malformed supplied inventory doctrines are rejected without changing the d
 }) => {
   await openMaker(page);
   const originalName = await page.getByLabel('Name', { exact: true }).inputValue();
-  const valid = await upgradedV3(page, fixture('Invalid doctrine'));
-  const missing = structuredClone(valid);
-  Reflect.deleteProperty(missing.scenario.units[0].doctrine, 'medical');
-  const unknownPolicy = structuredClone(valid);
-  (unknownPolicy.scenario.units[0].doctrine.grenades as { policy: string }).policy = 'invalid';
-  const v4PartialMed = await upgraded(page, fixture('Malformed v4 medical override'));
-  Object.assign(v4PartialMed.scenario.units[0].doctrine, { medical: { policy: 'never' } });
-  const legacyMalformed = fixture('Malformed legacy doctrine');
-  Object.assign(legacyMalformed.scenario.units[0].doctrine, { grenades: { policy: 'never' } });
+  const defaults = await defaultDoctrine(page);
+  // Nested grenade and medical settings are replaced whole, so each must be complete.
+  const unknownPolicy = fixture('Invalid doctrine');
+  unknownPolicy.scenario.units[0].doctrine.grenades = { ...defaults.grenades, policy: 'invalid' };
+  const partialMedical = fixture('Malformed medical override');
+  partialMedical.scenario.units[0].doctrine.medical = { policy: 'never' };
+  const partialGrenades = fixture('Malformed grenade override');
+  partialGrenades.scenario.units[0].doctrine.grenades = { policy: 'never' };
   for (const [document, error] of [
-    [missing, /Medical doctrine/],
     [unknownPolicy, /unknown variant|policy/i],
-    [v4PartialMed, /Medical|hpThreshold|threshold/i],
-    [legacyMalformed, /maxDistance|Maximum throw distance/i],
+    [partialMedical, /Medical|hpThreshold|threshold/i],
+    [partialGrenades, /maxDistance|Maximum throw distance/i],
   ] as const) {
     await page.locator('input[type=file]').setInputFiles({
       name: 'invalid.json',
@@ -102,10 +100,12 @@ test('out-of-range inventory doctrine imports as an editable draft with validati
   page,
 }) => {
   await openMaker(page);
-  const valid = await upgraded(page, fixture('Out of range inventory doctrine'));
-  const outOfRange = structuredClone(valid);
-  outOfRange.scenario.units[0].doctrine.grenades.maxDistance = 2;
-  outOfRange.scenario.units[0].doctrine.grenades.safetyMargin = 1;
+  const outOfRange = fixture('Out of range inventory doctrine');
+  outOfRange.scenario.units[0].doctrine.grenades = {
+    ...(await defaultDoctrine(page)).grenades,
+    maxDistance: 2,
+    safetyMargin: 1,
+  };
   await importFile(page, outOfRange);
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(outOfRange.name);
   await expect(page.getByText('Draft can be saved; resolve issues to test.')).toBeVisible();

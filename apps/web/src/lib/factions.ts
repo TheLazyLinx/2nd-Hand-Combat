@@ -60,30 +60,6 @@ export function factionColor(factions: readonly FactionDefinition[], id: number)
   return factionById(factions, id)?.color ?? FACTION_PALETTE[0];
 }
 
-export function defaultLegacyFaction(
-  id: number,
-  index: number,
-  defaults?: readonly FactionDefinition[],
-): FactionDefinition {
-  const template = defaults?.[index];
-  if (template) {
-    return {
-      id,
-      name: template.name,
-      color: template.color,
-      patrolDirection: template.patrolDirection,
-      doctrine: {},
-    };
-  }
-  return {
-    id,
-    name: `Faction ${index + 1}`,
-    color: FACTION_PALETTE[index % FACTION_PALETTE.length],
-    patrolDirection: index % 2 === 0 ? 'forward' : 'reverse',
-    doctrine: {},
-  };
-}
-
 export function nextFactionDefinition(existing: readonly FactionDefinition[]): FactionDefinition {
   const usedIds = new Set(existing.map((f) => f.id));
   let id = 0;

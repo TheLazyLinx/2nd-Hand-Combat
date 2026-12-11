@@ -15,6 +15,7 @@ import {
   renameScenario,
   saveScenario,
   type SavedScenario,
+  type UnsupportedSavedScenario,
 } from '../../lib/scenario-library';
 import { MAX_DOCUMENT_BYTES, parseScenarioDocument } from '../../lib/scenario-document';
 import type { ScenarioDocument } from '../../lib/types';
@@ -24,6 +25,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class MakerLibrary {
   saved = $state.raw<SavedScenario[]>([]);
+  /** Stored records from another version of the game: shown so they can be deleted. */
+  unsupported = $state.raw<UnsupportedSavedScenario[]>([]);
   /** The action waiting on the unsaved-changes dialog, if it is open. */
   guardAction = $state.raw<(() => void) | null>(null);
   deleteId = $state<string | null>(null);
@@ -35,8 +38,10 @@ export class MakerLibrary {
   async refresh() {
     if (!this.m.catalog || this.m.disposed) return;
     try {
-      const entries = await listScenarios(this.m.catalog);
-      if (!this.m.disposed) this.saved = entries;
+      const library = await listScenarios();
+      if (this.m.disposed) return;
+      this.saved = library.saved;
+      this.unsupported = library.unsupported;
     } catch (e) {
       if (!this.m.disposed) this.m.error = message(e);
     }
@@ -119,7 +124,7 @@ export class MakerLibrary {
     const targetId = this.renameId;
     if (!targetId || !m.catalog) return;
     try {
-      const updated = await renameScenario(targetId, this.renameValue, m.catalog);
+      const updated = await renameScenario(targetId, this.renameValue);
       if (!m.disposed && m.session?.savedId === targetId && !m.dirty) {
         const nextDoc = copy(updated.document);
         m.update({ document: nextDoc, savedSnapshot: fingerprint(nextDoc) });
@@ -200,7 +205,7 @@ export class MakerLibrary {
       if (file.size > MAX_DOCUMENT_BYTES)
         throw new Error('Scenario files must be no larger than 8 MiB.');
       if (!m.client || !m.catalog) throw new Error('Simulation is not ready.');
-      const document = parseScenarioDocument(await file.text(), m.catalog);
+      const document = parseScenarioDocument(await file.text());
       if (m.disposed || token !== m.loadRequestId) return;
       const result = await m.client.analyze(document.scenario, m.revision);
       if (m.disposed || token !== m.loadRequestId) return;
