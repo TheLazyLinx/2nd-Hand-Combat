@@ -1009,7 +1009,9 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
   - `battle/scratch.rs`: `BattleScratch` holds the pathfinding scratch, the threat, ally, compliance, decision and contact buffers, the combat stage's buffers, a new `RoutingBudget` (grants, planned, awaiting, cursor, search count), and the existing `InvestigationBudget`. `Battle` goes from 33 to 20 fields.
   - `moved`, the pre- and post-movement observations, and `SightMarks` stay on `Battle`: a later tick reads them, so they are state, not scratch.
   - Pure move: no logic or ordering changed. Outcome fingerprints unchanged (`standard_doctrine_outcome_fingerprints_match_baseline` passes against the existing `fingerprints.json`); no test edits.
-- [ ] Prune finished study harnesses in `crates/sim-bench`, keeping `report1914_variants` (C7).
+- [x] Prune finished study harnesses in `crates/sim-bench`, keeping `report1914_variants` (C7).
+  - Kept: `scale1914` (the fixtures `bench:rust:check` gates on) and all five `report1914*` modules (reached through `report1914_variants`, which `tests/la_ferte_flank.rs` uses).
+  - Deleted (owner decision, 11 December 2026): `rifle_study.rs`, `rifle_study_scenario.rs`, and `mg_study.rs` (811 lines), with the `rifle-study` and `mg-study` subcommands and their 2 tests (`rifle_study_profiles_validate_and_alternate_sides_deterministically`, `mg_study_profiles_all_validate_and_run_deterministically`). They were still the calibration tools behind ADR 0026 §8 and the Checkpoint G2 tables, so ADR 0026 now says where to restore them from (`89fbff4`). No other code used them.
 - [ ] Merge duplicated Rust test builders: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common`, since integration tests can't see `cfg(test)` items (C6).
 
 ### Out of scope on purpose
