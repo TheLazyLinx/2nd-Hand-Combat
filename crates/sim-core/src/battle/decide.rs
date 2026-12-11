@@ -69,28 +69,28 @@ impl Battle {
     /// Tactical decisions behind the morale gate, then their application to each soldier.
     pub(super) fn decide(&mut self) {
         let n_units = self.units.len();
-        self.routing_planned.clear();
-        self.routing_planned.resize(n_units, false);
-        self.routing_awaiting.clear();
-        self.routing_awaiting.resize(n_units, false);
-        self.last_step_routing_searches = 0;
+        self.scratch.routing.planned.clear();
+        self.scratch.routing.planned.resize(n_units, false);
+        self.scratch.routing.awaiting.clear();
+        self.scratch.routing.awaiting.resize(n_units, false);
+        self.scratch.routing.last_step_searches = 0;
         self.grant_routing_searches();
-        self.investigation_budget.start_tick(&self.units);
-        self.compliance_scratch.clear();
-        self.decision_scratch.clear();
+        self.scratch.investigation.start_tick(&self.units);
+        self.scratch.compliance.clear();
+        self.scratch.decisions.clear();
         for i in 0..n_units {
-            let decision = self.decide_unit(i, self.routing_granted[i]);
-            self.decision_scratch.push(decision);
+            let decision = self.decide_unit(i, self.scratch.routing.granted[i]);
+            self.scratch.decisions.push(decision);
         }
         self.record_compliance();
-        let decisions = self.decision_scratch.drain(..);
+        let decisions = self.scratch.decisions.drain(..);
         for (i, (u, decision)) in self.units.iter_mut().zip(decisions).enumerate() {
             if let Some(decision) = decision {
                 apply_decision(
                     u,
                     decision,
-                    self.routing_planned[i],
-                    self.routing_awaiting[i],
+                    self.scratch.routing.planned[i],
+                    self.scratch.routing.awaiting[i],
                     self.tick,
                 );
             }
@@ -101,13 +101,13 @@ impl Battle {
     /// service across ticks (M7).
     fn grant_routing_searches(&mut self) {
         let n_units = self.units.len();
-        self.routing_granted.clear();
-        self.routing_granted.resize(n_units, false);
+        self.scratch.routing.granted.clear();
+        self.scratch.routing.granted.resize(n_units, false);
         if n_units == 0 || ROUTING_SEARCHES_PER_TICK == 0 {
             return;
         }
         let mut remaining = ROUTING_SEARCHES_PER_TICK;
-        let start = self.routing_search_cursor % n_units;
+        let start = self.scratch.routing.cursor % n_units;
         for offset in 0..n_units {
             if remaining == 0 {
                 break;
@@ -120,9 +120,9 @@ impl Battle {
             if schedule::first_decision_deferred(u.def.tactics, u.placement.id, self.tick) {
                 continue;
             }
-            self.routing_granted[i] = true;
+            self.scratch.routing.granted[i] = true;
             remaining -= 1;
-            self.routing_search_cursor = (i + 1) % n_units;
+            self.scratch.routing.cursor = (i + 1) % n_units;
         }
     }
 
@@ -151,7 +151,7 @@ impl Battle {
         // A broken soldier without a current route (a stage reached, or stale) asks at once, and
         // a soldier whose wide-investigation turn has come decides now (PERF-1).
         let routing_due = unit.is_broken() && !morale::keeps_routing_route(unit, self.tick);
-        let investigation_turn = self.investigation_budget.is_turn(i);
+        let investigation_turn = self.scratch.investigation.is_turn(i);
         if !unit.can_act()
             || (!cadence_due && !unit.needs_decision && !routing_due && !investigation_turn)
         {
@@ -180,23 +180,23 @@ impl Battle {
                     s.fresh && self.tick < self.units[s.index].combat.revealed_until
                 }),
                 tick: self.tick,
-                allies: &self.allies_buf,
+                allies: &self.scratch.allies,
                 formation: self.formations.directive(i, &self.units, self.tick),
                 order: self
                     .orders
                     .directive(i, &self.units, &self.scenario, terrain),
                 mount: self.mounts.directive(i, &self.units, terrain),
-                investigation_search_allowed: self.investigation_budget.allows(i),
+                investigation_search_allowed: self.scratch.investigation.allows(i),
             },
             terrain,
-            &mut self.scratch,
-            &mut self.threats_buf,
+            &mut self.scratch.search,
+            &mut self.scratch.threats,
             patrol_direction,
         );
         if let Some(kind) = outcome.disobedience {
-            self.compliance_scratch.push((i, kind));
+            self.scratch.compliance.push((i, kind));
         }
-        self.investigation_budget.record(i, outcome.investigation);
+        self.scratch.investigation.record(i, outcome.investigation);
         // Morale decides whether this soldier complies (ADR 0014 §10), unless a pinned soldier
         // settled to obey his order (ADR 0024 §4).
         Some(if outcome.pin_overridden {
@@ -227,39 +227,43 @@ impl Battle {
             {
                 return None;
             }
-            if let Some(decision) =
-                morale::interim_routing_decision(unit, edge, self.tick, terrain, &mut self.scratch)
-            {
+            if let Some(decision) = morale::interim_routing_decision(
+                unit,
+                edge,
+                self.tick,
+                terrain,
+                &mut self.scratch.search,
+            ) {
                 return Some(decision);
             }
-            self.routing_awaiting[i] = true;
+            self.scratch.routing.awaiting[i] = true;
             return Some(Decision::hold(
                 Behavior::Routing,
                 None,
                 unit.nav.patrol_index,
             ));
         }
-        self.routing_planned[i] = true;
-        self.last_step_routing_searches += 1;
+        self.scratch.routing.planned[i] = true;
+        self.scratch.routing.last_step_searches += 1;
         Some(morale::routing_decision(
             unit,
             edge,
             self.tick,
             terrain,
-            &mut self.scratch,
-            &mut self.threats_buf,
+            &mut self.scratch.search,
+            &mut self.scratch.threats,
         ))
     }
 
-    /// Fills `allies_buf` with the friendly positions a withdrawing soldier falls back on, in
+    /// Fills `scratch.allies` with the friendly positions a withdrawing soldier falls back on, in
     /// unit-index order; leaves it empty for anyone else.
     fn gather_fallback_allies(&mut self, i: usize) {
-        self.allies_buf.clear();
+        self.scratch.allies.clear();
         let unit = &self.units[i];
         if !unit.withdrawing() {
             return;
         }
-        self.allies_scratch.clear();
+        self.scratch.allies_found.clear();
         let my_pos = unit.nav.position;
         let my_faction = unit.placement.faction;
         let my_id = unit.placement.id;
@@ -270,12 +274,15 @@ impl Battle {
                     && !is_hostile(entry.faction, my_faction)
                     && my_pos.distance(entry.position) <= radius
                 {
-                    self.allies_scratch.push((entry.index(), entry.position));
+                    self.scratch
+                        .allies_found
+                        .push((entry.index(), entry.position));
                 }
             });
-        self.allies_scratch.sort_by_key(|&(idx, _)| idx);
-        self.allies_buf
-            .extend(self.allies_scratch.iter().map(|&(_, p)| p));
+        self.scratch.allies_found.sort_by_key(|&(idx, _)| idx);
+        self.scratch
+            .allies
+            .extend(self.scratch.allies_found.iter().map(|&(_, p)| p));
     }
 }
 

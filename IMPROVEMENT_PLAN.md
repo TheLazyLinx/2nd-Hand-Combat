@@ -1005,7 +1005,10 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
 
 ### Follow-ups (approved 10 December 2026, decision 6)
 
-- [ ] Group `Battle`'s scratch buffers, routing cursors, and search budgets into one `BattleScratch` struct.
+- [x] Group `Battle`'s scratch buffers, routing cursors, and search budgets into one `BattleScratch` struct.
+  - `battle/scratch.rs`: `BattleScratch` holds the pathfinding scratch, the threat, ally, compliance, decision and contact buffers, the combat stage's buffers, a new `RoutingBudget` (grants, planned, awaiting, cursor, search count), and the existing `InvestigationBudget`. `Battle` goes from 33 to 20 fields.
+  - `moved`, the pre- and post-movement observations, and `SightMarks` stay on `Battle`: a later tick reads them, so they are state, not scratch.
+  - Pure move: no logic or ordering changed. Outcome fingerprints unchanged (`standard_doctrine_outcome_fingerprints_match_baseline` passes against the existing `fingerprints.json`); no test edits.
 - [ ] Prune finished study harnesses in `crates/sim-bench`, keeping `report1914_variants` (C7).
 - [ ] Merge duplicated Rust test builders: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common`, since integration tests can't see `cfg(test)` items (C6).
 
