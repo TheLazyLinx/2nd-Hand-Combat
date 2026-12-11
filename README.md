@@ -118,6 +118,7 @@ Restart `npm run dev` after changing Rust to rebuild the WASM adapter. `rustup` 
 | Run full pre-merge verification (requires `cargo-deny`) | `npm run verify` |
 | Compare doctrine across seeds | `npm run report:doctrine` |
 | Run native release benchmarks | `npm run bench:rust` |
+| Check native step-time budgets | `npm run bench:rust:check` |
 | Build the static site in `dist/` and serve it locally | `npm run build`, then `npm run preview` |
 
 The full script list lives in [package.json](package.json). Background-tab pause still needs a manual check in a real browser tab.

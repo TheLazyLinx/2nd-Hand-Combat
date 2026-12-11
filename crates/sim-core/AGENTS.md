@@ -132,6 +132,7 @@ npm run check:types-sync # Verify generated TS contract matches sim-core
 npm run deny:rust        # Licence, advisory, ban, and source policy check (deny.toml)
 npm run bench:rust       # Release benchmark sweep with stage timing breakdown
 npm run bench:rust:quick # Quick release benchmark smoke run
+npm run bench:rust:check # Step-time budget check (CI: non-blocking Performance workflow)
 npm run report:doctrine  # Headless multi-seed doctrine report (15 scenarios x 10 seeds)
 npm run verify:fast      # Fast full-stack verification (run on every change)
 npm run verify           # Full pre-merge verification

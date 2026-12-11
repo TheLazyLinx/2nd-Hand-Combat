@@ -992,13 +992,16 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
 
 ### PR 5 — CI speed (decisions 4 and 5 approved 10 December 2026; ADR 0006 amendment)
 
-- [ ] **Re-check N2** with `npm run bench:rust:check` on a quiet machine. Record the result here.
+- [x] **Re-check N2** with `npm run bench:rust:check` on a quiet machine. Record the result here.
+  - 11 December 2026, alone on the development machine (nothing else running): the check passed. `1914-vaux-loose`: mean 7.58 ms, p99 35.15 ms, worst 42.75 ms, 0 steps over 50 ms, within its 50 ms exception. `1914-fr48-vs-de32`: worst 5.82 ms. Every other scenario is within the ADR 0001 budgets. N2 is not confirmed: the 83 ms run was machine load. The margin on `1914-vaux-loose` is still about 7 ms, and the Performance workflow now watches it.
   - 10 December 2026, inside the PR 1 `npm run verify`: `1914-vaux-loose` mean 7.83 ms, p99 35.83 ms, worst 48.85 ms, 0 steps over 50 ms, so within its 50 ms exception. That suggests the earlier 83 ms run was machine load, but the margin is small.
-- [ ] **Benchmark gate (N1):** take `bench:rust` out of the blocking `npm run verify`. Run `bench:rust:check` in its own job that runs on a schedule or doesn't block.
-- [ ] **Parallel jobs:** split `verify.yml` into Rust (fmt, clippy, tests, deny), web (lint, boundaries, privacy, build, check), and Playwright.
-- [ ] **Playwright shards:** spread Playwright across separate jobs (`--shard`), each running one worker on its own runner. This avoids the graphics contention that ruled out `workers: 2`.
-- [ ] **Build cache:** a Rust build cache, pinned by commit SHA like the other actions. Approved as a dependency (decision 4).
-- [ ] **Stress checks:** move the wall-clock `@stress` checks off the Pages deploy gate (decision 4).
+- [x] **Benchmark gate (N1):** `bench:rust` is no longer a `npm run verify` step (the sweep only reports). `bench:rust:check` runs in the new `performance.yml`, after each merge to `main`, weekly (Monday 04:17 UTC), and on demand. It is its own workflow, so it gates neither pull requests nor Pages.
+- [x] **Parallel jobs:** `verify.yml` runs `rust` (fmt, clippy, tests, deny, types sync), `web` (Prettier, ESLint, boundaries, privacy; no Rust), `build` (WASM + Vite build, `check`), and `browser` in parallel. Pages still waits for the whole Verify workflow.
+- [x] **Playwright shards:** `browser` is a 3-shard matrix (`--shard=n/3`, `fail-fast: false`), one worker per runner. Each shard builds its own copy rather than waiting for `build`. The 73 non-stress tests split 26 / 23 / 24.
+- [x] **Build cache:** `Swatinem/rust-cache` v2.9.3, pinned to `d1527c8f67ef9af357290475d4af4b0fab8f12e0`, inside a shared local action, `.github/actions/rust-setup`, which also installs the pinned toolchain and the checksum-verified `wasm-pack` / `cargo-deny`. Cache keys: `native-dev` (Rust job), `wasm-release` (build, shards, stress, Pages), `native-release` (bench). Saved only from `main`.
+- [x] **Stress checks:** the 6 `@stress` specs run in `performance.yml`, not in Verify, so they no longer gate the Pages deploy. Local `npm run verify` still runs them.
+- [x] **ADR 0006 amended** (11 December 2026), with ARCHITECTURE, README and both area guides.
+- **Not verified locally:** GitHub Actions can only be exercised on GitHub. The workflow files parse as YAML and the shard split was listed with `playwright test --list`; the first pull request run is the real check, and the first run on `main` fills the caches.
 
 ### Follow-ups (approved 10 December 2026, decision 6)
 

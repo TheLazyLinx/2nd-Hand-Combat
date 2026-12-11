@@ -1,0 +1,69 @@
+name: Performance
+
+# Wall-clock checks, which depend on runner load (ADR 0006, amended 11 December 2026): the native
+# step-time budgets (`bench:rust:check`) and the @stress browser specs. They run after each merge
+# to main, weekly, and on demand. They are not part of Verify, so a slow runner cannot block a
+# pull request or the Pages deploy; a failure here is a signal to re-check on a quiet machine.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Native step-time budgets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: native-release
+
+      - run: npm run bench:rust:check
+
+  stress:
+    name: Browser stress specs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          cache-key: wasm-release
+          wasm-pack: 'true'
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - run: npm run build
+
+      - name: Run stress browser tests
+        run: npx playwright test --grep @stress
