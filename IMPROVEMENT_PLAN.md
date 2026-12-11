@@ -949,10 +949,36 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
 
 ### PR 4 — Retire legacy pre-1.0 code (decision 3 approved 10 December 2026; ADR 0007 checkpoints 3 and 4)
 
-- [ ] **4a — One infantry firing model:**
-  - Give `INFANTRY_SPEC` an `AimSkill`.
-  - Refresh `fingerprints.json` with before/after `report:doctrine` summaries.
-  - Then remove `Option` gates and `TacticsSpec` toggles that only kept the old model's outcomes. Each removal is listed in the PR.
+- [x] **4a — One infantry firing model:**
+  - `INFANTRY_SPEC` takes `LINE_INFANTRY_AIM`, the 1914 line infantry's skill (ADR 0026 amendment, 11 December 2026). The generic rifle keeps `line_up_factor` 1.0 and no sight floor of its own.
+  - **Gates audit: nothing removed.** No production spec uses `aim: None`, `morale: None`, `wounds: None`, or `LEGACY_TACTICS` any more; all four now serve only the test-only small-arena specs (`test-dummy`, `test-scout`, `test-rifleman`). Removing them would mean rebasing those specs' tests, so it is deferred.
+  - **Tests (owner decisions, 11 December 2026):**
+    - 22 in-crate mechanical tests (`aim/tests.rs`, `battle_tests.rs`, `combat_tests.rs`, `formations/tests.rs`, `formations/volley_tests.rs`) expected a shot on the first combat step. Their shared builders now place `test-instant-infantry`, the generic infantry without the skill (new in `test_specs.rs`, with its own prone and kneeling postures). Assertions unchanged.
+    - 6 integration tests that count shots or hits in a fixed number of ticks moved, unchanged apart from the soldier, to `src/instant_fire_tests/` (`ballistics_trials.rs`: range falloff and partial cover; `behavior.rs`: two fallback-fire tests and target choice behind cover; `fire_distribution.rs`: shooter-limit spreading), since integration tests can only place production soldiers.
+    - 2 ballistics integration tests (friendly fire on the line of fire, vegetation stops) stay on production `infantry`; their step window grew from 25 to 100 ticks to cover the line-up. Assertions unchanged.
+    - `inventory.spec.ts` grenade test: the thrower lines up before his opening attack, so it is no longer resolved by tick 8. The test now reads his shots and inventory at the first frame that shows that attack (a rifle shot or a grenade thrown), replacing the fixed tick-8 read and its tick-13 guard. Expected values unchanged.
+    - Doctrine suite: `medical_*` lines stand 58 m apart instead of 48 m (at 48 m aimed fire killed both medics before treatment in 3 of 10 seeds); `route_*` F0 engages at 20 m instead of 12 m (at 12 m neither side fired). Test thresholds unchanged.
+  - **Doctrine report, before (`main` `8849c7c`) → after**, F0 win% / draw% / shots / damage taken / cover%, and fingerprints:
+
+    | Scenario | Before | After | Fingerprint |
+    | --- | --- | --- | --- |
+    | engagement_short | 40 / 20 / 5.0 / 44.3 / 0 | 40 / 40 / 2.8 / 25.5 / 0 | `6ef1b1d56fb2e5b3` → `2b4aaabd121a97c4` |
+    | engagement_long | 100 / 0 / 5.3 / 0.0 / 0 | 100 / 0 / 2.7 / 0.0 / 0 | `8df40380292b5b1d` → `0540caa9e585a8a3` |
+    | position_cover | 10 / 0 / 6.2 / 155.4 / 94.1 | 30 / 10 / 5.1 / 149.2 / 97.2 | `4fecd94fd529d62e` → `09fc708ce1f38f26` |
+    | position_balanced | 10 / 0 / 6.2 / 155.4 / 94.1 | 30 / 10 / 5.1 / 149.2 / 97.2 | `4fecd94fd529d62e` → `09fc708ce1f38f26` |
+    | position_concealment | 0 / 90 / 8.5 / 84.8 / 0 (veg 82.4) | 0 / 100 / 6.2 / 87.9 / 0 (veg 84.7) | `8612000e706d800c` → `8e7becb4f2236fbe` |
+    | route_protected | 10 / 20 / 2.0 / 124.0 / 84.6 | 0 / 100 / 0.0 / 31.4 / 100 | `16257e70cda188f4` → `ffc3b34c18e7a719` |
+    | route_fastest | 0 / 0 / 1.1 / 148.9 / 42.7 | 0 / 0 / 1.1 / 153.6 / 17.8 | `9dbf438650622255` → `097a434cbbe6d750` |
+    | grenades_any_safe | 60 / 0 / 0.0 / 90.5 / 0 (2.0 grenades) | 100 / 0 / 0.0 / 30.0 / 0 (2.8 grenades) | `88b80a494ec543b1` → `e53cbc62428138bc` |
+    | grenades_never | 0 / 0 / 1.7 / 144.0 / 0 | 0 / 0 / 2.4 / 147.9 / 0 | `172ab4a19fd50035` → `6392a7a6d5225789` |
+    | medical_low_health | 80 / 0 / 3.5 / 109.2 / 100 (1.8 med) | 70 / 0 / 3.6 / 104.5 / 100 (1.3 med) | `7a208043dcb57fa9` → `f8d05147ae84d055` |
+    | medical_never | 70 / 0 / 3.5 / 105.9 / 100 | 50 / 0 / 3.6 / 104.8 / 100 | `2348b15110304f3a` → `81a50888e3f0efdd` |
+    | fallback_high | 20 / 10 / 1.8 / 132.8 / 0.1 (FB 59%) | 20 / 10 / 2.7 / 127.3 / 0.1 (FB 50%) | `e72b0a0b5cb0a4b3` → `371a44991b4a3b4c` |
+    | fallback_none | 90 / 0 / 4.0 / 96.0 / 0 | 20 / 0 / 4.6 / 134.5 / 0 | `026cb6df6dbb8cec` → `5da3709bb8ec72ae` |
+    | fire_on_move_on | 10 / 0 / 3.5 / 148.3 / 0 | 0 / 0 / 2.3 / 149.4 / 0 | `9cf6d721e5f9899d` → `6ab0a27b87877913` |
+    | fire_on_move_off | 0 / 0 / 0.0 / 143.0 / 0 | 0 / 0 / 0.0 / 149.8 / 0 | `32f8e13cce5285f3` → `7d85a649f2846848` |
+
+  - Every doctrine pair still differs in the measure its test checks. `position_cover` and `position_balanced` were already identical before. `route_protected` is the weakest: the enemy now fires on F0 behind the parapet (31 damage), but F0 never fires back within 60 s. At 30 m engagement it was a full stalemate again, and at 40 m the two routes became identical.
 - [ ] **4b — Schema floor:**
   - The floor is v8, the current schema. Before beta, older saves need not open (owner, 10 December 2026).
   - Drop all in-memory migration below v8 in `scenario-document.ts`.

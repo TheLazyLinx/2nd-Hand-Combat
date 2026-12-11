@@ -17,7 +17,7 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
     UnitPlacement {
         id,
         faction,
-        definition_id: "infantry".into(),
+        definition_id: "test-instant-infantry".into(),
         position,
         doctrine: Doctrine {
             engagement_distance: 8.0,

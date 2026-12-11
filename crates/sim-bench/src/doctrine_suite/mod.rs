@@ -109,13 +109,13 @@ pub fn standard_scenarios() -> Vec<StandardScenario> {
         StandardScenario {
             name: "medical_low_health",
             group: "medical",
-            description: "2v2 cover duel (48 m), F0 LowHealth medical (80% HP)",
+            description: "2v2 cover duel (58 m), F0 LowHealth medical (80% HP)",
             build: medical_low_health,
         },
         StandardScenario {
             name: "medical_never",
             group: "medical",
-            description: "2v2 cover duel (48 m), F0 Never medical",
+            description: "2v2 cover duel (58 m), F0 Never medical",
             build: medical_never,
         },
         StandardScenario {

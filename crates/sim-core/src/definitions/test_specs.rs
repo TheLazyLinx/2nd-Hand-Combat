@@ -20,10 +20,11 @@ pub(super) const TEST_WEAPONS: [&WeaponSpec; 3] = [
     &TEST_RIFLE_SPEC,
 ];
 pub(super) const TEST_BAYONETS: [&BayonetSpec; 1] = [&TEST_BAYONET_SPEC];
-pub(super) const TEST_UNITS: [&UnitSpec; 3] = [
+pub(super) const TEST_UNITS: [&UnitSpec; 4] = [
     &TEST_SCOUT_SPEC,
     &TEST_RIFLEMAN_SPEC,
     &TEST_LEGACY_INFANTRY_SPEC,
+    &TEST_INSTANT_INFANTRY_SPEC,
 ];
 
 const _: () = {
@@ -97,6 +98,30 @@ pub(crate) const TEST_BAYONET_SPEC: BayonetSpec = BayonetSpec {
 };
 
 // ------------------------------------------------------------------ units
+
+/// The generic infantry without an aiming skill: he fires on his weapon cycle at the fixed
+/// `marksmanship_moa`, as production `infantry` did before remediation PR 4a. Mechanical unit
+/// tests (wall obstruction, friendly-fire restraint, simultaneous resolution) use him so a shot
+/// resolves on the first combat step; the aiming pipeline is covered by the 1914 and
+/// production-infantry tests.
+const TEST_INSTANT_INFANTRY_BASE: UnitSpec = UnitSpec {
+    id: "test-instant-infantry",
+    name: "Test Instant Infantry",
+    aim: None,
+    ..INFANTRY_BASE
+};
+const TEST_INSTANT_INFANTRY_PRONE_POSTURE: UnitSpec =
+    morale::prone_posture(TEST_INSTANT_INFANTRY_BASE);
+const TEST_INSTANT_INFANTRY_KNEELING_POSTURE: UnitSpec =
+    morale::kneeling_posture(TEST_INSTANT_INFANTRY_BASE);
+const TEST_INSTANT_INFANTRY_PRONE: ProneSpec = morale::prone_spec(
+    &TEST_INSTANT_INFANTRY_PRONE_POSTURE,
+    &TEST_INSTANT_INFANTRY_KNEELING_POSTURE,
+);
+pub(crate) const TEST_INSTANT_INFANTRY_SPEC: UnitSpec = UnitSpec {
+    prone: Some(&TEST_INSTANT_INFANTRY_PRONE),
+    ..TEST_INSTANT_INFANTRY_BASE
+};
 
 /// Pre-Sprint-D compressed-scale tactical radii (used by test-only small-arena specs).
 pub(crate) const LEGACY_TACTICS: TacticsSpec = TacticsSpec {

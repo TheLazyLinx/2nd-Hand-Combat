@@ -18,7 +18,7 @@ pub(super) fn make_squad_scenario(
         units.push(UnitPlacement {
             id,
             faction: 0,
-            definition_id: "infantry".into(),
+            definition_id: "test-instant-infantry".into(),
             position,
             doctrine: DoctrineOverrides::default(),
             group: Some(1),
@@ -30,7 +30,7 @@ pub(super) fn make_squad_scenario(
         units.push(UnitPlacement {
             id,
             faction: 1,
-            definition_id: "infantry".into(),
+            definition_id: "test-instant-infantry".into(),
             position,
             doctrine: DoctrineOverrides::default(),
             group: Some(2),

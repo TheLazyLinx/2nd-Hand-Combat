@@ -113,7 +113,10 @@ pub(super) fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
         height_metres: 1.45,
     });
     let mut d0 = base_doctrine();
-    d0.engagement_distance = 12.0;
+    // 20 m, so a soldier who takes the parapet flank still closes to a fire fight: aimed riflemen
+    // (ADR 0026) hold fire on a man hidden behind the parapet, and at 12 m neither side ever fired
+    // (remediation PR 4a).
+    d0.engagement_distance = 20.0;
     d0.route_preference = pref;
     let mut d1 = base_doctrine();
     d1.engagement_distance = 50.0;
@@ -203,7 +206,9 @@ pub(super) fn grenades_never(seed: u32) -> Scenario {
 }
 
 pub(super) fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
-    let mut map = ArenaMap::flat(80, 20);
+    // The lines stand 58 m apart. At 48 m aimed fire (ADR 0026) often killed both medics outright
+    // before either could treat a wound (remediation PR 4a).
+    let mut map = ArenaMap::flat(90, 20);
     for y in [7, 12] {
         map.obstacles.push(Obstacle {
             x: 18,
@@ -213,7 +218,7 @@ pub(super) fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
             height_metres: 0.9,
         });
         map.obstacles.push(Obstacle {
-            x: 62,
+            x: 72,
             y,
             width: 1,
             height: 2,
@@ -236,8 +241,8 @@ pub(super) fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
         units: vec![
             place(1, 0, 16.5, 7.5, d0.clone()),
             place(2, 0, 16.5, 12.5, d0),
-            place(3, 1, 64.5, 7.5, d1.clone()),
-            place(4, 1, 64.5, 12.5, d1),
+            place(3, 1, 74.5, 7.5, d1.clone()),
+            place(4, 1, 74.5, 12.5, d1),
         ],
         objective_zones: vec![],
         emplaced_weapons: vec![],

@@ -36,7 +36,7 @@ fn squad_battle(definitions: &[&str]) -> Battle {
     let targets = [(20, 140.5, 19.5), (21, 150.5, 21.5)].map(|(id, x, y)| UnitPlacement {
         id,
         faction: 1,
-        definition_id: "infantry".into(),
+        definition_id: "test-instant-infantry".into(),
         position: Point { x, y },
         doctrine: DoctrineOverrides {
             mission: Some(Mission::Hold),

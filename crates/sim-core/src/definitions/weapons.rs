@@ -60,7 +60,7 @@ pub(super) const RIFLE_SPEC: WeaponSpec = WeaponSpec {
             setup_seconds: 0.0,
         },
     }),
-    // Only soldiers with an aiming skill read these (the generic infantry has none).
+    // Neutral line-up; the shooter's 10 MOA training floor sets the best spread.
     line_up_factor: 1.0,
     sight_floor_moa: 0.0,
 };

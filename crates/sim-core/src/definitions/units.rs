@@ -161,7 +161,9 @@ pub(super) const INFANTRY_BASE: UnitSpec = UnitSpec {
     voice_range: 30.0,
     report_delay_seconds: 2.0,
     marksmanship_moa: 20.0,
-    aim: None,
+    // The same aiming skill as 1914 line infantry, so every production rifleman fires through
+    // one pipeline (review 2026-12-09 finding 2, remediation PR 4a).
+    aim: Some(&LINE_INFANTRY_AIM),
     drill: 0.85,
     moving_fire_multiplier: 1.0,
     max_weight_grams: 20_000,
