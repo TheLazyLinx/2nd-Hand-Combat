@@ -20,7 +20,7 @@ import { OfficerLayer } from './officer-layer';
 import { TacticalLayer } from './tactical-layer';
 import { UnitTextureCache, type UnitRole } from './unit-textures';
 import { readUnitState, unitRoleSets } from './unit-state';
-import { drawUnitStatus, syncUnitVisibility, type UnitView } from './unit-view';
+import { bodySpriteStyle, drawUnitStatus, syncUnitVisibility, type UnitView } from './unit-view';
 
 const DEAD_COLOR = 0x777368;
 const WIA_COLOR = 0x9b5d47;
@@ -99,6 +99,8 @@ export class BattleLayer {
     this.hpLayer.clear();
     let visibleUnits = 0;
     let culledUnits = 0;
+    let crouchedUnits = 0;
+    let duckedUnits = 0;
     const renderedIds: number[] = [];
     for (const view of this.units.values()) {
       if (view.hiddenByFog) continue;
@@ -107,6 +109,8 @@ export class BattleLayer {
         continue;
       }
       visibleUnits++;
+      if (view.crouched) crouchedUnits++;
+      if (view.ducked) duckedUnits++;
       renderedIds.push(view.id);
       drawUnitStatus(this.hpLayer, view, view.id === this.selectedId, this.showHp);
     }
@@ -120,6 +124,8 @@ export class BattleLayer {
     this.mapView.host.dataset.renderedUnitIds = renderedIds.join(',');
     this.mapView.host.dataset.unitTextures = String(this.unitTextures.size);
     this.mapView.host.dataset.unitRoles = String(nonRifleRoles);
+    this.mapView.host.dataset.crouchedUnits = String(crouchedUnits);
+    this.mapView.host.dataset.duckedUnits = String(duckedUnits);
   }
 
   applyCulling() {
@@ -217,13 +223,9 @@ export class BattleLayer {
       }
       view.role = role;
       view.sprite.alpha = state.surrendered ? 0.65 : state.incapacitated ? 0.72 : 1;
-      if (state.incapacitated) {
-        view.sprite.scale.set(0.011, 0.0065);
-      } else if (state.prone) {
-        view.sprite.scale.set(0.011, 0.007);
-      } else {
-        view.sprite.scale.set(0.01, 0.01);
-      }
+      const body = bodySpriteStyle(state);
+      view.sprite.scale.set(body.scaleX, body.scaleY);
+      view.sprite.tint = body.tint;
       if (!snapshot) {
         view.from.x = placement.position.x;
         view.from.y = placement.position.y;
@@ -256,6 +258,8 @@ export class BattleLayer {
       view.surrendered = state.surrendered;
       view.prone = state.prone;
       view.kneeling = state.kneeling;
+      view.crouched = state.crouched;
+      view.ducked = state.ducked;
       view.moraleState = state.moraleState;
       view.behavior = state.behavior;
       view.hiddenByFog = hiddenByFog;

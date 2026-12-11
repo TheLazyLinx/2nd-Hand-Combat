@@ -32,6 +32,7 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0024](0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md) | Officer Mode v2: experience-scaled capacity, order queues, Plan B/C conditionals, and active disobedience | Accepted | Sprint F 30, 31 |
 | [0025](0025-fire-postures-and-kneeling.md) | Fire postures and kneeling; movement under fire | Accepted | Sprint F 32 |
 | [0026](0026-aiming-time-fire-tempo-and-command-paced-volleys.md) | Aiming time, fire tempo, and command-paced volleys | Accepted | Post-Sprint F balance |
+| [0027](0027-fitted-cover-postures-and-ducking.md) | Fitted cover postures, gun-laying bodies, and ducking between shots | Accepted | Post-Sprint G balance |
 
 ## Adding or updating records
 

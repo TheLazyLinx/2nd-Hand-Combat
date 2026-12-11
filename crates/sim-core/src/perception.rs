@@ -5,7 +5,8 @@
 //! (every `TUNING.sight_far_refresh_ticks` ticks, staggered by observer ID) in the pre-movement
 //! pass. Otherwise it keeps the observer's last result for it: last tick's post-movement list
 //! before movement, this tick's pre-movement list after it. A revealed far hostile not currently
-//! seen is checked every pass, so muzzle flashes are noticed at once.
+//! seen is checked every pass, so muzzle flashes are noticed at once. An observer ducked behind
+//! cover between shots (ADR 0027) holds every pair, near ones included, until he is back up.
 //!
 //! Invariants:
 //! - Results are deterministic and read only the observer's own previous sight, never an
@@ -14,25 +15,25 @@
 //!   matches a full pairwise scan exactly, so legacy outcomes stay bit-identical.
 
 use crate::{
-    definitions::{UnitSpec, TUNING},
+    definitions::TUNING,
     map,
     types::is_hostile,
     types::Point,
-    unit::Unit,
+    unit::{Body, Unit},
     world::WorldView,
 };
 
 /// One enemy sighting held by an observer.
 ///
 /// For near pairs (within `sight_near_radius`), fresh sample ticks, and muzzle-flash reveals,
-/// `fresh == true` and `(position, def, observed_tick)` reflect the current tick. For held far
-/// pairs between sample ticks, `fresh == false` and `(position, def, observed_tick)` remain
+/// `fresh == true` and `(position, body, observed_tick)` reflect the current tick. For held far
+/// pairs between sample ticks, `fresh == false` and `(position, body, observed_tick)` remain
 /// frozen at the last confirmed sample so unseen movement behind cover never leaks (H1).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Sighting {
     pub index: usize,
     pub position: Point,
-    pub def: &'static UnitSpec,
+    pub body: Body,
     pub observed_tick: u32,
     pub fresh: bool,
 }
@@ -41,7 +42,8 @@ impl PartialEq for Sighting {
     fn eq(&self, other: &Self) -> bool {
         self.index == other.index
             && self.position == other.position
-            && std::ptr::eq(self.def, other.def)
+            && std::ptr::eq(self.body.spec, other.body.spec)
+            && self.body.crouch.to_bits() == other.body.crouch.to_bits()
             && self.observed_tick == other.observed_tick
             && self.fresh == other.fresh
     }
@@ -104,7 +106,8 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
 
 /// Sight of hostile `j` at `target_pos` by observer `me`. `held` is `Some(previous_sighting)`
 /// when the pass does not sample far pairs fresh; held far sightings retain their earlier sampled
-/// position, posture, and tick instead of disclosing live movement between samples.
+/// position, posture, and tick instead of disclosing live movement between samples. An observer
+/// ducked behind cover (ADR 0027) is not looking: he holds near pairs too.
 #[inline]
 fn sight(
     world: WorldView<'_>,
@@ -130,12 +133,12 @@ fn sight(
     }
     let near = TUNING.sight_near_radius;
     if let Some(prev) = held {
-        if d2 > near * near {
+        if me.combat.duck.ducked || d2 > near * near {
             if let Some(s) = prev {
                 return Some(Sighting {
                     index: j,
                     position: s.position,
-                    def: s.def,
+                    body: s.body,
                     observed_tick: s.observed_tick,
                     fresh: false,
                 });
@@ -149,14 +152,14 @@ fn sight(
         terrain,
         me.nav.position,
         target_pos,
-        me.def,
-        target.def,
+        me.body(),
+        target.body(),
         revealed,
     )
     .then_some(Sighting {
         index: j,
         position: target_pos,
-        def: target.def,
+        body: target.body(),
         observed_tick: tick,
         fresh: true,
     })
@@ -178,6 +181,8 @@ pub(crate) fn observe_all_with_grid(
     if !me.can_act() {
         return;
     }
+    // A ducked observer holds what he saw when he got down (ADR 0027).
+    let sample = sample && !me.combat.duck.ducked;
     if !sample {
         marks.load(units.len(), previous);
     }
@@ -448,14 +453,14 @@ mod tests {
             Sighting {
                 index: 1,
                 position: sampled_pos,
-                def: units[1].def,
+                body: units[1].body(),
                 observed_tick: 1,
                 fresh: true,
             },
             Sighting {
                 index: 2,
                 position: units[2].nav.position,
-                def: units[2].def,
+                body: units[2].body(),
                 observed_tick: 1,
                 fresh: true,
             },

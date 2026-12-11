@@ -40,8 +40,8 @@ fn sighting_visible_now(
             terrain,
             observer.nav.position,
             target.nav.position,
-            observer.def,
-            target.def,
+            observer.body(),
+            target.body(),
             tick < target.combat.revealed_until,
         )
 }
@@ -194,8 +194,8 @@ impl ViewerVisibility {
                         terrain,
                         observer.nav.position,
                         target.nav.position,
-                        observer.def,
-                        target.def,
+                        observer.body(),
+                        target.body(),
                         false,
                     )
                 {

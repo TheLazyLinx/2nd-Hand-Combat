@@ -263,22 +263,21 @@ fn all_seen_threats_retain_individual_last_positions_until_expiry() {
         .all(|m| m.id != 2));
 }
 
-#[test]
-fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
-    let mut battle = test_battle();
-    assert!(battle
-        .snapshot()
-        .units
-        .iter()
-        .all(|unit| unit.terrain.movement_multiplier == 0.0));
-    battle.scenario.map.patrol.clear();
-    battle.scenario.time_limit = Some(200.0);
-    let mut replay = Battle::new(battle.scenario.clone()).unwrap();
-    // Expected condition drain (ADR 0023 §2): each tick, after this tick's sustainment drain, a
-    // shortage below the threshold costs `rate × deficit / threshold` condition per second.
+/// Sets every soldier's food and water, as if the battle opened after a long march.
+fn set_needs(battle: &mut Battle, nutrition: f64, hydration: f64) {
+    for u in &mut battle.units {
+        u.sustainment.nutrition = nutrition;
+        u.sustainment.hydration = hydration;
+    }
+}
+
+/// Steps `battle` `ticks` times and returns each soldier's expected condition loss from the
+/// shortage drain (ADR 0023 §2): each tick, after this tick's sustainment drain, a shortage below
+/// the threshold costs `rate × deficit / threshold` condition per second.
+fn step_with_expected_shortage_loss(battle: &mut Battle, ticks: u32) -> Vec<f64> {
     let threshold = TUNING.shortage_threshold;
     let mut expected_loss = vec![0.0; battle.units.len()];
-    for _ in 0..4000 {
+    for _ in 0..ticks {
         if battle.result.is_none() {
             for (loss, u) in expected_loss.iter_mut().zip(&battle.units) {
                 let s = &u.sustainment;
@@ -297,6 +296,27 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
             }
         }
         battle.step();
+    }
+    expected_loss
+}
+
+#[test]
+fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
+    let mut battle = test_battle();
+    assert!(battle
+        .snapshot()
+        .units
+        .iter()
+        .all(|unit| unit.terrain.movement_multiplier == 0.0));
+    battle.scenario.map.patrol.clear();
+    battle.scenario.time_limit = Some(200.0);
+    let mut replay = Battle::new(battle.scenario.clone()).unwrap();
+    // Low on food and water at the start: each soldier eats and drinks both his rations and
+    // waters (10 -> 50 -> 90), then the real-time drain runs for the rest of the battle.
+    set_needs(&mut battle, 10.0, 10.0);
+    set_needs(&mut replay, 10.0, 10.0);
+    let expected_loss = step_with_expected_shortage_loss(&mut battle, 4000);
+    for _ in 0..4000 {
         replay.step();
     }
     let terminal = battle.snapshot();
@@ -305,11 +325,10 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
         terminal.result.as_ref().unwrap().reason,
         ResultReason::Timeout
     );
+    let elapsed = battle.elapsed();
     for (unit, loss) in terminal.units.iter().zip(&expected_loss) {
-        assert!(
-            *loss > 1.0,
-            "the long battle must reach a hydration shortage"
-        );
+        // Starting below the shortage threshold costs condition only until the first meal and drink.
+        assert!(*loss > 0.0, "the opening shortage must cost some condition");
         assert!(
             (unit.hp.unwrap() - (100.0 - loss)).abs() < 1e-9,
             "condition must fall by exactly the shortage drain {loss}, got {}",
@@ -321,10 +340,11 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
         // Starts at 9,244 g / 6,080 mL (after filling 8-round tube), then consumes 2 rations + 2 waters.
         assert_eq!(inventory.weight_grams, 7244);
         assert_eq!(inventory.stowed_volume_ml, 3480);
-        assert_eq!(sustainment.hydration, 0.0);
-        assert!((sustainment.nutrition - 80.0).abs() < 1e-7);
-        assert!(sustainment.hydration_shortage);
-        assert!((unit.mobility_factor.expect("all-seeing mobility") - 0.6559875).abs() < 1e-7);
+        let expect_n = 90.0 - TUNING.nutrition_drain_per_second * elapsed;
+        let expect_h = 90.0 - TUNING.hydration_drain_per_second * elapsed;
+        assert!((sustainment.nutrition - expect_n).abs() < 1e-7);
+        assert!((sustainment.hydration - expect_h).abs() < 1e-7);
+        assert!(!sustainment.nutrition_shortage && !sustainment.hydration_shortage);
         for id in ["ration", "water"] {
             assert_eq!(
                 inventory
@@ -341,6 +361,33 @@ fn long_battle_consumes_supplies_repeatably_then_terminal_state_freezes() {
         battle.step();
     }
     assert_eq!(battle.snapshot(), terminal);
+}
+
+#[test]
+fn shortage_without_supplies_drains_condition_by_the_deficit_rate() {
+    let mut battle = test_battle();
+    battle.scenario.map.patrol.clear();
+    battle.scenario.time_limit = Some(200.0);
+    let mut battle = Battle::new(battle.scenario.clone()).unwrap();
+    // Out of food and water, with nothing left to eat or drink.
+    for u in &mut battle.units {
+        for item in [crate::inventory::ITEM_RATION, crate::inventory::ITEM_WATER] {
+            while u.inventory.use_item_by_id(item).is_ok() {}
+        }
+    }
+    set_needs(&mut battle, 5.0, 5.0);
+    let expected_loss = step_with_expected_shortage_loss(&mut battle, 4000);
+    let terminal = battle.snapshot();
+    for (unit, loss) in terminal.units.iter().zip(&expected_loss) {
+        assert!(*loss > 1.0, "the shortage must cost condition");
+        assert!(
+            (unit.hp.unwrap() - (100.0 - loss)).abs() < 1e-9,
+            "condition must fall by exactly the shortage drain {loss}, got {}",
+            unit.hp.unwrap()
+        );
+        let sustainment = unit.sustainment.as_ref().expect("all-seeing sustainment");
+        assert!(sustainment.nutrition_shortage && sustainment.hydration_shortage);
+    }
 }
 
 #[test]

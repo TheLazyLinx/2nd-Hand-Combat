@@ -17,8 +17,13 @@ pub use validation::ENGINE_MAX_OBJECTIVE_ZONES;
 pub(crate) use validation::{structural_objective_problem, validate_objectives};
 
 use crate::{
-    definitions::STEP, fog::ViewerVisibility, map, perception::Sighting, terrain::Terrain,
-    types::*, unit::Unit,
+    definitions::STEP,
+    fog::ViewerVisibility,
+    map,
+    perception::Sighting,
+    terrain::Terrain,
+    types::*,
+    unit::{Body, Unit},
 };
 use std::collections::BTreeSet;
 
@@ -376,14 +381,14 @@ fn unit_observes_zone(observer: &Unit, shape: ObjectiveZoneShape, terrain: Terra
         terrain,
         observer.nav.position,
         center,
-        observer.def.eye_height,
+        observer.body().eye_height(),
         1.0,
     ) && map::spotting_cost_t(
         terrain,
         observer.nav.position,
         center,
-        observer.def,
-        observer.standing_def,
+        observer.body(),
+        Body::upright(observer.standing_def),
     ) <= observer.def.spotting_range + 1e-6
 }
 

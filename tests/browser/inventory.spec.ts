@@ -54,8 +54,9 @@ test(
       itemId: 'rifle',
       quantity: 1,
     });
-    expect(inspection.sustainment!.nutrition).toBeCloseTo(100 - paused!.elapsed * 0.5, 6);
-    expect(inspection.sustainment!.hydration).toBeCloseTo(100 - paused!.elapsed, 6);
+    // Real-time combat drain (INVENTORY.md): food 0.00145/s, water 0.0029/s.
+    expect(inspection.sustainment!.nutrition).toBeCloseTo(100 - paused!.elapsed * 0.00145, 6);
+    expect(inspection.sustainment!.hydration).toBeCloseTo(100 - paused!.elapsed * 0.0029, 6);
     await expect(page.getByTestId('inventory-items')).toContainText(`Rifle rounds: ${carriedAmmo}`);
     await expect(page.getByTestId('unit-weapon-status')).toContainText(
       `Magazine: ${loadedAmmo} / 8`,
@@ -89,8 +90,14 @@ test(
     expect(reset.inspection.weapon).toMatchObject({ magazineLoaded: 8, magazineCapacity: 8 });
     expect(reset.inventory.uses.every((use) => use.count === 0)).toBe(true);
     // Sustainment drains from the new battle's start, not from where the old battle left it.
-    expect(reset.inspection.sustainment!.nutrition).toBeCloseTo(100 - reset.frame.elapsed * 0.5, 6);
-    expect(reset.inspection.sustainment!.hydration).toBeCloseTo(100 - reset.frame.elapsed, 6);
+    expect(reset.inspection.sustainment!.nutrition).toBeCloseTo(
+      100 - reset.frame.elapsed * 0.00145,
+      6,
+    );
+    expect(reset.inspection.sustainment!.hydration).toBeCloseTo(
+      100 - reset.frame.elapsed * 0.0029,
+      6,
+    );
     expect(reset.inspection.sustainment!.needsFactor).toBe(1);
   },
 );

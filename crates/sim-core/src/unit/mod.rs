@@ -6,9 +6,11 @@
 //! Invariant: unit definitions and starting loadouts are resolved once at construction into
 //! static `&'static UnitSpec`, compact `WeaponId` slots, and typed `Inventory` entries.
 
+mod body;
 mod combat_state;
 mod perception_memory;
 
+pub(crate) use body::Body;
 pub(crate) use combat_state::CombatState;
 pub(crate) use perception_memory::{ContactReport, PerceptionMemory, ThreatInfo};
 
@@ -54,11 +56,14 @@ pub(crate) struct Unit {
     pub placement: UnitPlacement,
     /// Flat resolved doctrine (game default -> faction -> ancestor groups -> unit), computed once at battle start.
     pub doctrine: Doctrine,
-    /// Current body/posture spec used by every sight, shot, and movement query. Equals
-    /// `standing_def` unless the unit is prone (ADR 0014 §8) or kneeling (ADR 0025).
+    /// Current posture spec. Equals `standing_def` unless the unit is prone (ADR 0014 §8) or
+    /// kneeling (ADR 0025). Sight, shot, and hit geometry read `body()`, which lowers it by
+    /// `crouch` (ADR 0027).
     pub def: &'static UnitSpec,
     /// The unit type's standing spec (resolved from `placement.definition_id`).
     pub standing_def: &'static UnitSpec,
+    /// Metres the body is lowered from `def` to fit cover or lay a gun (ADR 0027); see `body()`.
+    pub crouch: f64,
     pub vitals: Vitals,
     pub nav: NavigationState,
     pub perception: PerceptionMemory,
@@ -182,6 +187,15 @@ impl Unit {
                 .proficiencies
                 .as_deref()
                 .is_some_and(|list| list.contains(&proficiency))
+    }
+
+    /// The body every sight, shot, and hit query reads: the posture `def` lowered by `crouch`.
+    #[inline]
+    pub(crate) fn body(&self) -> Body {
+        Body {
+            spec: self.def,
+            crouch: self.crouch,
+        }
     }
 
     #[inline]
@@ -361,6 +375,7 @@ impl Unit {
             inventory,
             def,
             standing_def: def,
+            crouch: 0.0,
             doctrine,
             placement,
             needs_decision: true,

@@ -83,7 +83,7 @@ impl MoraleSystem {
         let in_cover = u
             .perception
             .primary()
-            .is_some_and(|t| crate::morale::in_cover_from(terrain, u, t.position, t.def));
+            .is_some_and(|t| crate::morale::in_cover_from(terrain, u, t.position, t.body));
 
         let mut bearings = [0.0_f64; 32];
         let mut known = 0usize;

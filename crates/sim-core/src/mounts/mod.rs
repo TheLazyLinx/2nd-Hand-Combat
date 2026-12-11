@@ -21,6 +21,8 @@ mod targeting;
 pub(crate) mod validation;
 
 #[cfg(test)]
+mod gun_laying_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use spec::{emplaced_weapon_definitions, mount_spec, MountSpec};
@@ -245,12 +247,33 @@ impl MountSystem {
         for m in &mut self.mounts {
             m.ever_crewed |= m.gunner.is_some();
         }
+        self.refresh_gun_sights(units);
         group_move::pace_squads(
             &self.mounts,
             units,
             &self.unit_crewing,
             &mut self.unit_speed_mult,
         );
+    }
+
+    /// Marks each seated gunner of an unpacked mount with his gun's sight height, which the
+    /// posture system fits his body to (ADR 0027 Phase 2), and clears last tick's gun state that
+    /// the fire pass publishes for his ducking (Phase 3).
+    fn refresh_gun_sights(&self, units: &mut [Unit]) {
+        for u in units.iter_mut() {
+            u.combat.gun_sight = None;
+            u.combat.duck.gun_wants_up = false;
+            u.combat.duck.gun_busy_until = 0;
+            u.combat.duck.gun_holding_fire = false;
+        }
+        for m in &self.mounts {
+            let Some(g) = m.gunner else {
+                continue;
+            };
+            if self.is_active_gunner(g, units) {
+                units[g].combat.gun_sight = Some(m.spec.sight_height());
+            }
+        }
     }
 
     /// Syncs `Packed` mount coordinates to their carrying gunner after movement.

@@ -22,7 +22,7 @@ use crate::{
     morale::posture::POSTURE_CLOSE_RANGE_M,
     terrain::Terrain,
     types::{Behavior, Point, Stance},
-    unit::Unit,
+    unit::{Body, Unit},
 };
 
 /// A moving soldier's carriage under the threat of fire.
@@ -139,8 +139,8 @@ pub(crate) fn choose(
             terrain,
             threat.position,
             p,
-            threat.def,
-            u.standing_def,
+            threat.body,
+            Body::upright(u.standing_def),
             true,
         )
     };

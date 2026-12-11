@@ -24,6 +24,10 @@ export interface UnitState {
   surrendered: boolean;
   prone: boolean;
   kneeling: boolean;
+  /** Crouched to fit his cover or a gun's sights (ADR 0027). */
+  crouched: boolean;
+  /** Ducked below his cover between shots (ADR 0027). */
+  ducked: boolean;
   moraleState: MoraleStateKind | null;
   behavior: Behavior | null;
 }
@@ -51,6 +55,8 @@ export function readUnitState(
       surrendered: behavior === 'surrendered',
       prone: !down && compact.prone(idx),
       kneeling: !down && compact.kneeling(idx),
+      crouched: !down && compact.crouched(idx),
+      ducked: !down && compact.ducked(idx),
       moraleState: compact.moraleState(idx),
       behavior,
     };
@@ -67,6 +73,8 @@ export function readUnitState(
     surrendered: false,
     prone: false,
     kneeling: false,
+    crouched: false,
+    ducked: false,
     moraleState: null,
     behavior: null,
   };

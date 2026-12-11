@@ -15,7 +15,7 @@ fn report(position: Point, observed_tick: u32) -> ContactReport {
         enemy_id: ENEMY,
         enemy_faction: 1,
         position,
-        def: default_unit_spec(),
+        body: Body::upright(default_unit_spec()),
         observed_tick,
         hops: 1,
         error_radius: 3.0,
@@ -75,8 +75,8 @@ fn a_report_beyond_the_rearm_distance_rearms_the_investigation() {
 #[test]
 fn a_direct_sighting_rearms_an_unreachable_contact() {
     let mut memory = unreachable_memory();
-    let def = default_unit_spec();
-    memory.update_observations(11, &[(ENEMY, 1, point(100.0, 50.0), def, 11)]);
+    let body = Body::upright(default_unit_spec());
+    memory.update_observations(11, &[(ENEMY, 1, point(100.0, 50.0), body, 11)]);
     let threat = primary(&memory);
     assert!(!threat.investigated);
     assert_eq!(threat.unreachable_at, None);

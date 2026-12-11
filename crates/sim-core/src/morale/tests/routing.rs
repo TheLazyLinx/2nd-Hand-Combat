@@ -11,7 +11,7 @@ use crate::{
 #[test]
 fn routing_weighs_only_the_nearest_remembered_threat() {
     let mut u = Unit::new(soldier(1, 0, "fr-infantry-1914", pt(10.5, 10.5), None));
-    let def = crate::definitions::default_unit_spec();
+    let def = crate::unit::Body::upright(crate::definitions::default_unit_spec());
     // Six remembered enemies, IDs deliberately out of distance order.
     let distances = [90.0, 30.0, 150.0, 60.0, 20.0, 120.0];
     let contacts: Vec<_> = distances

@@ -73,7 +73,7 @@ pub(super) fn leader_target(
             skill,
             weapon,
             distance,
-            target.def.body_height,
+            target.body().body_height(),
             target.combat.behavior == Behavior::Charging,
         )
     });

@@ -6,7 +6,8 @@
 //! `fire_target_memory_seconds` is engaged before nearer targets, and an in-arc one overrides an
 //! ordered beaten zone; otherwise the nearest aimable in-arc target is chosen, and an out-of-arc
 //! target only pivots an unlocked gun. A gunner under `FireDiscipline::HoldFire` keeps the gun
-//! silent until `aim::hold_fire` releases it for the crew.
+//! silent until `aim::hold_fire` releases it for the crew. Each tick the gunner is told whether
+//! the gun has work and when it can next fire, so he can duck below his parapet (ADR 0027).
 
 use super::{crew::angle_diff, spec::UNTRAINED_DISPERSION_MULT, MountRuntime};
 use crate::{
@@ -101,6 +102,43 @@ pub(super) fn holding_fire(
         )
 }
 
+/// Tells the seated gunner of `mount` when his gun can next fire and whether it has work, so he
+/// can duck behind the parapet while it cannot (ADR 0027 Phase 3). Reads only state this tick
+/// starts with, and only the gunner's own sight of the enemy.
+pub(super) fn publish_gun_state(
+    mount: &MountRuntime,
+    g_idx: usize,
+    units: &mut [Unit],
+    observed: &[Sighting],
+    tick: u32,
+) {
+    let jammed = if mount.jammed {
+        mount.clearing_until_tick.unwrap_or(u32::MAX)
+    } else {
+        0
+    };
+    let busy_until = [
+        mount.reloading_until_tick.unwrap_or(0),
+        jammed,
+        mount.overheat_until_tick,
+        mount.cooldown_until_tick,
+        mount.takeover_ready_tick,
+    ]
+    .into_iter()
+    .max()
+    .unwrap_or(0);
+    let has_work = mount.beaten_zone_order.is_some()
+        || units[g_idx].combat.beaten_zone_order.is_some()
+        || observed
+            .iter()
+            .any(|s| s.position.distance(mount.position) <= mount.spec.range);
+    let holding = holding_fire(mount, g_idx, units, observed, tick);
+    let duck = &mut units[g_idx].combat.duck;
+    duck.gun_busy_until = busy_until;
+    duck.gun_wants_up = has_work && !holding;
+    duck.gun_holding_fire = holding;
+}
+
 pub(super) fn select_direct_target(
     mount: &MountRuntime,
     g_idx: usize,
@@ -146,8 +184,8 @@ pub(super) fn select_direct_target(
             terrain,
             mount.position,
             target.nav.position,
-            gunner.def,
-            target.def,
+            gunner.body(),
+            target.body(),
             revealed,
         ) else {
             continue;

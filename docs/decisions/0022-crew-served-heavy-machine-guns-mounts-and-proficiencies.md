@@ -24,7 +24,7 @@ Add static `MountSpec` definitions to `crates/sim-core/src/mounts/spec.rs` (expo
 | Effective / max range | `800 m` / `1,200 m` | `700 m` / `1,100 m` | Provisional tactical scale |
 | Burst size / cycle | `6` rounds / `0.70 s` | `5` rounds / `0.80 s` | Sustained burst cadence (`~250–300` rpm eff.) |
 | Dispersion (mechanical) | `3.5 MOA` (sled stability) | `4.5 MOA` (tripod) | Combined with gunner marksmanship & proficiency |
-| Muzzle / gunner silhouette | `0.45 m` (prone sled) | `0.70 m` (low tripod) | Gunner inherits low posture protection |
+| Muzzle / gunner silhouette | `0.45 m` (prone sled) | `0.70 m` (low tripod) | Gunner inherits low posture protection. Amended by [ADR 0027](0027-fitted-cover-postures-and-ducking.md): the gunner's eye is at the sights, muzzle + 0.10 m (MG 08 0.55 m, St-Étienne 0.80 m), and he ducks below them while the gun cannot fire |
 | Traverse half-arc | `±25°` (`50°` cone) | `±30°` (`60°` cone) | Targets outside arc require `Pivoting` |
 | Reload (solo / with loader) | `7.5 s` / `4.5 s` | `3.5 s` / `2.0 s` | Frequent 24-round strips make loader vital on St-Étienne |
 | Cooling & heat / burst | Water-cooled (`+2.5` heat / burst, `-3.0`/s cool) | Air-cooled (`+10.0` heat / burst, `-1.8`/s cool, `4.0 s` pause at `heat >= 95`) | Provisional `0..=100` heat scale calibrated in Phase 29 `mg-study` |

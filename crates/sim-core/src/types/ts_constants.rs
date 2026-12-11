@@ -55,6 +55,8 @@ fn compact_layout() -> String {
                 ("kneeling", COMPACT_FLAG_KNEELING.to_string()),
                 ("supplyWithheld", COMPACT_FLAG_SUPPLY_WITHHELD.to_string()),
                 ("hpWithheld", COMPACT_FLAG_HP_WITHHELD.to_string()),
+                ("crouched", COMPACT_FLAG_CROUCHED.to_string()),
+                ("ducked", COMPACT_FLAG_DUCKED.to_string()),
             ]),
         ),
         (

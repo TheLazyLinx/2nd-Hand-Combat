@@ -319,3 +319,47 @@ fn compact_encoding_preserves_full_unsigned_32bit_target_ids() {
         }
     }
 }
+
+#[test]
+fn compact_encoding_marks_a_crouched_or_ducked_body_for_its_own_side_only() {
+    use crate::test_builders::{scenario, soldier};
+    let mut battle = Battle::new(scenario(
+        ArenaMap::flat(16, 8),
+        vec![
+            soldier(1, 0, "fr-infantry-1914", Point { x: 3.5, y: 2.5 }),
+            soldier(2, 1, "de-infantry-1914", Point { x: 7.5, y: 2.5 }),
+        ],
+    ))
+    .unwrap();
+    battle.step();
+    let flags = |battle: &Battle, faction_id: u32| {
+        let mut bytes = Vec::new();
+        let written =
+            battle.write_compact_units_for_viewer(&Viewer::Faction { faction_id }, &mut bytes);
+        assert_eq!(
+            written, 2,
+            "both soldiers stand in the open in sight of each other"
+        );
+        bytes[41] & 0b11_0000
+    };
+    assert_eq!(
+        flags(&battle, 0),
+        0,
+        "an upright soldier is neither crouched nor ducked"
+    );
+
+    battle.units_mut_for_test()[0].crouch = 0.3;
+    assert_eq!(flags(&battle, 0), 1 << 4, "fitted to cover: crouched");
+
+    battle.units_mut_for_test()[0].combat.duck.ducked = true;
+    assert_eq!(
+        flags(&battle, 0),
+        1 << 5,
+        "down behind cover: ducked, not crouched"
+    );
+    assert_eq!(
+        flags(&battle, 1),
+        0,
+        "the enemy is never told how he holds his body"
+    );
+}

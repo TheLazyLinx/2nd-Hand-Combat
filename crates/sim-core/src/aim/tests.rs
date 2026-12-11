@@ -288,8 +288,8 @@ fn friendly_fire_reticence_withholds_for_zone_voice_and_corridor_and_resumes_whe
             wall_terrain,
             voice_units[0].nav.position,
             voice_units[1].nav.position,
-            voice_units[0].def,
-            voice_units[1].def,
+            voice_units[0].body(),
+            voice_units[1].body(),
             false
         ),
         "wall should hide ally visually"
@@ -456,7 +456,7 @@ fn muzzle_obstruction_withholds_behind_tall_wall_but_allows_low_wall_and_distant
     assert!(!muzzle_clear(
         tall_cache.view(&tall_wall_map),
         shooter_pos,
-        shooter.def,
+        shooter.body(),
         zone_center
     ));
     let mut units = vec![shooter.clone()];
@@ -480,7 +480,7 @@ fn muzzle_obstruction_withholds_behind_tall_wall_but_allows_low_wall_and_distant
     assert!(muzzle_clear(
         low_cache.view(&low_wall_map),
         shooter_pos,
-        shooter.def,
+        shooter.body(),
         zone_center
     ));
     let mut low_units = vec![shooter.clone()];
@@ -574,7 +574,7 @@ fn suspected_contact_doctrine_respects_toggle_recency_ammo_reserve_cadence_and_d
             enemy_id: 99,
             enemy_faction: 1,
             position: remembered,
-            def: crate::definitions::default_unit_spec(),
+            body: crate::unit::Body::upright(crate::definitions::default_unit_spec()),
             observed_tick: 18,
             hops: 3,
             error_radius: 4.5,

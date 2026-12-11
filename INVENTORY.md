@@ -19,7 +19,7 @@ Using an item atomically stows held equipment, uses the item, and restores equip
 
 ## Load and needs
 
-Food and water start at 100. Food drains by 0.5 per second and water by 1 per second. At or below 50, a soldier automatically consumes the corresponding item when available, restoring 40 up to 100. Needs do not cause health damage.
+Food and water start at 100. They drain at real-time combat rates ([ADR 0013](docs/decisions/0013-time-compression-for-multi-day-sequences.md) §4 resting rates × 2.5): food by 0.00145 per second and water by 0.0029 per second, so a 30-minute battle costs about 3 food and 5 water. At or below 50, a soldier automatically consumes the corresponding item when available, restoring 40 up to 100. Below 25, a shortage slowly drains condition ([ADR 0023](docs/decisions/0023-two-layer-wound-and-combat-fitness-model.md) §2), down to a floor of 15.5 for an unwounded soldier.
 
 The movement load multiplier is `1 - 0.25 * weight / 20 - 0.15 * volume / 15`. The needs multiplier is `1 - 0.15 * food_deficit - 0.25 * water_deficit`, where each deficit is `clamp((25 - meter) / 25, 0, 1)`. These multiply the fixed-step movement budget uniformly; they do not change route topology. The live movement readout represents the resulting movement effect, including terrain, load, and needs.
 

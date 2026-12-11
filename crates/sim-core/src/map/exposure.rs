@@ -8,21 +8,21 @@ pub(crate) fn exposure_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    shooter: &UnitSpec,
-    target: &UnitSpec,
+    shooter: Body,
+    target: Body,
     revealed: bool,
 ) -> f64 {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range * target.conspicuity;
+    let spotting_range = shooter.spotting_range() * target.conspicuity();
     if distance > spotting_range {
         return 0.0;
     }
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    let eye_a = shooter.eye_height;
-    let eye_b = target.eye_height;
-    let muzzle = shooter.muzzle_height;
-    let th = target.target_heights;
+    let eye_a = shooter.eye_height();
+    let eye_b = target.eye_height();
+    let muzzle = shooter.muzzle_height();
+    let th = target.target_heights();
     let open = eval_rays_chunked_t(
         t,
         a,
@@ -54,19 +54,19 @@ pub(crate) fn exposed_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    shooter: &UnitSpec,
-    target: &UnitSpec,
+    shooter: Body,
+    target: Body,
     revealed: bool,
 ) -> bool {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range * target.conspicuity;
+    let spotting_range = shooter.spotting_range() * target.conspicuity();
     if distance > spotting_range {
         return false;
     }
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
     let top = target
-        .target_heights
+        .target_heights()
         .iter()
         .copied()
         .fold(f64::NEG_INFINITY, f64::max);
@@ -74,8 +74,8 @@ pub(crate) fn exposed_t(
         t,
         a,
         b,
-        [ga + shooter.eye_height, ga + shooter.muzzle_height],
-        [gb + target.eye_height, gb + top],
+        [ga + shooter.eye_height(), ga + shooter.muzzle_height()],
+        [gb + target.eye_height(), gb + top],
         RayExit::FirstOrRestBlocked,
     );
     if !(open[0] && open[1]) {
@@ -87,8 +87,8 @@ pub(crate) fn exposed_t(
             t,
             a,
             b,
-            shooter.eye_height,
-            target.eye_height,
+            shooter.eye_height(),
+            target.eye_height(),
             spotting_range + EPS,
         ) <= spotting_range + EPS
 }
@@ -99,8 +99,8 @@ pub(crate) fn shot_aim_height_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    shooter: &UnitSpec,
-    target: &UnitSpec,
+    shooter: Body,
+    target: Body,
     revealed: bool,
 ) -> Option<f64> {
     shot_aim_t(t, a, b, shooter, target, revealed).map(|(h, _)| h)
@@ -112,21 +112,21 @@ pub(crate) fn shot_aim_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    shooter: &UnitSpec,
-    target: &UnitSpec,
+    shooter: Body,
+    target: Body,
     revealed: bool,
 ) -> Option<(f64, f64)> {
     let distance = a.distance(b);
-    let spotting_range = shooter.spotting_range * target.conspicuity;
+    let spotting_range = shooter.spotting_range() * target.conspicuity();
     if distance > spotting_range {
         return None;
     }
     let ga = t.cache.ground_height(t.map, a);
     let gb = t.cache.ground_height(t.map, b);
-    let eye_a = shooter.eye_height;
-    let eye_b = target.eye_height;
-    let muzzle = shooter.muzzle_height;
-    let th = target.target_heights;
+    let eye_a = shooter.eye_height();
+    let eye_b = target.eye_height();
+    let muzzle = shooter.muzzle_height();
+    let th = target.target_heights();
     let open = eval_rays_chunked_t(
         t,
         a,

@@ -1,7 +1,13 @@
 //! Withdrawal decision proposal: selects bounded cover or rally points for low-HP / out-of-ammo units.
 
 use super::{grid_window, scored_threats, Decision, DecisionContext};
-use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*, unit::ThreatInfo};
+use crate::{
+    definitions::TUNING,
+    map,
+    navigation::SearchScratch,
+    types::*,
+    unit::{Body, ThreatInfo},
+};
 
 #[derive(Clone, Copy)]
 struct FallbackCandidate {
@@ -42,8 +48,8 @@ fn safety(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point) -> (f64, 
                 ctx.terrain,
                 enemy.position,
                 p,
-                enemy.def,
-                me.def,
+                enemy.body,
+                Body::upright(me.def),
                 ctx.revealed,
             )
         })

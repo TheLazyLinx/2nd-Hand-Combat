@@ -1,14 +1,16 @@
 //! Fire-posture tests (ADR 0025) with the 1914 specs: a French rifleman holding against an
 //! unarmed German 120 m away (so nothing pins him) takes the lowest posture that still sees the
 //! German, stands where only standing sees over cover, honours a forced doctrine posture, fights
-//! upright at close range, and moves into the lee of a low wall to kneel there.
+//! upright at close range, and moves into the lee of a low wall to kneel there. Behind cover he
+//! crouches until his shot just clears it (ADR 0027); in the open or under a forced posture he
+//! does not crouch.
 
 use super::*;
 
-const FRENCH: u32 = 1;
+pub(super) const FRENCH: u32 = 1;
 const GERMAN: u32 = 2;
 
-fn low_wall(x: u32, y: u32, height: u32, height_metres: f64) -> Obstacle {
+pub(super) fn low_wall(x: u32, y: u32, height: u32, height_metres: f64) -> Obstacle {
     Obstacle {
         x,
         y,
@@ -20,7 +22,7 @@ fn low_wall(x: u32, y: u32, height: u32, height_metres: f64) -> Obstacle {
 
 /// French rifleman at `(20.5, 10.5)` holding with a 250 m engagement distance, and an unarmed
 /// German standing at `german_x` (forced upright so the target body never changes).
-fn duel(
+pub(super) fn duel(
     german_x: f64,
     obstacles: Vec<Obstacle>,
     french: impl FnOnce(&mut DoctrineOverrides),
@@ -136,4 +138,42 @@ fn soldier_starts_the_battle_in_his_forced_doctrine_posture() {
         let lowered = me.def.eye_height < me.standing_def.eye_height;
         assert_eq!(lowered, expected != Stance::Standing, "{posture:?} body");
     }
+}
+
+#[test]
+fn rifleman_behind_a_wall_crouches_until_his_shot_just_clears_it() {
+    // ADR 0027 Phase 2: over a 1.2 m wall he stands, over a 0.9 m wall he kneels, and in either
+    // he lowers himself (at most to the next lower posture's eye) yet keeps firing over it.
+    for (wall, stance) in [(1.2, Stance::Standing), (0.9, Stance::Kneeling)] {
+        let mut b = duel(140.5, vec![low_wall(22, 6, 9, wall)], |_| {});
+        run(&mut b, 6.0);
+        let me = unit_by_id(&b, FRENCH);
+        // The fitted firing body (between shots he may be ducked below it, ADR 0027 Phase 3).
+        let fit = morale_of(&b, FRENCH).fit;
+        let body = fit.body(me.standing_def);
+        assert_eq!(french_stance(&b), stance, "{wall} m wall");
+        assert!(fit.covered && fit.crouch > 0.05, "{wall} m wall: {fit:?}");
+        assert!(body.eye_height() > wall && body.muzzle_height() > wall - 0.15);
+        assert!(body.body_height() < me.def.body_height);
+        assert!(
+            me.combat.shots > 0,
+            "{wall} m wall: crouched rifleman fires"
+        );
+    }
+}
+
+#[test]
+fn soldier_with_no_cover_to_fit_or_a_forced_posture_does_not_crouch() {
+    let mut open = duel(140.5, vec![], |_| {});
+    let mut forced = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |d| {
+        d.fire_posture = Some(FirePosture::Kneeling)
+    });
+    run(&mut open, 6.0);
+    run(&mut forced, 6.0);
+    assert_eq!(french_stance(&open), Stance::Prone);
+    assert_eq!(unit_by_id(&open, FRENCH).crouch, 0.0);
+    assert!(!morale_of(&open, FRENCH).fit.covered);
+    assert_eq!(french_stance(&forced), Stance::Kneeling);
+    assert_eq!(unit_by_id(&forced, FRENCH).crouch, 0.0);
+    assert!(!morale_of(&forced, FRENCH).fit.covered);
 }

@@ -8,12 +8,12 @@
 
 use super::{grid_window, scored_threats, Decision, DecisionContext};
 use crate::{
-    definitions::{UnitSpec, TUNING},
+    definitions::TUNING,
     map,
     morale::posture,
     navigation::SearchScratch,
     types::*,
-    unit::ThreatInfo,
+    unit::{Body, ThreatInfo},
 };
 
 #[derive(Clone, Copy)]
@@ -93,34 +93,31 @@ fn candidate_cells(
     cells
 }
 
-/// The body `me` would fire from at `p` against `enemy` (its lowest fire posture there), or
+/// The body `me` would fire from at `p` against `enemy` (its fitted fire posture there), or
 /// `None` when it could not see and shoot `enemy` from `p`. Units without low postures keep their
 /// current body, exactly as before fire postures.
-fn firing_def(ctx: &DecisionContext<'_>, p: Point, enemy: ThreatInfo) -> Option<&'static UnitSpec> {
+fn firing_body(ctx: &DecisionContext<'_>, p: Point, enemy: ThreatInfo) -> Option<Body> {
     let me = ctx.input.unit;
     let revealed = ctx.input.visible_enemy_revealed;
     if me.standing_def.prone.is_none() {
-        return map::exposed_t(ctx.terrain, p, enemy.position, me.def, enemy.def, revealed)
-            .then_some(me.def);
+        let body = Body::upright(me.def);
+        return map::exposed_t(ctx.terrain, p, enemy.position, body, enemy.body, revealed)
+            .then_some(body);
     }
-    let (_, def) = posture::firing_posture_at(
+    let body = posture::firing_body_at(
         ctx.terrain,
         me.doctrine.fire_posture,
         p,
         me.standing_def,
         enemy.position,
-        enemy.def,
-    )?;
-    (revealed || map::exposed_t(ctx.terrain, p, enemy.position, def, enemy.def, false))
-        .then_some(def)
+        enemy.body,
+    )?
+    .body(me.standing_def);
+    (revealed || map::exposed_t(ctx.terrain, p, enemy.position, body, enemy.body, false))
+        .then_some(body)
 }
 
-fn position_score(
-    ctx: &DecisionContext<'_>,
-    threats: &[ThreatInfo],
-    p: Point,
-    body: &UnitSpec,
-) -> f64 {
+fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point, body: Body) -> f64 {
     let me = ctx.input.unit;
     let pref = me.doctrine.position_preference;
     threats
@@ -131,18 +128,18 @@ fn position_score(
                 ctx.terrain,
                 enemy.position,
                 p,
-                enemy.def,
+                enemy.body,
                 body,
                 ctx.revealed,
             ),
             PositionPreference::Cover => {
-                map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.def, body)
+                map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.body, body)
             }
             PositionPreference::Concealment => {
                 // Scale spotting cost by the observer's spotting range so concealment scoring
                 // stays well-conditioned against `score_tolerance` at realistic (300 m) distances.
-                let ratio = map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.def, body)
-                    / enemy.def.spotting_range.max(1.0);
+                let ratio = map::spotting_cost_t(ctx.terrain, enemy.position, p, enemy.body, body)
+                    / enemy.body.spotting_range().max(1.0);
                 1.0 / (1.0 + 4.0 * ratio)
             }
         })
@@ -173,14 +170,14 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     };
     let tol = TUNING.score_tolerance;
     let threats = scored_threats(ctx);
-    let here = firing_def(ctx, me.nav.position, enemy).unwrap_or(me.def);
+    let here = firing_body(ctx, me.nav.position, enemy).unwrap_or_else(|| me.body());
     let current = position_score(ctx, &threats, me.nav.position, here);
     if let Some(goal) = me.nav.goal {
         if me.combat.behavior == Behavior::Advancing
             && me.nav.position.distance(goal) > TUNING.advance_arrive_distance
             && goal.distance(anchor) <= radius + 1e-9
             && goal.distance(enemy.position) <= engagement_distance
-            && firing_def(ctx, goal, enemy)
+            && firing_body(ctx, goal, enemy)
                 .is_some_and(|body| position_score(ctx, &threats, goal, body) <= current + tol)
         {
             return Some(Decision::move_to(
@@ -203,7 +200,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         if p.distance(enemy.position) > engagement_distance {
             continue;
         }
-        let Some(body) = firing_def(ctx, p, enemy) else {
+        let Some(body) = firing_body(ctx, p, enemy) else {
             continue;
         };
         let score = position_score(ctx, &threats, p, body);

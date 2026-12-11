@@ -248,9 +248,9 @@ fn asymmetric_eye_heights_integrate_vegetation_crossing_on_flat_ground() {
     m.surfaces.fill(Surface::Brush); // veg_height = 1.8, spot_mult = 2.0
     let cache = TerrainCache::without_neighbors(&m);
     let terrain = cache.view(&m);
-    let low = crate::definitions::default_unit_spec(); // eye_height = 1.6
-    let tall = crate::definitions::unit_spec("test-scout").unwrap(); // eye_height = 2.2
-                                                                     // Ray goes linearly from z=1.6 to z=2.2 across 6 m: crosses 1.8 m at 1/3 of the distance (2 m below canopy).
+    let low = Body::upright(crate::definitions::default_unit_spec()); // eye_height = 1.6
+    let tall = Body::upright(crate::definitions::unit_spec("test-scout").unwrap()); // eye_height = 2.2
+                                                                                    // Ray goes linearly from z=1.6 to z=2.2 across 6 m: crosses 1.8 m at 1/3 of the distance (2 m below canopy).
     let cost = spotting_cost_t(terrain, p(1.0, 1.5), p(7.0, 1.5), low, tall);
     let expected = 6.0 * (1.0 + (2.0 - 1.0) * (1.0 / 3.0));
     assert!(

@@ -10,7 +10,8 @@ use super::{
     crew::{handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
     spec::{UNTRAINED_CYCLE_MULT, UNTRAINED_DISPERSION_MULT, UNTRAINED_RELOAD_MULT},
     targeting::{
-        holding_fire, select_beaten_zone_target, select_direct_target, BurstTarget, TargetDecision,
+        holding_fire, publish_gun_state, select_beaten_zone_target, select_direct_target,
+        BurstTarget, TargetDecision,
     },
     MountRuntime, MountState,
 };
@@ -23,6 +24,9 @@ use crate::{
     types::*,
     unit::Unit,
 };
+
+/// Slack for float rounding when checking the gunner's eye against the sight line.
+const SIGHT_TOLERANCE_M: f64 = 0.01;
 
 pub(super) fn step_combat(
     mounts: &mut [MountRuntime],
@@ -48,6 +52,7 @@ pub(super) fn step_combat(
         if mount.state.kind() != MountStateKind::Emplaced {
             continue;
         }
+        publish_gun_state(mount, g_idx, ctx.units, &observations[g_idx], ctx.tick);
         mount.lay.settle(mount.position, mount.facing_rad, ctx.tick);
 
         let trained = ctx.units[g_idx].has_proficiency(WeaponProficiency::HeavyMg);
@@ -110,6 +115,14 @@ pub(super) fn step_combat(
             .or(ctx.units[g_idx].combat.beaten_zone_order);
         let observed = &observations[g_idx];
         if holding_fire(mount, g_idx, ctx.units, observed, ctx.tick) {
+            continue;
+        }
+        // A gunner whose eye is below the sights (ducked, getting down, pinned flat) or still
+        // rising onto them cannot lay the gun (ADR 0027).
+        let gunner = &ctx.units[g_idx];
+        if gunner.body().eye_height() < mount.spec.sight_height() - SIGHT_TOLERANCE_M
+            || ctx.tick < gunner.combat.duck.risen_tick
+        {
             continue;
         }
         let chosen = if let Some((center, radius)) = active_bz {
@@ -266,7 +279,7 @@ pub(super) fn step_combat(
                 ctx.terrain,
                 shooter_pos,
                 strike,
-                ctx.units[g_idx].def.eye_height,
+                ctx.units[g_idx].body().eye_height(),
                 BEATEN_ZONE_AIM_HEIGHT_M,
             );
         mount

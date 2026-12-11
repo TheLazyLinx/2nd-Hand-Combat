@@ -22,11 +22,11 @@ fn unit(at: Point) -> Unit {
     })
 }
 fn choose(unit: &Unit, map: &ArenaMap, enemy: Option<Point>) -> Decision {
-    let def = crate::definitions::default_unit_spec();
+    let body = crate::unit::Body::upright(crate::definitions::default_unit_spec());
     decide(
         &DecisionInput {
             unit,
-            visible_enemy: enemy.map(|position| ThreatInfo { position, def }),
+            visible_enemy: enemy.map(|position| ThreatInfo { position, body }),
             allies: &[],
             tick: 1,
             visible_enemy_revealed: false,

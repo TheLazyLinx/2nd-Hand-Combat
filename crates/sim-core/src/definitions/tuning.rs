@@ -109,8 +109,12 @@ pub(crate) const TUNING: Tuning = Tuning {
     fallback_arrive_distance: 0.3,
     fallback_distance_margin: 0.25,
     patrol_arrive_distance: 0.4,
-    nutrition_drain_per_second: 0.5,
-    hydration_drain_per_second: 1.0,
+    // Real-time combat rates (ADR 0013 §4 resting rates × 2.5 for combat): a 30-minute battle
+    // costs about 3 food and 5 water points. The old skirmish-compressed 0.5 / 1.0 per second
+    // emptied a soldier within minutes and, through the ADR 0023 shortage drain, wore every
+    // soldier down to the sustainment floor mid-battle.
+    nutrition_drain_per_second: 0.00145,
+    hydration_drain_per_second: 0.0029,
     shortage_threshold: 25.0,
     nutrition_shortage_penalty: 0.15,
     hydration_shortage_penalty: 0.25,

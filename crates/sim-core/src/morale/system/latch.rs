@@ -1,6 +1,7 @@
 //! Morale update and latches with hysteresis (ADR 0014 §5–§6): suppression decay, scaled
 //! morale loss and recovery, exertion, Steady/Shaken/Broken bands, the pinned latch, surrender,
-//! flight, stance requests (prone when pinned, otherwise the fire posture of ADR 0025), charge
+//! flight, stance requests (prone when pinned, otherwise the fitted fire posture of ADR 0025 and
+//! ADR 0027, applied as the unit's crouch once settled in it, with ducks between shots), charge
 //! shock outcomes, and break/surrender casualty events for the next stage.
 
 use super::{inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
@@ -8,7 +9,9 @@ use crate::{
     definitions::{MELEE, STEP},
     morale::{
         approach::{self, Approach},
-        posture, request_stance, Band,
+        duck,
+        posture::{self, Fit},
+        request_stance, Band,
     },
     terrain::Terrain,
     types::*,
@@ -185,7 +188,10 @@ impl MoraleSystem {
         }
         let pinned_down = m.pinned && m.band != Band::Broken;
         let broken = m.band == Band::Broken;
-        let current = m.stance_change.map_or(m.stance, |(s, _)| s);
+        let current = Fit {
+            stance: m.stance_change.map_or(m.stance, |(s, _)| s),
+            ..m.fit
+        };
         let (approach_now, suppressed) = (m.approach, m.suppression > 0.0);
         let changed = m.kind() != prev_kind || surrendered || fled;
 
@@ -209,6 +215,8 @@ impl MoraleSystem {
             u.perception.target = None;
             u.melee = crate::melee::MeleeState::default();
             u.needs_decision = false;
+            u.crouch = 0.0;
+            duck::stand_down(u);
             return fled;
         }
         let approach = if pinned_down || broken {
@@ -220,15 +228,27 @@ impl MoraleSystem {
             m.approach = approach;
         }
         let desired = if pinned_down {
-            Stance::Prone
+            Fit::upright(Stance::Prone)
         } else if broken {
-            Stance::Standing
+            Fit::upright(Stance::Standing)
         } else if approach != Approach::Upright {
-            approach::stance(approach, u.placement.id, tick)
+            Fit::upright(approach::stance(approach, u.placement.id, tick))
         } else {
-            posture::fire_stance(u, terrain, tick, inp.moved, current)
+            posture::fire_fit(u, terrain, tick, inp.moved, current)
         };
-        request_stance(u, desired, tick);
+        request_stance(u, desired.stance, tick);
+        // Crouch, and duck between shots, only once settled in the fitted posture (ADR 0027): a
+        // soldier changing posture moves through it upright.
+        let settled = u.morale.as_mut().is_some_and(|m| {
+            m.fit = desired;
+            m.stance == desired.stance && m.stance_change.is_none()
+        });
+        u.crouch = if settled {
+            duck::settled_crouch(u, terrain, tick, desired)
+        } else {
+            duck::stand_down(u);
+            0.0
+        };
         if changed {
             u.needs_decision = true;
         }

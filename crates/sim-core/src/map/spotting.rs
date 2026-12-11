@@ -7,15 +7,15 @@ pub(crate) fn spotting_cost_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    observer: &UnitSpec,
-    target: &UnitSpec,
+    observer: Body,
+    target: Body,
 ) -> f64 {
     spotting_cost_chunked_t(
         t,
         a,
         b,
-        observer.eye_height,
-        target.eye_height,
+        observer.eye_height(),
+        target.eye_height(),
         f64::INFINITY,
     )
 }
@@ -252,17 +252,25 @@ pub(super) fn spotting_cost_chunked_t(
     cost
 }
 
+/// Whether an observer at `a` detects a target at `b`: in range, eye-to-eye line clear, and
+/// vegetation spotting cost within budget (or `revealed` / within 2 m).
+///
+/// `#[inline]` (measured with `bench:rust:check`, 11 December 2026): perception's hot loop calls
+/// this once per observer-target pair. Without the hint, whether it was inlined there depended on
+/// how the crate happened to be split into codegen units, and both perception stages ran about
+/// twice as slow whenever it was not (0.25 vs 0.11 ms a step on 384x256-open-protected).
+#[inline]
 pub(crate) fn detectable_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
-    observer: &UnitSpec,
-    target: &UnitSpec,
+    observer: Body,
+    target: Body,
     revealed: bool,
 ) -> bool {
     let distance = a.distance(b);
     // Conspicuity scales the observer's budget against this target (`* 1.0` for legacy).
-    let spotting_range = observer.spotting_range * target.conspicuity;
+    let spotting_range = observer.spotting_range() * target.conspicuity();
     if distance > spotting_range {
         return false;
     }
@@ -272,8 +280,8 @@ pub(crate) fn detectable_t(
         t,
         a,
         b,
-        [ga + observer.eye_height],
-        [gb + target.eye_height],
+        [ga + observer.eye_height()],
+        [gb + target.eye_height()],
         RayExit::FirstBlocked,
     )[0]
     {
@@ -285,8 +293,8 @@ pub(crate) fn detectable_t(
             t,
             a,
             b,
-            observer.eye_height,
-            target.eye_height,
+            observer.eye_height(),
+            target.eye_height(),
             spotting_range + EPS,
         ) <= spotting_range + EPS
 }

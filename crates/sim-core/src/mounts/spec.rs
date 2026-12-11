@@ -45,7 +45,17 @@ pub(crate) struct MountSpec {
     pub drag_speed_crew: f64,
 }
 
+/// The gunner's eye sits this far above the bore when laying the gun through its sights
+/// (ADR 0027 Phase 2).
+pub(crate) const GUN_SIGHT_ABOVE_BORE_M: f64 = 0.10;
+
 impl MountSpec {
+    /// Height of the gun's sights above the ground: where its gunner's eye must be to lay it.
+    #[inline]
+    pub(crate) fn sight_height(&self) -> f64 {
+        self.muzzle_height + GUN_SIGHT_ABOVE_BORE_M
+    }
+
     #[inline]
     pub(crate) fn traverse_half_arc_rad(&self) -> f64 {
         self.traverse_half_arc_deg.to_radians()

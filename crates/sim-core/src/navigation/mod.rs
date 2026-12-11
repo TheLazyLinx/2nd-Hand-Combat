@@ -7,7 +7,13 @@
 //! the single-goal search, node expansion, and protected route cost; `route.rs` per-unit route
 //! planning and advancement; `test_search.rs` the owning `Search` the oracles compare against.
 
-use crate::{definitions::UnitSpec, map, terrain::Terrain, types::*, unit::ThreatInfo};
+use crate::{
+    definitions::UnitSpec,
+    map,
+    terrain::Terrain,
+    types::*,
+    unit::{Body, ThreatInfo},
+};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 

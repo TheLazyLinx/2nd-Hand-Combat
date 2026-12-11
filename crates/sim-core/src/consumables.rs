@@ -96,7 +96,7 @@ pub(crate) fn select_grenade_target(
         let j = s.index;
         let target = units[j].nav.position;
         if u.nav.position.distance(target) > grenade.max_distance
-            || !crate::map::clear_t(terrain, u.nav.position, target, u.def, units[j].def)
+            || !crate::map::clear_t(terrain, u.nav.position, target, u.body(), units[j].body())
             || spatial.any_ally_in_radius(target, safe_radius, u.placement.faction, |ally| {
                 !is_hostile(ally.faction, u.placement.faction)
                     && ally.position.distance(target) <= safe_radius
@@ -113,7 +113,7 @@ pub(crate) fn select_grenade_target(
                         terrain,
                         target,
                         units[k.index].nav.position,
-                        units[k.index].def,
+                        units[k.index].body(),
                     )
             })
             .count();
@@ -172,7 +172,7 @@ pub(crate) fn execute_grenade(
     spatial.query_radius(landing, BLAST_RADIUS, |victim| {
         let v_idx = victim.index();
         if victim.position.distance(landing) <= BLAST_RADIUS
-            && ballistics::blast_reaches(terrain, landing, victim.position, units[v_idx].def)
+            && ballistics::blast_reaches(terrain, landing, victim.position, units[v_idx].body())
         {
             hits.push(crate::wounds::IncomingHit {
                 target_idx: v_idx,

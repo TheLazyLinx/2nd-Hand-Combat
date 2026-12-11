@@ -329,7 +329,7 @@ pub(super) fn weighted_t(
 pub(super) fn exposure(
     terrain: Terrain<'_>,
     p: Point,
-    unit_def: &UnitSpec,
+    unit_def: &'static UnitSpec,
     threats: &[ThreatInfo],
     revealed: bool,
 ) -> f64 {
@@ -339,8 +339,8 @@ pub(super) fn exposure(
             terrain,
             threat.position,
             p,
-            threat.def,
-            unit_def,
+            threat.body,
+            Body::upright(unit_def),
             revealed,
         ));
         if risk >= 1.0 {

@@ -5,15 +5,13 @@
 //! saw or was told, never an unseen enemy's live position. Own `Seen` sightings supersede reports
 //! of the same or older observation.
 
-use crate::{
-    definitions::{UnitSpec, TUNING},
-    types::*,
-};
+use super::Body;
+use crate::{definitions::TUNING, types::*};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ThreatInfo {
     pub position: Point,
-    pub def: &'static UnitSpec,
+    pub body: Body,
 }
 
 /// One contact relayed by voice (ADR 0011): what the sender remembered of one enemy, blurred by
@@ -23,7 +21,7 @@ pub(crate) struct ContactReport {
     pub enemy_id: u32,
     pub enemy_faction: u32,
     pub position: Point,
-    pub def: &'static UnitSpec,
+    pub body: Body,
     pub observed_tick: u32,
     pub hops: u32,
     pub error_radius: f64,
@@ -34,7 +32,7 @@ pub(crate) struct ThreatMemory {
     pub id: u32,
     pub faction: u32,
     pub position: Point,
-    pub def: &'static UnitSpec,
+    pub body: Body,
     /// Simulation tick when the original observer saw this enemy.
     pub tick: u32,
     pub source: ContactSource,
@@ -71,7 +69,7 @@ impl PerceptionMemory {
     pub(crate) fn update_observations(
         &mut self,
         tick: u32,
-        contacts: &[(u32, u32, Point, &'static UnitSpec, u32)],
+        contacts: &[(u32, u32, Point, Body, u32)],
     ) -> bool {
         if let Some(freshest) = contacts.iter().map(|c| c.4).max() {
             self.last_contact = self.last_contact.max(freshest);
@@ -79,7 +77,7 @@ impl PerceptionMemory {
         let previous_target = self.target;
         self.threats
             .retain(|memory| tick.saturating_sub(memory.tick) <= TUNING.memory_expiry_ticks);
-        for &(id, faction, position, def, observed_tick) in contacts {
+        for &(id, faction, position, body, observed_tick) in contacts {
             if tick.saturating_sub(observed_tick) > TUNING.memory_expiry_ticks {
                 continue;
             }
@@ -89,7 +87,7 @@ impl PerceptionMemory {
                 {
                     memory.faction = faction;
                     memory.position = position;
-                    memory.def = def;
+                    memory.body = body;
                     memory.tick = observed_tick;
                     memory.source = ContactSource::Seen;
                     memory.hops = 0;
@@ -101,7 +99,7 @@ impl PerceptionMemory {
                     id,
                     faction,
                     position,
-                    def,
+                    body,
                     tick: observed_tick,
                     source: ContactSource::Seen,
                     hops: 0,
@@ -157,7 +155,7 @@ impl PerceptionMemory {
         out.clear();
         out.extend(self.threats.iter().map(|memory| ThreatInfo {
             position: memory.position,
-            def: memory.def,
+            body: memory.body,
         }));
     }
 
@@ -182,7 +180,7 @@ impl PerceptionMemory {
             }
             memory.faction = report.enemy_faction;
             memory.position = report.position;
-            memory.def = report.def;
+            memory.body = report.body;
             memory.tick = report.observed_tick;
             memory.source = ContactSource::Reported;
             memory.hops = report.hops;
@@ -199,7 +197,7 @@ impl PerceptionMemory {
                 id: report.enemy_id,
                 faction: report.enemy_faction,
                 position: report.position,
-                def: report.def,
+                body: report.body,
                 tick: report.observed_tick,
                 source: ContactSource::Reported,
                 hops: report.hops,
@@ -261,14 +259,14 @@ impl PerceptionMemory {
     #[cfg(test)]
     pub(crate) fn remember_for_test(&mut self, position: Point, tick: u32) {
         const SYNTHETIC_ID: u32 = u32::MAX;
-        let def = crate::definitions::default_unit_spec();
+        let body = Body::upright(crate::definitions::default_unit_spec());
         if let Some(memory) = self
             .threats
             .iter_mut()
             .find(|memory| memory.id == SYNTHETIC_ID)
         {
             memory.position = position;
-            memory.def = def;
+            memory.body = body;
             memory.tick = tick;
             memory.source = ContactSource::Seen;
             memory.hops = 0;
@@ -279,7 +277,7 @@ impl PerceptionMemory {
                 id: SYNTHETIC_ID,
                 faction: 1,
                 position,
-                def,
+                body,
                 tick,
                 source: ContactSource::Seen,
                 hops: 0,

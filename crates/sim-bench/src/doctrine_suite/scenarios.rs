@@ -207,24 +207,10 @@ pub(super) fn grenades_never(seed: u32) -> Scenario {
 
 pub(super) fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
     // The lines stand 58 m apart. At 48 m aimed fire (ADR 0026) often killed both medics outright
-    // before either could treat a wound (remediation PR 4a).
-    let mut map = ArenaMap::flat(90, 20);
-    for y in [7, 12] {
-        map.obstacles.push(Obstacle {
-            x: 18,
-            y,
-            width: 1,
-            height: 2,
-            height_metres: 0.9,
-        });
-        map.obstacles.push(Obstacle {
-            x: 72,
-            y,
-            width: 1,
-            height: 2,
-            height_metres: 0.9,
-        });
-    }
+    // before either could treat a wound (remediation PR 4a). Open ground, no cover: behind walls
+    // soldiers duck between shots and show only head and shoulders (ADR 0027), so hits are rare
+    // and mostly fatal, and too few men survive wounded to test the medical policy.
+    let map = ArenaMap::flat(90, 20);
     let mut d0 = base_doctrine();
     d0.engagement_distance = 60.0;
     d0.medical.policy = policy;

@@ -290,7 +290,7 @@ impl SharingState {
                     enemy_id: contact.id,
                     enemy_faction: contact.faction,
                     position,
-                    def: contact.def,
+                    body: contact.body,
                     observed_tick: contact.tick,
                     hops: next_hops,
                     error_radius: contact.error_radius + err_per_hop,
@@ -343,21 +343,21 @@ mod tests {
     #[test]
     fn own_sighting_supersedes_same_or_older_report_and_respects_expiry() {
         let mut mem = PerceptionMemory::default();
-        let def = default_unit_spec();
+        let body = crate::unit::Body::upright(default_unit_spec());
         let seen_pos = Point { x: 10.0, y: 5.0 };
         let reported_pos = Point { x: 11.0, y: 5.0 };
         let report = |enemy_id, position, observed_tick, hops, error_radius| ContactReport {
             enemy_id,
             enemy_faction: 1,
             position,
-            def,
+            body,
             observed_tick,
             hops,
             error_radius,
         };
 
         // Direct sighting at tick 50.
-        mem.update_observations(50, &[(9, 1, seen_pos, def, 50)]);
+        mem.update_observations(50, &[(9, 1, seen_pos, body, 50)]);
         assert_eq!(mem.threats().len(), 1);
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].hops, 0);
@@ -386,7 +386,7 @@ mod tests {
         assert!(mem.threats().iter().all(|m| m.id != 10));
 
         // Own sighting at tick 62 immediately supersedes Reported back to Seen(hops=0).
-        mem.update_observations(62, &[(9, 1, seen_pos, def, 62)]);
+        mem.update_observations(62, &[(9, 1, seen_pos, body, 62)]);
         assert_eq!(mem.threats()[0].source, ContactSource::Seen);
         assert_eq!(mem.threats()[0].hops, 0);
         assert_eq!(mem.threats()[0].error_radius, 0.0);

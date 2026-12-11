@@ -167,7 +167,7 @@ impl Battle {
             .unwrap_or_default();
         let visible_enemy = self.pre_observations[i].first().map(|s| ThreatInfo {
             position: s.position,
-            def: s.def,
+            body: s.body,
         });
         self.gather_fallback_allies(i);
         let unit = &self.units[i];

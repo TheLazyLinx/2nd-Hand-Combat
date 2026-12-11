@@ -197,13 +197,7 @@ impl Battle {
 /// Folds this tick's sightings into each acting soldier's contact memory and flags a new
 /// decision when the picture changed.
 /// One sighting as contact memory records it: unit ID, faction, position, spec, observed tick.
-pub(super) type ContactObservation = (
-    u32,
-    u32,
-    crate::types::Point,
-    &'static crate::definitions::UnitSpec,
-    u32,
-);
+pub(super) type ContactObservation = (u32, u32, crate::types::Point, crate::unit::Body, u32);
 
 fn update_contact_memories(
     units: &mut [Unit],
@@ -222,7 +216,7 @@ fn update_contact_memories(
                 u.placement.id,
                 u.placement.faction,
                 s.position,
-                s.def,
+                s.body,
                 s.observed_tick,
             )
         }));

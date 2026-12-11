@@ -33,8 +33,8 @@ pub(crate) fn contact_action(
                 terrain,
                 u.nav.position,
                 target.nav.position,
-                u.def,
-                target.def,
+                u.body(),
+                target.body(),
                 tick < target.combat.revealed_until,
             ) {
                 return Some(Action::Fire {

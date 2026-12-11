@@ -1,7 +1,7 @@
 //! Engagement approach proposal: closes distance toward a visible enemy beyond engagement range.
 
 use super::{scored_threats, Decision, DecisionContext};
-use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*};
+use crate::{definitions::TUNING, map, navigation::SearchScratch, types::*, unit::Body};
 
 #[derive(Clone, Copy)]
 struct ApproachCandidate {
@@ -81,8 +81,8 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
                     ctx.terrain,
                     p,
                     enemy.position,
-                    me.def,
-                    enemy.def,
+                    Body::upright(me.def),
+                    enemy.body,
                     ctx.input.visible_enemy_revealed,
                 )
         },
