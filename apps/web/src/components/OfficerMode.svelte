@@ -3,11 +3,12 @@
    * Officer Mode workspace (ADR 0021 Part B, ADR 0024): the command briefing (scenario, faction,
    * starting commander and experience, All-seeing opt-in) and the battle screen. The battle
    * lifecycle lives in the shared `LiveBattle` (`live-battle.svelte.ts`) and order drafting in
-   * `officer/officer-orders.svelte.ts`; this component owns the briefing choices and the layout.
+   * `officer/officer-orders.svelte.ts`; this component owns the briefing choices and the
+   * map-first layout: orders (or the briefing) dock left, the map fills the centre, and
+   * `OfficerReportsDock` (plan builder, event log, inspected soldier) docks right.
    */
   import { onMount } from 'svelte';
   import { LiveBattle } from './live-battle.svelte';
-  import { inventoryPending, liveUnitState } from '../lib/live-frame';
   import {
     defaultCommanderForFaction,
     defaultSquadChoice,
@@ -15,16 +16,14 @@
     withCommanderExperience,
     withOfficerConfig,
   } from '../lib/officer-setup';
-  import { draftRouteStops, planCaps } from '../lib/order-plan';
+  import { draftRouteStops } from '../lib/order-plan';
   import type { Catalog, OfficerExperience, Scenario, Viewer } from '../lib/types';
-  import Results from './Results.svelte';
+  import StageHead from './StageHead.svelte';
   import OfficerBriefing from './officer/OfficerBriefing.svelte';
   import OfficerCommandPanel from './officer/OfficerCommandPanel.svelte';
-  import OfficerEventLog from './officer/OfficerEventLog.svelte';
   import OfficerMapFrame from './officer/OfficerMapFrame.svelte';
-  import OfficerPlanBuilder from './officer/OfficerPlanBuilder.svelte';
+  import OfficerReportsDock from './officer/OfficerReportsDock.svelte';
   import { OfficerOrders } from './officer/officer-orders.svelte';
-  import LiveUnitStatus from './skirmish/LiveUnitStatus.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
 
   interface Props {
@@ -45,32 +44,24 @@
   let commanderExperience = $state<OfficerExperience | null>(null);
   let viewerMode = $state<'commander' | 'allSeeing'>('commander');
   let terrainOverlay = $state(true);
+  let leftOpen = $state(true);
+  let rightOpen = $state(true);
   let host = $state<HTMLElement>();
 
   const battle = new LiveBattle({
     onReady: chooseDefaultScenario,
-    onMapClick: (x, y) => orders.mapClick(x, y),
+    onMapClick: (x, y, modifiers) => orders.mapClick(x, y, modifiers),
     liveErrorsAsOrderErrors: true,
     exactEnemyHp: () => exactEnemyHp,
   });
-  const orders = new OfficerOrders(battle);
+  const orders = new OfficerOrders(battle, () => scenario);
+  /** Names of the squads Shift-clicked besides the recipient. */
+  const alsoOrdering = $derived(
+    orders.extraGroups.map((id) => scenario?.groups.find((g) => g.id === id)?.name ?? `#${id}`),
+  );
 
   const officer = $derived(battle.officer);
   const phase = $derived(battle.phase);
-  const selectedUnit = $derived(
-    scenario?.units.find((u) => u.id === orders.selectedUnitId) ?? null,
-  );
-  const selectedState = $derived(
-    liveUnitState(
-      battle.snapshot,
-      orders.selectedUnitId,
-      battle.inspectedInventory,
-      battle.inspectedContacts,
-    ),
-  );
-  const selectedInventoryPending = $derived(
-    inventoryPending(battle.snapshot, orders.selectedUnitId, battle.inspectedInventory),
-  );
   const mapHint = $derived(
     officerMapHint(
       phase === 'setup',
@@ -139,7 +130,7 @@
     battlefield.update(
       scenario,
       battle.snapshot,
-      orders.selectedUnitId,
+      orders.highlighted,
       showHp,
       phase === 'running',
       catalog,
@@ -209,7 +200,7 @@
   });
 </script>
 
-<main class="workspace">
+<main class="workspace shell">
   <header class="topbar">
     <button
       class="back"
@@ -236,18 +227,67 @@
     </div>
   {/if}
 
-  <div class:hidden={phase === 'loading' || phase === 'error'} class="battle-layout">
-    <section class="field-column">
-      <div class="field-heading">
-        <div>
-          <p class="eyebrow">OPERATION / OFFICER MODE (COMMANDER POV)</p>
-          <h1>Field Command<span class="period">.</span></h1>
-        </div>
-        <div class="field-meta">
-          {scenario?.map.width} × {scenario?.map.height} <span> / </span> SEED {scenario?.seed}
-        </div>
-      </div>
+  <div
+    class:hidden={phase === 'loading' || phase === 'error'}
+    class="shell-body"
+    class:left-closed={!leftOpen}
+    class:right-closed={!rightOpen}
+  >
+    <aside class="dock dock-left sidebar" aria-label="Orders">
+      {#if phase === 'setup' && battle.catalog && scenario}
+        <OfficerBriefing
+          catalog={battle.catalog}
+          saved={battle.saved}
+          {scenario}
+          {scenarioKey}
+          {playerFaction}
+          {commanderUnitId}
+          {allowAllSeeingViewer}
+          {commanderExperience}
+          onScenarioKey={changeScenarioKey}
+          onFaction={changePlayerFaction}
+          onCommander={(id) => {
+            commanderUnitId = id;
+            syncOfficerSetup();
+          }}
+          onCommanderExperience={(exp) => (commanderExperience = exp)}
+          onAllowAllSeeing={(allow) => {
+            allowAllSeeingViewer = allow;
+            syncOfficerSetup();
+          }}
+        />
+      {:else if battle.catalog && scenario}
+        <OfficerCommandPanel
+          catalog={battle.catalog}
+          {scenario}
+          {officer}
+          tick={battle.snapshot?.tick ?? 0}
+          disabled={ordersDisabled}
+          armedTool={orders.armedTool}
+          selectedTarget={orders.selectedTarget}
+          {alsoOrdering}
+          moveRoute={orders.moveRoute}
+          beatenRadius={orders.beatenRadius}
+          followGroupId={orders.followGroupId}
+          followDistance={orders.followDistance}
+          onSelectTool={(tool) => (orders.armedTool = tool)}
+          onSelectTarget={(t) => orders.selectTarget(t)}
+          onClearExtras={() => (orders.extraGroups = [])}
+          onMoveRouteChange={(r) => (orders.moveRoute = r)}
+          onBeatenRadiusChange={(r) => (orders.beatenRadius = r)}
+          onFollowGroupChange={(g) => (orders.followGroupId = g)}
+          onFollowDistanceChange={(d) => (orders.followDistance = d)}
+          onIssueOrder={(order) => void orders.issue(order)}
+        />
+      {/if}
+    </aside>
 
+    <section class="stage">
+      <StageHead bind:leftOpen bind:rightOpen>
+        <span class="stage-title">
+          {scenario?.map.width} × {scenario?.map.height} m · SEED {scenario?.seed}
+        </span>
+      </StageHead>
       {#if officer?.lastHandover}
         <div class="handover-banner" role="status" data-testid="officer-handover-banner">
           Command passed: #{officer.lastHandover.previousCommanderId} &rarr; #{officer.lastHandover
@@ -296,86 +336,21 @@
         onChangeSpeed={(speed) => battle.changeSpeed(speed)}
         onTogglePauseOnContact={(enabled) => battle.togglePauseOnContact(enabled)}
       />
-
-      {#if battle.result}<Results result={battle.result} factions={scenario?.factions ?? []} />{/if}
     </section>
 
-    <aside class="sidebar">
-      {#if phase === 'setup' && battle.catalog && scenario}
-        <OfficerBriefing
-          catalog={battle.catalog}
-          saved={battle.saved}
-          {scenario}
-          {scenarioKey}
-          {playerFaction}
-          {commanderUnitId}
-          {allowAllSeeingViewer}
-          {commanderExperience}
-          onScenarioKey={changeScenarioKey}
-          onFaction={changePlayerFaction}
-          onCommander={(id) => {
-            commanderUnitId = id;
-            syncOfficerSetup();
-          }}
-          onCommanderExperience={(exp) => (commanderExperience = exp)}
-          onAllowAllSeeing={(allow) => {
-            allowAllSeeingViewer = allow;
-            syncOfficerSetup();
-          }}
-        />
-      {:else if battle.catalog && scenario}
-        <OfficerCommandPanel
-          catalog={battle.catalog}
-          {scenario}
-          {officer}
-          tick={battle.snapshot?.tick ?? 0}
-          disabled={ordersDisabled}
-          armedTool={orders.armedTool}
-          selectedTarget={orders.selectedTarget}
-          moveRoute={orders.moveRoute}
-          beatenRadius={orders.beatenRadius}
-          followGroupId={orders.followGroupId}
-          followDistance={orders.followDistance}
-          onSelectTool={(tool) => (orders.armedTool = tool)}
-          onSelectTarget={(t) => orders.selectTarget(t)}
-          onMoveRouteChange={(r) => (orders.moveRoute = r)}
-          onBeatenRadiusChange={(r) => (orders.beatenRadius = r)}
-          onFollowGroupChange={(g) => (orders.followGroupId = g)}
-          onFollowDistanceChange={(d) => (orders.followDistance = d)}
-          onIssueOrder={(order) => void battle.issueOrder(order)}
-        />
-        <OfficerPlanBuilder
-          {scenario}
-          caps={planCaps(officer)}
-          capsNote={officer
-            ? `${officer.commanderExperience} commander: up to ${planCaps(officer).steps} step(s) and ${planCaps(officer).branches} contingency plan(s).`
-            : null}
-          recordHint="arm Move, Hold, Charge, Rally or Beaten Zone and click the map for each step."
-          groupId={orders.planGroupId}
-          disabled={ordersDisabled}
-          draft={orders.planDraft}
-          recording={orders.planRecording}
-          onDraftChange={(d) => (orders.planDraft = d)}
-          onRecordingChange={(slot) => (orders.planRecording = slot)}
-          issues={orders.planRefusal ? [orders.planRefusal] : []}
-          checking={orders.planChecking}
-          onSend={() => void orders.sendPlan()}
-        />
-        <OfficerEventLog catalog={battle.catalog} {scenario} {officer} />
-        {#if selectedUnit && selectedState}
-          <LiveUnitStatus
-            catalog={battle.catalog}
-            unit={selectedUnit}
-            state={selectedState}
-            inventoryPending={selectedInventoryPending}
-          />
-        {/if}
-      {/if}
-    </aside>
+    <OfficerReportsDock {battle} {orders} {scenario} disabled={ordersDisabled} />
   </div>
 </main>
 
 <style>
+  .stage-title {
+    flex: 1;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    color: #7d8172;
+  }
   .handover-banner {
     background: #6b3b24;
     color: #f6e3ad;
@@ -383,10 +358,9 @@
     padding: 8px 12px;
     font-size: 12px;
     font-weight: 700;
-    margin-bottom: 10px;
   }
   .order-notice {
-    margin-top: 8px;
+    margin: 0;
     font-size: 12px;
     color: #36573a;
     font-weight: 600;

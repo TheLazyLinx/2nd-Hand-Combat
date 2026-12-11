@@ -27,12 +27,15 @@
     disabled: boolean;
     armedTool: ArmedOrderTool;
     selectedTarget: string;
+    /** Names of further squads each squad order also goes to (Shift-clicked on the map). */
+    alsoOrdering?: string[];
     moveRoute: RoutePreference | 'doctrine';
     beatenRadius: number;
     followGroupId: number | null;
     followDistance: number;
     onSelectTool: (tool: ArmedOrderTool) => void;
     onSelectTarget: (targetKey: string) => void;
+    onClearExtras?: () => void;
     onMoveRouteChange: (route: RoutePreference | 'doctrine') => void;
     onBeatenRadiusChange: (radius: number) => void;
     onFollowGroupChange: (groupId: number | null) => void;
@@ -48,12 +51,14 @@
     disabled,
     armedTool,
     selectedTarget,
+    alsoOrdering = [],
     moveRoute,
     beatenRadius,
     followGroupId,
     followDistance,
     onSelectTool,
     onSelectTarget,
+    onClearExtras,
     onMoveRouteChange,
     onBeatenRadiusChange,
     onFollowGroupChange,
@@ -122,6 +127,16 @@
       <option value="nearby">Nearby soldiers (voice)</option>
     </select>
   </label>
+  {#if alsoOrdering.length > 0}
+    <p class="officer-also" data-testid="officer-also-ordering">
+      Also ordering: {alsoOrdering.join(', ')}
+      {#if onClearExtras}<button class="text-button" onclick={onClearExtras}>clear</button>{/if}
+    </p>
+  {:else}
+    <p class="officer-also muted">
+      Tip: click a soldier on the map to pick his squad; Shift-click adds more.
+    </p>
+  {/if}
 
   <div class="officer-grid">
     <button

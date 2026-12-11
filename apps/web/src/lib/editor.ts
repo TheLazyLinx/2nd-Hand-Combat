@@ -24,6 +24,7 @@ export type EditorTool =
   | 'select'
   | 'patrol'
   | 'soldier'
+  | 'squad'
   | 'objective'
   | 'emplaced';
 
@@ -39,6 +40,7 @@ export interface EditorSettings {
   obstacleHeight: number;
   faction: number;
   unitDefinitionId?: string;
+  squadTemplateId?: string;
   brushRadius: number;
   terrainOverlay: boolean;
 }

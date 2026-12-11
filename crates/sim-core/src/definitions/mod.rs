@@ -2,7 +2,7 @@
 //! default factions, doctrine rules, and centralized simulation tuning constants.
 //! `mod.rs` wires the catalog together (factions, doctrine rules, `catalog()`); `weapons.rs`,
 //! `units.rs`, `tuning.rs`, and `maps.rs` hold weapon specs, unit and tactics specs, `TUNING`,
-//! and surfaces with map presets.
+//! and surfaces with map presets; `squads.rs` holds the deployable squad templates.
 //!
 //! Invariant: base materials (units, weapons, items, surfaces) are defined game-wide here
 //! and referenced by compact static IDs in simulation loops; scenarios only compose loadouts.
@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod maps;
+mod nations;
 mod tuning;
 mod units;
 mod weapons;
@@ -34,6 +35,11 @@ mod morale;
 mod presets;
 pub(crate) use presets::default_doctrine;
 mod scenarios;
+mod squads;
+#[cfg(test)]
+mod squads_formation_tests;
+#[cfg(test)]
+mod squads_tests;
 #[cfg(test)]
 mod test_specs;
 #[cfg(test)]
@@ -129,6 +135,7 @@ fn unit_definitions() -> Vec<UnitDefinition> {
                 })
                 .collect(),
             default_proficiencies: u.default_proficiencies.to_vec(),
+            nation: nations::nation_of(u.id),
         })
         .collect()
 }
@@ -179,7 +186,16 @@ pub fn catalog() -> Catalog {
         full_obstacle_height: FULL_OBSTACLE_HEIGHT,
         units: unit_definitions(),
         weapons: weapon_definitions(),
-        emplaced_weapons: crate::mounts::emplaced_weapon_definitions(),
+        emplaced_weapons: crate::mounts::emplaced_weapon_definitions()
+            .into_iter()
+            .map(|d| EmplacedWeaponDefinition {
+                nation: nations::nation_of(&d.id),
+                ..d
+            })
+            .collect(),
+        gun_crew_radius: crate::mounts::ASSIGNED_RECRUIT_RADIUS_M,
+        gun_pickup_radius: crate::mounts::OPPORTUNISTIC_RECRUIT_RADIUS_M,
+        squad_templates: squads::squad_templates(),
         default_factions: default_factions(),
         default_doctrine: presets::default_doctrine(),
         doctrine_presets: presets::doctrine_presets(),

@@ -53,6 +53,9 @@ pub struct EmplacedWeaponDefinition {
     pub pivot_seconds: f64,
     pub drag_speed_solo: f64,
     pub drag_speed_crew: f64,
+    // The nation fielding the gun (palette filter); none for generic definitions.
+    #[serde(default)]
+    pub nation: Option<String>,
 }
 
 /// Portable scenario placement of one physical emplaced crew-served weapon (ADR 0022 §2).

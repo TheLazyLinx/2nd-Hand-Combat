@@ -66,6 +66,9 @@ export type Catalog = {
   units: Array<UnitDefinition>;
   weapons: Array<WeaponDefinition>;
   emplacedWeapons: Array<EmplacedWeaponDefinition>;
+  gunCrewRadius: number;
+  gunPickupRadius: number;
+  squadTemplates: Array<SquadTemplate>;
   defaultFactions: Array<FactionDefinition>;
   defaultDoctrine: Doctrine;
   doctrinePresets: Array<DoctrinePreset>;
@@ -249,6 +252,7 @@ export type EmplacedWeaponDefinition = {
   pivotSeconds: number;
   dragSpeedSolo: number;
   dragSpeedCrew: number;
+  nation: string | null;
 };
 export type EmplacedWeaponPlacement = {
   id: number;
@@ -610,6 +614,54 @@ export type Snapshot = {
   emplacedWeapons: Array<EmplacedWeaponSnapshot>;
   officer?: OfficerSnapshot;
 };
+export type SquadFormationLayout = { formation: Formation; offsets: Array<Point> };
+export type SquadGun = {
+  definitionId: string;
+  /**
+   * Local offset from the squad's anchor (forward, right), in metres.
+   */
+  offset: Point;
+  /**
+   * Starting rounds, loaded and reserve together.
+   */
+  ammoRounds: number;
+};
+export type SquadMember = {
+  definitionId: string;
+  /**
+   * Local offset from the squad's anchor (forward, right), in metres.
+   */
+  offset: Point;
+  /**
+   * The squad's designated leader; exactly one member of a template leads.
+   */
+  leader: boolean;
+};
+export type SquadTemplate = {
+  id: string;
+  /**
+   * Display name, e.g. "French rifle squad (escouade)".
+   */
+  name: string;
+  /**
+   * Name given to each placed group, numbered per faction (e.g. "Escouade 2").
+   */
+  groupName: string;
+  description: string;
+  members: Array<SquadMember>;
+  gun: SquadGun | null;
+  doctrine: DoctrineOverrides;
+  /**
+   * The nation the squad belongs to (that of its soldiers), for the palette filter.
+   */
+  nation: string | null;
+  /**
+   * Layouts for placing the squad in a drill formation, which the placed squad then keeps
+   * (its doctrine's `formation`). Empty for teams that do not drill in formation (HQs, MG
+   * teams); the `members` offsets are the open-order (`Loose`) layout.
+   */
+  formations: Array<SquadFormationLayout>;
+};
 export type Stance = 'standing' | 'prone' | 'kneeling';
 export type StepCompletion =
   | { kind: 'immediate' }
@@ -680,6 +732,7 @@ export type UnitDefinition = {
   maxStowedVolumeMl: number;
   defaultLoadout: Array<LoadoutEntry>;
   defaultProficiencies: Array<WeaponProficiency>;
+  nation: string | null;
 };
 export type UnitInventoryUpdate = { unitId: number; version: number; inventory: InventorySnapshot };
 export type UnitLoadout =

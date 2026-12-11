@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
    * Skirmish & Officer Mode battle lifecycle action bar:
-   * Start, Pause, Resume, End battle, Reset, plus presentation-only tactical playback speed
+   * Start, Pause, Resume, End battle, Reset, Undo/Redo and Clear all (setup, Skirmish only; Clear
+   * all confirmed in place),
+   * plus presentation-only tactical playback speed
    * (`0.5×`, `1×`, `2×`, `4×`) and optional Pause-on-first-contact toggle (Sprint E Phase 25).
    */
   import type { PlaybackSpeed } from '../../lib/types';
@@ -22,6 +24,14 @@
     onResume: () => void;
     onEndBattle: () => void;
     onReset: () => void;
+    /** Setup only: remove every soldier, squad and gun; omitted where setup cannot be cleared. */
+    onClear?: () => void;
+    canClear?: boolean;
+    /** Setup only: step the deployment back or forward; omitted where setup has no history. */
+    onUndo?: () => void;
+    onRedo?: () => void;
+    canUndo?: boolean;
+    canRedo?: boolean;
     onChangeSpeed: (speed: PlaybackSpeed) => void;
     onTogglePauseOnContact: (enabled: boolean) => void;
   }
@@ -40,9 +50,20 @@
     onResume,
     onEndBattle,
     onReset,
+    onClear,
+    canClear = false,
+    onUndo,
+    onRedo,
+    canUndo = false,
+    canRedo = false,
     onChangeSpeed,
     onTogglePauseOnContact,
   }: Props = $props();
+
+  let confirmingClear = $state(false);
+  $effect(() => {
+    if (phase !== 'setup' || !canClear) confirmingClear = false;
+  });
 </script>
 
 <div class="action-bar">
@@ -96,7 +117,48 @@
     </label>
   </div>
   <div class="actions">
-    {#if phase === 'setup'}<button
+    {#if phase === 'setup' && onUndo && onRedo}<span class="history-buttons">
+        <button
+          data-testid="undo-setup"
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+          disabled={busy || !canUndo}
+          onclick={onUndo}
+        >
+          &#8630;
+        </button><button
+          data-testid="redo-setup"
+          aria-label="Redo"
+          title="Redo (Ctrl+Y)"
+          disabled={busy || !canRedo}
+          onclick={onRedo}
+        >
+          &#8631;
+        </button>
+      </span>{/if}{#if phase === 'setup' && onClear}{#if confirmingClear}<span
+          class="clear-confirm"
+          role="group"
+          aria-label="Confirm clear all"
+        >
+          Remove every soldier, squad and gun? <button
+            class="danger"
+            data-testid="confirm-clear"
+            disabled={busy}
+            onclick={() => {
+              confirmingClear = false;
+              onClear();
+            }}
+          >
+            Clear all
+          </button><button onclick={() => (confirmingClear = false)}>Keep</button>
+        </span>{:else}<button
+          data-testid="clear-forces"
+          disabled={busy || !canClear}
+          title="Remove every soldier, squad and gun from the map"
+          onclick={() => (confirmingClear = true)}
+        >
+          Clear all
+        </button>{/if}{/if}{#if phase === 'setup'}<button
         class="primary"
         data-testid="start-battle"
         disabled={busy || !canStart}
@@ -130,6 +192,29 @@
 </div>
 
 <style>
+  .history-buttons {
+    display: inline-flex;
+  }
+  .history-buttons button {
+    min-width: 34px;
+    font-size: 15px;
+    line-height: 1;
+  }
+  .history-buttons button + button {
+    border-left: 0;
+  }
+  .clear-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #8a3b22;
+  }
+  button.danger {
+    border-color: #c08b74;
+    color: #8a3b22;
+  }
   .playback-controls {
     display: flex;
     align-items: center;

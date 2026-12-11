@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * Officer Mode battlefield frame: POV label, behind-real-time badge, battle clock, the PixiJS
-   * host element (bound out to `OfficerMode`, which owns the `Battlefield`), faction legend, map
-   * hint, camera buttons, and the viewer / terrain-overlay controls. Presentation only.
+   * Officer Mode battlefield frame: the control strip (camera buttons, viewer, terrain overlay),
+   * then the map frame with POV label, behind-real-time badge, battle clock, the PixiJS host
+   * element filling the stage (bound out to `OfficerMode`, which owns the `Battlefield`), faction
+   * legend and map hint. Presentation only.
    */
   import { factionColorHex } from '../../lib/factions';
   import type { PlaybackSpeed, Scenario } from '../../lib/types';
@@ -44,40 +45,18 @@
   }: Props = $props();
 </script>
 
-<div class="map-frame">
-  <div class="map-top">
-    <span data-testid="officer-pov-label">
-      {viewerMode === 'allSeeing' ? 'ALL-SEEING VIEWER' : 'COMMANDER POV (FOG OF WAR)'}
-    </span>
-    {#if behindRealTime && running}
-      <span class="lag-badge" role="status" data-testid="behind-realtime">
-        {playbackSpeed > 1 ? `Behind ${playbackSpeed}× target` : 'Simulation behind real time'}
-      </span>
-    {/if}
-    <span data-testid="officer-clock">{elapsed !== null ? `${elapsed.toFixed(1)}s` : '0.0s'}</span>
-  </div>
-  <div
-    class="battlefield"
-    style={`aspect-ratio: ${scenario?.map.width ?? 128} / ${scenario?.map.height ?? 80}; max-height: 70vh`}
-    data-testid="battlefield"
-    data-map-width={scenario?.map.width ?? 128}
-    data-map-height={scenario?.map.height ?? 80}
-    bind:this={host}
-  ></div>
-  <div class="map-bottom">
-    {#each scenario?.factions ?? [] as f (f.id)}
-      <span>
-        <i class="dot" style={`background:${factionColorHex(f.color)}`}></i>{f.name.toUpperCase()}
-      </span>
-    {/each}
-    <span class="map-hint">{hint}</span>
-  </div>
-</div>
-
-<div class="terrain-controls">
-  <button onclick={onFit}>Fit map</button>
-  <button onclick={() => onZoom(1.25)}>Zoom in</button>
-  <button onclick={() => onZoom(0.8)}>Zoom out</button>
+<div class="terrain-controls mission-strip">
+  <span class="camera-buttons">
+    <button aria-label="Fit map" title="Fit map" onclick={onFit}>&#x2922;</button><button
+      aria-label="Zoom in"
+      title="Zoom in"
+      onclick={() => onZoom(1.25)}
+    >
+      +
+    </button><button aria-label="Zoom out" title="Zoom out" onclick={() => onZoom(0.8)}>
+      &minus;
+    </button>
+  </span>
   {#if !briefing && allowAllSeeing}
     <label>
       Viewer
@@ -96,4 +75,33 @@
   <label>
     <input type="checkbox" bind:checked={terrainOverlay} /> Terrain overlay
   </label>
+</div>
+
+<div class="map-frame">
+  <div class="map-top">
+    <span data-testid="officer-pov-label">
+      {viewerMode === 'allSeeing' ? 'ALL-SEEING VIEWER' : 'COMMANDER POV (FOG OF WAR)'}
+    </span>
+    {#if behindRealTime && running}
+      <span class="lag-badge" role="status" data-testid="behind-realtime">
+        {playbackSpeed > 1 ? `Behind ${playbackSpeed}× target` : 'Simulation behind real time'}
+      </span>
+    {/if}
+    <span data-testid="officer-clock">{elapsed !== null ? `${elapsed.toFixed(1)}s` : '0.0s'}</span>
+  </div>
+  <div
+    class="battlefield"
+    data-testid="battlefield"
+    data-map-width={scenario?.map.width ?? 128}
+    data-map-height={scenario?.map.height ?? 80}
+    bind:this={host}
+  ></div>
+  <div class="map-bottom">
+    {#each scenario?.factions ?? [] as f (f.id)}
+      <span>
+        <i class="dot" style={`background:${factionColorHex(f.color)}`}></i>{f.name.toUpperCase()}
+      </span>
+    {/each}
+    <span class="map-hint">{hint}</span>
+  </div>
 </div>

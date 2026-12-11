@@ -22,17 +22,32 @@ export interface ViewBounds {
   maxY: number;
 }
 
+/** Modifier keys held during a map click or gesture: Shift, Ctrl or Cmd add to a selection. */
+export interface PointerModifiers {
+  additive: boolean;
+}
+
 export interface PointerCallbacks {
-  onClick: (x: number, y: number) => void;
+  onClick: (x: number, y: number, modifiers: PointerModifiers) => void;
   onHover: (cellX: number, cellY: number) => void;
   onPointerWorld?: (point: Point | null) => void;
   onViewportChange?: () => void;
-  onGestureStart?: (point: Point) => void;
+  onGestureStart?: (point: Point, modifiers: PointerModifiers) => void;
   onGestureMove?: (point: Point) => void;
-  onGestureEnd?: (point: Point) => void;
+  onGestureEnd?: (point: Point, modifiers: PointerModifiers) => void;
+  /** A right click that did not pan the camera. */
+  onSecondaryClick?: (point: Point) => void;
   onCameraChange?: (camera: Camera) => void;
-  isEditorActive?: () => boolean;
+  /** Left-button drags go to the gesture callbacks instead of becoming clicks. */
+  capturesGestures?: () => boolean;
 }
+
+/** Pointer travel (CSS px) under which a right-button press counts as a click, not a pan. */
+const SECONDARY_CLICK_SLOP_PX = 4;
+
+const modifiersOf = (event: MouseEvent): PointerModifiers => ({
+  additive: event.shiftKey || event.ctrlKey || event.metaKey,
+});
 
 export class MapView {
   readonly app = new Application();
@@ -53,6 +68,7 @@ export class MapView {
   private panning = false;
   private suppressClick = false;
   private lastPointer = { x: 0, y: 0 };
+  private pressedAt = { x: 0, y: 0 };
 
   constructor(
     readonly host: HTMLElement,
@@ -210,7 +226,13 @@ export class MapView {
     this.callbacks.onCameraChange?.({ ...this.camera });
   }
 
-  private coordinates(event: MouseEvent, clamp = false): Point | null {
+  /** The map point under client (viewport) coordinates, or `null` off the map. */
+  worldAt(clientX: number, clientY: number): Point | null {
+    if (!this.ready) return null;
+    return this.coordinates({ clientX, clientY });
+  }
+
+  private coordinates(event: Pick<MouseEvent, 'clientX' | 'clientY'>, clamp = false): Point | null {
     if (!this.scenario) return null;
     const rect = this.app.canvas.getBoundingClientRect();
     let x = (event.clientX - rect.left - this.scene.x) / this.scene.scale.x;
@@ -229,9 +251,9 @@ export class MapView {
       this.suppressClick = false;
       return;
     }
-    if (this.callbacks.isEditorActive?.() || event.button !== 0) return;
+    if (this.callbacks.capturesGestures?.() || event.button !== 0) return;
     const point = this.coordinates(event);
-    if (point) this.callbacks.onClick(point.x, point.y);
+    if (point) this.callbacks.onClick(point.x, point.y, modifiersOf(event));
   };
 
   private hover = (event: PointerEvent) => {
@@ -256,18 +278,24 @@ export class MapView {
     const point = this.coordinates(event);
     if (!point) return;
     this.panning = event.button === 1 || event.button === 2;
-    if (!this.panning && (!this.callbacks.isEditorActive?.() || event.button !== 0)) return;
+    if (!this.panning && (!this.callbacks.capturesGestures?.() || event.button !== 0)) return;
     event.preventDefault();
     this.pointer = event.pointerId;
     this.lastPointer = { x: event.clientX, y: event.clientY };
+    this.pressedAt = { x: event.clientX, y: event.clientY };
     this.app.canvas.setPointerCapture(event.pointerId);
-    if (!this.panning) this.callbacks.onGestureStart?.(point);
+    if (!this.panning) this.callbacks.onGestureStart?.(point, modifiersOf(event));
   };
 
   private pointerUp = (event: PointerEvent) => {
     if (this.pointer !== event.pointerId) return;
     const point = this.coordinates(event, true);
-    if (!this.panning && point) this.callbacks.onGestureEnd?.(point);
+    if (!this.panning && point) this.callbacks.onGestureEnd?.(point, modifiersOf(event));
+    const travel = Math.hypot(event.clientX - this.pressedAt.x, event.clientY - this.pressedAt.y);
+    if (this.panning && event.button === 2 && travel < SECONDARY_CLICK_SLOP_PX) {
+      const at = this.coordinates(event);
+      if (at) this.callbacks.onSecondaryClick?.(at);
+    }
     if (this.panning) {
       this.suppressClick = true;
       setTimeout(() => {

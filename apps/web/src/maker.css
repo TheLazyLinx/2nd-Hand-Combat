@@ -1,12 +1,25 @@
-/* Shared layout and control styles for MapMaker and its focused subcomponents.
- * Scoped under .maker and deliberately excluding section.editor so DoctrineEditor
- * and InventoryDisplay keep their shared styles from style.css. */
+/* Shared layout and control styles for MapMaker and its focused subcomponents: a map-first,
+ * viewport-high screen (header bar; tools dock, map, inspector dock), each dock scrolling on its
+ * own. Scoped under .maker and deliberately excluding section.editor so DoctrineEditor and
+ * InventoryDisplay keep their shared styles from style.css. */
 
 .maker {
-  padding: 1rem;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: #e9e4d4;
   color: #293126;
+}
+.maker > header {
+  flex: none;
+  padding: 6px 14px;
+  background: #303a30;
+  color: #efe9d9;
+}
+.maker > .error {
+  margin: 4px 14px;
 }
 .maker header,
 .maker .map-tools,
@@ -19,7 +32,8 @@
 }
 .maker header h1 {
   margin: 0 auto 0 0;
-  font-size: 32px;
+  font-size: 20px;
+  color: #efe9d9;
 }
 .maker h2 {
   font-size: 23px;
@@ -40,19 +54,74 @@
   text-transform: capitalize;
 }
 .maker .layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 1rem;
-  margin-top: 1rem;
+  grid-template-columns: 270px minmax(0, 1fr) 360px;
+}
+.maker-dock {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+  background: #f1ecdd;
+}
+.maker-tools-dock {
+  border-right: 1px solid #d3d0bf;
+}
+.maker-inspector {
+  border-left: 1px solid #d3d0bf;
+}
+.maker-tools-dock .tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.maker-tools-dock .tools button {
+  padding: 7px 4px;
+}
+.maker-tools-dock .controls {
+  flex-direction: column;
+  align-items: stretch;
+  border-top: 1px solid #d6d8c9;
+  padding-top: 0.5rem;
+}
+.maker-tools-dock .controls label {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.maker-tools-dock .controls label:has(> input[type='checkbox']) {
+  justify-content: flex-start;
+}
+.maker-tools-dock .controls :is(select, input[type='number']) {
+  flex: 1 1 7rem;
+  min-width: 0;
+  max-width: 9.5rem;
+}
+.maker-tools-dock .controls :is(select, input[type='number']):only-of-type {
+  margin-left: auto;
+}
+.maker .tool-help {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #6b7261;
+}
+.maker .map-area {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 10px 10px;
 }
 .maker .map {
-  height: min(60vh, 650px);
-  min-height: 320px;
+  flex: 1;
+  min-height: 0;
   background: #aaa;
   border: 6px solid #424b3b;
   overflow: hidden;
 }
-.maker .map-area section:not(.editor),
+.maker .maker-inspector section:not(.editor),
 .maker aside section {
   background: #f8f5ea;
   padding: 1rem;
@@ -103,8 +172,12 @@
   gap: 0.35rem;
 }
 .maker .tools,
-.maker .controls {
+.maker .controls,
+.maker .map-tools {
   margin-top: 0.6rem;
+}
+.maker .map-tools {
+  margin-bottom: 0.5rem;
 }
 .maker .active {
   outline: 2px solid #315f62;
@@ -196,8 +269,21 @@
 .maker .modal button {
   margin: 0.5rem 0.3rem 0 0;
 }
+@media (max-width: 1100px) {
+  .maker .layout {
+    grid-template-columns: 230px minmax(0, 1fr) 300px;
+  }
+}
 @media (max-width: 850px) {
+  .maker {
+    height: auto;
+    overflow: visible;
+  }
   .maker .layout {
     grid-template-columns: 1fr;
+  }
+  .maker .map {
+    flex: none;
+    height: 60vh;
   }
 }

@@ -8,6 +8,7 @@ mod orders;
 mod outcome;
 mod scenario;
 mod snapshot;
+mod squads;
 #[cfg(feature = "ts-export")]
 mod ts_constants;
 
@@ -21,6 +22,7 @@ pub use orders::*;
 pub use outcome::*;
 pub use scenario::*;
 pub use snapshot::*;
+pub use squads::*;
 
 #[cfg(feature = "ts-export")]
 pub fn export_typescript_types() -> String {

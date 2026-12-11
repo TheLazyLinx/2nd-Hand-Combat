@@ -54,7 +54,8 @@
   font-weight: 700;
   margin-left: 4px;
 }
-.roster-unit {
+.roster-unit,
+.roster-gun {
   width: 100%;
   display: flex;
   align-items: center;
@@ -66,13 +67,16 @@
   background: #ebeade;
   color: #394134;
 }
-.roster-unit.active {
+.roster-unit.active,
+.roster-gun.active {
   border-color: #bd6b42;
 }
-.roster-unit strong {
+.roster-unit strong,
+.roster-gun strong {
   font-size: 11px;
 }
-.roster-unit small {
+.roster-unit small,
+.roster-gun small {
   font-size: 10px;
   color: #828779;
   margin-top: 3px;

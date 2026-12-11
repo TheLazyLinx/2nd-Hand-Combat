@@ -1,0 +1,286 @@
+/* Map-first game shell for the battle screens (Skirmish, Officer Mode): a slim top bar, then a
+ * viewport-high body of left dock, map stage and right dock, each dock scrolling on its own and
+ * collapsible; the mission strip's compact controls and the right dock's roster/detail split.
+ * Dock contents (deploy palette, squad roster, selection card) are styled in dock-panels.css.
+ * Loads after the screen styles it overrides (battle-layout, panels, setup-tools). */
+.workspace.shell {
+  height: 100vh;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.shell .topbar {
+  height: 46px;
+  flex: none;
+  padding: 0 18px;
+}
+.brand em {
+  font-style: normal;
+  color: #b9bca8;
+  margin-left: 4px;
+}
+.shell-body {
+  --left: 290px;
+  --right: 350px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
+}
+.shell-body.left-closed {
+  --left: 0px;
+}
+.shell-body.right-closed {
+  --right: 0px;
+}
+.shell-body.hidden {
+  display: none;
+}
+.left-closed .dock-left,
+.right-closed .dock-right {
+  visibility: hidden;
+}
+.dock {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  background: #f5f2e8;
+}
+.dock-left {
+  border-right: 1px solid #d8d8c8;
+}
+.dock-right {
+  border-left: 1px solid #d8d8c8;
+}
+.shell .sidebar {
+  border-top: 0;
+  border-bottom: 0;
+  border-right: 0;
+  align-self: stretch;
+}
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding: 8px 12px 0;
+  gap: 6px;
+}
+.stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dock-toggle {
+  flex: none;
+  border: 1px solid #b8bcaa;
+  background: #f5f2e8;
+  color: #55604e;
+  font-size: 8px;
+  letter-spacing: -1px;
+  padding: 6px 7px;
+}
+.dock-toggle[aria-pressed='false'] {
+  background: #424b3b;
+  color: #f0e8d2;
+}
+.mission-strip {
+  flex: 1;
+  min-width: 0;
+  gap: 6px 12px;
+  padding: 2px 0;
+}
+.mission-strip button {
+  border: 1px solid #b8bcaa;
+  background: transparent;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #364033;
+}
+.mission-description {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #7d8172;
+  font-size: 11px;
+}
+.stage .map-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+}
+.stage .map-top {
+  padding-bottom: 7px;
+}
+.stage .map-bottom {
+  padding-top: 7px;
+}
+.stage .battlefield {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.map-readout {
+  margin-left: auto;
+  color: #e6d9b3;
+  font-weight: 600;
+}
+.stage .action-bar {
+  padding: 8px 0 10px;
+  border-bottom: 0;
+}
+.stage > .error {
+  margin: 0;
+}
+
+/* Compact strip controls: icon camera buttons and a bounded map picker. */
+.stage > .mission-strip {
+  flex: none;
+}
+.camera-buttons {
+  display: inline-flex;
+}
+.camera-buttons button {
+  min-width: 28px;
+  padding: 4px 7px;
+  font-size: 13px;
+  line-height: 1;
+}
+.camera-buttons button + button {
+  border-left: 0;
+}
+.map-picker {
+  max-width: 210px;
+}
+.dock-description {
+  margin: 0;
+  padding: 12px 16px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #7d8172;
+}
+
+/* Right dock split: the roster scrolls on top, the selection's details below it. */
+.split-dock {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.roster-pane {
+  flex: 1 1 auto;
+  min-height: 140px;
+  overflow-y: auto;
+}
+.detail-pane {
+  /* Keeps its height (up to the cap) so a card's actions stay in view; the roster scrolls. */
+  flex: 0 0 auto;
+  max-height: 64%;
+  overflow-y: auto;
+  border-top: 2px solid #cfd0bf;
+  box-shadow: 0 -6px 12px #34402c14;
+}
+.detail-pane:empty {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .shell-body {
+    --left: 240px;
+    --right: 300px;
+  }
+}
+@media (max-width: 800px) {
+  .workspace.shell {
+    height: auto;
+    overflow: visible;
+  }
+  .shell-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage .battlefield {
+    height: 60vh;
+    flex: none;
+  }
+}
+
+/* The map's "?" button opening the shortcut sheet. */
+.map-top .shortcut-button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #8c907c;
+  background: transparent;
+  color: #e6d9b3;
+  font-size: 11px;
+  line-height: 1;
+}
+.map-top .shortcut-button:hover {
+  background: #59624f;
+}
+
+/* The card beside the pointer naming the soldier or gun under it. */
+.hover-card {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 240px;
+  padding: 7px 10px;
+  background: #f5f2e8f2;
+  border-left: 3px solid #4f6b3d;
+  box-shadow: 0 4px 14px #17211740;
+  font-size: 11px;
+  color: #4b5244;
+}
+.hover-card.gun {
+  border-left-color: #b0602b;
+}
+.hover-card strong {
+  color: #2d3529;
+  font-size: 12px;
+}
+
+/* The shortcut sheet: keys left, actions right. */
+.modal.shortcut-sheet {
+  width: min(100%, 520px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+.shortcut-sheet h3 {
+  margin: 16px 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7e8475;
+}
+.shortcut-sheet dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 5px 14px;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+.shortcut-sheet dt,
+.shortcut-sheet dd {
+  margin: 0;
+}
+.shortcut-sheet kbd {
+  font-family: inherit;
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid #c9c4b0;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: #fffdf6;
+}
+.shortcut-sheet button {
+  margin-top: 14px;
+}

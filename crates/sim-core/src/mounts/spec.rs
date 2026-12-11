@@ -164,6 +164,7 @@ pub(crate) fn emplaced_weapon_definitions() -> Vec<EmplacedWeaponDefinition> {
             pivot_seconds: m.pivot_seconds,
             drag_speed_solo: m.drag_speed_solo,
             drag_speed_crew: m.drag_speed_crew,
+            nation: None,
         })
         .collect()
 }

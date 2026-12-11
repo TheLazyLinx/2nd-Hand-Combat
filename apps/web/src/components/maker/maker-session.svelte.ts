@@ -1,12 +1,15 @@
 /**
  * Map Maker editing session controller (Svelte 5 runes): the active `EditorSession`, undoable
- * edits and undo/redo, revision-guarded Worker terrain analysis, derived selection lookups, and
- * the resize fields that follow the document. Components read its fields and call its methods;
+ * edits and undo/redo, revision-guarded Worker terrain analysis, derived selection lookups (one
+ * entity, or several soldiers picked with Shift/Ctrl-click or a box), and the resize fields that
+ * follow the document. Components read its fields and call its methods;
  * the scenario mutations themselves live in the pure `lib/editor-*.ts` helpers.
  * Invariants: every document change goes through `edit` (or a gesture ending in `commit`) so the
  * history, dirty flag and analysis stay in step; analysis replies for stale revisions are dropped.
  */
+import type { SelectionBox } from '../../lib/battlefield';
 import type { BattleClient } from '../../lib/client';
+import { idSet } from '../../lib/unit-selection';
 import {
   blankDocument,
   copy,
@@ -51,6 +54,10 @@ export class MakerSession {
   width = $state(128);
   height = $state(80);
   resizePreview = $state(false);
+  /** Soldiers selected together; holds two or more IDs, or none (see `selectUnits`). */
+  multiUnits = $state.raw<number[]>([]);
+  /** The box being dragged with the select tool, for the overlay. */
+  selectionBox = $state.raw<SelectionBox | null>(null);
 
   client: BattleClient | null = null;
   disposed = false;
@@ -83,6 +90,11 @@ export class MakerSession {
   readonly selectedObjective = $derived(
     this.pick('objective', (s, id) => (s.objectiveZones ?? []).find((z) => z.id === id)),
   );
+  /** Every selected soldier: the multi-selection, else the one selected soldier. */
+  readonly unitSelection: number[] = $derived(
+    this.multiUnits.length > 0 ? this.multiUnits : this.selectedUnit ? [this.selectedUnit.id] : [],
+  );
+  readonly selectedUnitIds = $derived(idSet(this.unitSelection));
   readonly selectedEmplaced = $derived(
     this.pick('emplaced', (s, id) => (s.emplacedWeapons ?? []).find((m) => m.id === id)),
   );
@@ -112,7 +124,18 @@ export class MakerSession {
   }
 
   select(selection: EditorSelection | null, tool?: EditorTool) {
+    this.multiUnits = [];
     this.update(tool ? { tool, selection } : { selection });
+  }
+
+  /** Selects soldiers `ids`: one becomes the usual unit selection, several a multi-selection. */
+  selectUnits(ids: number[]) {
+    if (ids.length === 1) {
+      this.select({ kind: 'unit', index: ids[0] });
+      return;
+    }
+    this.select(null);
+    this.multiUnits = ids;
   }
 
   /** Records `before` as an undo step if the document changed, then re-analyzes. */
@@ -203,6 +226,7 @@ export class MakerSession {
     this.error = '';
     this.analysisError = '';
     this.session = createSession(document, id);
+    this.multiUnits = [];
     this.syncSize(document);
     this.publish();
     this.requestAnalysis();

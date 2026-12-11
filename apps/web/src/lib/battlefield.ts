@@ -1,46 +1,85 @@
 /**
  * Public Battlefield renderer facade composing the shared `MapView` (camera & terrain cache),
- * `BattleLayer` (batched sprites, HP overlays, interpolation, viewport culling), and
- * `EditorOverlay` (MapMaker gizmos, brush preview, steep-slope and validation annotations).
+ * `BattleLayer` (batched sprites, HP overlays, interpolation, viewport culling), `EditorOverlay`
+ * (MapMaker gizmos, brush preview, steep-slope and validation annotations) and
+ * `InteractionOverlay` (placement ghosts and the selection box).
+ *
+ * Left-button drags go to the active gesture handlers (Map Maker's editor, or a screen's own
+ * through `setGestures`); without them a left press is a click.
  */
 
 import type { CompactSnapshotView } from './compact-snapshot';
+import type { DoctrineMarks } from './doctrine-marks';
 import { BattleLayer } from './renderer/battle-layer';
 import { EditorOverlay, type EditorOptions } from './renderer/editor-overlay';
-import { MapView, type Camera } from './renderer/map-view';
+import {
+  InteractionOverlay,
+  type GunFocus,
+  type PlacementGhost,
+  type SelectionBox,
+} from './renderer/interaction-overlay';
+import { MapView, type Camera, type PointerModifiers } from './renderer/map-view';
 import type { RouteStop } from './order-plan';
-import type { Catalog, Scenario, ScenarioAnalysis } from './types';
+import type { Catalog, Point, Scenario, ScenarioAnalysis } from './types';
 
-export type { Camera, EditorOptions };
+export type { Camera, EditorOptions, GunFocus, PlacementGhost, PointerModifiers, SelectionBox };
+
+/** Map input a screen listens to. */
+export interface BattlefieldInput {
+  onClick: (x: number, y: number, modifiers: PointerModifiers) => void;
+  onHover: (x: number, y: number) => void;
+  /** The pointer's map position (`null` off the map), for placement ghosts. */
+  onPointer?: (point: Point | null) => void;
+  /** A right click that did not pan the camera (e.g. cancel the armed placement). */
+  onSecondaryClick?: (point: Point) => void;
+}
+
+/** Left-button drag handlers a screen installs while it wants gestures instead of clicks. */
+export interface GestureHandlers {
+  onStart: (point: Point, modifiers: PointerModifiers) => void;
+  onMove: (point: Point) => void;
+  onEnd: (point: Point, modifiers: PointerModifiers) => void;
+}
 
 /** A presentation of scenario and snapshots. Interpolation never changes simulation state. */
 export class Battlefield {
   private readonly mapView: MapView;
   private readonly battleLayer: BattleLayer;
   private readonly editorOverlay: EditorOverlay;
+  private readonly interaction: InteractionOverlay;
+  private gestures: GestureHandlers | null = null;
 
-  constructor(
-    host: HTMLElement,
-    onClick: (x: number, y: number) => void,
-    onHover: (x: number, y: number) => void,
-  ) {
+  constructor(host: HTMLElement, input: BattlefieldInput) {
+    const active = (): GestureHandlers | null => this.editorOverlay.options ?? this.gestures;
     this.mapView = new MapView(host, {
-      onClick,
-      onHover,
-      onPointerWorld: (point) => this.editorOverlay.updateBrush(point),
-      onViewportChange: () => this.battleLayer.applyCulling(),
-      onGestureStart: (point) => this.editorOverlay.options?.onStart(point),
-      onGestureMove: (point) => this.editorOverlay.options?.onMove(point),
-      onGestureEnd: (point) => this.editorOverlay.options?.onEnd(point),
+      onClick: input.onClick,
+      onHover: input.onHover,
+      onPointerWorld: (point) => {
+        this.editorOverlay.updateBrush(point);
+        input.onPointer?.(point);
+      },
+      onViewportChange: () => {
+        this.battleLayer.applyCulling();
+        this.interaction.redraw();
+      },
+      onGestureStart: (point, modifiers) => active()?.onStart(point, modifiers),
+      onGestureMove: (point) => active()?.onMove(point),
+      onGestureEnd: (point, modifiers) => active()?.onEnd(point, modifiers),
+      onSecondaryClick: input.onSecondaryClick,
       onCameraChange: (camera) => this.editorOverlay.options?.onCameraChange?.(camera),
-      isEditorActive: () => !!this.editorOverlay.options,
+      capturesGestures: () => active() !== null,
     });
     this.battleLayer = new BattleLayer(this.mapView);
     this.editorOverlay = new EditorOverlay(this.mapView);
+    this.interaction = new InteractionOverlay(this.mapView);
   }
 
   async init() {
-    await this.mapView.init([...this.editorOverlay.layers, ...this.battleLayer.layers]);
+    await this.mapView.init([
+      ...this.editorOverlay.layers,
+      ...this.battleLayer.layers,
+      this.interaction.layer,
+    ]);
     if (this.mapView.ready) {
       this.mapView.app.ticker.add(this.battleLayer.animate);
     }
@@ -49,7 +88,7 @@ export class Battlefield {
   update(
     scenario: Scenario,
     snapshot: CompactSnapshotView | null,
-    selected: number | null,
+    selected: ReadonlySet<number>,
     showHp: boolean,
     running: boolean,
     catalog: Catalog,
@@ -67,6 +106,34 @@ export class Battlefield {
 
   setEditor(options: EditorOptions) {
     this.editorOverlay.setEditor(options, this.mapView.currentScenario);
+  }
+
+  /** Installs (or, with `null`, removes) a screen's own left-drag gesture handlers. */
+  setGestures(handlers: GestureHandlers | null) {
+    this.gestures = handlers;
+  }
+
+  setGhost(ghost: PlacementGhost | null) {
+    this.interaction.setGhost(ghost);
+  }
+
+  /** Draws the selected squad's engagement and charge rings (setup only), or clears them. */
+  setDoctrineMarks(marks: DoctrineMarks | null) {
+    this.interaction.setDoctrine(marks);
+  }
+
+  /** Rings the selected gun and shows its crew radius and crew squad (setup only). */
+  setGunFocus(focus: GunFocus | null) {
+    this.interaction.setFocus(focus);
+  }
+
+  setSelectionBox(box: SelectionBox | null) {
+    this.interaction.setBox(box);
+  }
+
+  /** The map point under client (viewport) coordinates, e.g. an HTML drop, or `null`. */
+  worldAt(clientX: number, clientY: number): Point | null {
+    return this.mapView.worldAt(clientX, clientY);
   }
 
   fit() {

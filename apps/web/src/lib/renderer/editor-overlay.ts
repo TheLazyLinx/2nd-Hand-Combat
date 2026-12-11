@@ -9,13 +9,13 @@ import { Container, Graphics } from 'pixi.js';
 import { factionColor } from '../factions';
 import type { RouteStop } from '../order-plan';
 import type { AnalysisIssue, EmplacedWeaponDefinition, Point, Scenario } from '../types';
-import type { Camera, MapView } from './map-view';
+import type { Camera, MapView, PointerModifiers } from './map-view';
 import { RouteChainPainter } from './route-chains';
 
 export interface EditorOptions {
-  onStart: (point: Point) => void;
+  onStart: (point: Point, modifiers: PointerModifiers) => void;
   onMove: (point: Point) => void;
-  onEnd: (point: Point) => void;
+  onEnd: (point: Point, modifiers: PointerModifiers) => void;
   camera?: Camera;
   onCameraChange?: (camera: Camera) => void;
   issues?: { severity: AnalysisIssue['severity']; position: Point | null }[];
