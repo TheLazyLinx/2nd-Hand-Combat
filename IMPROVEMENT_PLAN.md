@@ -1,6 +1,6 @@
 # Improvement Plan
 
-Status: in progress (updated 10 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation, Sprint E Phases 20–26, Sprint F Phases 27–33, and Sprint G Phases 34–43 (health, balance & fire discipline, driven by the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md)) are complete and merged. **Next: the [Post-Sprint-G Review Remediation](#post-sprint-g-review-remediation-planned--10-december-2026)** from the [9 December 2026 code review](docs/reviews/2026-12-09-code-review.md). 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) and [docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md); earlier plans are in [SPRINT_E.md](docs/sprints/SPRINT_E.md) and [SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
+Status: no phase open (updated 11 December 2026). Phases 0–12, Sprint D Phases 13–19, the 1 December review remediation, Sprint E Phases 20–26, Sprint F Phases 27–33, Sprint G Phases 34–43 (health, balance & fire discipline, driven by the [6 December 2026 code health review](docs/reviews/2026-12-06-code-health-review.md)), and the [Post-Sprint-G Review Remediation](#post-sprint-g-review-remediation-complete--11-december-2026) of the [9 December 2026 code review](docs/reviews/2026-12-09-code-review.md) (PRs #29–#37, closed 11 December 2026) are complete and merged. 1914 sprite-sheet rendering remains deferred to a separate art sprint. Forward planning lives in [docs/sprints/ROADMAP.md](docs/sprints/ROADMAP.md) and [docs/sprints/SPRINT_G.md](docs/sprints/SPRINT_G.md); earlier plans are in [SPRINT_E.md](docs/sprints/SPRINT_E.md) and [SPRINT_F.md](docs/sprints/SPRINT_F.md). Approved decisions are recorded in [docs/decisions/](docs/decisions/README.md) and summarized in [Decisions](#decisions) at the end.
 
 This file is the single tracker for this work. Agents check off items in the same change that completes them.
 
@@ -867,7 +867,9 @@ The *La Ferté* 3:1 flank row is the new covered, joint-charge plan; *Vaux* gain
 
 ---
 
-## Post-Sprint-G Review Remediation (planned — 10 December 2026)
+## Post-Sprint-G Review Remediation (complete — 11 December 2026)
+
+**Closed 11 December 2026.** Merged as #29 (PR 1), #30 (PR 2), #31 (PR 3), #32 and #33 (PR 4a and 4b), #34 (PR 5), and #35–#37 (the three follow-ups). Every item below is as built; what remains open after close-out is listed under [After close-out](#after-close-out).
 
 Source: the [9 December 2026 code review](docs/reviews/2026-12-09-code-review.md) and its [verification](docs/reviews/2026-12-09-code-review.md#verification-10-december-2026). IDs **C1–C9** and **N1–N5** refer to that section.
 
@@ -875,7 +877,7 @@ The work is five PRs, each kept separate from feature work. PRs 1 and 2 need no 
 
 ### PR 1 — Quick defects and tidy-up (no simulation change; fingerprints unchanged)
 
-Done on `fix/fix-plan-3` (10 December 2026), not yet merged. Where the build differs from the plan, the note says so.
+Merged as #29 (10 December 2026). Where the build differs from the plan, the note says so.
 
 - [x] **Toolchain parity:** `pages.yml` now runs `verify.yml`'s `rustup toolchain install` and `rustc` version check.
 - [x] **Fog redaction** (`fog/mod.rs`, `snapshot.rs`, `compact_snapshot.rs`, `battle/frame.rs`; [ADR 0011](docs/decisions/0011-contact-sharing-and-fog-of-war.md) §4 amended):
@@ -909,7 +911,7 @@ Done on `fix/fix-plan-3` (10 December 2026), not yet merged. Where the build dif
 
 ### PR 2 — Single-source `Doctrine` (fingerprints unchanged)
 
-Done on `refactor/single-source-doctrine` (10 December 2026), stacked on `fix/fix-plan-3`; not yet merged.
+Merged as #30 (10 December 2026).
 
 - [x] **Rust macro:**
   - `with_doctrine_fields!` in `types/doctrine.rs` holds the one field list. It generates `Doctrine::apply_overrides`, `groups::inherit::apply_with_provenance`, and `DoctrineProvenance::game_default`, and also `DoctrineOverrides::from_doctrine` and `is_empty`, which repeated the list as well.
@@ -1033,6 +1035,14 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
 4. ~~Amend ADR 0006 for the benchmark and stress gates, and add a build cache?~~ Approved 10 December 2026: amend ADR 0006 to take `bench:rust` off the blocking gate and `@stress` off the Pages deploy gate, and add a pinned Rust build-cache action.
 5. ~~Split `verify.yml` into parallel jobs and shard Playwright?~~ Approved 10 December 2026.
 6. ~~Do the follow-ups?~~ Approved 10 December 2026: `BattleScratch`, pruning finished study harnesses, and merging duplicated test builders.
+
+### After close-out
+
+Open items noted during the remediation. None is scheduled; they belong to the next round of planning.
+
+- **Intermittent browser test (note only, owner decision 11 December 2026).** `officer-mode.spec.ts:93` ("Officer Mode exposes All-seeing viewer toggle only when explicitly opted in before start") failed once in a full `npm run verify` on 11 December 2026. After the viewer went back to `commander`, the poll for fewer than 82 units timed out after 5 s still reading 82. It then passed three times alone and once with its whole spec, and that run changed only Rust test code, so it is not a simulation change. If it fails again, look first at whether the poll reads a compact snapshot sent before the viewer change. Fix the cause; do not loosen the assertion or add a sleep.
+- **`route_protected` is the weakest doctrine pair** (PR 4a): F0 behind the parapet never fires back within 60 s. It still differs from `route_fastest` in the measure its test checks.
+- **Test-only legacy gates** (PR 4a audit): `aim: None`, `morale: None`, `wounds: None`, and `LEGACY_TACTICS` now serve only the test-only specs. Removing them means rebasing those specs' tests.
 
 ---
 

@@ -4,7 +4,7 @@ Baseline reviewed: `origin/main` at `f002c5e` (PR #26, Sprint G merged 7 Decembe
 
 This review focuses on whether the codebase is becoming bloated and unwieldy, following the Sprint D–G expansion and the cancelled `Verify` deployment gate on `f002c5e`. Findings are derived from static inspection, Git history metrics via `git archive`, and GitHub Actions run metadata for `f002c5e` and PR #26–#27. It records current state alongside the previous closed review ([2026-12-06-code-health-review.md](2026-12-06-code-health-review.md)).
 
-**Status: verified 10 December 2026 against `ce05f63`.** Every finding was checked against the code. Where [Verification](#verification-10-december-2026) corrects a finding below, the correction wins. The remediation plan is in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md#post-sprint-g-review-remediation-planned--10-december-2026) and replaces [Recommended next steps](#recommended-next-steps-prioritized).
+**Status: remediated 11 December 2026** (PRs #29–#37). Verified 10 December 2026 against `ce05f63`: every finding was checked against the code, and where [Verification](#verification-10-december-2026) corrects a finding below, the correction wins. The remediation, as built, is in [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md#post-sprint-g-review-remediation-complete--11-december-2026) and replaces [Recommended next steps](#recommended-next-steps-prioritized).
 
 ## Verdict
 

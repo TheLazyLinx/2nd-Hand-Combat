@@ -145,6 +145,8 @@ The existing ready-fraction wait and readiness hold (`VOLLEY_READY_FRACTION`, `V
 
 Version 8 adds fields only. The in-memory migration in `scenario-library.ts` fills the defaults: `aimed` and `limited`, and `rangedIn` true for `Emplaced` placements.
 
+*Note, 11 December 2026: the migration is gone. Before beta, version 8 is the floor and older documents are listed as unsupported instead of upgraded (owner decision, remediation PR 4b; see [MAP_MAKER.md](../../MAP_MAKER.md)).*
+
 ### 8. Calibration targets (owner decisions)
 
 `rifle-study`, identical line infantry, only the rifle swapped:
