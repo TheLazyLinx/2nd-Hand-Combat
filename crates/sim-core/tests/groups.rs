@@ -1,55 +1,19 @@
 //! Native integration tests for recursive unit groups, doctrine inheritance,
 //! provenance, validation codes, and acting-leader resolution (ADR 0010).
 
+mod common;
+
+use common::builders::{group, pt, unit};
 use sim_core::*;
-
-fn pt(x: f64, y: f64) -> Point {
-    Point { x, y }
-}
-
-fn unit(id: u32, faction: u32, x: f64, y: f64, group: Option<u32>) -> UnitPlacement {
-    UnitPlacement {
-        id,
-        faction,
-        definition_id: "infantry".into(),
-        position: pt(x, y),
-        doctrine: DoctrineOverrides::default(),
-        group,
-        loadout: None,
-        ..Default::default()
-    }
-}
-
-fn group(
-    id: u32,
-    name: &str,
-    faction: u32,
-    parent: Option<u32>,
-    leader: Option<u32>,
-) -> GroupDefinition {
-    GroupDefinition {
-        id,
-        name: name.into(),
-        faction,
-        parent,
-        leader,
-        doctrine: DoctrineOverrides::default(),
-        standing_plan: None,
-    }
-}
 
 fn base_scenario() -> Scenario {
     Scenario {
-        map: ArenaMap::flat(32, 20),
         seed: 7,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![unit(1, 0, 4.5, 10.5, None), unit(2, 1, 24.5, 10.5, None)],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(
+            ArenaMap::flat(32, 20),
+            vec![unit(1, 0, 4.5, 10.5, None), unit(2, 1, 24.5, 10.5, None)],
+        )
     }
 }
 
@@ -582,9 +546,7 @@ fn doctrine_inheritance_resolves_every_level_and_tracks_provenance() {
 fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
     let make = |unit_override: Option<f64>| {
         let mut s = Scenario {
-            map: ArenaMap::flat(24, 8),
             seed: 11,
-            factions: default_factions(),
             groups: vec![GroupDefinition {
                 id: 1,
                 name: "Close Assault Platoon".into(),
@@ -606,50 +568,49 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
                 },
                 standing_plan: None,
             }],
-            loadouts: vec![],
-            units: vec![
-                UnitPlacement {
-                    id: 1,
-                    faction: 0,
-                    definition_id: "infantry".into(),
-                    position: pt(2.5, 4.5),
-                    doctrine: DoctrineOverrides {
-                        engagement_distance: unit_override,
-                        ..DoctrineOverrides::default()
-                    },
-                    group: Some(1),
-                    loadout: None,
-                    ..Default::default()
-                },
-                UnitPlacement {
-                    id: 2,
-                    faction: 1,
-                    definition_id: "infantry".into(),
-                    position: pt(14.5, 4.5),
-                    doctrine: DoctrineOverrides {
-                        engagement_distance: Some(8.0),
-                        fallback_hp: Some(0.0),
-                        mission: Some(Mission::Hold),
-                        grenades: Some(GrenadeDoctrine {
-                            policy: GrenadePolicy::Never,
-                            ..Default::default()
-                        }),
-                        medical: Some(MedicalDoctrine {
-                            policy: MedicalPolicy::Never,
-                            ..Default::default()
-                        }),
-                        ..DoctrineOverrides::default()
-                    },
-                    group: None,
-                    // Unarmed holding target isolates unit 1's inherited vs overridden engagement distance.
-                    loadout: Some(UnitLoadout::Inline { entries: vec![] }),
-                    ..Default::default()
-                },
-            ],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(60.0),
+            ..common::builders::scenario(
+                ArenaMap::flat(24, 8),
+                vec![
+                    UnitPlacement {
+                        id: 1,
+                        faction: 0,
+                        definition_id: "infantry".into(),
+                        position: pt(2.5, 4.5),
+                        doctrine: DoctrineOverrides {
+                            engagement_distance: unit_override,
+                            ..DoctrineOverrides::default()
+                        },
+                        group: Some(1),
+                        loadout: None,
+                        ..Default::default()
+                    },
+                    UnitPlacement {
+                        id: 2,
+                        faction: 1,
+                        definition_id: "infantry".into(),
+                        position: pt(14.5, 4.5),
+                        doctrine: DoctrineOverrides {
+                            engagement_distance: Some(8.0),
+                            fallback_hp: Some(0.0),
+                            mission: Some(Mission::Hold),
+                            grenades: Some(GrenadeDoctrine {
+                                policy: GrenadePolicy::Never,
+                                ..Default::default()
+                            }),
+                            medical: Some(MedicalDoctrine {
+                                policy: MedicalPolicy::Never,
+                                ..Default::default()
+                            }),
+                            ..DoctrineOverrides::default()
+                        },
+                        group: None,
+                        // Unarmed holding target isolates unit 1's inherited vs overridden engagement distance.
+                        loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+                        ..Default::default()
+                    },
+                ],
+            )
         };
         // Also ensure weapon range warning reads effective engagement distance.
         s.factions[1].doctrine = DoctrineOverrides::default();
@@ -679,76 +640,73 @@ fn inherited_group_doctrine_drives_battle_behavior_and_unit_override_wins() {
 #[test]
 fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_direct_member() {
     let mut s = Scenario {
-        map: ArenaMap::flat(24, 14),
         seed: 5,
-        factions: default_factions(),
         groups: vec![
             // Parent platoon has no direct members (only child section 2) -> acting_leader(1) == None!
             group(1, "1st Platoon", 0, None, None),
             // Child section has direct members 3, 5, 7 with designated leader 5 (not the lowest ID).
             group(2, "Alpha Section", 0, Some(1), Some(5)),
         ],
-        loadouts: vec![],
-        units: vec![
-            // Unit 5 (designated leader): stands in the open facing enemy fire so it is eliminated.
-            UnitPlacement {
-                id: 5,
-                faction: 0,
-                definition_id: "infantry".into(),
-                position: pt(8.5, 7.5),
-                doctrine: DoctrineOverrides {
-                    engagement_distance: Some(12.0),
-                    fallback_hp: Some(0.0),
-                    grenades: Some(GrenadeDoctrine {
-                        policy: GrenadePolicy::Never,
-                        ..Default::default()
-                    }),
-                    medical: Some(MedicalDoctrine {
-                        policy: MedicalPolicy::Never,
-                        ..Default::default()
-                    }),
-                    ..DoctrineOverrides::default()
-                },
-                group: Some(2),
-                loadout: None,
-                ..Default::default()
-            },
-            // Units 7 and 3 (direct members of section 2): tucked safely behind a full-height wall.
-            UnitPlacement {
-                id: 7,
-                faction: 0,
-                definition_id: "infantry".into(),
-                position: pt(2.5, 2.5),
-                doctrine: DoctrineOverrides {
-                    fallback_hp: Some(100.0),
-                    ..DoctrineOverrides::default()
-                },
-                group: Some(2),
-                loadout: None,
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 3,
-                faction: 0,
-                definition_id: "infantry".into(),
-                position: pt(2.5, 3.5),
-                doctrine: DoctrineOverrides {
-                    fallback_hp: Some(100.0),
-                    ..DoctrineOverrides::default()
-                },
-                group: Some(2),
-                loadout: None,
-                ..Default::default()
-            },
-            // Three faction-1 riflemen concentrate fire on unit 5 at close range.
-            unit(10, 1, 13.5, 6.5, None),
-            unit(11, 1, 13.5, 7.5, None),
-            unit(12, 1, 13.5, 8.5, None),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..common::builders::scenario(
+            ArenaMap::flat(24, 14),
+            vec![
+                // Unit 5 (designated leader): stands in the open facing enemy fire so it is eliminated.
+                UnitPlacement {
+                    id: 5,
+                    faction: 0,
+                    definition_id: "infantry".into(),
+                    position: pt(8.5, 7.5),
+                    doctrine: DoctrineOverrides {
+                        engagement_distance: Some(12.0),
+                        fallback_hp: Some(0.0),
+                        grenades: Some(GrenadeDoctrine {
+                            policy: GrenadePolicy::Never,
+                            ..Default::default()
+                        }),
+                        medical: Some(MedicalDoctrine {
+                            policy: MedicalPolicy::Never,
+                            ..Default::default()
+                        }),
+                        ..DoctrineOverrides::default()
+                    },
+                    group: Some(2),
+                    loadout: None,
+                    ..Default::default()
+                },
+                // Units 7 and 3 (direct members of section 2): tucked safely behind a full-height wall.
+                UnitPlacement {
+                    id: 7,
+                    faction: 0,
+                    definition_id: "infantry".into(),
+                    position: pt(2.5, 2.5),
+                    doctrine: DoctrineOverrides {
+                        fallback_hp: Some(100.0),
+                        ..DoctrineOverrides::default()
+                    },
+                    group: Some(2),
+                    loadout: None,
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 3,
+                    faction: 0,
+                    definition_id: "infantry".into(),
+                    position: pt(2.5, 3.5),
+                    doctrine: DoctrineOverrides {
+                        fallback_hp: Some(100.0),
+                        ..DoctrineOverrides::default()
+                    },
+                    group: Some(2),
+                    loadout: None,
+                    ..Default::default()
+                },
+                // Three faction-1 riflemen concentrate fire on unit 5 at close range.
+                unit(10, 1, 13.5, 6.5, None),
+                unit(11, 1, 13.5, 7.5, None),
+                unit(12, 1, 13.5, 8.5, None),
+            ],
+        )
     };
     // Full-height wall isolating units 3 and 7 from the southern firing line.
     for y in 0..6 {
@@ -807,21 +765,18 @@ fn acting_leader_returns_designated_leader_then_falls_back_to_lowest_living_dire
 #[test]
 fn acting_leader_returns_none_when_all_direct_members_are_dead() {
     let mut s = Scenario {
-        map: ArenaMap::flat(20, 10),
         seed: 2,
-        factions: default_factions(),
         groups: vec![group(1, "Solo", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 0, 6.5, 5.5, Some(1)),
-            unit(2, 1, 10.5, 4.5, None),
-            unit(3, 1, 10.5, 5.5, None),
-            unit(4, 1, 10.5, 6.5, None),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..common::builders::scenario(
+            ArenaMap::flat(20, 10),
+            vec![
+                unit(1, 0, 6.5, 5.5, Some(1)),
+                unit(2, 1, 10.5, 4.5, None),
+                unit(3, 1, 10.5, 5.5, None),
+                unit(4, 1, 10.5, 6.5, None),
+            ],
+        )
     };
     for u in &mut s.units {
         u.doctrine.fallback_hp = Some(0.0);

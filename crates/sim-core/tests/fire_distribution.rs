@@ -2,6 +2,8 @@
 //! trial counts opening-volley hits in a fixed number of ticks, so it runs on the instant-fire test
 //! soldier in `src/instant_fire_tests/fire_distribution.rs` (remediation PR 4a).
 
+mod common;
+
 use sim_core::*;
 
 fn pt(x: f64, y: f64) -> Point {
@@ -42,21 +44,13 @@ fn place(id: u32, faction: u32, at: Point, d: DoctrineOverrides, armed: bool) ->
 
 #[test]
 fn shooter_limit_must_be_within_its_rule() {
-    let mut s = Scenario {
-        map: ArenaMap::flat(20, 14),
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
+    let mut s = common::builders::scenario(
+        ArenaMap::flat(20, 14),
+        vec![
             place(1, 0, pt(4.5, 5.5), doctrine(17), true),
             place(2, 1, pt(12.5, 6.5), doctrine(0), true),
         ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
-    };
+    );
     assert!(
         !validate_scenario(&s, true).valid,
         "17 exceeds the 0–16 rule"

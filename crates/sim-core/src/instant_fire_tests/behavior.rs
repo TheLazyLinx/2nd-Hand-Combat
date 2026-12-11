@@ -17,90 +17,47 @@ fn obstacle(x: u32, y: u32, height_metres: f64) -> Obstacle {
     }
 }
 
+/// Both duellists' doctrine: patrol, engage at 8 m, and never fall back.
+fn duel_doctrine() -> DoctrineOverrides {
+    Doctrine {
+        engagement_distance: 8.0,
+        fallback_hp: 0.0,
+        position_preference: PositionPreference::Balanced,
+        route_preference: RoutePreference::Fastest,
+        grenades: Default::default(),
+        medical: Default::default(),
+        out_of_ammo_behavior: Default::default(),
+        fire_while_moving: false,
+        mission: Mission::Patrol,
+        charge_distance: 0.0,
+        bayonet: BayonetPolicy::OnCharge,
+        max_shooters_per_target: 0,
+        fire_at_suspected: false,
+        formation: Formation::Loose,
+        formation_spacing: 0.0,
+        formation_over_cover: false,
+        fire_discipline: FireDiscipline::AtWill,
+        initiative: Initiative::High,
+        deployment_inertia: 1.0,
+        fire_tempo: Default::default(),
+        tempo_latitude: Default::default(),
+        fire_posture: FirePosture::Auto,
+        fire_while_rushing: true,
+    }
+    .into()
+}
+
 fn scenario(a: Point, b: Point) -> Scenario {
-    let map = ArenaMap::flat(32, 20);
+    let duellist = |id, faction, at| UnitPlacement {
+        doctrine: duel_doctrine(),
+        ..crate::test_builders::soldier(id, faction, "test-instant-infantry", at)
+    };
     Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            UnitPlacement {
-                id: 1,
-                faction: 0,
-                definition_id: "test-instant-infantry".into(),
-                position: a,
-                doctrine: Doctrine {
-                    engagement_distance: 8.0,
-                    fallback_hp: 0.0,
-                    position_preference: PositionPreference::Balanced,
-                    route_preference: RoutePreference::Fastest,
-                    grenades: Default::default(),
-                    medical: Default::default(),
-                    out_of_ammo_behavior: Default::default(),
-                    fire_while_moving: false,
-                    mission: Mission::Patrol,
-                    charge_distance: 0.0,
-                    bayonet: BayonetPolicy::OnCharge,
-                    max_shooters_per_target: 0,
-                    fire_at_suspected: false,
-                    formation: Formation::Loose,
-                    formation_spacing: 0.0,
-                    formation_over_cover: false,
-                    fire_discipline: FireDiscipline::AtWill,
-                    initiative: Initiative::High,
-                    deployment_inertia: 1.0,
-                    fire_tempo: Default::default(),
-                    tempo_latitude: Default::default(),
-                    fire_posture: FirePosture::Auto,
-                    fire_while_rushing: true,
-                }
-                .into(),
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 2,
-                faction: 1,
-                definition_id: "test-instant-infantry".into(),
-                position: b,
-                doctrine: Doctrine {
-                    engagement_distance: 8.0,
-                    fallback_hp: 0.0,
-                    position_preference: PositionPreference::Balanced,
-                    route_preference: RoutePreference::Fastest,
-                    grenades: Default::default(),
-                    medical: Default::default(),
-                    out_of_ammo_behavior: Default::default(),
-                    fire_while_moving: false,
-                    mission: Mission::Patrol,
-                    charge_distance: 0.0,
-                    bayonet: BayonetPolicy::OnCharge,
-                    max_shooters_per_target: 0,
-                    fire_at_suspected: false,
-                    formation: Formation::Loose,
-                    formation_spacing: 0.0,
-                    formation_over_cover: false,
-                    fire_discipline: FireDiscipline::AtWill,
-                    initiative: Initiative::High,
-                    deployment_inertia: 1.0,
-                    fire_tempo: Default::default(),
-                    tempo_latitude: Default::default(),
-                    fire_posture: FirePosture::Auto,
-                    fire_while_rushing: true,
-                }
-                .into(),
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(32, 20),
+            vec![duellist(1, 0, a), duellist(2, 1, b)],
+        )
     }
 }
 
@@ -197,16 +154,8 @@ fn engaging_soldier_fires_at_exposed_enemy_when_nearest_enemy_is_behind_shot_blo
     };
 
     let mut battle = Battle::new(Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![shooter, covered, exposed],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(map, vec![shooter, covered, exposed])
     })
     .unwrap();
 

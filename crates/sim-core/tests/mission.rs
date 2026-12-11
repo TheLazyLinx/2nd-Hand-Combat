@@ -2,15 +2,10 @@
 //! soldier near its placement while `patrol` (the default, pre-v5 behaviour) advances; the new
 //! v5 doctrine fields inherit with provenance and are range-validated.
 
+mod common;
+
+use common::builders::{dist, pt};
 use sim_core::*;
-
-fn pt(x: f64, y: f64) -> Point {
-    Point { x, y }
-}
-
-fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
-}
 
 fn doctrine(mission: Mission, engagement_distance: f64) -> DoctrineOverrides {
     DoctrineOverrides {
@@ -32,14 +27,8 @@ fn doctrine(mission: Mission, engagement_distance: f64) -> DoctrineOverrides {
 
 fn soldier(id: u32, faction: u32, at: Point, doctrine: DoctrineOverrides) -> UnitPlacement {
     UnitPlacement {
-        id,
-        faction,
-        definition_id: "infantry".into(),
-        position: at,
         doctrine,
-        group: None,
-        loadout: None,
-        ..Default::default()
+        ..common::builders::soldier(id, faction, "infantry", at)
     }
 }
 
@@ -49,20 +38,13 @@ fn duel(mission: Mission, enemy_at: Point, engagement_distance: f64) -> Scenario
     map.patrol = vec![pt(110.5, 10.5)];
     let mut enemy = soldier(2, 1, enemy_at, doctrine(Mission::Hold, 12.0));
     enemy.loadout = Some(UnitLoadout::Inline { entries: vec![] });
+    let units = vec![
+        soldier(1, 0, pt(4.5, 10.5), doctrine(mission, engagement_distance)),
+        enemy,
+    ];
     Scenario {
-        map,
         seed: 4,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            soldier(1, 0, pt(4.5, 10.5), doctrine(mission, engagement_distance)),
-            enemy,
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..common::builders::scenario(map, units)
     }
 }
 

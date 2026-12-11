@@ -4,7 +4,7 @@
 //! its aim instead of all lining up on the nearest enemy.
 
 use super::*;
-use crate::{default_factions, Battle};
+use crate::Battle;
 
 /// Four French riflemen 2 m apart at x = 10.5 and two unarmed men 150 m and 152 m east, everyone
 /// holding; `limit` is the riflemen's `maxShootersPerTarget` (0 = no limit).
@@ -43,16 +43,8 @@ fn two_target_battle(limit: u32) -> Battle {
         });
     }
     Battle::new(Scenario {
-        map: ArenaMap::flat(200, 40),
         seed: 7,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(ArenaMap::flat(200, 40), units)
     })
     .unwrap()
 }

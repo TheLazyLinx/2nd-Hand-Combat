@@ -4,6 +4,8 @@
 //! enemy health" option off, its HP is withheld too. Units of the viewer's own faction, sibling
 //! groups included, keep everything, and All-seeing shows everything.
 
+mod common;
+
 use sim_core::*;
 
 /// North (faction 0): unit 1 in group 1 and unit 2 in unrelated sibling group 2. South
@@ -31,20 +33,17 @@ fn battle() -> Battle {
         standing_plan: None,
     };
     let scenario = Scenario {
-        map: ArenaMap::flat(30, 12),
         seed: 7,
-        factions: default_factions(),
         groups: vec![group(1, 1), group(2, 2)],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 0, 5.5, 5.5, Some(1)),
-            unit(2, 0, 5.5, 8.5, Some(2)),
-            unit(10, 1, 15.5, 5.5, None),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..common::builders::scenario(
+            ArenaMap::flat(30, 12),
+            vec![
+                unit(1, 0, 5.5, 5.5, Some(1)),
+                unit(2, 0, 5.5, 8.5, Some(2)),
+                unit(10, 1, 15.5, 5.5, None),
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     // A few steps so unit 1 has observed enemy 10.

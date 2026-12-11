@@ -37,16 +37,13 @@ pub(super) fn mg_scenario(
     factions[1].doctrine.mission = Some(Mission::Patrol);
     factions[1].doctrine.fallback_hp = Some(0.0);
     Scenario {
-        map,
         seed,
         factions,
         groups,
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
         emplaced_weapons,
         officer_mode,
         time_limit: Some(180.0),
+        ..crate::test_builders::scenario(map, units)
     }
 }
 

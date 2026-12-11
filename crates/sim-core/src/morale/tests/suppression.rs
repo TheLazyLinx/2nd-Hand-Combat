@@ -181,41 +181,37 @@ fn low_wall_qualifies_as_in_cover_for_standing_infantry_against_standing_fire() 
         height_metres: crate::definitions::LOW_OBSTACLE_HEIGHT,
     });
     let mut s = Scenario {
-        map,
         seed: 7,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            UnitPlacement {
-                id: 1,
-                faction: 0,
-                definition_id: "infantry".into(),
-                position: pt(5.5, 6.0),
-                doctrine: DoctrineOverrides {
-                    mission: Some(Mission::Hold),
-                    engagement_distance: Some(5.0),
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 2,
-                faction: 1,
-                definition_id: "infantry".into(),
-                position: pt(22.0, 6.0),
-                doctrine: DoctrineOverrides {
-                    mission: Some(Mission::Hold),
-                    engagement_distance: Some(5.0),
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(30.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "infantry".into(),
+                    position: pt(5.5, 6.0),
+                    doctrine: DoctrineOverrides {
+                        mission: Some(Mission::Hold),
+                        engagement_distance: Some(5.0),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "infantry".into(),
+                    position: pt(22.0, 6.0),
+                    doctrine: DoctrineOverrides {
+                        mission: Some(Mission::Hold),
+                        engagement_distance: Some(5.0),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ],
+        )
     };
     s.factions[0].doctrine.mission = Some(Mission::Hold);
     s.factions[1].doctrine.mission = Some(Mission::Hold);

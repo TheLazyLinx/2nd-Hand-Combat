@@ -2,11 +2,10 @@
 //! spotting range, and the 384 × 256 map cap validates and analyzes while larger maps are
 //! rejected.
 
-use sim_core::*;
+mod common;
 
-fn pt(x: f64, y: f64) -> Point {
-    Point { x, y }
-}
+use common::builders::{pt, scenario};
+use sim_core::*;
 
 fn holding() -> DoctrineOverrides {
     DoctrineOverrides {
@@ -19,29 +18,8 @@ fn holding() -> DoctrineOverrides {
 
 fn soldier(id: u32, faction: u32, def: &str, at: Point) -> UnitPlacement {
     UnitPlacement {
-        id,
-        faction,
-        definition_id: def.into(),
-        position: at,
         doctrine: holding(),
-        group: None,
-        loadout: None,
-        ..Default::default()
-    }
-}
-
-fn scenario(map: ArenaMap, units: Vec<UnitPlacement>) -> Scenario {
-    Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..common::builders::soldier(id, faction, def, at)
     }
 }
 

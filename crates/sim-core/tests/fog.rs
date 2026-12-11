@@ -2,62 +2,10 @@
 //! viewer-change outcome bit-identity, unseen enemy omission in JSON/compact/inspection paths,
 //! group+descendant scoping, contact deduplication, and unseen-shooter impact origin omission.
 
+mod common;
+
+use common::builders::{group, passive_unit as unit};
 use sim_core::*;
-
-fn pt(x: f64, y: f64) -> Point {
-    Point { x, y }
-}
-
-fn passive_overrides() -> DoctrineOverrides {
-    DoctrineOverrides {
-        engagement_distance: Some(12.0),
-        fallback_hp: Some(0.0),
-        position_preference: Some(PositionPreference::Balanced),
-        route_preference: Some(RoutePreference::Fastest),
-        grenades: Some(GrenadeDoctrine {
-            policy: GrenadePolicy::Never,
-            ..Default::default()
-        }),
-        medical: Some(MedicalDoctrine {
-            policy: MedicalPolicy::Never,
-            ..Default::default()
-        }),
-        out_of_ammo_behavior: Some(OutOfAmmoBehavior::ContinueDoctrine),
-        fire_while_moving: Some(false),
-        ..DoctrineOverrides::default()
-    }
-}
-
-fn unit(id: u32, faction: u32, x: f64, y: f64, group: Option<u32>) -> UnitPlacement {
-    UnitPlacement {
-        id,
-        faction,
-        definition_id: "infantry".into(),
-        position: pt(x, y),
-        doctrine: passive_overrides(),
-        group,
-        loadout: None,
-        ..Default::default()
-    }
-}
-
-fn group(
-    id: u32,
-    name: &str,
-    faction: u32,
-    parent: Option<u32>,
-    leader: Option<u32>,
-) -> GroupDefinition {
-    GroupDefinition {
-        id,
-        name: name.into(),
-        faction,
-        parent,
-        leader,
-        doctrine: DoctrineOverrides::default(),
-        standing_plan: None,
-    }
-}
 
 fn wall(x: u32, y: u32, width: u32, height: u32) -> Obstacle {
     Obstacle {
@@ -84,26 +32,23 @@ fn viewer_changes_leave_battle_outcomes_bit_identical() {
     let mut map = ArenaMap::flat(32, 16);
     map.obstacles.push(wall(14, 4, 1, 8));
     let scenario = Scenario {
-        map,
         seed: 42,
-        factions: default_factions(),
         groups: vec![
             group(1, "1st Platoon", 0, None, Some(1)),
             group(2, "Alpha Section", 0, Some(1), Some(2)),
             group(3, "South Section", 1, None, Some(10)),
         ],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 0, 5.5, 8.5, Some(1)),
-            unit(2, 0, 11.5, 3.5, Some(2)),
-            unit(3, 0, 11.5, 12.5, Some(2)),
-            unit(10, 1, 20.5, 3.5, Some(3)),
-            unit(11, 1, 20.5, 12.5, Some(3)),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..common::builders::scenario(
+            map,
+            vec![
+                unit(1, 0, 5.5, 8.5, Some(1)),
+                unit(2, 0, 11.5, 3.5, Some(2)),
+                unit(3, 0, 11.5, 12.5, Some(2)),
+                unit(10, 1, 20.5, 3.5, Some(3)),
+                unit(11, 1, 20.5, 12.5, Some(3)),
+            ],
+        )
     };
 
     let viewers = [
@@ -157,16 +102,9 @@ fn non_omniscient_snapshots_omit_unseen_enemies_in_json_compact_and_inspection()
         u.loadout = Some(UnitLoadout::Inline { entries: vec![] });
     }
     let scenario = Scenario {
-        map,
         seed: 7,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![u1, e10, e11],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(map, vec![u1, e10, e11])
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -231,20 +169,14 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
     }
 
     let scenario = Scenario {
-        map,
         seed: 11,
-        factions: default_factions(),
         groups: vec![
             group(1, "1st Platoon", 0, None, Some(1)),
             group(2, "Alpha Section", 0, Some(1), Some(2)),
             group(3, "Beta Section", 0, None, Some(3)),
         ],
-        loadouts: vec![],
-        units: vec![u1, u2, u3, e10, e11],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(map, vec![u1, u2, u3, e10, e11])
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -347,19 +279,13 @@ fn unseen_shooter_omits_impact_origin_while_seen_shooter_preserves_origin() {
     let e10 = unit(10, 1, 20.5, 8.5, None);
 
     let scenario = Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
         groups: vec![
             group(1, "Contact Team", 0, None, Some(1)),
             group(2, "Reserve Team", 0, None, Some(2)),
         ],
-        loadouts: vec![],
-        units: vec![u1, u2, u1_spotter, e10],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..common::builders::scenario(map, vec![u1, u2, u1_spotter, e10])
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -440,16 +366,10 @@ fn viewer_contacts_expose_reported_and_last_known_ghost_contacts_when_enemy_is_u
     enemy.doctrine.fallback_hp = Some(100.0);
 
     let scenario = Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
         groups: vec![group(1, "Alpha", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![observer, enemy],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(map, vec![observer, enemy])
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -497,22 +417,19 @@ fn viewer_changes_leave_1914_morale_outcomes_bit_identical() {
     let mut map = ArenaMap::flat(120, 30);
     map.obstacles.push(wall(60, 5, 1, 8));
     let scenario = Scenario {
-        map,
         seed: 17,
-        factions: default_factions(),
         groups: vec![group(1, "Section", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![
-            ww1_unit(1, 0, "fr-officer-1914", 10.5, 15.5, Some(1)),
-            ww1_unit(2, 0, "fr-infantry-1914", 12.5, 12.5, Some(1)),
-            ww1_unit(3, 0, "fr-infantry-1914", 12.5, 18.5, Some(1)),
-            ww1_unit(10, 1, "de-infantry-1914", 90.5, 12.5, None),
-            ww1_unit(11, 1, "de-infantry-1914", 90.5, 18.5, None),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..common::builders::scenario(
+            map,
+            vec![
+                ww1_unit(1, 0, "fr-officer-1914", 10.5, 15.5, Some(1)),
+                ww1_unit(2, 0, "fr-infantry-1914", 12.5, 12.5, Some(1)),
+                ww1_unit(3, 0, "fr-infantry-1914", 12.5, 18.5, Some(1)),
+                ww1_unit(10, 1, "de-infantry-1914", 90.5, 12.5, None),
+                ww1_unit(11, 1, "de-infantry-1914", 90.5, 18.5, None),
+            ],
+        )
     };
     let viewers = [
         Viewer::AllSeeing,
@@ -556,20 +473,15 @@ fn hidden_enemy_battle(hidden_x: u32) -> Battle {
     let mut map = ArenaMap::flat(260, 30);
     box_around(&mut map, hidden_x, 26);
     Battle::new(Scenario {
-        map,
         seed: 23,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            holding_ww1_unit(1, 0, "fr-infantry-1914", 10.5, 10.5),
-            holding_ww1_unit(2, 1, "de-infantry-1914", 210.5, 10.5),
-            holding_ww1_unit(3, 1, "de-infantry-1914", hidden_x as f64 + 0.5, 26.5),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..common::builders::scenario(
+            map,
+            vec![
+                holding_ww1_unit(1, 0, "fr-infantry-1914", 10.5, 10.5),
+                holding_ww1_unit(2, 1, "de-infantry-1914", 210.5, 10.5),
+                holding_ww1_unit(3, 1, "de-infantry-1914", hidden_x as f64 + 0.5, 26.5),
+            ],
+        )
     })
     .unwrap()
 }
@@ -622,16 +534,10 @@ fn dead_high_conspicuity_enemy_remains_visible_past_base_spotting_range() {
     fr_boxed.loadout = Some(UnitLoadout::Inline { entries: vec![] });
 
     let scenario = Scenario {
-        map,
         seed: 17,
-        factions: default_factions(),
         groups: vec![group(1, "Observer", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![u1, fr, killer, fr_boxed],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..common::builders::scenario(map, vec![u1, fr, killer, fr_boxed])
     };
     let mut battle = Battle::new(scenario).unwrap();
     let mut died = false;
@@ -698,16 +604,10 @@ fn hidden_melee_impacts_between_other_factions_are_omitted_from_viewer() {
         ],
     });
     let mut battle = Battle::new(Scenario {
-        map,
         seed: 7,
         factions,
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![observer, fighter_a, fighter_b],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..common::builders::scenario(map, vec![observer, fighter_a, fighter_b])
     })
     .unwrap();
     let mut total_melee = 0;
@@ -785,16 +685,11 @@ fn far_sighting_does_not_track_enemy_behind_solid_wall_between_samples() {
     factions[1].patrol_direction = PatrolDirection::Forward;
 
     let scenario = Scenario {
-        map,
         seed: 7,
         factions,
         groups: vec![group(1, "Watch", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![observer, teammate, patrol],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..common::builders::scenario(map, vec![observer, teammate, patrol])
     };
     let mut battle = Battle::new(scenario).unwrap();
     let v0 = Viewer::Faction { faction_id: 0 };

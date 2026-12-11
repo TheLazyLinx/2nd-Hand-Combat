@@ -2,13 +2,7 @@
 //! `#[cfg(test)]` `test-rifleman` (test bayonet rifle + test bayonet). In-crate because test-only
 //! specs are invisible to `tests/` integration crates.
 
-use crate::{
-    battle::Battle,
-    definitions::{default_factions, STEP},
-    melee,
-    types::*,
-    unit::Unit,
-};
+use crate::{battle::Battle, definitions::STEP, melee, types::*, unit::Unit};
 
 const RIFLEMAN: &str = "test-rifleman";
 
@@ -84,28 +78,24 @@ fn melee_soldier(id: u32, faction: u32, at: Point, bayonet: BayonetPolicy) -> So
 
 fn battle(width: u32, seed: u32, groups: Vec<GroupDefinition>, soldiers: Vec<Soldier>) -> Battle {
     Battle::new(Scenario {
-        map: ArenaMap::flat(width, 20),
         seed,
-        factions: default_factions(),
         groups,
-        loadouts: vec![],
-        units: soldiers
-            .into_iter()
-            .map(|s| UnitPlacement {
-                id: s.id,
-                faction: s.faction,
-                definition_id: s.def.into(),
-                position: s.at,
-                doctrine: s.doctrine,
-                group: s.group,
-                loadout: s.loadout,
-                ..Default::default()
-            })
-            .collect(),
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(width, 20),
+            soldiers
+                .into_iter()
+                .map(|s| UnitPlacement {
+                    id: s.id,
+                    faction: s.faction,
+                    definition_id: s.def.into(),
+                    position: s.at,
+                    doctrine: s.doctrine,
+                    group: s.group,
+                    loadout: s.loadout,
+                    ..Default::default()
+                })
+                .collect(),
+        )
     })
     .unwrap()
 }
@@ -518,59 +508,55 @@ fn solid_wall_blocks_melee_while_short_wall_and_open_gap_allow_standing_reach() 
         let mut map = ArenaMap::flat(16, 16);
         map.obstacles = obstacles;
         Battle::new(Scenario {
-            map,
             seed: 13,
-            factions: default_factions(),
-            groups: vec![],
-            loadouts: vec![],
-            units: vec![
-                UnitPlacement {
-                    id: 1,
-                    faction: 0,
-                    definition_id: "fr-infantry-1914".into(),
-                    position: pt(5.65, 8.5),
-                    doctrine: doctrine(BayonetPolicy::Fixed, 0.0, Mission::Hold),
-                    group: None,
-                    loadout: Some(UnitLoadout::Inline {
-                        entries: vec![
-                            LoadoutEntry {
-                                item_id: "lebel-1886".into(),
-                                quantity: 1,
-                            },
-                            LoadoutEntry {
-                                item_id: "lebel-bayonet".into(),
-                                quantity: 1,
-                            },
-                        ],
-                    }),
-                    ..Default::default()
-                },
-                UnitPlacement {
-                    id: 2,
-                    faction: 1,
-                    definition_id: "de-infantry-1914".into(),
-                    position: pt(7.35, 8.5),
-                    doctrine: doctrine(BayonetPolicy::Fixed, 0.0, Mission::Hold),
-                    group: None,
-                    loadout: Some(UnitLoadout::Inline {
-                        entries: vec![
-                            LoadoutEntry {
-                                item_id: "gewehr-98".into(),
-                                quantity: 1,
-                            },
-                            LoadoutEntry {
-                                item_id: "sg-98-bayonet".into(),
-                                quantity: 1,
-                            },
-                        ],
-                    }),
-                    ..Default::default()
-                },
-            ],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(30.0),
+            ..crate::test_builders::scenario(
+                map,
+                vec![
+                    UnitPlacement {
+                        id: 1,
+                        faction: 0,
+                        definition_id: "fr-infantry-1914".into(),
+                        position: pt(5.65, 8.5),
+                        doctrine: doctrine(BayonetPolicy::Fixed, 0.0, Mission::Hold),
+                        group: None,
+                        loadout: Some(UnitLoadout::Inline {
+                            entries: vec![
+                                LoadoutEntry {
+                                    item_id: "lebel-1886".into(),
+                                    quantity: 1,
+                                },
+                                LoadoutEntry {
+                                    item_id: "lebel-bayonet".into(),
+                                    quantity: 1,
+                                },
+                            ],
+                        }),
+                        ..Default::default()
+                    },
+                    UnitPlacement {
+                        id: 2,
+                        faction: 1,
+                        definition_id: "de-infantry-1914".into(),
+                        position: pt(7.35, 8.5),
+                        doctrine: doctrine(BayonetPolicy::Fixed, 0.0, Mission::Hold),
+                        group: None,
+                        loadout: Some(UnitLoadout::Inline {
+                            entries: vec![
+                                LoadoutEntry {
+                                    item_id: "gewehr-98".into(),
+                                    quantity: 1,
+                                },
+                                LoadoutEntry {
+                                    item_id: "sg-98-bayonet".into(),
+                                    quantity: 1,
+                                },
+                            ],
+                        }),
+                        ..Default::default()
+                    },
+                ],
+            )
         })
         .unwrap()
     };
@@ -704,28 +690,24 @@ fn broken_soldier_newly_contacted_on_movement_surrenders_without_attacking() {
         ],
     });
     let mut b = Battle::new(Scenario {
-        map: ArenaMap::flat(40, 40),
         seed: 19,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: [charger, broken]
-            .into_iter()
-            .map(|s| UnitPlacement {
-                id: s.id,
-                faction: s.faction,
-                definition_id: s.def.into(),
-                position: s.at,
-                doctrine: s.doctrine,
-                group: s.group,
-                loadout: s.loadout,
-                ..Default::default()
-            })
-            .collect(),
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(40, 40),
+            [charger, broken]
+                .into_iter()
+                .map(|s| UnitPlacement {
+                    id: s.id,
+                    faction: s.faction,
+                    definition_id: s.def.into(),
+                    position: s.at,
+                    doctrine: s.doctrine,
+                    group: s.group,
+                    loadout: s.loadout,
+                    ..Default::default()
+                })
+                .collect(),
+        )
     })
     .unwrap();
     // Put unit 2 into Broken morale with an open east retreat edge before contact occurs.

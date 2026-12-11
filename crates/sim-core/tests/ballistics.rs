@@ -102,16 +102,9 @@ fn single_shot_outcome(
     seed: u32,
 ) -> (Snapshot, Vec<ImpactEvent>) {
     let mut battle = Battle::new(Scenario {
-        map,
         seed,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..common::builders::scenario(map, units)
     })
     .unwrap();
     // Step past the 20-tick first-decision stagger and the shooter's line-up (ADR 0026 §2) until
@@ -333,19 +326,15 @@ fn same_seed_produces_identical_impacts_and_incremental_cursor_streams_cleanly()
         height_metres: 0.9,
     });
     let s = Scenario {
-        map,
         seed: 7,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            armed_unit(1, 0, pt(4.5, 4.5), static_doctrine(12.0)),
-            armed_unit(2, 1, pt(11.5, 4.5), static_doctrine(12.0)),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..common::builders::scenario(
+            map,
+            vec![
+                armed_unit(1, 0, pt(4.5, 4.5), static_doctrine(12.0)),
+                armed_unit(2, 1, pt(11.5, 4.5), static_doctrine(12.0)),
+            ],
+        )
     };
     let mut a = Battle::new(s.clone()).unwrap();
     let mut b = Battle::new(s).unwrap();

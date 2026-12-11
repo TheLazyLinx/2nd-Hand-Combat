@@ -36,6 +36,8 @@ mod snapshot;
 mod spatial;
 mod sustainment;
 mod terrain;
+#[cfg(test)]
+mod test_builders;
 mod types;
 mod unit;
 mod validation;

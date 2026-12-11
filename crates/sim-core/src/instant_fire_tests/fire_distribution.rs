@@ -58,16 +58,8 @@ fn hits(max_shooters: u32, seed: u32) -> (usize, usize) {
     units.push(place(10, 1, pt(69.5, 7.5), doctrine(0), false));
     units.push(place(11, 1, pt(72.5, 13.5), doctrine(0), false));
     let mut battle = Battle::new(Scenario {
-        map,
         seed,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(map, units)
     })
     .unwrap();
     let mut counts = (0, 0);

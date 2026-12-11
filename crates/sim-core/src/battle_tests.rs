@@ -2,7 +2,7 @@
 //! weapon-range closing, and unit-spec geometry (extracted from `battle.rs`, E13).
 
 use super::*;
-use crate::definitions::{default_factions, STEP, TUNING};
+use crate::definitions::{STEP, TUNING};
 
 impl Battle {
     /// Mutates the battle map mid-battle and rebuilds the terrain cache from it, as `Battle::new`
@@ -70,20 +70,15 @@ fn last_seen_is_individual_and_expires_without_hidden_updates() {
         height_metres: 2.5,
     });
     let scenario = Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            placement(1, 0, Point { x: 3.5, y: 5.5 }),
-            placement(2, 1, Point { x: 4.5, y: 5.5 }),
-            placement(3, 1, Point { x: 30.5, y: 18.5 }),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                placement(1, 0, Point { x: 3.5, y: 5.5 }),
+                placement(2, 1, Point { x: 4.5, y: 5.5 }),
+                placement(3, 1, Point { x: 30.5, y: 18.5 }),
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     battle.step();
@@ -114,19 +109,14 @@ fn test_battle() -> Battle {
         height_metres: 2.5,
     });
     Battle::new(Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            placement(1, 0, Point { x: 2.5, y: 10.5 }),
-            placement(2, 1, Point { x: 28.5, y: 10.5 }),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                placement(1, 0, Point { x: 2.5, y: 10.5 }),
+                placement(2, 1, Point { x: 28.5, y: 10.5 }),
+            ],
+        )
     })
     .unwrap()
 }
@@ -213,20 +203,15 @@ fn simultaneous_damage_takes_priority_over_final_tick_timeout() {
 fn all_seen_threats_retain_individual_last_positions_until_expiry() {
     let map = ArenaMap::flat(32, 20);
     let mut battle = Battle::new(Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            placement(1, 0, Point { x: 2.5, y: 5.5 }),
-            placement(2, 1, Point { x: 6.5, y: 5.5 }),
-            placement(3, 1, Point { x: 7.5, y: 7.5 }),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                placement(1, 0, Point { x: 2.5, y: 5.5 }),
+                placement(2, 1, Point { x: 6.5, y: 5.5 }),
+                placement(3, 1, Point { x: 7.5, y: 7.5 }),
+            ],
+        )
     })
     .unwrap();
     // Keep units stationary so only observation changes drive this regression.
@@ -398,16 +383,8 @@ fn short_range_weapon_closes_to_weapon_range_and_fires() {
     target.loadout = Some(UnitLoadout::Inline { entries: vec![] });
 
     let mut battle = Battle::new(Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![shooter, target],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(map, vec![shooter, target])
     })
     .unwrap();
 
@@ -472,16 +449,8 @@ fn unit_definition_speed_controls_movement_and_routing_arrival() {
         let mut distant_foe = placement(2, 1, Point { x: 34.5, y: 4.5 });
         distant_foe.loadout = equal_loadout.clone();
         let mut battle = Battle::new(Scenario {
-            map: map.clone(),
-            seed: 1,
-            factions: default_factions(),
-            groups: vec![],
-            loadouts: vec![],
-            units: vec![mover, distant_foe],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(180.0),
+            ..crate::test_builders::scenario(map.clone(), vec![mover, distant_foe])
         })
         .unwrap();
         battle.units[0].nav.patrol_index = 0;
@@ -526,16 +495,8 @@ fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
         a.doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
         b.doctrine.grenades.as_mut().unwrap().policy = GrenadePolicy::Never;
         Battle::new(Scenario {
-            map: wall_map.clone(),
-            seed: 1,
-            factions: default_factions(),
-            groups: vec![],
-            loadouts: vec![],
-            units: vec![a, b],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(60.0),
+            ..crate::test_builders::scenario(wall_map.clone(), vec![a, b])
         })
         .unwrap()
     };
@@ -555,16 +516,8 @@ fn unit_definition_eye_height_and_spotting_range_control_sight_and_fire() {
     scout.definition_id = "test-scout".into();
     let inf = placement(2, 1, Point { x: 27.5, y: 3.0 });
     let mut range_battle = Battle::new(Scenario {
-        map: open_map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![scout, inf],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(open_map, vec![scout, inf])
     })
     .unwrap();
     range_battle.step();

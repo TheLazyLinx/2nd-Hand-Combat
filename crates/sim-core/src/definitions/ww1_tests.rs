@@ -2,13 +2,7 @@
 //! blades and weapon switching, and reach from real weapon lengths. In-crate so tests can read
 //! loaded rounds, cooldowns, and the drawn blade directly.
 
-use crate::{
-    battle::Battle,
-    definitions::{default_factions, STEP},
-    melee,
-    types::*,
-    unit::Unit,
-};
+use crate::{battle::Battle, definitions::STEP, melee, types::*, unit::Unit};
 
 fn pt(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -77,16 +71,8 @@ fn battle(width: u32, units: Vec<UnitPlacement>) -> Battle {
     let mut map = ArenaMap::flat(width, 20);
     map.patrol.clear();
     Battle::new(Scenario {
-        map,
         seed: 3,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(map, units)
     })
     .unwrap()
 }
@@ -546,32 +532,27 @@ fn broken_rifleman_does_not_reload_empty_magazine() {
         });
     }
     let mut b = Battle::new(Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            place(
-                1,
-                0,
-                "fr-infantry-1914",
-                pt(16.5, 8.5),
-                doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
-            ),
-            place(
-                2,
-                0,
-                "infantry",
-                pt(2.5, 17.5),
-                doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
-            ),
-            dummy(3, pt(29.5, 2.5)),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                place(
+                    1,
+                    0,
+                    "fr-infantry-1914",
+                    pt(16.5, 8.5),
+                    doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
+                ),
+                place(
+                    2,
+                    0,
+                    "infantry",
+                    pt(2.5, 17.5),
+                    doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
+                ),
+                dummy(3, pt(29.5, 2.5)),
+            ],
+        )
     })
     .unwrap();
     {

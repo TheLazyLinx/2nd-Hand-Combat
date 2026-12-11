@@ -94,7 +94,6 @@ pub(super) fn scenario(groups: Vec<GroupDefinition>, extra: Vec<UnitPlacement>) 
     ];
     units.extend(extra);
     Scenario {
-        map,
         seed: 7,
         factions: vec![
             FactionDefinition {
@@ -113,12 +112,8 @@ pub(super) fn scenario(groups: Vec<GroupDefinition>, extra: Vec<UnitPlacement>) 
             },
         ],
         groups,
-        units,
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(600.0),
+        ..crate::test_builders::scenario(map, units)
     }
 }
 

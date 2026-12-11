@@ -2,7 +2,7 @@
 //! independently of the `compact_layout.rs` constants.
 
 use super::*;
-use crate::{definitions::default_factions, Battle};
+use crate::Battle;
 
 fn read_f64(buf: &[u8], off: usize) -> f64 {
     f64::from_le_bytes(buf[off..off + 8].try_into().unwrap())
@@ -23,37 +23,33 @@ fn compact_binary_encoding_matches_full_snapshot_and_tracks_inventory_changes() 
     // Keep unit 1 engaging even if hit first so this test observes post-combat inventory changes.
     doctrine.fallback_hp = Some(0.0);
     let scenario = Scenario {
-        map,
         seed: 7,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
-        units: vec![
-            UnitPlacement {
-                id: 1,
-                faction: 0,
-                definition_id: "infantry".into(),
-                position: Point { x: 3.5, y: 2.5 },
-                doctrine: doctrine.clone(),
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 2,
-                faction: 1,
-                definition_id: "infantry".into(),
-                position: Point { x: 7.5, y: 2.5 },
-                doctrine,
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-        ],
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "infantry".into(),
+                    position: Point { x: 3.5, y: 2.5 },
+                    doctrine: doctrine.clone(),
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "infantry".into(),
+                    position: Point { x: 7.5, y: 2.5 },
+                    doctrine,
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     let initial_inv = battle.unit_inventory_if_changed(1, 0).expect("initial inv");
@@ -143,37 +139,33 @@ fn compact_encoding_covers_extended_behaviors_morale_stance_and_fog_privacy() {
 
     let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
     let scenario = Scenario {
-        map: ArenaMap::flat(16, 8),
         seed: 3,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
-        units: vec![
-            UnitPlacement {
-                id: 1,
-                faction: 0,
-                definition_id: "fr-infantry-1914".into(),
-                position: Point { x: 3.5, y: 2.5 },
-                doctrine: doctrine.clone(),
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 2,
-                faction: 1,
-                definition_id: "de-infantry-1914".into(),
-                position: Point { x: 7.5, y: 2.5 },
-                doctrine,
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-        ],
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(16, 8),
+            vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "fr-infantry-1914".into(),
+                    position: Point { x: 3.5, y: 2.5 },
+                    doctrine: doctrine.clone(),
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "de-infantry-1914".into(),
+                    position: Point { x: 7.5, y: 2.5 },
+                    doctrine,
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     // Step once so post_observations is populated and faction 0 sees unit 2.
@@ -217,12 +209,7 @@ fn compact_encoding_sets_crewing_mount_bit_and_hides_it_from_hostiles() {
     let mut doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
     doctrine.mission = Some(Mission::Hold);
     let scenario = Scenario {
-        map: ArenaMap::flat(16, 8),
         seed: 9,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        objective_zones: vec![],
         emplaced_weapons: vec![EmplacedWeaponPlacement {
             id: 1,
             definition_id: "mg-08".into(),
@@ -234,30 +221,32 @@ fn compact_encoding_sets_crewing_mount_bit_and_hides_it_from_hostiles() {
             assigned_group: None,
             ranged_in: None,
         }],
-        officer_mode: None,
         time_limit: Some(60.0),
-        units: vec![
-            UnitPlacement {
-                id: 1,
-                faction: 0,
-                definition_id: "de-mg-crew-1914".into(),
-                position: Point { x: 3.5, y: 2.5 },
-                doctrine: doctrine.clone(),
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 2,
-                faction: 1,
-                definition_id: "fr-infantry-1914".into(),
-                position: Point { x: 7.5, y: 2.5 },
-                doctrine,
-                group: None,
-                loadout: None,
-                ..Default::default()
-            },
-        ],
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(16, 8),
+            vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: "de-mg-crew-1914".into(),
+                    position: Point { x: 3.5, y: 2.5 },
+                    doctrine: doctrine.clone(),
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: "fr-infantry-1914".into(),
+                    position: Point { x: 7.5, y: 2.5 },
+                    doctrine,
+                    group: None,
+                    loadout: None,
+                    ..Default::default()
+                },
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     battle.step();
@@ -284,37 +273,33 @@ fn compact_encoding_preserves_full_unsigned_32bit_target_ids() {
     let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
     for (a_id, b_id) in [(0u32, 0x8000_0002u32), (1u32, u32::MAX)] {
         let scenario = Scenario {
-            map: ArenaMap::flat(16, 8),
             seed: 5,
-            factions: default_factions(),
-            groups: vec![],
-            loadouts: vec![],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(60.0),
-            units: vec![
-                UnitPlacement {
-                    id: a_id,
-                    faction: 0,
-                    definition_id: "infantry".into(),
-                    position: Point { x: 3.5, y: 2.5 },
-                    doctrine: doctrine.clone(),
-                    group: None,
-                    loadout: None,
-                    ..Default::default()
-                },
-                UnitPlacement {
-                    id: b_id,
-                    faction: 1,
-                    definition_id: "infantry".into(),
-                    position: Point { x: 7.5, y: 2.5 },
-                    doctrine: doctrine.clone(),
-                    group: None,
-                    loadout: None,
-                    ..Default::default()
-                },
-            ],
+            ..crate::test_builders::scenario(
+                ArenaMap::flat(16, 8),
+                vec![
+                    UnitPlacement {
+                        id: a_id,
+                        faction: 0,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 3.5, y: 2.5 },
+                        doctrine: doctrine.clone(),
+                        group: None,
+                        loadout: None,
+                        ..Default::default()
+                    },
+                    UnitPlacement {
+                        id: b_id,
+                        faction: 1,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 7.5, y: 2.5 },
+                        doctrine: doctrine.clone(),
+                        group: None,
+                        loadout: None,
+                        ..Default::default()
+                    },
+                ],
+            )
         };
         let mut battle = Battle::new(scenario).unwrap();
         battle.step();

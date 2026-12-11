@@ -334,7 +334,7 @@ fn clamp_traversable(terrain: Terrain<'_>, origin: Point, dx: f64, dy: f64) -> P
 #[cfg(test)]
 mod tests {
     use crate::{
-        definitions::{catalog, default_factions, default_unit_spec, TUNING},
+        definitions::{catalog, default_unit_spec, TUNING},
         types::*,
         unit::{ContactReport, PerceptionMemory},
         Battle,
@@ -396,57 +396,53 @@ mod tests {
     fn ungrouped_battle_is_identical_with_sharing_on_and_off() {
         let cat = catalog();
         let scenario = Scenario {
-            map: cat.maps[0].map.clone(),
             seed: 17,
-            factions: default_factions(),
-            groups: vec![],
-            loadouts: vec![],
-            units: vec![
-                UnitPlacement {
-                    id: 1,
-                    faction: 0,
-                    definition_id: "infantry".into(),
-                    position: Point { x: 4.5, y: 6.5 },
-                    doctrine: DoctrineOverrides::default(),
-                    group: None,
-                    loadout: None,
-                    ..Default::default()
-                },
-                UnitPlacement {
-                    id: 2,
-                    faction: 0,
-                    definition_id: "infantry".into(),
-                    position: Point { x: 4.5, y: 12.5 },
-                    doctrine: DoctrineOverrides::default(),
-                    group: None,
-                    loadout: None,
-                    ..Default::default()
-                },
-                UnitPlacement {
-                    id: 3,
-                    faction: 1,
-                    definition_id: "infantry".into(),
-                    position: Point { x: 27.5, y: 6.5 },
-                    doctrine: DoctrineOverrides::default(),
-                    group: None,
-                    loadout: None,
-                    ..Default::default()
-                },
-                UnitPlacement {
-                    id: 4,
-                    faction: 1,
-                    definition_id: "infantry".into(),
-                    position: Point { x: 27.5, y: 12.5 },
-                    doctrine: DoctrineOverrides::default(),
-                    group: None,
-                    loadout: None,
-                    ..Default::default()
-                },
-            ],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(180.0),
+            ..crate::test_builders::scenario(
+                cat.maps[0].map.clone(),
+                vec![
+                    UnitPlacement {
+                        id: 1,
+                        faction: 0,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 4.5, y: 6.5 },
+                        doctrine: DoctrineOverrides::default(),
+                        group: None,
+                        loadout: None,
+                        ..Default::default()
+                    },
+                    UnitPlacement {
+                        id: 2,
+                        faction: 0,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 4.5, y: 12.5 },
+                        doctrine: DoctrineOverrides::default(),
+                        group: None,
+                        loadout: None,
+                        ..Default::default()
+                    },
+                    UnitPlacement {
+                        id: 3,
+                        faction: 1,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 27.5, y: 6.5 },
+                        doctrine: DoctrineOverrides::default(),
+                        group: None,
+                        loadout: None,
+                        ..Default::default()
+                    },
+                    UnitPlacement {
+                        id: 4,
+                        faction: 1,
+                        definition_id: "infantry".into(),
+                        position: Point { x: 27.5, y: 12.5 },
+                        doctrine: DoctrineOverrides::default(),
+                        group: None,
+                        loadout: None,
+                        ..Default::default()
+                    },
+                ],
+            )
         };
 
         let mut on = Battle::new(scenario.clone()).unwrap();
@@ -498,9 +494,7 @@ mod tests {
         u1.position = Point { x: 5.5, y: 5.5 };
 
         let scenario = Scenario {
-            map,
             seed: 9,
-            factions: default_factions(),
             groups: vec![GroupDefinition {
                 id: high_group,
                 name: "High ID Group".into(),
@@ -510,12 +504,8 @@ mod tests {
                 doctrine: DoctrineOverrides::default(),
                 standing_plan: None,
             }],
-            loadouts: vec![],
-            units: vec![u1, u2, enemy],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(60.0),
+            ..crate::test_builders::scenario(map, vec![u1, u2, enemy])
         };
         let mut battle = Battle::new(scenario).unwrap();
         // Advance past several sharing intervals + report delivery delay; must not overflow u32.

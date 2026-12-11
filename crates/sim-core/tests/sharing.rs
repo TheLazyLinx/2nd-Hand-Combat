@@ -2,66 +2,10 @@
 //! peer sharing, voice-range gating, per-hop delay & error accumulation, leader-to-leader relay,
 //! no-unseen-enemy-leak invariant, memory expiry from observed_tick, and determinism.
 
+mod common;
+
+use common::builders::{dist, group, passive_unit as unit, pt};
 use sim_core::*;
-
-fn pt(x: f64, y: f64) -> Point {
-    Point { x, y }
-}
-
-fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
-}
-
-fn passive_overrides() -> DoctrineOverrides {
-    DoctrineOverrides {
-        engagement_distance: Some(12.0),
-        fallback_hp: Some(0.0),
-        position_preference: Some(PositionPreference::Balanced),
-        route_preference: Some(RoutePreference::Fastest),
-        grenades: Some(GrenadeDoctrine {
-            policy: GrenadePolicy::Never,
-            ..Default::default()
-        }),
-        medical: Some(MedicalDoctrine {
-            policy: MedicalPolicy::Never,
-            ..Default::default()
-        }),
-        out_of_ammo_behavior: Some(OutOfAmmoBehavior::ContinueDoctrine),
-        fire_while_moving: Some(false),
-        ..DoctrineOverrides::default()
-    }
-}
-
-fn unit(id: u32, faction: u32, x: f64, y: f64, group: Option<u32>) -> UnitPlacement {
-    UnitPlacement {
-        id,
-        faction,
-        definition_id: "infantry".into(),
-        position: pt(x, y),
-        doctrine: passive_overrides(),
-        group,
-        loadout: None,
-        ..Default::default()
-    }
-}
-
-fn group(
-    id: u32,
-    name: &str,
-    faction: u32,
-    parent: Option<u32>,
-    leader: Option<u32>,
-) -> GroupDefinition {
-    GroupDefinition {
-        id,
-        name: name.into(),
-        faction,
-        parent,
-        leader,
-        doctrine: DoctrineOverrides::default(),
-        standing_plan: None,
-    }
-}
 
 fn wall(x: u32, y: u32, width: u32, height: u32) -> Obstacle {
     Obstacle {
@@ -87,20 +31,17 @@ fn group_mate_without_los_learns_of_enemy_within_voice_range_and_investigates_wi
     let mut map = ArenaMap::flat(28, 16);
     map.obstacles.push(wall(10, 6, 1, 8));
     let scenario = Scenario {
-        map,
         seed: 3,
-        factions: default_factions(),
         groups: vec![group(1, "Alpha Section", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 0, 12.5, 4.5, Some(1)), // observer: sees enemy 10 (distance 7 m)
-            unit(2, 0, 6.5, 10.5, Some(1)), // behind wall: no LOS to enemy 10
-            unit(10, 1, 19.5, 4.5, None),   // enemy: visible to 1, hidden from 2 by wall
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(
+            map,
+            vec![
+                unit(1, 0, 12.5, 4.5, Some(1)), // observer: sees enemy 10 (distance 7 m)
+                unit(2, 0, 6.5, 10.5, Some(1)), // behind wall: no LOS to enemy 10
+                unit(10, 1, 19.5, 4.5, None),   // enemy: visible to 1, hidden from 2 by wall
+            ],
+        )
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -153,20 +94,17 @@ fn out_of_voice_range_group_mate_receives_no_report() {
     map.obstacles.push(wall(40, 0, 1, 16)); // full partition so enemy stays hidden from unit 2
                                             // Enemy 10 is east of the wall with unit 1; unit 2 is west of the wall, 36 m away.
     let scenario = Scenario {
-        map,
         seed: 3,
-        factions: default_factions(),
         groups: vec![group(1, "Wide Section", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 0, 42.5, 8.5, Some(1)), // sees enemy 10
-            unit(2, 0, 6.5, 8.5, Some(1)),  // 36 m from unit 1 (> 30 m voice range)
-            unit(10, 1, 50.5, 8.5, None),   // 8 m east of unit 1
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(
+            map,
+            vec![
+                unit(1, 0, 42.5, 8.5, Some(1)), // sees enemy 10
+                unit(2, 0, 6.5, 8.5, Some(1)),  // 36 m from unit 1 (> 30 m voice range)
+                unit(10, 1, 50.5, 8.5, None),   // 8 m east of unit 1
+            ],
+        )
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -224,16 +162,10 @@ fn reports_arrive_only_after_delay_and_expire_from_original_observed_tick() {
     enemy.doctrine.fallback_hp = Some(100.0);
 
     let scenario = Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
         groups: vec![group(1, "Alpha", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![observer, receiver, enemy],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(map, vec![observer, receiver, enemy])
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -307,19 +239,13 @@ fn report_relays_from_section_to_platoon_leader_only_when_leaders_are_in_range()
             u.loadout = Some(UnitLoadout::Inline { entries: vec![] });
         }
         Scenario {
-            map,
             seed: 9,
-            factions: default_factions(),
             groups: vec![
                 group(1, "1st Platoon", 0, None, Some(1)),
                 group(2, "Alpha Section", 0, Some(1), Some(2)),
             ],
-            loadouts: vec![],
-            units: vec![u1, u2, u3, enemy],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(180.0),
+            ..common::builders::scenario(map, vec![u1, u2, u3, enemy])
         }
     };
 
@@ -431,16 +357,10 @@ fn reported_position_tracks_original_observed_position_never_later_unseen_true_p
     enemy.doctrine.fallback_hp = Some(100.0);
 
     let scenario = Scenario {
-        map,
         seed: 21,
-        factions: default_factions(),
         groups: vec![group(1, "Alpha", 0, None, Some(1))],
-        loadouts: vec![],
-        units: vec![observer, receiver, enemy, enemy_ally],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(map, vec![observer, receiver, enemy, enemy_ally])
     };
 
     let mut battle = Battle::new(scenario).unwrap();
@@ -498,26 +418,23 @@ fn same_seed_produces_identical_grouped_snapshots_and_contacts() {
     let mut map = ArenaMap::flat(32, 16);
     map.obstacles.push(wall(12, 5, 1, 6));
     let scenario = Scenario {
-        map,
         seed: 77,
-        factions: default_factions(),
         groups: vec![
             group(1, "1st Platoon", 0, None, Some(1)),
             group(2, "Alpha Section", 0, Some(1), Some(2)),
             group(3, "South Section", 1, None, Some(10)),
         ],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 0, 4.5, 8.5, Some(1)),
-            unit(2, 0, 10.5, 8.5, Some(2)),
-            unit(3, 0, 15.5, 3.5, Some(2)),
-            unit(10, 1, 22.5, 3.5, Some(3)),
-            unit(11, 1, 25.5, 10.5, Some(3)),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..common::builders::scenario(
+            map,
+            vec![
+                unit(1, 0, 4.5, 8.5, Some(1)),
+                unit(2, 0, 10.5, 8.5, Some(2)),
+                unit(3, 0, 15.5, 3.5, Some(2)),
+                unit(10, 1, 22.5, 3.5, Some(3)),
+                unit(11, 1, 25.5, 10.5, Some(3)),
+            ],
+        )
     };
 
     let mut a = Battle::new(scenario.clone()).unwrap();
@@ -551,20 +468,14 @@ fn reported_contact_drives_protected_routing_around_unseen_threat() {
         u2.doctrine.fallback_hp = Some(100.0);
         u2.doctrine.route_preference = Some(RoutePreference::Protected);
         Scenario {
-            map,
             seed: 13,
-            factions: default_factions(),
             groups: if grouped {
                 vec![group(1, "Alpha", 0, None, Some(1))]
             } else {
                 vec![]
             },
-            loadouts: vec![],
-            units: vec![u1, u2, enemy],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(180.0),
+            ..common::builders::scenario(map, vec![u1, u2, enemy])
         }
     };
 
@@ -633,19 +544,16 @@ fn acting_leader_fallback_continues_relay_after_designated_leader_dies() {
     let e3 = unit(12, 1, 24.5, 8.5, None);
 
     let scenario = Scenario {
-        map,
         seed: 4,
-        factions: default_factions(),
         groups: vec![
             group(1, "1st Platoon", 0, None, Some(1)),
             group(2, "Alpha Section", 0, Some(1), Some(5)),
         ],
-        loadouts: vec![],
-        units: vec![plt_leader, scout_member, designated_leader, e1, e2, e3],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..common::builders::scenario(
+            map,
+            vec![plt_leader, scout_member, designated_leader, e1, e2, e3],
+        )
     };
 
     let mut battle = Battle::new(scenario).unwrap();

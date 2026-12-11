@@ -1012,7 +1012,12 @@ Builds on PR 1's `COMPACT_FLAG_SUPPLY_WITHHELD`. Keep the flag when the supply f
 - [x] Prune finished study harnesses in `crates/sim-bench`, keeping `report1914_variants` (C7).
   - Kept: `scale1914` (the fixtures `bench:rust:check` gates on) and all five `report1914*` modules (reached through `report1914_variants`, which `tests/la_ferte_flank.rs` uses).
   - Deleted (owner decision, 11 December 2026): `rifle_study.rs`, `rifle_study_scenario.rs`, and `mg_study.rs` (811 lines), with the `rifle-study` and `mg-study` subcommands and their 2 tests (`rifle_study_profiles_validate_and_alternate_sides_deterministically`, `mg_study_profiles_all_validate_and_run_deterministically`). They were still the calibration tools behind ADR 0026 §8 and the Checkpoint G2 tables, so ADR 0026 now says where to restore them from (`89fbff4`). No other code used them.
-- [ ] Merge duplicated Rust test builders: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common`, since integration tests can't see `cfg(test)` items (C6).
+- [x] Merge duplicated Rust test builders: one `#[cfg(test)]` helper in the crate, plus the existing `tests/common`, since integration tests can't see `cfg(test)` items (C6).
+  - In the crate, `src/test_builders.rs`: `soldier`, `hold_soldier` and `scenario`. Used by `aim/hold_fire_tests.rs`, `morale/tests/mod.rs`, `orders/tests.rs` and `orders/v2_tests.rs` (whose identical `soldier` copies are gone), `viewer_policy.rs`, and `instant_fire_tests/behavior.rs`.
+  - For integration tests, `tests/common/builders.rs`: `pt`, `dist`, `soldier`, `unit`, `passive_unit`, `passive_overrides`, `group`, `scenario`. Used by `fog.rs`, `sharing.rs`, `groups.rs` (whose identical `unit`, `group` and `passive_overrides` copies are gone), `mission.rs`, `ww1.rs`, and `behavior.rs`.
+  - The two duel `scenario(a, b)` builders state their doctrine once instead of twice.
+  - Inline literals too (owner request, 11 December 2026): every full ten-field `Scenario { … }` literal in test code, 71 of them across 32 files, is now `Scenario { <only what differs>, ..scenario(map, units) }`. A script rewrote them, dropping a field only when it textually matched the builder's default; unused `default_factions` imports were then removed with `cargo fix`, which changed only import lines. The built-in 1914 scenario presets are production data and keep their full literals.
+  - Builders fill only shared defaults; each test states its differences with struct-update syntax, so no test's setup changed. Test edits: setup code only, in 39 test files; no assertion changed, no test added or removed (same counts per binary). Fingerprints unchanged.
 
 ### Out of scope on purpose
 

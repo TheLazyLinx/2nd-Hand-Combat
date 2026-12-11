@@ -172,8 +172,6 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
     );
 
     let scenario = Scenario {
-        map: ArenaMap::flat(8, 8),
-        seed: 1,
         factions: cat.default_factions.clone(),
         groups: vec![GroupDefinition {
             id: 1,
@@ -204,37 +202,39 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             hold_seconds: 10.0,
             initial_owner: Some(0),
         }],
-        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id: Some(1),
             allow_all_seeing_viewer: false,
         }),
-        units: vec![
-            UnitPlacement {
-                id: 1,
-                faction: 0,
-                definition_id: cat.units[0].id.clone(),
-                position: Point { x: 2.5, y: 2.5 },
-                doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
-                group: Some(1),
-                loadout: None,
-                ..Default::default()
-            },
-            UnitPlacement {
-                id: 2,
-                faction: 1,
-                definition_id: cat.units[0].id.clone(),
-                position: Point { x: 5.5, y: 2.5 },
-                doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
-                group: None,
-                loadout: Some(UnitLoadout::Named {
-                    name: "Light".into(),
-                }),
-                ..Default::default()
-            },
-        ],
         time_limit: Some(1.0),
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(8, 8),
+            vec![
+                UnitPlacement {
+                    id: 1,
+                    faction: 0,
+                    definition_id: cat.units[0].id.clone(),
+                    position: Point { x: 2.5, y: 2.5 },
+                    doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+                    group: Some(1),
+                    loadout: None,
+                    ..Default::default()
+                },
+                UnitPlacement {
+                    id: 2,
+                    faction: 1,
+                    definition_id: cat.units[0].id.clone(),
+                    position: Point { x: 5.5, y: 2.5 },
+                    doctrine: DoctrineOverrides::from_doctrine(&cat.default_doctrine),
+                    group: None,
+                    loadout: Some(UnitLoadout::Named {
+                        name: "Light".into(),
+                    }),
+                    ..Default::default()
+                },
+            ],
+        )
     };
     assert_json_keys_match_ts(&decls, "Scenario", &scenario, false);
     assert_json_keys_match_ts(

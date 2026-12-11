@@ -4,7 +4,6 @@
 
 use super::*;
 use crate::{
-    default_factions,
     definitions::{
         weapon_spec,
         ww1::{FR_INFANTRY, WEAPON_LEBEL},
@@ -50,16 +49,8 @@ fn range_battle(shooters: u32, distance: f64, tempo: FireTempo, seed: u32) -> Ba
         ..Default::default()
     });
     Battle::new(Scenario {
-        map: ArenaMap::flat(distance as u32 + 40, 40),
         seed,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(ArenaMap::flat(distance as u32 + 40, 40), units)
     })
     .unwrap()
 }

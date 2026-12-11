@@ -1,10 +1,13 @@
-//! Shared helpers for `sim-core` integration tests: the documented ADR 0023 §3 single-hit trauma
-//! contract, so tests can assert exact wound outcomes instead of "some damage happened".
+//! Shared helpers for `sim-core` integration tests: the scenario builders (`builders.rs`) and the
+//! documented ADR 0023 §3 single-hit trauma contract, so tests can assert exact wound outcomes
+//! instead of "some damage happened".
 
 #![allow(
     dead_code,
     reason = "each integration test binary uses only some of these shared helpers"
 )]
+
+pub mod builders;
 
 use sim_core::{HitZone, InjuryState, WoundSnapshot};
 
