@@ -74,16 +74,9 @@ fn single_shot_outcome(
     seed: u32,
 ) -> (Snapshot, Vec<ImpactEvent>) {
     let mut battle = Battle::new(Scenario {
-        map,
         seed,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(map, units)
     })
     .unwrap();
     // Step past the 20-tick first-decision stagger until the first shot or blast resolves.

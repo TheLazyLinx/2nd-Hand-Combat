@@ -3,7 +3,7 @@
 //! is Protected, while the same move on his Fastest doctrine stays on the open line.
 
 use super::*;
-use crate::{battle::Battle, definitions::default_factions};
+use crate::battle::Battle;
 
 fn p(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -38,23 +38,19 @@ fn officer_path(
         height_metres: 2.4,
     });
     let mut battle = Battle::new(Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
-        groups: vec![],
-        units: vec![
-            unarmed(1, 0, "fr-officer-1914", p(10.5, 30.5), Some(doctrine_route)),
-            unarmed(20, 1, "de-infantry-1914", p(55.5, 1.5), None),
-        ],
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id: Some(1),
             allow_all_seeing_viewer: false,
         }),
-        time_limit: None,
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed(1, 0, "fr-officer-1914", p(10.5, 30.5), Some(doctrine_route)),
+                unarmed(20, 1, "de-infantry-1914", p(55.5, 1.5), None),
+            ],
+        )
     })
     .expect("valid scenario");
     // Let the officer spot the German before moving off.

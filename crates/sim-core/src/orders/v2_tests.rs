@@ -9,7 +9,9 @@
 //!   `BrokeFireDiscipline` while Pinned, deterministic by seed
 //! - Bit-identical `(scenario, seed, order_log)` replay for multi-step plans & contingencies
 
-use crate::{battle::Battle, types::*, validation::validate_scenario};
+use crate::{
+    battle::Battle, test_builders::hold_soldier as soldier, types::*, validation::validate_scenario,
+};
 
 fn p(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -32,22 +34,6 @@ fn factions() -> Vec<FactionDefinition> {
             doctrine: DoctrineOverrides::default(),
         },
     ]
-}
-
-fn soldier(id: u32, faction: u32, def_id: &str, pos: Point, group: Option<u32>) -> UnitPlacement {
-    UnitPlacement {
-        id,
-        faction,
-        definition_id: def_id.into(),
-        position: pos,
-        doctrine: DoctrineOverrides {
-            mission: Some(Mission::Hold),
-            ..Default::default()
-        },
-        group,
-        loadout: None,
-        ..Default::default()
-    }
 }
 
 fn group(id: u32, name: &str, faction: u32, leader: Option<u32>) -> GroupDefinition {
@@ -78,20 +64,16 @@ fn officer_scenario(
         height_metres: 3.0,
     });
     Scenario {
-        map,
         seed: 42,
         factions: factions(),
         groups,
-        units,
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id,
             allow_all_seeing_viewer: false,
         }),
         time_limit: Some(300.0),
+        ..crate::test_builders::scenario(map, units)
     }
 }
 
@@ -1034,25 +1016,23 @@ fn pinned_volley_soldier_breaks_fire_discipline_deterministically() {
         g10.doctrine.fire_discipline = Some(FireDiscipline::Volley);
         g10.doctrine.fire_while_moving = Some(true);
         let mut sc = Scenario {
-            map: ArenaMap::flat(80, 40),
             seed: 123,
             factions: factions(),
             groups: vec![g10],
-            units: vec![
-                soldier(1, 0, "fr-infantry-1914", p(21.5, 20.5), Some(10)), // leader
-                soldier(2, 0, "fr-infantry-1914", p(22.5, 16.5), Some(10)), // rattled soldier, enemy at 28 m
-                soldier(3, 0, "fr-infantry-1914", p(21.5, 22.5), Some(10)),
-                soldier(4, 0, "fr-infantry-1914", p(21.5, 24.5), Some(10)),
-                UnitPlacement {
-                    loadout: Some(UnitLoadout::Inline { entries: vec![] }),
-                    ..soldier(99, 1, "de-infantry-1914", p(50.5, 16.5), None)
-                },
-            ],
-            loadouts: vec![],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
-            officer_mode: None,
             time_limit: Some(120.0),
+            ..crate::test_builders::scenario(
+                ArenaMap::flat(80, 40),
+                vec![
+                    soldier(1, 0, "fr-infantry-1914", p(21.5, 20.5), Some(10)), // leader
+                    soldier(2, 0, "fr-infantry-1914", p(22.5, 16.5), Some(10)), // rattled soldier, enemy at 28 m
+                    soldier(3, 0, "fr-infantry-1914", p(21.5, 22.5), Some(10)),
+                    soldier(4, 0, "fr-infantry-1914", p(21.5, 24.5), Some(10)),
+                    UnitPlacement {
+                        loadout: Some(UnitLoadout::Inline { entries: vec![] }),
+                        ..soldier(99, 1, "de-infantry-1914", p(50.5, 16.5), None)
+                    },
+                ],
+            )
         };
         // One-cell-wide box (x = 21) around the teammates: east, west, north, and south walls.
         for (x, y, width, height) in [

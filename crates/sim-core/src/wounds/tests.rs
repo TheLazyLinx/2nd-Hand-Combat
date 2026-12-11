@@ -1,7 +1,7 @@
 //! Behavioral tests for the two-layer wound and combat fitness model (ADR 0023).
 
 use super::*;
-use crate::{definitions::default_factions, types::*, unit::Unit, Battle};
+use crate::{types::*, unit::Unit, Battle};
 
 fn place(id: u32, faction: u32, def: &str, x: f64, y: f64) -> UnitPlacement {
     let mut d = crate::catalog().default_doctrine;
@@ -19,16 +19,9 @@ fn place(id: u32, faction: u32, def: &str, x: f64, y: f64) -> UnitPlacement {
 
 fn flat_scenario(units: Vec<UnitPlacement>, seed: u32) -> Scenario {
     Scenario {
-        map: ArenaMap::flat(40, 20),
         seed,
-        factions: default_factions(),
-        groups: vec![],
-        units,
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..crate::test_builders::scenario(ArenaMap::flat(40, 20), units)
     }
 }
 

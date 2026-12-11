@@ -1,7 +1,12 @@
 //! Native behavioral tests for `FireDiscipline::HoldFire`: a held rifleman stays silent until he
 //! is fired upon, and a standing plan can hold a squad's fire and then release it.
 
-use crate::{default_factions, types::*, Battle};
+use crate::{
+    default_factions,
+    test_builders::{scenario as base_scenario, soldier as placed},
+    types::*,
+    Battle,
+};
 
 const HELD: u32 = 1;
 const ENEMY: u32 = 2;
@@ -14,12 +19,8 @@ fn soldier(
     group: Option<u32>,
 ) -> UnitPlacement {
     UnitPlacement {
-        id,
-        faction,
-        definition_id: definition_id.into(),
-        position: Point { x, y: 20.5 },
         group,
-        ..Default::default()
+        ..placed(id, faction, definition_id, Point { x, y: 20.5 })
     }
 }
 
@@ -30,16 +31,11 @@ fn scenario(units: Vec<UnitPlacement>, groups: Vec<GroupDefinition>) -> Scenario
         f.doctrine.fallback_hp = Some(0.0);
     }
     Scenario {
-        map: ArenaMap::flat(260, 40),
         seed: 5,
         factions,
         groups,
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..base_scenario(ArenaMap::flat(260, 40), units)
     }
 }
 

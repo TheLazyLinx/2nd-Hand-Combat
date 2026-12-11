@@ -13,23 +13,20 @@ const AWAY: Point = Point { x: 5.0, y: 10.0 };
 /// Zones A, B and C with the given starting owners; one unarmed soldier per side.
 fn zone_battle(a_owner: Option<u32>, b_owner: Option<u32>, c_owner: Option<u32>) -> Battle {
     Battle::new(Scenario {
-        map: ArenaMap::flat(40, 20),
         seed: 4,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
         objective_zones: vec![
             circle_zone(1, "A", ZONE_A, 4.0, 5.0, a_owner),
             circle_zone(2, "B", ZONE_B, 4.0, 5.0, b_owner),
             circle_zone(3, "C", ZONE_C, 2.0, 5.0, c_owner),
         ],
-        units: vec![
-            unarmed_holder(1, 0, AWAY.x, AWAY.y, None),
-            unarmed_holder(2, 1, ZONE_B.x, ZONE_B.y, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(TIME_LIMIT_S),
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(40, 20),
+            vec![
+                unarmed_holder(1, 0, AWAY.x, AWAY.y, None),
+                unarmed_holder(2, 1, ZONE_B.x, ZONE_B.y, None),
+            ],
+        )
     })
     .expect("valid scenario")
 }

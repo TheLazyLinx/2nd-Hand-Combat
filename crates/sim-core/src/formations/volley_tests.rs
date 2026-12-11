@@ -7,7 +7,6 @@ use super::volley::{break_step_probability, VOLLEY_DRILL_CYCLE_SECONDS, VOLLEY_M
 use super::*;
 use crate::{
     aim::timing,
-    default_factions,
     definitions::{
         weapon_spec,
         ww1::{DE_INFANTRY, FR_INFANTRY, WEAPON_GEWEHR_98, WEAPON_LEBEL},
@@ -48,9 +47,7 @@ fn squad_battle(definitions: &[&str]) -> Battle {
         ..Default::default()
     });
     Battle::new(Scenario {
-        map: ArenaMap::flat(180, 40),
         seed: 11,
-        factions: default_factions(),
         groups: vec![GroupDefinition {
             id: 1,
             name: "Squad".into(),
@@ -68,12 +65,7 @@ fn squad_battle(definitions: &[&str]) -> Battle {
             },
             standing_plan: None,
         }],
-        loadouts: vec![],
-        units: squad.chain(targets).collect(),
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(ArenaMap::flat(180, 40), squad.chain(targets).collect())
     })
     .unwrap()
 }

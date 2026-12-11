@@ -2,7 +2,6 @@
 //! validation (ADR 0020).
 
 use crate::{
-    definitions::default_factions,
     morale::Band,
     types::*,
     validation::{analyze_scenario, validate_scenario},
@@ -86,19 +85,15 @@ fn holding_neutral_objective_uncontested_wins_by_objective() {
     let mut map = ArenaMap::flat(40, 20);
     map.obstacles.push(wall(20, 0, 1, 20));
     let scenario = Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
         objective_zones: vec![circle_zone(1, "Crossroads", pt(10.0, 10.0), 4.0, 5.0, None)],
-        units: vec![
-            unarmed_holder(1, 0, 10.0, 10.0, None),
-            unarmed_holder(2, 1, 30.0, 10.0, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed_holder(1, 0, 10.0, 10.0, None),
+                unarmed_holder(2, 1, 30.0, 10.0, None),
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     // After 50 ticks (2.5 s of 5.0 s), progress should be ~0.5 and battle still active.
@@ -131,19 +126,16 @@ fn holding_neutral_objective_uncontested_wins_by_objective() {
 fn contested_zone_pauses_progress_and_unoccupied_decays_at_half_rate() {
     let map = ArenaMap::flat(40, 20);
     let scenario = Scenario {
-        map,
         seed: 2,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
         objective_zones: vec![rect_zone(1, "Orchard", [8.0, 6.0, 8.0, 8.0], 10.0, None)],
-        units: vec![
-            unarmed_holder(1, 0, 10.0, 10.0, None),
-            unarmed_holder(2, 1, 30.0, 10.0, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed_holder(1, 0, 10.0, 10.0, None),
+                unarmed_holder(2, 1, 30.0, 10.0, None),
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     // Faction 0 holds for 4.0 s (80 ticks) -> progress = 0.4.
@@ -191,21 +183,18 @@ fn non_combat_effective_units_cannot_capture_or_contest() {
     let mut map = ArenaMap::flat(40, 20);
     map.obstacles.push(wall(20, 0, 1, 20));
     let scenario = Scenario {
-        map,
         seed: 3,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
         objective_zones: vec![circle_zone(1, "Bridge", pt(10.0, 10.0), 4.0, 5.0, None)],
-        units: vec![
-            unarmed_holder(1, 0, 10.0, 10.0, None),
-            unarmed_holder(2, 0, 2.0, 10.0, None),
-            unarmed_holder(3, 1, 11.0, 10.0, None),
-            unarmed_holder(4, 1, 30.0, 10.0, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed_holder(1, 0, 10.0, 10.0, None),
+                unarmed_holder(2, 0, 2.0, 10.0, None),
+                unarmed_holder(3, 1, 11.0, 10.0, None),
+                unarmed_holder(4, 1, 30.0, 10.0, None),
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).unwrap();
     // Mark unit 3 (faction 1 inside zone) Broken -> cannot contest; unit 1 captures uncontested!
@@ -249,19 +238,16 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
     let mut map = ArenaMap::flat(40, 20);
     map.obstacles.push(wall(20, 0, 1, 20));
     let base = Scenario {
-        map,
         seed: 4,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
         objective_zones: vec![circle_zone(1, "Village", pt(30.0, 10.0), 4.0, 5.0, Some(1))],
-        units: vec![
-            unarmed_holder(1, 0, 5.0, 10.0, None),
-            unarmed_holder(2, 1, 30.0, 10.0, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(10.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed_holder(1, 0, 5.0, 10.0, None),
+                unarmed_holder(2, 1, 30.0, 10.0, None),
+            ],
+        )
     };
 
     // Case A: Defender (faction 1) starts owning the only zone -> does NOT auto-win at tick 1,
@@ -301,9 +287,7 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
     let mut map = ArenaMap::flat(40, 20);
     map.obstacles.push(wall(20, 0, 1, 20));
     let scenario = Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
         groups: vec![GroupDefinition {
             id: 1,
             name: "Watch".into(),
@@ -313,18 +297,18 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
             doctrine: DoctrineOverrides::default(),
             standing_plan: None,
         }],
-        loadouts: vec![],
         objective_zones: vec![
             circle_zone(1, "West", pt(10.0, 10.0), 3.0, 10.0, Some(0)),
             circle_zone(2, "East", pt(30.0, 10.0), 3.0, 5.0, None),
         ],
-        units: vec![
-            unarmed_holder(1, 0, 5.0, 10.0, Some(1)),
-            unarmed_holder(2, 1, 30.0, 10.0, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed_holder(1, 0, 5.0, 10.0, Some(1)),
+                unarmed_holder(2, 1, 30.0, 10.0, None),
+            ],
+        )
     };
     let mut baseline = Battle::new(scenario.clone()).unwrap();
     let mut observed = Battle::new(scenario).unwrap();
@@ -400,19 +384,14 @@ fn objective_validation_rejects_malformed_and_blocked_zones() {
     let mut map = ArenaMap::flat(32, 20);
     map.obstacles.push(wall(10, 6, 4, 4)); // fully covers Rect(10, 6, 4, 4)
     let base = Scenario {
-        map,
-        seed: 1,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        objective_zones: vec![],
-        units: vec![
-            unarmed_holder(1, 0, 4.5, 4.5, None),
-            unarmed_holder(2, 1, 24.5, 4.5, None),
-        ],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unarmed_holder(1, 0, 4.5, 4.5, None),
+                unarmed_holder(2, 1, 24.5, 4.5, None),
+            ],
+        )
     };
 
     // Valid zone passes.

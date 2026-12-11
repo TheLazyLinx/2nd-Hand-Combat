@@ -22,7 +22,7 @@ use super::MoraleState;
 use crate::{
     ballistics::{self, NearMiss, ShotParams},
     battle::Battle,
-    definitions::{default_factions, weapon_spec, STEP, WEAPON_RIFLE},
+    definitions::{weapon_spec, STEP, WEAPON_RIFLE},
     dispersion,
     morale::{events, shooter_modifiers},
     spatial::SpatialGrid,
@@ -56,14 +56,9 @@ fn quiet_doctrine() -> DoctrineOverrides {
 
 fn soldier(id: u32, faction: u32, def: &str, p: Point, group: Option<u32>) -> UnitPlacement {
     UnitPlacement {
-        id,
-        faction,
-        definition_id: def.into(),
-        position: p,
         doctrine: quiet_doctrine(),
         group,
-        loadout: None,
-        ..Default::default()
+        ..crate::test_builders::soldier(id, faction, def, p)
     }
 }
 
@@ -93,16 +88,9 @@ fn scenario(
     units: Vec<UnitPlacement>,
 ) -> Scenario {
     Scenario {
-        map,
         seed,
-        factions: default_factions(),
         groups,
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(map, units)
     }
 }
 

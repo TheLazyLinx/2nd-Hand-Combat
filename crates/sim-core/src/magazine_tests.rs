@@ -2,11 +2,7 @@
 //! partly filled box is thumbed full one cartridge at a time, while a C96, whose charger is its
 //! only way in, keeps its partial load until it is empty.
 
-use crate::{
-    battle::Battle,
-    definitions::{default_factions, STEP},
-    types::*,
-};
+use crate::{battle::Battle, definitions::STEP, types::*};
 
 /// A German soldier of `definition` with nobody in sight (the only enemy is boxed in 300 m away).
 fn alone(definition: &str) -> Battle {
@@ -38,19 +34,14 @@ fn alone(definition: &str) -> Battle {
         ..Default::default()
     };
     Battle::new(Scenario {
-        map,
         seed: 5,
-        factions: default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![
-            unit(1, 1, definition, 20.5),
-            unit(2, 0, "fr-infantry-1914", 350.5),
-        ],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
-        time_limit: None,
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                unit(1, 1, definition, 20.5),
+                unit(2, 0, "fr-infantry-1914", 350.5),
+            ],
+        )
     })
     .unwrap()
 }

@@ -52,7 +52,7 @@ impl Battle {
 
 #[cfg(test)]
 mod tests {
-    use crate::{battle::Battle, types::*};
+    use crate::{battle::Battle, test_builders::hold_soldier, types::*};
 
     fn soldier(
         id: u32,
@@ -61,18 +61,7 @@ mod tests {
         x: f64,
         group: Option<u32>,
     ) -> UnitPlacement {
-        UnitPlacement {
-            id,
-            faction,
-            definition_id: definition_id.into(),
-            position: Point { x, y: 20.5 },
-            doctrine: DoctrineOverrides {
-                mission: Some(Mission::Hold),
-                ..Default::default()
-            },
-            group,
-            ..Default::default()
-        }
+        hold_soldier(id, faction, definition_id, Point { x, y: 20.5 }, group)
     }
 
     /// Commander 1 with 2IC 2 in the HQ group, and enemy 50 behind a wall; `officer` sets the
@@ -87,9 +76,7 @@ mod tests {
             height_metres: 3.0,
         });
         Battle::new(Scenario {
-            map,
             seed: 3,
-            factions: crate::default_factions(),
             groups: vec![GroupDefinition {
                 id: 1,
                 name: "HQ".into(),
@@ -99,20 +86,20 @@ mod tests {
                 doctrine: DoctrineOverrides::default(),
                 standing_plan: None,
             }],
-            loadouts: vec![],
-            units: vec![
-                soldier(1, 0, "fr-officer-1914", 10.5, Some(1)),
-                soldier(2, 0, "fr-officer-1914", 12.5, Some(1)),
-                soldier(50, 1, "de-infantry-1914", 180.5, None),
-            ],
-            objective_zones: vec![],
-            emplaced_weapons: vec![],
             officer_mode: officer.map(|allow_all_seeing_viewer| OfficerModeConfig {
                 player_faction: 0,
                 commander_unit_id: Some(1),
                 allow_all_seeing_viewer,
             }),
             time_limit: Some(300.0),
+            ..crate::test_builders::scenario(
+                map,
+                vec![
+                    soldier(1, 0, "fr-officer-1914", 10.5, Some(1)),
+                    soldier(2, 0, "fr-officer-1914", 12.5, Some(1)),
+                    soldier(50, 1, "de-infantry-1914", 180.5, None),
+                ],
+            )
         })
         .expect("valid viewer-policy scenario")
     }

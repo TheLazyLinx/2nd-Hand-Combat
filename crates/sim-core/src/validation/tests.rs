@@ -2,8 +2,6 @@ use super::*;
 
 pub(super) fn scenario() -> Scenario {
     Scenario {
-        map: crate::catalog().maps[0].map.clone(),
-        seed: 1,
         factions: vec![
             FactionDefinition {
                 id: 1,
@@ -20,13 +18,8 @@ pub(super) fn scenario() -> Scenario {
                 doctrine: DoctrineOverrides::default(),
             },
         ],
-        groups: vec![],
-        units: vec![],
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(180.0),
+        ..crate::test_builders::scenario(crate::catalog().maps[0].map.clone(), vec![])
     }
 }
 
@@ -299,16 +292,8 @@ fn charge_distance_and_skirmish_faction_cap_validation() {
 
     // Skirmish faction cap accepts SKIRMISH_MAX_PER_FACTION and rejects +1.
     let mut cap = Scenario {
-        map: ArenaMap::flat(32, 32),
-        seed: 1,
-        factions: crate::default_factions(),
-        groups: vec![],
-        loadouts: vec![],
-        units: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(60.0),
+        ..crate::test_builders::scenario(ArenaMap::flat(32, 32), vec![])
     };
     let total = SKIRMISH_MAX_PER_FACTION;
     for i in 0..total {

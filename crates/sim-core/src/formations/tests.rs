@@ -3,7 +3,7 @@
 //! (ADR 0018).
 
 use super::*;
-use crate::{catalog, default_factions, Battle};
+use crate::{catalog, Battle};
 
 pub(super) fn make_squad_scenario(
     map: ArenaMap,
@@ -41,9 +41,7 @@ pub(super) fn make_squad_scenario(
     let leader0 = f0_positions.first().map(|&(id, _)| id);
     let leader1 = f1_positions.first().map(|&(id, _)| id);
     Scenario {
-        map,
         seed,
-        factions: default_factions(),
         groups: vec![
             GroupDefinition {
                 id: 1,
@@ -64,12 +62,8 @@ pub(super) fn make_squad_scenario(
                 standing_plan: None,
             },
         ],
-        loadouts: vec![],
-        units,
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
-        officer_mode: None,
         time_limit: Some(120.0),
+        ..crate::test_builders::scenario(map, units)
     }
 }
 

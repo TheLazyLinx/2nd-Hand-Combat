@@ -10,6 +10,7 @@ use super::*;
 use crate::{
     battle::Battle,
     definitions::{catalog, STEP},
+    test_builders::hold_soldier as soldier,
     validation::validate_scenario,
 };
 
@@ -36,22 +37,6 @@ fn flat_factions() -> Vec<FactionDefinition> {
     ]
 }
 
-fn soldier(id: u32, faction: u32, def_id: &str, pos: Point, group: Option<u32>) -> UnitPlacement {
-    UnitPlacement {
-        id,
-        faction,
-        definition_id: def_id.into(),
-        position: pos,
-        doctrine: DoctrineOverrides {
-            mission: Some(Mission::Hold),
-            ..Default::default()
-        },
-        group,
-        loadout: None,
-        ..Default::default()
-    }
-}
-
 fn unit_by_id(snap: &Snapshot, id: u32) -> &UnitSnapshot {
     snap.units
         .iter()
@@ -67,20 +52,16 @@ fn base_officer_scenario(
     commander_unit_id: Option<u32>,
 ) -> Scenario {
     Scenario {
-        map: ArenaMap::flat(width, height),
         seed: 77,
         factions: flat_factions(),
         groups,
-        units,
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id,
             allow_all_seeing_viewer: false,
         }),
         time_limit: Some(300.0),
+        ..crate::test_builders::scenario(ArenaMap::flat(width, height), units)
     }
 }
 
@@ -665,24 +646,23 @@ fn commander_pov_delays_squad_reports_and_never_leaks_distant_sightings_or_unsee
     enemy.loadout = Some(UnitLoadout::Inline { entries: vec![] });
     enemy.doctrine.out_of_ammo_behavior = Some(OutOfAmmoBehavior::ContinueDoctrine);
     let scenario = Scenario {
-        map,
         seed: 19,
         factions: flat_factions(),
         groups,
-        units: vec![
-            soldier(1, 0, "fr-officer-1914", p(10.5, 20.5), None),
-            forward,
-            enemy,
-        ],
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id: Some(1),
             allow_all_seeing_viewer: false,
         }),
         time_limit: Some(300.0),
+        ..crate::test_builders::scenario(
+            map,
+            vec![
+                soldier(1, 0, "fr-officer-1914", p(10.5, 20.5), None),
+                forward,
+                enemy,
+            ],
+        )
     };
     let mut battle = Battle::new(scenario).expect("valid scenario");
     let cmd_viewer = Viewer::Commander { unit_id: 1 };

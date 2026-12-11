@@ -2,7 +2,7 @@
 //! exactly what `queue_order` refuses, with the same message, and never queue or log anything.
 
 use super::*;
-use crate::{battle::Battle, definitions::default_factions};
+use crate::battle::Battle;
 
 fn p(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -19,9 +19,7 @@ fn officer_battle() -> Battle {
         ..Default::default()
     };
     Battle::new(Scenario {
-        map: ArenaMap::flat(100, 60),
         seed: 3,
-        factions: default_factions(),
         groups: vec![GroupDefinition {
             id: 10,
             name: "1re escouade".into(),
@@ -31,21 +29,20 @@ fn officer_battle() -> Battle {
             doctrine: DoctrineOverrides::default(),
             standing_plan: None,
         }],
-        units: vec![
-            soldier(1, 0, "fr-officer-1914", p(10.5, 30.5), None),
-            soldier(2, 0, "fr-infantry-1914", p(14.5, 30.5), Some(10)),
-            soldier(3, 0, "fr-infantry-1914", p(14.5, 32.5), Some(10)),
-            soldier(20, 1, "de-infantry-1914", p(90.5, 30.5), None),
-        ],
-        loadouts: vec![],
-        objective_zones: vec![],
-        emplaced_weapons: vec![],
         officer_mode: Some(OfficerModeConfig {
             player_faction: 0,
             commander_unit_id: Some(1),
             allow_all_seeing_viewer: false,
         }),
-        time_limit: None,
+        ..crate::test_builders::scenario(
+            ArenaMap::flat(100, 60),
+            vec![
+                soldier(1, 0, "fr-officer-1914", p(10.5, 30.5), None),
+                soldier(2, 0, "fr-infantry-1914", p(14.5, 30.5), Some(10)),
+                soldier(3, 0, "fr-infantry-1914", p(14.5, 32.5), Some(10)),
+                soldier(20, 1, "de-infantry-1914", p(90.5, 30.5), None),
+            ],
+        )
     })
     .expect("valid scenario")
 }
