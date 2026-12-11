@@ -13,6 +13,8 @@ mod dispersion;
 mod fog;
 mod formations;
 mod groups;
+#[cfg(test)]
+mod instant_fire_tests;
 mod inventory;
 mod item_actions;
 mod magazine;

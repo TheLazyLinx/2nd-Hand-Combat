@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,
+  type InspectedState,
   inspectedState,
   latestFrame,
   observeWorkers,
@@ -193,22 +194,34 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-policy').selectOption('never');
 
-  /** Soldier 2's shots and inventory at the first frame of `battleId` from tick 8. */
+  /**
+   * Soldier 2's shots and inventory at the first frame of `battleId` that shows his opening
+   * attack: a rifle shot or a grenade thrown. He lines up before either (ADR 0026), so the tick
+   * varies with the attack; reading the first such frame keeps any later attack out of it.
+   */
+  const openingAttack = (battleId: number) =>
+    page.evaluate((battleId) => {
+      let inventory: InspectedState['inventory'] | null = null;
+      for (const m of window.observedWorkers.at(-1)!.received) {
+        if (!('battleId' in m) || m.battleId !== battleId) continue;
+        if (m.type === 'unitInventory' && m.update.unitId === 2) inventory = m.update.inventory;
+        if (m.type !== 'compactSnapshot') continue;
+        if (m.inspectedInventory?.unitId === 2) inventory = m.inspectedInventory.inventory;
+        const unit = window.decodeFrame(m)!.units.find((u) => u.id === 2);
+        if (!unit || !inventory) continue;
+        const grenades =
+          inventory.entries.find((entry) => entry.itemId === 'frag-grenade')?.quantity ?? 0;
+        if (unit.shotsFired > 0 || grenades < 2) return { shotsFired: unit.shotsFired, inventory };
+      }
+      return null;
+    }, battleId);
   async function firstAttack(battleId: number) {
     // He was selected in setup and stays selected, so every frame carries his inspection.
     await page.getByTestId('start-battle').click();
-    const at8 = () => inspectedState(page, 2, { battleId, minTick: 8 });
-    await expect.poll(at8, { timeout: 10_000 }).not.toBeNull();
+    await expect.poll(() => openingAttack(battleId), { timeout: 10_000 }).not.toBeNull();
     await page.getByTestId('pause-battle').click();
     await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
-    const state = (await at8())!;
-    // His opening attack resolves at tick 6 and the first enemy's at tick 13, so any frame in
-    // between shows the same opening attack. A later one would mean his inspection started late.
-    expect(state.frame.tick).toBeLessThan(13);
-    return {
-      shotsFired: state.frame.units.find((u) => u.id === 2)!.shotsFired,
-      inventory: state.inventory,
-    };
+    return (await openingAttack(battleId))!;
   }
   const never = await firstAttack(1);
   expect(never!.inventory.entries.find((entry) => entry.itemId === 'frag-grenade')?.quantity).toBe(

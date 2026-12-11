@@ -9,7 +9,7 @@ fn soldier(id: u32, x: f64) -> Unit {
     let mut unit = Unit::new(UnitPlacement {
         id,
         faction: id - 1,
-        definition_id: "infantry".into(),
+        definition_id: "test-instant-infantry".into(),
         position: Point { x, y: 2.5 },
         doctrine: catalog().default_doctrine.into(),
         group: None,
@@ -30,7 +30,7 @@ fn soldier_with_grenades(id: u32, x: f64) -> Unit {
     let mut unit = Unit::new(UnitPlacement {
         id,
         faction: id - 1,
-        definition_id: "infantry".into(),
+        definition_id: "test-instant-infantry".into(),
         position: Point { x, y: 2.5 },
         doctrine: catalog().default_doctrine.into(),
         group: None,

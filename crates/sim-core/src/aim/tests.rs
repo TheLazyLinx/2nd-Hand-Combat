@@ -8,7 +8,7 @@ fn infantry(id: u32, faction: u32, pos: Point) -> Unit {
     let mut u = Unit::new(UnitPlacement {
         id,
         faction,
-        definition_id: "infantry".into(),
+        definition_id: "test-instant-infantry".into(),
         position: pos,
         doctrine: catalog().default_doctrine.into(),
         group: None,

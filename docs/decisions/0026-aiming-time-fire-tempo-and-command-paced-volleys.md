@@ -229,3 +229,14 @@ Set during §8 calibration and recorded in `IMPROVEMENT_PLAN.md`:
 **Tests.** `aim/spread_tests.rs`: four riflemen and two enemies. With no limit, all four line up on the nearest enemy. With a limit of 2, they split 2 and 2 before anyone fires; this fails without the fix (4 and 0).
 
 **Consequence (owner decision, 7 December 2026).** With the fix, *Bois-le-Comte* "no fire spreading" no longer changes who wins (France 28 of 30 either way), but it costs France: battles run 128 → 190 s and French casualties rise 19.1 → 23.4. Under §1 a man whose target falls before he fires simply lines up on another, so concentrated aimed fire wastes few rounds, and spreading now shows as a faster, cheaper win rather than a different winner. The owner accepted this cost-based swing for the "doctrine still dominates" check (§8). "No fire base" still swings the outcome harder than in Phase 33 (France 28 → 0 of 30).
+
+## Amendment: generic infantry aims too (11 December 2026)
+
+**Context.** Code review 2026-12-09 (finding 2) found that production `infantry`, the soldier Skirmish places by default, still had no aiming skill. Skirmish riflemen therefore fired on their weapon cycle at a fixed 20 MOA, while 1914 riflemen used §1–2, so the game shipped two infantry firing models.
+
+**Decision (owner, remediation PR 4a).** `infantry` takes `LINE_INFANTRY_AIM`, the same skill as 1914 line infantry. The generic rifle keeps `line_up_factor` 1.0 and no sight floor of its own, so the 10 MOA training floor sets its best spread. Every production rifleman now fires through one pipeline.
+
+**Consequences.**
+- All 15 standard doctrine fingerprints changed and were refreshed with approval; the before and after reports are in `IMPROVEMENT_PLAN.md` (PR 4a). Every doctrine pair still differs as before.
+- Two suite fixtures were retuned so they still show their doctrine (owner decision). `medical_*`: the lines stand 58 m apart instead of 48 m, because at 48 m aimed fire often killed both medics before either could treat a wound. `route_*`: F0 engages at 20 m instead of 12 m, because aimed riflemen hold fire on a man behind the parapet, and at 12 m neither side ever fired.
+- The legacy fire model (`aim: None`) remains only in test-only specs. Mechanical tests that need a shot on the first combat step use `test-instant-infantry`, the generic infantry without the skill.
