@@ -7,6 +7,7 @@
    * Applying a preset writes its `DoctrineOverrides` into the target so scenarios stay portable.
    */
   import { formatDoctrineSource } from '../../lib/doctrine';
+  import { formatDecimal } from '../../lib/format';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../../lib/types';
 
   type Field =
@@ -136,7 +137,7 @@
       'formationSpacing',
       'formation-spacing',
       effective.formationSpacing > 0
-        ? `Formation spacing (${effective.formationSpacing} m)`
+        ? `Formation spacing (${formatDecimal(effective.formationSpacing, 2)} m)`
         : 'Formation spacing (default)',
     )}
     <input
@@ -279,7 +280,7 @@
   {@render head(
     'deploymentInertia',
     'deployment-inertia',
-    `Deployment inertia (${effective.deploymentInertia}×)`,
+    `Deployment inertia (${formatDecimal(effective.deploymentInertia, 2)}×)`,
   )}
   <input
     id={tid('deployment-inertia')}

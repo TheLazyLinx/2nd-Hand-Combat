@@ -6,6 +6,7 @@
    * legend and map hint. Presentation only.
    */
   import { factionColorHex } from '../../lib/factions';
+  import { formatFixed } from '../../lib/format';
   import type { PlaybackSpeed, Scenario } from '../../lib/types';
 
   type ViewerMode = 'commander' | 'allSeeing';
@@ -87,7 +88,9 @@
         {playbackSpeed > 1 ? `Behind ${playbackSpeed}× target` : 'Simulation behind real time'}
       </span>
     {/if}
-    <span data-testid="officer-clock">{elapsed !== null ? `${elapsed.toFixed(1)}s` : '0.0s'}</span>
+    <span data-testid="officer-clock">
+      {elapsed !== null ? `${formatFixed(elapsed, 1)}s` : '0.0s'}
+    </span>
   </div>
   <div
     class="battlefield"

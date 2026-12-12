@@ -10,6 +10,7 @@
   import type { CompactSnapshotView } from '../lib/compact-snapshot';
   import { orderedGroupsForFaction } from '../lib/doctrine';
   import { behaviorLabel, factionColorHex, unitDefinition } from '../lib/factions';
+  import { formatHp, formatWhole } from '../lib/format';
   import { gunsOf } from '../lib/guns';
   import { squadStatus } from '../lib/squad-status';
   import type { Catalog, FactionDefinition, Scenario, UnitPlacement } from '../lib/types';
@@ -89,7 +90,15 @@
       </small>
     </span>
     <span class="unit-hp">
-      {live ? (live.hp === null ? '' : `${live.hp} HP`) : !editable ? '—' : `${unitDef?.maxHp} HP`}
+      {live
+        ? live.hp === null
+          ? ''
+          : `${formatHp(live.hp)} HP`
+        : !editable
+          ? '—'
+          : unitDef
+            ? `${formatWhole(unitDef.maxHp)} HP`
+            : '—'}
     </span>
   </button>
 {/snippet}

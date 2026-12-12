@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Displays starting or live soldier inventory, equipped hands, load factors, and sustainment. */
+  import { formatFixed } from '../lib/format';
   import type { Catalog, InventorySnapshot, UnitSnapshot } from '../lib/types';
 
   interface Props {
@@ -50,20 +51,22 @@
     Left hand: {handName(inventory.leftHand)}<br />Right hand: {handName(inventory.rightHand)}
   </p>
   <p data-testid="inventory-load">
-    Weight: {(inventory.weightGrams / 1000).toFixed(2)} / {(
-      inventory.maxWeightGrams / 1000
-    ).toFixed(2)} kg<br />Stowed volume: {(inventory.stowedVolumeMl / 1000).toFixed(2)} / {(
-      inventory.maxStowedVolumeMl / 1000
-    ).toFixed(2)} L<br />Load factor: {inventory.loadFactor.toFixed(2)}
+    Weight: {formatFixed(inventory.weightGrams / 1000, 2)} / {formatFixed(
+      inventory.maxWeightGrams / 1000,
+      2,
+    )} kg<br />Stowed volume: {formatFixed(inventory.stowedVolumeMl / 1000, 2)} / {formatFixed(
+      inventory.maxStowedVolumeMl / 1000,
+      2,
+    )} L<br />Load factor: {formatFixed(inventory.loadFactor, 2)}
   </p>
   {#if live}
     {#if live.sustainment && live.mobilityFactor !== null}
       <p data-testid="inventory-needs">
-        Nutrition: {live.sustainment.nutrition.toFixed(1)}%<br />Hydration: {live.sustainment.hydration.toFixed(
+        Nutrition: {formatFixed(live.sustainment.nutrition, 1)}%<br />Hydration: {formatFixed(
+          live.sustainment.hydration,
           1,
-        )}%<br />Needs factor: {live.sustainment.needsFactor.toFixed(2)}<br />Combined mobility: {live.mobilityFactor.toFixed(
-          2,
-        )}
+        )}%<br />Needs factor: {formatFixed(live.sustainment.needsFactor, 2)}<br />Combined
+        mobility: {formatFixed(live.mobilityFactor, 2)}
       </p>
     {/if}
     {#if equippedAmmoId !== null && quantity(equippedAmmoId) === 0 && (live.weapon?.magazineLoaded ?? 0) === 0}<p>

@@ -5,6 +5,7 @@
    * fire-discipline controls, and the in-transit / active order readout (`OfficerOrderStatus`).
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
+  import { formatDecimal } from '../../lib/format';
   import type { ArmedOrderTool } from '../../lib/order-plan';
   import OfficerHqCard from './OfficerHqCard.svelte';
   import OfficerOrderStatus from './OfficerOrderStatus.svelte';
@@ -78,7 +79,7 @@
     }
     return {
       kind: 'nearbyVoice',
-      radiusM: Math.max(5, Math.round(officer?.effectiveVoiceRange ?? 30)),
+      radiusM: Math.max(5, officer?.effectiveVoiceRange ?? 30),
     };
   }
 
@@ -211,7 +212,7 @@
     </label>
   {:else if armedTool === 'beatenZone'}
     <label>
-      Beaten zone radius ({beatenRadius} m)
+      Beaten zone radius ({formatDecimal(beatenRadius, 1)} m)
       <input
         type="range"
         min="4"

@@ -4,6 +4,7 @@
    * point, a "when it finishes" selector with its value, and a remove button. Edits go out
    * through callbacks; the builder owns the draft.
    */
+  import { formatWhole } from '../../lib/format';
   import {
     COMPLETION_KINDS,
     completionOfKind,
@@ -31,7 +32,7 @@
 
   function stepText(step: OrderStep): string {
     const p = payloadPoint(step.payload);
-    const where = p ? ` (${p.x.toFixed(0)}, ${p.y.toFixed(0)})` : '';
+    const where = p ? ` (${formatWhole(p.x)}, ${formatWhole(p.y)})` : '';
     return `${payloadLabel(scenario, step.payload)}${where}`;
   }
 </script>

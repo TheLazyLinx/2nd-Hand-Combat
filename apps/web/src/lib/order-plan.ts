@@ -9,6 +9,7 @@
  *   `maxContingencies`), capped at the engine maxima below. Drafts are immutable values.
  */
 import { ORDER_PLAN_LIMITS } from '../generated/sim-types';
+import { formatDecimal } from './format';
 import type {
   ContingencyBranch,
   ContingencyTrigger,
@@ -331,7 +332,7 @@ export function payloadLabel(scenario: Scenario, payload: OrderPayload): string 
     case 'fallBackRally':
       return 'Fall Back / Rally';
     case 'fireOnBeatenZone':
-      return `Beaten Zone (${payload.radius} m)`;
+      return `Beaten Zone (${formatDecimal(payload.radius, 1)} m)`;
     case 'setFormation':
       return `Formation: ${payload.formation}`;
     case 'setFireDiscipline':

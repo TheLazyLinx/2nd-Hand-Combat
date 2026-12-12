@@ -4,6 +4,7 @@
    * settings, coordinate entry, terrain inspector, and legend. Laid out for the left dock.
    */
   import { isBrushTool, type EditorTool } from '../../lib/editor';
+  import { formatFixed } from '../../lib/format';
   import { formationLabel } from '../../lib/squads';
   import type { Catalog, Formation, Scenario, Surface, TerrainCellInfo } from '../../lib/types';
 
@@ -220,9 +221,10 @@
   </label><label>
     Inspect row <input type="number" min="0" max={scenario.map.height - 1} bind:value={inspectY} />
   </label>{#if inspected}<span data-testid="editor-terrain-readout">
-      {catalog.surfaces.find((item) => item.id === inspected.surface)?.name}: {inspected.elevation.toFixed(
+      {catalog.surfaces.find((item) => item.id === inspected.surface)?.name}: {formatFixed(
+        inspected.elevation,
         1,
-      )} m | movement x{inspected.movementMultiplier.toFixed(2)} | {inspected.traversable
+      )} m | movement x{formatFixed(inspected.movementMultiplier, 2)} | {inspected.traversable
         ? 'traversable'
         : 'blocked'}
     </span>{/if}

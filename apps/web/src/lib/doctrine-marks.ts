@@ -8,6 +8,7 @@
  */
 import { groupEffectiveDoctrine } from './doctrine';
 import { factionColor, resolvedHeldWeaponRange } from './factions';
+import { formatWhole } from './format';
 import { squadOfExactly } from './squads';
 import type { Catalog, Point, Scenario, ScenarioAnalysis } from './types';
 
@@ -49,12 +50,12 @@ export function squadDoctrineMarks(
   };
   const parts = [
     group.name,
-    `engages at ${Math.round(engage)} m`,
+    `engages at ${formatWhole(engage)} m`,
     doctrine.chargeDistance > 0
-      ? `charges within ${Math.round(doctrine.chargeDistance)} m`
+      ? `charges within ${formatWhole(doctrine.chargeDistance)} m`
       : 'never charges',
     doctrine.fallbackHp > 0
-      ? `falls back at ${Math.round(doctrine.fallbackHp)}% HP`
+      ? `falls back at ${formatWhole(doctrine.fallbackHp)}% HP`
       : 'never falls back',
   ];
   return {

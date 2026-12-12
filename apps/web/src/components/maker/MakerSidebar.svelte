@@ -1,6 +1,7 @@
 <script lang="ts">
   /** MapMaker sidebar: scenario metadata, factions, groups, map resize, entity lists, and saved library. */
   import { factionColorHex, factionName, unitDefinition } from '../../lib/factions';
+  import { formatDecimal } from '../../lib/format';
   import type { SavedScenario, UnsupportedSavedScenario } from '../../lib/scenario-library';
   import type {
     Catalog,
@@ -222,7 +223,7 @@
     {#each scenario.map.patrol as point, index (index)}<button
         onclick={() => onSelectPatrol(index)}
       >
-        Point {index + 1}: {point.x}, {point.y}
+        Point {index + 1}: {formatDecimal(point.x, 1)}, {formatDecimal(point.y, 1)}
       </button>{/each}
     <h2>Objectives</h2>
     {#each scenario.objectiveZones ?? [] as zone (zone.id)}<button
@@ -231,7 +232,7 @@
         onclick={() => onSelectObjective(zone.id)}
       >
         #{zone.id}
-        {zone.name} ({zone.holdSeconds}s)
+        {zone.name} ({formatDecimal(zone.holdSeconds, 1)}s)
       </button>{/each}
   </section>
   <section aria-label="Officer Mode" data-testid="maker-officer-mode">

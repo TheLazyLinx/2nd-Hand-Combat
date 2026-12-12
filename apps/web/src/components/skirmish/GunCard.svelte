@@ -6,6 +6,7 @@
    * Rust validates every change.
    */
   import { factionName } from '../../lib/factions';
+  import { formatDecimal, formatWhole } from '../../lib/format';
   import { crewCandidates, gunsOf } from '../../lib/guns';
   import type { Catalog, Scenario } from '../../lib/types';
 
@@ -37,7 +38,7 @@
   const bearing = $derived(
     gun ? Math.round(((((gun.facingRad * 180) / Math.PI + 90) % 360) + 360) % 360) : 0,
   );
-  const radius = $derived(Math.round(catalog.gunCrewRadius));
+  const radius = $derived(formatWhole(catalog.gunCrewRadius));
 </script>
 
 {#if gun}
@@ -65,7 +66,7 @@
       >
         <option value="">Any soldier who reaches it</option>
         {#each candidates as c (c.groupId)}<option value={String(c.groupId)}>
-            {c.name} · {Math.round(c.distance)} m{c.distance > catalog.gunCrewRadius
+            {c.name} · {formatWhole(c.distance)} m{c.distance > catalog.gunCrewRadius
               ? ' (too far)'
               : ''}
           </option>{/each}
@@ -73,7 +74,10 @@
     </label>
     <p class="selection-hint" data-testid="gun-crew-note">
       {#if gun.assignedGroup === undefined}
-        No squad is assigned: the first friendly soldier within {catalog.gunPickupRadius} m takes it up.
+        No squad is assigned: the first friendly soldier within {formatDecimal(
+          catalog.gunPickupRadius,
+          1,
+        )} m takes it up.
       {:else if !crew}
         Its squad has no soldiers left; reassign it.
       {:else if crew.distance > catalog.gunCrewRadius}

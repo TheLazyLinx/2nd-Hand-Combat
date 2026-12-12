@@ -6,6 +6,7 @@
    * (supplies, mission, squad); this file keeps the core movement and fire fields.
    */
   import { formatDoctrineSource } from '../lib/doctrine';
+  import { formatDecimal } from '../lib/format';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
   import MissionDoctrineFields from './doctrine/MissionDoctrineFields.svelte';
   import SquadDoctrineFields from './doctrine/SquadDoctrineFields.svelte';
@@ -73,7 +74,7 @@
 
   <div class="doctrine-field-head">
     <label for={tid('distance')}>
-      Engagement distance <strong>{effective.engagementDistance}</strong>
+      Engagement distance <strong>{formatDecimal(effective.engagementDistance, 1)}</strong>
     </label>
     {#if provenance}
       <span class="source-tag" data-testid={tid('source-engagementDistance')}>
@@ -107,7 +108,7 @@
 
   <div class="doctrine-field-head">
     <label for={tid('fallback')}>
-      Fall back at or below HP <strong>{effective.fallbackHp}%</strong>
+      Fall back at or below HP <strong>{formatDecimal(effective.fallbackHp, 1)}%</strong>
     </label>
     {#if provenance}
       <span class="source-tag" data-testid={tid('source-fallbackHp')}>

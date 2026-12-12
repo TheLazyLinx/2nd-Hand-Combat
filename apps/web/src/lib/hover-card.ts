@@ -8,6 +8,7 @@
  */
 import type { CompactSnapshotView } from './compact-snapshot';
 import { behaviorLabel, factionName, unitDefinition } from './factions';
+import { formatWhole, formatHp } from './format';
 import { GUN_PICK_RADIUS_M, gunAt, gunsOf } from './guns';
 import type { Catalog, EmplacedWeaponSnapshot, Point, Scenario } from './types';
 import { PICK_RADIUS_M, unitAt } from './unit-selection';
@@ -34,7 +35,8 @@ const GUN_STATES = {
   settingUp: 'Setting up',
 } as const;
 
-const degrees = (rad: number) => `${Math.round((((rad * 180) / Math.PI) % 360) + 360) % 360}°`;
+const degrees = (rad: number) =>
+  `${formatWhole(Math.round((((rad * 180) / Math.PI) % 360) + 360) % 360)}°`;
 
 /**
  * The card for whatever is under `point`, or `null`. `frame` is the live battle frame (`null`
@@ -82,11 +84,11 @@ function soldierCard(
   const live = frame?.unitSummary(id);
   if (live) {
     const state = [behaviorLabel(live.behavior)];
-    if (live.hp !== null) state.push(`${live.hp}/${definition.maxHp} HP`);
+    if (live.hp !== null) state.push(`${formatHp(live.hp)}/${formatWhole(definition.maxHp)} HP`);
     if (live.morale && live.behavior !== 'dead') state.push(MORALE_LABELS[live.morale]);
     lines.push(state.join(' · '));
   } else {
-    lines.push(`${definition.maxHp} HP`);
+    lines.push(`${formatWhole(definition.maxHp)} HP`);
   }
   return { kind: 'soldier', title: definition.name, lines };
 }

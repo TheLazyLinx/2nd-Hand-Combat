@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Live soldier behavior, weapon/magazine, morale, terrain, contact, and inventory readout. */
   import { behaviorLabel, unitDefinition } from '../../lib/factions';
+  import { formatFixed, formatHp, formatWhole } from '../../lib/format';
   import type {
     Catalog,
     InjuryState,
@@ -45,7 +46,7 @@
   </p>
   {#if state.vitals}
     <p data-testid="unit-vitals">
-      Condition: {Math.round(state.vitals.condition)}% | {INJURY_LABELS[
+      Condition: {formatHp(state.vitals.condition)}% | {INJURY_LABELS[
         state.vitals.injury
       ]}{#if state.vitals.bleeding}
         &nbsp;(bleeding){:else if state.vitals.stabilized}
@@ -71,20 +72,19 @@
     </p>
   {/if}
   <p>
-    {state.terrain.surface} | elevation {state.terrain.elevation.toFixed(1)} m | Actual movement x{state.terrain.movementMultiplier.toFixed(
-      2,
-    )}
+    {state.terrain.surface} | elevation {formatFixed(state.terrain.elevation, 1)} m | Actual movement
+    x{formatFixed(state.terrain.movementMultiplier, 2)}
   </p>
   <p>
     {state.terrain.revealed ? 'Revealed' : 'Not revealed'} | {state.terrain.protection === null
       ? 'No current target'
-      : `${Math.round(state.terrain.protection * 100)}% directional protection against target #${state.targetId}`}
+      : `${formatWhole(state.terrain.protection * 100)}% directional protection against target #${state.targetId}`}
   </p>
   {#if state.morale}
     <p data-testid="unit-morale">
-      Morale: {state.morale.state} ({Math.round(state.morale.morale)}) | Suppression {Math.round(
+      Morale: {state.morale.state} ({formatWhole(state.morale.morale)}) | Suppression {formatWhole(
         state.morale.suppression,
-      )} | Exertion {Math.round(state.morale.exertion)} | {state.morale.stance}
+      )} | Exertion {formatWhole(state.morale.exertion)} | {state.morale.stance}
     </p>
   {/if}
   <div class="contacts-panel" data-testid="unit-contacts">
@@ -99,10 +99,11 @@
             <span class="source-tag" data-testid={`contact-source-${contact.enemyId}`}>
               {contact.source === 'seen'
                 ? 'Seen'
-                : `Reported (${contact.hops} ${contact.hops === 1 ? 'hop' : 'hops'}, ±${contact.errorRadius.toFixed(1)} m)`}
+                : `Reported (${contact.hops} ${contact.hops === 1 ? 'hop' : 'hops'}, ±${formatFixed(contact.errorRadius, 1)} m)`}
             </span>
             <small>
-              {contact.ageSeconds.toFixed(1)}s ago · ({contact.position.x.toFixed(1)}, {contact.position.y.toFixed(
+              {formatFixed(contact.ageSeconds, 1)}s ago · ({formatFixed(contact.position.x, 1)}, {formatFixed(
+                contact.position.y,
                 1,
               )})
             </small>

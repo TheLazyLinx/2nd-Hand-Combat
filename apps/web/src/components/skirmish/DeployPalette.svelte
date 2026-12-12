@@ -8,6 +8,7 @@
    * placement by grid cell. Presentation only; `SkirmishDeploy` places and Rust validates.
    */
   import { catalogNations, factionColorHex, factionNation } from '../../lib/factions';
+  import { formatDecimal, formatWhole } from '../../lib/format';
   import { formationLabel } from '../../lib/squads';
   import type { Catalog, Formation, Scenario } from '../../lib/types';
   import type { Deployable } from './skirmish-deploy.svelte';
@@ -176,7 +177,7 @@
       <span class="palette-glyph" aria-hidden="true">&#10022;</span>
       <span>
         <strong>{unit.name}</strong>
-        <small>{unit.maxHp} HP · {unit.speed} m/s</small>
+        <small>{formatWhole(unit.maxHp)} HP · {formatDecimal(unit.speed, 2)} m/s</small>
       </span>
     </button>
   {/each}
@@ -190,7 +191,7 @@
       draggable={!busy}
       disabled={busy}
       data-testid={`deploy-gun-${gun.id}`}
-      title={`Set up for the nearest squad within ${catalog.gunCrewRadius} m, which crews it`}
+      title={`Set up for the nearest squad within ${formatDecimal(catalog.gunCrewRadius, 1)} m, which crews it`}
       onclick={() => toggle(what)}
       ondragstart={(e) => dragStart(e, what)}
       ondragend={onDragEnd}

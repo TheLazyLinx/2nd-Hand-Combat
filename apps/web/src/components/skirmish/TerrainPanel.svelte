@@ -4,6 +4,7 @@
    * (or typed in by column and row) with its surface, elevation, movement cost and passability
    * from Worker analysis, and the surface colour key. Presentation only.
    */
+  import { formatFixed } from '../../lib/format';
   import type { Catalog, Scenario, TerrainCellInfo } from '../../lib/types';
 
   interface Props {
@@ -42,7 +43,10 @@
     </label>
     {#if inspected}<span data-testid="terrain-readout">
         {catalog.surfaces.find((surface) => surface.id === inspected.surface)?.name}: elevation
-        {inspected.elevation.toFixed(1)} m | movement x{inspected.movementMultiplier.toFixed(2)} |
+        {formatFixed(inspected.elevation, 1)} m | movement x{formatFixed(
+          inspected.movementMultiplier,
+          2,
+        )} |
         {inspected.traversable ? 'traversable' : 'blocked'}
       </span>{:else}<span>Hover the map or choose a cell.</span>{/if}
   </div>
