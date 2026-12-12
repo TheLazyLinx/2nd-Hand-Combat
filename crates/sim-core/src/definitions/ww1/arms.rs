@@ -1,6 +1,48 @@
 //! 1914 weapon, bayonet, and blade specs. Ballistic, timing, and contest values are provisional.
 
 use super::*;
+use crate::ballistics::{Ballistics, Sights};
+
+// ------------------------------------------------------------------ exterior ballistics
+// ADR 0030. Drag is a property of the bullet; muzzle velocity of the barrel firing it.
+
+/// 8 mm Balle D (1898, 12.8 g solid boat-tail): fitted to the period table's maximum
+/// trajectory heights for sights set at 200, 400, 600 and 800 m (0.12, 0.54, 1.43, 3.01 m, all
+/// within 3.1%); it then gives the same table's remaining velocities (607, 521, 448, 388 m/s)
+/// within 1%. Provisional until checked against French service range tables.
+pub(crate) const BALLE_D_DRAG_PER_M: f64 = 0.000_74;
+/// 7.92 mm S-Patrone (1903, 9.9 g spitzer): Balle D's drag scaled by their G1 ballistic
+/// coefficients (about 0.575 against 0.33). Provisional until checked against the
+/// Schießvorschrift (1909) tables.
+pub(crate) const S_PATRONE_DRAG_PER_M: f64 = BALLE_D_DRAG_PER_M * 0.575 / 0.33;
+/// Round-nosed pistol and revolver bullets (G1 coefficient around 0.15). Unsourced estimate.
+pub(crate) const PISTOL_DRAG_PER_M: f64 = 0.002_8;
+
+/// Gewehr 98 rear sight for the S-Patrone: 400 to 2,000 m in 100 m steps, no lower setting.
+const GEWEHR_98_SIGHTS: Sights = Sights::Graduated {
+    battle_m: None,
+    min_m: 400.0,
+    max_m: 2000.0,
+    step_m: 100.0,
+};
+/// Lebel and Berthier: a fixed 250 m battle sight, then 400 m upward. The leaf's steps and
+/// upper limit in 1914 are provisional (100 m steps to 2,000 m).
+const LEBEL_SIGHTS: Sights = Sights::Graduated {
+    battle_m: Some(250.0),
+    min_m: 400.0,
+    max_m: 2000.0,
+    step_m: 100.0,
+};
+/// Handgun sights, fixed for a short range (provisional: 25 m).
+const PISTOL_SIGHTS: Sights = Sights::Fixed { zero_m: 25.0 };
+
+const fn pistol(muzzle_velocity: f64) -> Option<Ballistics> {
+    Some(Ballistics {
+        muzzle_velocity,
+        drag_per_metre: PISTOL_DRAG_PER_M,
+        sights: PISTOL_SIGHTS,
+    })
+}
 
 // ------------------------------------------------------------------ weapons
 // Provisional ballistic and timing values (ADR 0016 §5, ADR 0017 §5).
@@ -26,6 +68,12 @@ pub(crate) const LEBEL: WeaponSpec = WeaponSpec {
     // floor: a tighter G98 floor gave it 84–98% of rifle duels at 200 m and beyond (Phase 42).
     line_up_factor: 0.85,
     sight_floor_moa: 10.0,
+    // Balle D at 700 m/s (the period table's muzzle figure).
+    ballistics: Some(Ballistics {
+        muzzle_velocity: 700.0,
+        drag_per_metre: BALLE_D_DRAG_PER_M,
+        sights: LEBEL_SIGHTS,
+    }),
 };
 pub(crate) const GEWEHR_98: WeaponSpec = WeaponSpec {
     id: "gewehr-98",
@@ -41,6 +89,12 @@ pub(crate) const GEWEHR_98: WeaponSpec = WeaponSpec {
             seconds: 4.5,
             single_round_seconds: Some(2.0),
         },
+    }),
+    // S-Patrone at 878 m/s from the 740 mm barrel.
+    ballistics: Some(Ballistics {
+        muzzle_velocity: 878.0,
+        drag_per_metre: S_PATRONE_DRAG_PER_M,
+        sights: GEWEHR_98_SIGHTS,
     }),
     ..LEBEL
 };
@@ -65,6 +119,8 @@ pub(crate) const M1892: WeaponSpec = WeaponSpec {
     // Handguns point quickly but their short sight radius limits precision (provisional).
     line_up_factor: 0.7,
     sight_floor_moa: 30.0,
+    // 8 mm Mle 1892 revolver round, about 220 m/s (provisional).
+    ballistics: pistol(220.0),
 };
 pub(crate) const C96: WeaponSpec = WeaponSpec {
     id: "c96",
@@ -82,6 +138,8 @@ pub(crate) const C96: WeaponSpec = WeaponSpec {
             single_round_seconds: None,
         },
     }),
+    // 7.63 mm Mauser, about 425 m/s (provisional).
+    ballistics: pistol(425.0),
     ..M1892
 };
 // Deliberate anachronism in 1914 (service from 1916), approved 29 November 2026 (ADR 0017).
@@ -89,6 +147,8 @@ pub(crate) const C96_RED9: WeaponSpec = WeaponSpec {
     id: "c96-red9",
     damage: 45.0,
     ammo_item: ITEM_9MM_PARABELLUM,
+    // 9 mm Parabellum, about 350 m/s (provisional).
+    ballistics: pistol(350.0),
     ..C96
 };
 // Pistole 08 (Luger), the standard 1914 German officer and MG-crew sidearm (ADR 0028). Its
@@ -108,6 +168,8 @@ pub(crate) const P08: WeaponSpec = WeaponSpec {
             single_round_seconds: None,
         },
     }),
+    // 9 mm Parabellum from the 100 mm barrel, about 350 m/s (provisional).
+    ballistics: pistol(350.0),
     ..M1892
 };
 // Mousqueton Berthier Mle 1892 (ADR 0028): 3-round Mannlicher en-bloc clip, which loads only into
@@ -128,6 +190,12 @@ pub(crate) const BERTHIER_1892: WeaponSpec = WeaponSpec {
         },
     }),
     line_up_factor: 0.8,
+    // Balle D from the short carbine barrel, about 630 m/s (provisional).
+    ballistics: Some(Ballistics {
+        muzzle_velocity: 630.0,
+        drag_per_metre: BALLE_D_DRAG_PER_M,
+        sights: LEBEL_SIGHTS,
+    }),
     ..LEBEL
 };
 

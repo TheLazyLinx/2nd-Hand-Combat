@@ -144,6 +144,7 @@ fn single_shot(
             max_range: 40.0,
             sigma_rad: 0.0,
             suppression_pad: pads.shot,
+            ballistics: None,
         },
         &mut rng,
         &mut near,

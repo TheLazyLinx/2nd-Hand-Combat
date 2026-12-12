@@ -298,6 +298,7 @@ fn fire_round(mount: &mut MountRuntime, ctx: &mut FireContext<'_>, b: &Burst) {
             max_range: mount.spec.max_range,
             sigma_rad: b.sigma_rad,
             suppression_pad: ctx.pads.shot,
+            ballistics: Some(mount.spec.ballistics),
         },
         mount.spec.muzzle_height,
         ctx.rng,

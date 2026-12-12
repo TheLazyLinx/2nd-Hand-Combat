@@ -50,6 +50,7 @@ pub(crate) const TEST_RIFLE_SPEC: WeaponSpec = WeaponSpec {
     magazine: None,
     line_up_factor: 1.0,
     sight_floor_moa: 0.0,
+    ballistics: None,
 };
 
 pub(crate) const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
@@ -66,6 +67,7 @@ pub(crate) const TEST_CARBINE_SPEC: WeaponSpec = WeaponSpec {
     magazine: None,
     line_up_factor: 1.0,
     sight_floor_moa: 0.0,
+    ballistics: None,
 };
 
 /// Test rifle: compressed-scale rifle ballistics plus a butt stroke and a compatible test bayonet.

@@ -447,6 +447,7 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
             max_range: req.weapon.max_range,
             sigma_rad,
             suppression_pad: ctx.pads.shot,
+            ballistics: req.weapon.ballistics,
         },
         ctx.rng,
         ctx.near_misses,

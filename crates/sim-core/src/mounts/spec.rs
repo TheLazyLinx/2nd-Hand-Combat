@@ -4,7 +4,8 @@
 //! `MountSpec` tables; scenarios only reference mounts by static string ID.
 
 use crate::{
-    definitions::ww1::{ITEM_792_MAUSER, ITEM_8MM_LEBEL},
+    ballistics::{Ballistics, Sights},
+    definitions::ww1::{BALLE_D_DRAG_PER_M, ITEM_792_MAUSER, ITEM_8MM_LEBEL, S_PATRONE_DRAG_PER_M},
     inventory::{item_spec, ItemId},
     types::EmplacedWeaponDefinition,
 };
@@ -46,6 +47,8 @@ pub(crate) struct MountSpec {
     pub pivot_seconds: f64,
     pub drag_speed_solo: f64,
     pub drag_speed_crew: f64,
+    /// Exterior ballistics; the sights are laid for the ranged aim point (ADR 0030).
+    pub ballistics: Ballistics,
 }
 
 /// The gunner's eye sits this far above the bore when laying the gun through its sights
@@ -101,6 +104,13 @@ pub(crate) const MG_08: MountSpec = MountSpec {
     pivot_seconds: 4.0,
     drag_speed_solo: 0.35,
     drag_speed_crew: 0.65,
+    // S-Patrone; muzzle velocity as from the Gewehr 98's 740 mm barrel (provisional for the
+    // MG 08's 721 mm barrel).
+    ballistics: Ballistics {
+        muzzle_velocity: 878.0,
+        drag_per_metre: S_PATRONE_DRAG_PER_M,
+        sights: Sights::Ranged,
+    },
 };
 
 pub(crate) const ST_ETIENNE_1907: MountSpec = MountSpec {
@@ -138,6 +148,12 @@ pub(crate) const ST_ETIENNE_1907: MountSpec = MountSpec {
     pivot_seconds: 3.5,
     drag_speed_solo: 0.40,
     drag_speed_crew: 0.72,
+    // Balle D at the rifle's 700 m/s (provisional for the gun's barrel).
+    ballistics: Ballistics {
+        muzzle_velocity: 700.0,
+        drag_per_metre: BALLE_D_DRAG_PER_M,
+        sights: Sights::Ranged,
+    },
 };
 
 pub(crate) const MOUNT_SPECS: [&MountSpec; 2] = [&MG_08, &ST_ETIENNE_1907];

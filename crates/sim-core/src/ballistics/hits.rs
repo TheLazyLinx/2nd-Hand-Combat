@@ -1,5 +1,10 @@
 //! Ray intersection tests for one traced shot: map clipping, ground, obstacles, soldier
 //! cylinders, and vegetation stop chances, each returning the first hit distance along the ray.
+//!
+//! An arced round (ADR 0030) is evaluated with `RaySegment::z` at the grid break points and
+//! taken as straight between neighbouring ones (a chord at most one cell long, where the arc
+//! departs from it by well under a millimetre); a soldier cylinder is crossed along the chord
+//! through it. A straight ray keeps the exact linear solutions.
 
 use super::*;
 
@@ -38,7 +43,7 @@ pub(super) fn linear_obstacle_hit(
         .cache
         .ground_height(terrain.map, map::point(ray.a, ray.b, u0))
         + oh
-        - (ray.z0 + ray.dz_total * u0);
+        - ray.z(u0);
     if f0 >= -EPS {
         return Some(u0);
     }
@@ -46,7 +51,7 @@ pub(super) fn linear_obstacle_hit(
         .cache
         .ground_height(terrain.map, map::point(ray.a, ray.b, u1))
         + oh
-        - (ray.z0 + ray.dz_total * u1);
+        - ray.z(u1);
     if f1 >= -EPS {
         let denom = f1 - f0;
         if denom.abs() > EPS {
@@ -63,6 +68,9 @@ pub(super) fn first_ground_hit(terrain: Terrain<'_>, ray: RaySegment, cuts: &[f6
         if ray.z0 < g - EPS {
             return Some(0.0);
         }
+        if !ray.arc.is_straight() {
+            return arc_crosses_level(ray, g);
+        }
         if ray.dz_total < -EPS {
             let t = (g - ray.z0) / ray.dz_total;
             if (0.0..=1.0).contains(&t) {
@@ -72,14 +80,13 @@ pub(super) fn first_ground_hit(terrain: Terrain<'_>, ray: RaySegment, cuts: &[f6
         return None;
     }
     let mut prev_t = cuts[0];
-    let mut prev_d = ray.z0 + ray.dz_total * prev_t
-        - map::ground_height(terrain.map, map::point(ray.a, ray.b, prev_t));
+    let mut prev_d =
+        ray.z(prev_t) - map::ground_height(terrain.map, map::point(ray.a, ray.b, prev_t));
     if prev_d < -EPS {
         return Some(prev_t);
     }
     for &t in &cuts[1..] {
-        let d = ray.z0 + ray.dz_total * t
-            - map::ground_height(terrain.map, map::point(ray.a, ray.b, t));
+        let d = ray.z(t) - map::ground_height(terrain.map, map::point(ray.a, ray.b, t));
         if d < -EPS {
             let denom = prev_d - d;
             if denom.abs() > EPS {
@@ -91,6 +98,26 @@ pub(super) fn first_ground_hit(terrain: Terrain<'_>, ray: RaySegment, cuts: &[f6
         prev_d = d;
     }
     None
+}
+
+/// Where an arced round that starts at or above the flat ground level `g` first reaches it.
+/// The arc is concave (it only ever curves down), so it crosses `g` at most once inside the
+/// segment, and only when it ends below `g`: found by bisection to a hundredth of a millimetre
+/// on a segment up to a kilometre long.
+fn arc_crosses_level(ray: RaySegment, g: f64) -> Option<f64> {
+    if ray.z(1.0) >= g - EPS {
+        return None;
+    }
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..27 {
+        let mid = 0.5 * (lo + hi);
+        if ray.z(mid) < g - EPS {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    Some(hi)
 }
 
 pub(super) fn first_obstacle_hit(
@@ -196,15 +223,28 @@ pub(super) fn ray_cylinder_hit(
         (t0, t1.min(max_t))
     };
 
-    if ray.dz_total.abs() < EPS {
-        if ray.z0 >= z_min - EPS && ray.z0 <= z_max + EPS {
+    // An arced round crosses the cylinder along its chord from entry to exit.
+    let (z0, dz) = if ray.arc.is_straight() {
+        (ray.z0, ray.dz_total)
+    } else {
+        let (z_lo, z_hi) = (ray.z(t_xy_lo), ray.z(t_xy_hi));
+        let span = t_xy_hi - t_xy_lo;
+        let dz = if span > EPS * EPS {
+            (z_hi - z_lo) / span
+        } else {
+            0.0
+        };
+        (z_lo - dz * t_xy_lo, dz)
+    };
+    if dz.abs() < EPS {
+        if z0 >= z_min - EPS && z0 <= z_max + EPS {
             Some(t_xy_lo)
         } else {
             None
         }
     } else {
-        let tz0 = (z_min - ray.z0) / ray.dz_total;
-        let tz1 = (z_max - ray.z0) / ray.dz_total;
+        let tz0 = (z_min - z0) / dz;
+        let tz1 = (z_max - z0) / dz;
         let t_lo = t_xy_lo.max(tz0.min(tz1));
         let t_hi = t_xy_hi.min(tz0.max(tz1));
         (t_lo <= t_hi + EPS).then_some(t_lo.clamp(0.0, max_t))
@@ -238,12 +278,12 @@ pub(super) fn first_vegetation_stop(
             .cache
             .ground_height(terrain.map, map::point(ray.a, ray.b, t0))
             + cell.veg_height
-            - (ray.z0 + ray.dz_total * t0);
+            - ray.z(t0);
         let d1 = terrain
             .cache
             .ground_height(terrain.map, map::point(ray.a, ray.b, t1))
             + cell.veg_height
-            - (ray.z0 + ray.dz_total * t1);
+            - ray.z(t1);
         let (v0, v1) = if d0 >= 0.0 && d1 >= 0.0 {
             (t0, t1)
         } else if d0 < 0.0 && d1 < 0.0 {
