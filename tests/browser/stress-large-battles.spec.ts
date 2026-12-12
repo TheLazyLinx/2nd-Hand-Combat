@@ -84,7 +84,9 @@ test(
     });
     await page.getByRole('button', { name: 'Test battle' }).click();
     await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
-    await expect(page.locator('.field-meta')).toContainText(/128\s*\D\s*128/);
+    const battlefield = page.getByTestId('battlefield');
+    await expect(battlefield).toHaveAttribute('data-map-width', '128');
+    await expect(battlefield).toHaveAttribute('data-map-height', '128');
     await info.attach('battle-fit', { body: await page.screenshot(), contentType: 'image/png' });
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await info.attach('battle-zoom', { body: await page.screenshot(), contentType: 'image/png' });

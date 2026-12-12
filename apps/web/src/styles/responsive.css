@@ -1,8 +1,5 @@
 /* Narrow-screen overrides for the files above; must load after them. */
 @media (max-width: 900px) {
-  .battle-layout {
-    grid-template-columns: 1fr;
-  }
   .sidebar {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -38,12 +35,6 @@
   .landing-top span:last-child,
   .landing-foot {
     display: none;
-  }
-  .battle-layout {
-    padding: 20px 14px;
-  }
-  .field-heading h1 {
-    font-size: 30px;
   }
   .sidebar {
     display: block;
