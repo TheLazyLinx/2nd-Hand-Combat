@@ -38,6 +38,8 @@ pub struct Battle {
     /// Per unit: moved this tick; morale reads it on the next tick.
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
+    /// Shot hits per side (`results::tally_shots`), counted as each tick's impacts land.
+    shot_tally: Vec<crate::results::ShotTally>,
     sharing: SharingState,
     morale: MoraleSystem,
     formations: FormationSystem,
@@ -92,6 +94,7 @@ impl Battle {
         let objectives = ObjectiveSystem::new(&scenario);
         let orders = OrderSystem::new(&scenario, &units);
         let unit_count = units.len();
+        let faction_count = scenario.factions.len();
         Ok(Self {
             rng: scenario.seed as u64 + 1,
             scenario,
@@ -103,6 +106,7 @@ impl Battle {
             sight_marks: perception::SightMarks::default(),
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
+            shot_tally: vec![Default::default(); faction_count],
             sharing,
             morale,
             formations,
@@ -216,7 +220,8 @@ impl Battle {
         if let Some(result) = &self.result {
             return result.clone();
         }
-        let result = crate::results::stopped(&self.scenario, &self.units, self.tick);
+        let result =
+            crate::results::stopped(&self.scenario, &self.units, &self.shot_tally, self.tick);
         self.result = Some(result.clone());
         result
     }

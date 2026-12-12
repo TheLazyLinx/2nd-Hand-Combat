@@ -179,6 +179,14 @@ impl Battle {
             timer,
         );
         self.record_compliance();
+        // Before the cap trims the log, so a busy tick still counts every hit.
+        crate::results::tally_shots(
+            &mut self.shot_tally,
+            &self.scenario,
+            &self.units,
+            &self.recent_impacts,
+            tick,
+        );
         if self.recent_impacts.len() > MAX_RECENT_IMPACTS {
             let excess = self.recent_impacts.len() - MAX_RECENT_IMPACTS;
             self.recent_impacts.drain(..excess);
@@ -190,8 +198,13 @@ impl Battle {
         let terrain = self.terrain.view(&self.scenario.map);
         self.objectives
             .step(&self.units, terrain, &self.post_observations);
-        self.result =
-            crate::results::evaluate(&self.scenario, &self.units, &self.objectives, self.tick);
+        self.result = crate::results::evaluate(
+            &self.scenario,
+            &self.units,
+            &self.objectives,
+            &self.shot_tally,
+            self.tick,
+        );
     }
 }
 

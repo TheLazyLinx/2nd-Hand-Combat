@@ -1,0 +1,133 @@
+//! Shot telemetry in `FactionResult` (UI_IMPROVEMENTS U3): each hit counted once from the impact
+//! log, before it is trimmed; only shots counted; friendly fire apart; totals matching a battle.
+
+use super::*;
+use crate::{
+    battle::{Battle, MAX_RECENT_IMPACTS},
+    test_builders,
+};
+
+fn pt(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+/// Soldier 1 of France (faction 0) and soldier 2 of Germany (faction 1).
+fn two_sides() -> (Scenario, Vec<Unit>) {
+    let placements = vec![
+        test_builders::soldier(1, 0, "test-instant-infantry", pt(10.5, 10.5)),
+        test_builders::soldier(2, 1, "test-instant-infantry", pt(30.5, 10.5)),
+    ];
+    let units = placements.iter().cloned().map(Unit::new).collect();
+    let scenario = test_builders::scenario(ArenaMap::flat(40, 20), placements);
+    (scenario, units)
+}
+
+fn event(
+    tick: u32,
+    shooter_id: u32,
+    source: ImpactSource,
+    hit: Option<u32>,
+    ff: bool,
+) -> ImpactEvent {
+    ImpactEvent {
+        tick,
+        shooter_id,
+        source,
+        origin: None,
+        impact: pt(20.0, 10.5),
+        kind: if hit.is_some() {
+            ImpactKind::Soldier
+        } else {
+            ImpactKind::Ground
+        },
+        hit_unit_id: hit,
+        friendly_fire: ff,
+    }
+}
+
+#[test]
+fn a_hit_is_counted_once_although_it_stays_in_the_log_for_six_ticks() {
+    let (scenario, units) = two_sides();
+    let mut tally = vec![ShotTally::default(); 2];
+    let log = vec![event(5, 1, ImpactSource::Shot, Some(2), false)];
+    for tick in 5..11 {
+        tally_shots(&mut tally, &scenario, &units, &log, tick);
+    }
+    assert_eq!(tally[0].hits_landed, 1);
+    assert_eq!(tally[1], ShotTally::default());
+}
+
+#[test]
+fn a_tick_with_more_events_than_the_log_keeps_still_counts_every_hit() {
+    let (scenario, units) = two_sides();
+    let mut tally = vec![ShotTally::default(); 2];
+    let mut log = vec![event(4, 1, ImpactSource::Shot, Some(2), false)];
+    let busy = MAX_RECENT_IMPACTS + 44;
+    log.extend((0..busy).map(|_| event(5, 2, ImpactSource::Shot, Some(1), false)));
+    tally_shots(&mut tally, &scenario, &units, &log, 5);
+    assert_eq!(tally[1].hits_landed, busy as u32);
+    assert_eq!(
+        tally[0].hits_landed, 0,
+        "last tick's hit is not counted again"
+    );
+}
+
+#[test]
+fn bayonet_strikes_blasts_and_near_misses_are_not_shot_hits() {
+    let (scenario, units) = two_sides();
+    let mut tally = vec![ShotTally::default(); 2];
+    let log = vec![
+        event(7, 1, ImpactSource::Melee, Some(2), false),
+        event(7, 1, ImpactSource::Blast, Some(2), false),
+        event(7, 1, ImpactSource::Shot, None, false),
+        event(7, 1, ImpactSource::Shot, None, true),
+    ];
+    tally_shots(&mut tally, &scenario, &units, &log, 7);
+    assert_eq!(tally, vec![ShotTally::default(); 2]);
+}
+
+#[test]
+fn a_friendly_fire_hit_counts_only_as_friendly_fire() {
+    let (scenario, units) = two_sides();
+    let mut tally = vec![ShotTally::default(); 2];
+    let log = vec![event(3, 2, ImpactSource::Shot, Some(1), true)];
+    tally_shots(&mut tally, &scenario, &units, &log, 3);
+    assert_eq!(
+        tally[1],
+        ShotTally {
+            hits_landed: 0,
+            friendly_fire_hits: 1
+        }
+    );
+}
+
+#[test]
+fn battle_results_report_the_rounds_fired_and_the_hits_seen_in_the_impact_stream() {
+    let (scenario, _) = two_sides();
+    let mut battle = Battle::new(scenario).expect("valid battle");
+    let mut hits = [0u32; 2];
+    while battle.result().is_none() && battle.tick() < 2_000 {
+        let before = battle.tick();
+        battle.step();
+        for e in battle.impacts_since(before) {
+            if e.source == ImpactSource::Shot && e.hit_unit_id.is_some() && !e.friendly_fire {
+                hits[if e.shooter_id == 1 { 0 } else { 1 }] += 1;
+            }
+        }
+    }
+    let shots: Vec<u32> = [1, 2]
+        .iter()
+        .map(|id| {
+            let s = battle.snapshot();
+            s.units.iter().find(|u| u.id == *id).unwrap().shots_fired
+        })
+        .collect();
+    let result = battle.stop();
+    assert!(hits.iter().sum::<u32>() > 0, "the duel landed hits");
+    for (side, entry) in result.factions.iter().enumerate() {
+        assert_eq!(entry.shots_fired, shots[side], "side {side} rounds");
+        assert_eq!(entry.hits_landed, hits[side], "side {side} hits");
+        assert_eq!(entry.friendly_fire_hits, 0);
+        assert!(entry.hits_landed <= entry.shots_fired);
+    }
+}

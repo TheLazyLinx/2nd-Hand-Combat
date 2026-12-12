@@ -26,6 +26,15 @@ pub struct FactionResult {
     // Lightly wounded soldiers still on their feet (subset of `survivors`, ADR 0023 §4).
     #[serde(default)]
     pub walking_wounded: u32,
+    // Rounds the side fired: rifle, pistol and heavy-MG rounds, all soldiers counted, fog or not.
+    #[serde(default)]
+    pub shots_fired: u32,
+    // Those rounds that struck an enemy soldier (shots only: no melee strikes or blasts).
+    #[serde(default)]
+    pub hits_landed: u32,
+    // Those rounds that struck a soldier of the shooter's own or an allied side.
+    #[serde(default)]
+    pub friendly_fire_hits: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
