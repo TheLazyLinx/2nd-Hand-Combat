@@ -536,10 +536,11 @@ fn vanilla_standing_plan_moves_squad_with_its_mg_and_plan_b_fires_on_jam() {
     let mut battle = Battle::new(sc).unwrap();
     assert!(battle.officer_snapshot().is_none());
 
-    // The group MoveAdvance packs the gun; the rifleman ahead waits while it packs.
+    // The group MoveAdvance packs the gun; the rifleman ahead waits while it packs. Untrained
+    // riflemen take 1.8x the MG 08's 25 s pack and 30 s setup (ADR 0029).
     let mut packed_seen = false;
     let mut set_up_again = false;
-    for _ in 0..1600 {
+    for _ in 0..3000 {
         battle.step();
         let m = &battle.mounts_for_test()[0];
         let kind = m.state.kind();
@@ -636,8 +637,9 @@ fn cancel_while_packed_sets_the_mg_up_where_it_stands() {
             plan: None,
         })
         .unwrap();
+    // An untrained rifleman takes 1.8x the MG 08's 30 s setup (ADR 0029).
     let mut emplaced = false;
-    for _ in 0..600 {
+    for _ in 0..1200 {
         battle.step();
         if battle.mounts_for_test()[0].state.kind() == MountStateKind::Emplaced {
             emplaced = true;

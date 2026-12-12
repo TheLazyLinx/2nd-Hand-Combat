@@ -22,7 +22,10 @@ pub(crate) struct MountSpec {
     pub range: f64,
     pub max_range: f64,
     pub burst_rounds: u32,
+    /// Shortest time from one burst's start to the next's (× untrained and morale multipliers).
     pub cycle_seconds: f64,
+    /// Cyclic rate in rounds per minute: the cadence of rounds within a burst (ADR 0029).
+    pub cyclic_rpm: u32,
     pub dispersion_moa: f64,
     pub muzzle_height: f64,
     pub traverse_half_arc_deg: f64,
@@ -75,6 +78,8 @@ pub(crate) const MG_08: MountSpec = MountSpec {
     max_range: 1200.0,
     burst_rounds: 6,
     cycle_seconds: 0.70,
+    // Provisional (ADR 0029): within the sourced 450–600 rpm.
+    cyclic_rpm: 480,
     dispersion_moa: 3.5,
     muzzle_height: 0.45,
     traverse_half_arc_deg: 25.0,
@@ -89,8 +94,10 @@ pub(crate) const MG_08: MountSpec = MountSpec {
     jam_chance_hot: 0.012,
     hot_heat_threshold: 70.0,
     clear_jam_seconds: 3.5,
-    setup_seconds: 6.0,
-    pack_seconds: 5.0,
+    // Provisional (ADR 0029): lifting and bedding a 62 kg sled is a deliberate commitment; the
+    // sector pivot stays quick.
+    setup_seconds: 30.0,
+    pack_seconds: 25.0,
     pivot_seconds: 4.0,
     drag_speed_solo: 0.35,
     drag_speed_crew: 0.65,
@@ -108,6 +115,9 @@ pub(crate) const ST_ETIENNE_1907: MountSpec = MountSpec {
     max_range: 1100.0,
     burst_rounds: 5,
     cycle_seconds: 0.80,
+    // Provisional (ADR 0029): a service setting of the hydraulic regulator (about 8 to 600–650
+    // rpm), not a fixed property of the gun.
+    cyclic_rpm: 400,
     dispersion_moa: 4.5,
     muzzle_height: 0.70,
     traverse_half_arc_deg: 30.0,
@@ -122,8 +132,9 @@ pub(crate) const ST_ETIENNE_1907: MountSpec = MountSpec {
     jam_chance_hot: 0.080,
     hot_heat_threshold: 70.0,
     clear_jam_seconds: 6.0,
-    setup_seconds: 5.0,
-    pack_seconds: 4.0,
+    // Provisional (ADR 0029): the 51 kg tripod, as for the MG 08 sled.
+    setup_seconds: 25.0,
+    pack_seconds: 20.0,
     pivot_seconds: 3.5,
     drag_speed_solo: 0.40,
     drag_speed_crew: 0.72,

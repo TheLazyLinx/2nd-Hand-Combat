@@ -213,19 +213,12 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         1,
         50,
         "Section de mitrailleuses",
-        "fr-mg-crew-1914",
+        &super::ww1::FR_MG_TEAM,
         st_etienne_at,
         -1.5,
     );
-    // Loader and number two lie at their crew spots (0.9 m behind the gun, 0.8 m to either
-    // side), so nobody stands up to change places in view of the MG 08s.
-    let mut st_units = st_units;
-    for (u, side) in st_units.iter_mut().skip(1).zip([1.0, -1.0]) {
-        u.position = Point {
-            x: st_etienne_at.x - 0.9,
-            y: st_etienne_at.y + 0.8 * side,
-        };
-    }
+    // The chargeur and aide-chargeur lie at their crew spots (0.9 m behind the gun, 0.8 m to
+    // either side), so nobody stands up to change places in view of the MG 08s.
     st_group.doctrine.fire_posture = Some(FirePosture::Prone);
     st_group.doctrine.fire_discipline = Some(FireDiscipline::HoldFire);
     let st_step = |payload, advance_when| OrderStep {
@@ -294,7 +287,7 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         (103, 240, "MG-Trupp Nord", north_mg),
         (104, 250, "MG-Trupp Süd", south_mg),
     ] {
-        let (g, u) = mg_team(1, gid, 100, first, name, "de-mg-crew-1914", at, 1.5);
+        let (g, u) = mg_team(1, gid, 100, first, name, &super::ww1::DE_MG_TEAM, at, 1.5);
         groups.push(g);
         units.extend(u);
     }

@@ -1,14 +1,16 @@
-//! Emplaced heavy machine gun cooling, malfunctions/jams, reload, traverse-arc targeting,
-//! lay and ranging (ADR 0026 §4, §4a, in `lay.rs`), and multi-round grazing beaten-zone burst
-//! execution (ADR 0022 §1, §4, §5).
+//! Emplaced heavy machine gun cooling, jam clearing, reload, traverse-arc targeting, and lay and
+//! ranging (ADR 0026 §4, §4a, in `lay.rs`) before a burst; the burst itself fires at the gun's
+//! cyclic rate over several ticks in `burst.rs` (ADR 0022 §1, §4, §5; ADR 0029).
 //!
-//! Invariant: every round in a burst traces through `ballistics::trace_shot_from_muzzle` with
-//! deterministic battle RNG, honoring `aim::safety` friendly-fire reticence and near-miss
-//! suppression collection.
+//! Invariants: a burst in progress ends as soon as its gun or gunner is not ready, and no new
+//! target is chosen while one is in progress; every round traces through
+//! `ballistics::trace_shot_from_muzzle` with the battle RNG, honoring `aim::safety`
+//! friendly-fire reticence and near-miss suppression collection.
 
 use super::{
+    burst,
     crew::{handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
-    spec::{UNTRAINED_CYCLE_MULT, UNTRAINED_DISPERSION_MULT, UNTRAINED_RELOAD_MULT},
+    spec::UNTRAINED_RELOAD_MULT,
     targeting::{
         holding_fire, publish_gun_state, select_beaten_zone_target, select_direct_target,
         BurstTarget, TargetDecision,
@@ -16,17 +18,12 @@ use super::{
     MountRuntime, MountState,
 };
 use crate::{
-    aim::{self, FireContext, BEATEN_ZONE_AIM_HEIGHT_M},
-    ballistics::{self, ShotParams},
-    definitions::{REVEAL_TICKS, STEP},
-    dispersion, map, morale,
+    aim::{self, FireContext},
+    definitions::STEP,
     perception::Sighting,
     types::*,
     unit::Unit,
 };
-
-/// Slack for float rounding when checking the gunner's eye against the sight line.
-const SIGHT_TOLERANCE_M: f64 = 0.01;
 
 pub(super) fn step_combat(
     mounts: &mut [MountRuntime],
@@ -40,20 +37,23 @@ pub(super) fn step_combat(
             mount.heat = (mount.heat - mount.spec.cool_per_second * STEP).max(0.0);
         }
 
-        let Some(g_idx) = mount.gunner else {
+        let ready_gunner = mount.gunner.filter(|&g| {
+            let u = &ctx.units[g];
+            u.is_combat_effective()
+                && !u.melee.contact
+                && u.nav.position.distance(mount.position) <= SEAT_RADIUS_M
+                && mount.state.kind() == MountStateKind::Emplaced
+        });
+        let Some(g_idx) = ready_gunner else {
+            burst::end(mount, ctx);
             continue;
         };
-        if !ctx.units[g_idx].is_combat_effective() || ctx.units[g_idx].melee.contact {
-            continue;
-        }
-        if ctx.units[g_idx].nav.position.distance(mount.position) > SEAT_RADIUS_M {
-            continue;
-        }
-        if mount.state.kind() != MountStateKind::Emplaced {
-            continue;
-        }
         publish_gun_state(mount, g_idx, ctx.units, &observations[g_idx], ctx.tick);
         mount.lay.settle(mount.position, mount.facing_rad, ctx.tick);
+        if mount.burst.is_some() {
+            burst::advance(mount, ctx, &observations[g_idx], g_idx);
+            continue;
+        }
 
         let trained = ctx.units[g_idx].has_proficiency(WeaponProficiency::HeavyMg);
 
@@ -120,7 +120,7 @@ pub(super) fn step_combat(
         // A gunner whose eye is below the sights (ducked, getting down, pinned flat) or still
         // rising onto them cannot lay the gun (ADR 0027).
         let gunner = &ctx.units[g_idx];
-        if gunner.body().eye_height() < mount.spec.sight_height() - SIGHT_TOLERANCE_M
+        if gunner.body().eye_height() < mount.spec.sight_height() - burst::SIGHT_TOLERANCE_M
             || ctx.tick < gunner.combat.duck.risen_tick
         {
             continue;
@@ -143,6 +143,7 @@ pub(super) fn step_combat(
             select_direct_target(mount, g_idx, ctx.view(), observed, half_arc, false)
         };
 
+        let mut danger_close = false;
         let target = match chosen {
             TargetDecision::Fire(t) => t,
             TargetDecision::PivotTo(bearing) => {
@@ -160,6 +161,7 @@ pub(super) fn step_combat(
                     continue;
                 }
                 compliance_out.push((g_idx, ComplianceEventKind::FiredDespiteFriendlies));
+                danger_close = true;
                 t
             }
             TargetDecision::None => continue,
@@ -175,151 +177,18 @@ pub(super) fn step_combat(
             continue;
         }
 
-        // Malfunction / jam roll once per burst.
-        let jam_prob = if mount.heat >= mount.spec.hot_heat_threshold {
-            mount.spec.jam_chance_hot
-        } else {
-            mount.spec.jam_chance_cool
-        };
-        if dispersion::next_uniform(ctx.rng) < jam_prob {
-            mount.jammed = true;
-            if trained {
-                let dur = (mount.spec.clear_jam_seconds / STEP).round().max(1.0) as u32;
-                mount.clearing_until_tick = Some(ctx.tick.saturating_add(dur));
-            }
-            continue;
-        }
-
-        // Execute multi-round grazing burst.
-        let burst_n = mount.spec.burst_rounds.min(mount.loaded_rounds);
-        let mut mods = morale::shooter_modifiers(&ctx.units[g_idx], 1.0, ctx.tick);
-        if !trained {
-            mods.equipment *= UNTRAINED_DISPERSION_MULT;
-        }
-        let sigma_rad = dispersion::total_sigma_rad(
-            mount.spec.dispersion_moa,
-            ctx.units[g_idx].def.marksmanship_moa,
-            mods,
+        // Fire at the cyclic rate, a round per due tick, re-checking before each (ADR 0029).
+        let observed = &observations[g_idx];
+        burst::begin(
+            mount,
+            ctx,
+            observed,
+            g_idx,
+            target,
+            key,
+            danger_close,
+            trained,
         );
-        let muzzle_h = mount.spec.muzzle_height;
-        let max_range = mount.spec.max_range;
-        let damage = mount.spec.damage;
-        let shooter_pos = ctx.units[g_idx].nav.position;
-        // Ranging error along the line of fire outside ranged-in ground (ADR 0026 §4a).
-        let centre = burst_centre(&target, ctx.units);
-        let (lof_x, lof_y) = (centre.x - mount.position.x, centre.y - mount.position.y);
-        let range = lof_x.hypot(lof_y).max(1e-6);
-        let offset = mount
-            .lay
-            .ranging_offset(key, lof_y.atan2(lof_x), range, half_arc, ctx.rng);
-        let (shift_x, shift_y) = (lof_x / range * offset, lof_y / range * offset);
-
-        for round_k in 0..burst_n {
-            let (aim_pos, aim_height) = match target {
-                BurstTarget::Unit {
-                    target_idx,
-                    aim_height,
-                } => {
-                    let base = ctx.units[target_idx].nav.position;
-                    // Subtle lateral grazing sweep across the burst lane (~0.4 m span).
-                    let sweep = if burst_n > 1 {
-                        let frac = round_k as f64 / (burst_n - 1) as f64 - 0.5;
-                        frac * 0.45
-                    } else {
-                        0.0
-                    };
-                    let dx = base.x - shooter_pos.x;
-                    let dy = base.y - shooter_pos.y;
-                    let len = dx.hypot(dy).max(1e-6);
-                    (
-                        Point {
-                            x: base.x - (dy / len) * sweep + shift_x,
-                            y: base.y + (dx / len) * sweep + shift_y,
-                        },
-                        aim_height,
-                    )
-                }
-                BurstTarget::BeatenZone { center, radius } => {
-                    let centre = Point {
-                        x: center.x + shift_x,
-                        y: center.y + shift_y,
-                    };
-                    (
-                        aim::sample_beaten_zone(ctx.terrain.map, centre, radius, ctx.rng),
-                        BEATEN_ZONE_AIM_HEIGHT_M,
-                    )
-                }
-            };
-            let trace = ballistics::trace_shot_from_muzzle(
-                ctx.units,
-                ctx.spatial,
-                ctx.terrain,
-                ShotParams {
-                    shooter_idx: g_idx,
-                    aim_pos,
-                    aim_height,
-                    max_range,
-                    sigma_rad,
-                    suppression_pad: ctx.pads.shot,
-                },
-                muzzle_h,
-                ctx.rng,
-                ctx.near_misses,
-            );
-            ctx.land_round(g_idx, &trace, damage);
-        }
-
-        // The gunner corrects onto the strike when he, or a friend with binoculars up within
-        // voice of him (ADR 0028), can see where the burst fell.
-        let strike = Point {
-            x: centre.x + shift_x,
-            y: centre.y + shift_y,
-        };
-        let strike_seen = offset == 0.0
-            || map::visible_t(
-                ctx.terrain,
-                shooter_pos,
-                strike,
-                ctx.units[g_idx].body().eye_height(),
-                BEATEN_ZONE_AIM_HEIGHT_M,
-            )
-            || crate::optics::observer_sees_strike(ctx.units, ctx.terrain, g_idx, strike);
-        mount
-            .lay
-            .after_burst(strike_seen, mount.facing_rad, ctx.tick);
-        mount.loaded_rounds -= burst_n;
-        mount.shots_fired += burst_n;
-        ctx.units[g_idx].combat.shots += burst_n;
-        mount.revealed_until_tick = ctx.tick.saturating_add(REVEAL_TICKS);
-        ctx.units[g_idx].combat.revealed_until = ctx.tick.saturating_add(REVEAL_TICKS);
-        if let BurstTarget::Unit { target_idx, .. } = target {
-            ctx.units[g_idx].combat.fire_target =
-                Some((ctx.units[target_idx].placement.id, ctx.tick));
-        }
-
-        mount.heat = (mount.heat + mount.spec.heat_per_burst).min(100.0);
-        if mount
-            .spec
-            .overheat_threshold
-            .is_some_and(|th| mount.heat >= th)
-        {
-            let pause = (mount.spec.overheat_pause_seconds / STEP).round().max(1.0) as u32;
-            mount.overheat_until_tick = ctx.tick.saturating_add(pause);
-        }
-
-        let cycle_mult = if trained { 1.0 } else { UNTRAINED_CYCLE_MULT }
-            * morale::cooldown_multiplier(&ctx.units[g_idx]);
-        let cycle_ticks = ((mount.spec.cycle_seconds * cycle_mult) / STEP)
-            .round()
-            .max(1.0) as u32;
-        mount.cooldown_until_tick = ctx.tick.saturating_add(cycle_ticks);
-
-        if mount.loaded_rounds == 0 {
-            top_up_reserve_from_crew(mount, ctx.units);
-            if mount.reserve_rounds > 0 {
-                start_reload(mount, ctx.units, g_idx, trained, ctx.tick);
-            }
-        }
     }
 }
 
@@ -340,14 +209,13 @@ fn burst_key(target: &BurstTarget, units: &[Unit]) -> aim::timing::AimKey {
     }
 }
 
-fn burst_centre(target: &BurstTarget, units: &[Unit]) -> Point {
-    match *target {
-        BurstTarget::Unit { target_idx, .. } => units[target_idx].nav.position,
-        BurstTarget::BeatenZone { center, .. } => center,
-    }
-}
-
-fn start_reload(mount: &mut MountRuntime, units: &[Unit], g_idx: usize, trained: bool, tick: u32) {
+pub(super) fn start_reload(
+    mount: &mut MountRuntime,
+    units: &[Unit],
+    g_idx: usize,
+    trained: bool,
+    tick: u32,
+) {
     let g_pos = units[g_idx].nav.position;
     let has_loader = mount.loader.is_some_and(|l| {
         units[l].is_combat_effective()
@@ -365,7 +233,7 @@ fn start_reload(mount: &mut MountRuntime, units: &[Unit], g_idx: usize, trained:
 
 /// Transfers matching MG ammunition from adjacent crewmen's personal inventories into the mount's
 /// reserve pool when the mount runs low.
-fn top_up_reserve_from_crew(mount: &mut MountRuntime, units: &mut [Unit]) {
+pub(super) fn top_up_reserve_from_crew(mount: &mut MountRuntime, units: &mut [Unit]) {
     if mount.reserve_rounds >= mount.spec.feed_capacity {
         return;
     }

@@ -34,7 +34,8 @@ fn assert_officer_mode_starts_for_both_sides(s: &Scenario) {
 fn la_ferte_mg_08s_fire_grazing_bursts_into_the_french_assault() {
     let s = preset("la-ferte-1914");
     assert_eq!((s.map.width, s.map.height), (384, 256));
-    assert_eq!((count(&s, 0), count(&s, 1)), (44, 19));
+    // Five-man MG teams (ADR 0029): the St-Étienne's and each MG 08's.
+    assert_eq!((count(&s, 0), count(&s, 1)), (46, 23));
     let guns: Vec<_> = s
         .emplaced_weapons
         .iter()
@@ -97,7 +98,8 @@ fn la_ferte_mg_08s_fire_grazing_bursts_into_the_french_assault() {
 #[test]
 fn chateau_bois_starts_in_fog_and_squads_carry_out_their_standing_plans() {
     let s = preset("chateau-bois-1914");
-    assert_eq!((count(&s, 0), count(&s, 1)), (31, 22));
+    // The park MG 08's team of five (ADR 0029).
+    assert_eq!((count(&s, 0), count(&s, 1)), (31, 24));
     assert_eq!(s.objective_zones.len(), 2);
     assert!(s.objective_zones.iter().all(|z| z.initial_owner == Some(1)));
     let planned: Vec<u32> = s

@@ -59,14 +59,23 @@ fn headquarters(officer: &str, runner: &str) -> Vec<SquadMember> {
     ]
 }
 
-/// A gunner on the gun and two crewmen lying 0.9 m behind it, 0.8 m to either side, as the
-/// built-in presets place their teams.
-fn mg_crew(crew: &str) -> Vec<SquadMember> {
-    vec![
-        member(crew, at(0.0, 0.0), true),
-        member(crew, at(-0.9, -0.8), false),
-        member(crew, at(-0.9, 0.8), false),
-    ]
+/// A five-man MG team (ADR 0029) placed as the built-in presets place theirs: the gunner on the
+/// gun, loader and number three lying 0.9 m behind it 0.8 m to either side, the leader and number
+/// four further back. `team` lists the roles leader first, as `ww1::FR_MG_TEAM`.
+fn mg_crew(team: &[&str; 5]) -> Vec<SquadMember> {
+    let spots = [
+        at(-1.8, -1.6),
+        at(0.0, 0.0),
+        at(-0.9, 0.8),
+        at(-0.9, -0.8),
+        at(-2.34, 0.0),
+    ];
+    spots
+        .into_iter()
+        .zip(team)
+        .enumerate()
+        .map(|(k, (offset, def))| member(def, offset, k == 0))
+        .collect()
 }
 
 fn hold_doctrine() -> DoctrineOverrides {
@@ -147,7 +156,7 @@ fn mg_team(
     name: &str,
     group_name: &str,
     description: &str,
-    crew: &str,
+    team: &[&str; 5],
     gun: &str,
     ammo_rounds: u32,
 ) -> SquadTemplate {
@@ -158,7 +167,7 @@ fn mg_team(
             ammo_rounds,
         }),
         doctrine: hold_doctrine(),
-        ..template(id, name, group_name, description, mg_crew(crew))
+        ..template(id, name, group_name, description, mg_crew(team))
     }
 }
 
@@ -182,8 +191,9 @@ pub fn squad_templates() -> Vec<SquadTemplate> {
             "fr-mg-team-1914",
             "French MG team (St-Étienne Mle 1907)",
             "Mitrailleuse",
-            "A St-Étienne on its tripod, emplaced, with a three-man crew trained on heavy MGs.",
-            "fr-mg-crew-1914",
+            "A St-Étienne on its tripod, emplaced, with its five-man team: chef de pièce, tireur, \
+             chargeur, aide-chargeur and a pourvoyeur.",
+            &super::ww1::FR_MG_TEAM,
             "st-etienne-1907",
             ST_ETIENNE_ROUNDS,
         ),
@@ -205,8 +215,9 @@ pub fn squad_templates() -> Vec<SquadTemplate> {
             "de-mg-team-1914",
             "German MG team (MG 08)",
             "MG-Trupp",
-            "An MG 08 on its sled, emplaced, with a three-man crew trained on heavy MGs.",
-            "de-mg-crew-1914",
+            "An MG 08 on its sled, emplaced, with its five-man team: Gewehrführer, gunner, helper \
+             and two ammunition bearers, all with the Pistole 08.",
+            &super::ww1::DE_MG_TEAM,
             "mg-08",
             MG_08_ROUNDS,
         ),

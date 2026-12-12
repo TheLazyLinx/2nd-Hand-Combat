@@ -134,8 +134,23 @@ fn mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry() 
 
     let mut battle = Battle::new(sc).expect("mg scenario starts");
     let mut saw_pinned = false;
+    // Rounds leave the gun one per tick at most, at its cyclic cadence (ADR 0029): track the
+    // longest burst, counting rounds no more than 3 ticks apart as one burst.
+    let (mut most_in_a_tick, mut run, mut longest_run, mut last_round_tick) = (0, 0, 0, 0);
     for _ in 0..400 {
+        let fired = battle.mounts_for_test()[0].shots_fired;
         battle.step();
+        let new_rounds = battle.mounts_for_test()[0].shots_fired - fired;
+        if new_rounds > 0 {
+            let t = battle.tick();
+            run = if run > 0 && t - last_round_tick <= 3 {
+                run + new_rounds
+            } else {
+                new_rounds
+            };
+            (last_round_tick, most_in_a_tick) = (t, most_in_a_tick.max(new_rounds));
+            longest_run = longest_run.max(run);
+        }
         if battle
             .units_for_test()
             .iter()
@@ -149,10 +164,20 @@ fn mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry() 
     }
     let snap = battle.snapshot();
     assert_eq!(snap.emplaced_weapons.len(), 1);
+    // A burst stops when its target falls rather than spending its rounds on a fallen man
+    // (ADR 0029), so the attackers break on fewer rounds than whole 6-round bursts would fire.
     assert!(
-        snap.emplaced_weapons[0].shots_fired >= 24,
+        snap.emplaced_weapons[0].shots_fired >= 12,
         "MG 08 should fire sustained multi-round bursts, got {}",
         snap.emplaced_weapons[0].shots_fired
+    );
+    assert_eq!(
+        most_in_a_tick, 1,
+        "a burst fires one round per tick at most"
+    );
+    assert!(
+        longest_run >= 3,
+        "MG 08 should fire bursts of 3+ rounds over separate ticks, longest {longest_run}"
     );
     assert!(
         saw_pinned,
@@ -164,7 +189,7 @@ fn mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry() 
         .filter(|u| u.faction == 1 && u.hp.unwrap() < 100.0)
         .count();
     assert!(
-        attackers_hit >= 2,
+        attackers_hit >= 4,
         "MG 08 bursts should wound or kill advancing troops, hit {attackers_hit}"
     );
 }
@@ -239,7 +264,8 @@ fn loader_replaces_fallen_gunner_after_takeover_delay_and_resumes_fire() {
     sc.factions[1].doctrine.engagement_distance = Some(10.0);
 
     let mut battle = Battle::new(sc).unwrap();
-    for _ in 0..40 {
+    // A 6-round burst spans 0.65 s at 480 rpm after its 0.5 s lay (ADR 0029).
+    for _ in 0..100 {
         battle.step();
         if battle.mounts_for_test()[0].shots_fired >= 6 {
             break;
@@ -560,7 +586,8 @@ fn orient_and_relocate_orders_pivot_pack_drag_and_setup_mount() {
         })
         .expect("relocate order queues");
     let mut saw_packed = false;
-    for _ in 0..600 {
+    // Packing takes 25 s and setting up 30 s for the MG 08 sled (ADR 0029).
+    for _ in 0..1600 {
         battle.step();
         if battle.mounts_for_test()[0].state.kind() == MountStateKind::Packed {
             saw_packed = true;
