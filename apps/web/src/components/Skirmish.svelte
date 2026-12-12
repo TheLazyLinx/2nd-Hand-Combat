@@ -314,25 +314,27 @@
           />
         {/if}
       </StageHead>
-      <SkirmishMapFrame
-        {scenario}
-        elapsed={battle.snapshot?.elapsed ?? null}
-        setup={phase === 'setup'}
-        running={phase === 'running'}
-        behindRealTime={battle.behindRealTime}
-        playbackSpeed={battle.playbackSpeed}
-        defaultTimeLimit={catalog?.defaultTimeLimit ?? 600}
-        hint={mapHint}
-        {terrainReadout}
-        onDragOver={phase === 'setup'
-          ? (cx, cy) => (deploy.pointer = battle.battlefield?.worldAt(cx, cy) ?? null)
-          : undefined}
-        onDrop={phase === 'setup' ? dropOnMap : undefined}
-        hoverCard={hovered}
-        onShortcuts={() => (shortcutsOpen = true)}
-        bind:host
-      />
-      {#if battle.error}<p class="error" role="alert">{battle.error}</p>{/if}
+      <div class="stage-map">
+        <SkirmishMapFrame
+          {scenario}
+          elapsed={battle.snapshot?.elapsed ?? null}
+          setup={phase === 'setup'}
+          running={phase === 'running'}
+          behindRealTime={battle.behindRealTime}
+          playbackSpeed={battle.playbackSpeed}
+          defaultTimeLimit={catalog?.defaultTimeLimit ?? 600}
+          hint={mapHint}
+          {terrainReadout}
+          onDragOver={phase === 'setup'
+            ? (cx, cy) => (deploy.pointer = battle.battlefield?.worldAt(cx, cy) ?? null)
+            : undefined}
+          onDrop={phase === 'setup' ? dropOnMap : undefined}
+          hoverCard={hovered}
+          onShortcuts={() => (shortcutsOpen = true)}
+          bind:host
+        />
+        {#if battle.error}<p class="error" role="alert">{battle.error}</p>{/if}
+      </div>
       <SkirmishActionBar
         {phase}
         busy={battle.busy}

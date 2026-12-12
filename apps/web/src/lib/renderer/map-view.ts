@@ -69,6 +69,8 @@ export class MapView {
   private suppressClick = false;
   private lastPointer = { x: 0, y: 0 };
   private pressedAt = { x: 0, y: 0 };
+  private continuous = false;
+  private renderFrame: number | null = null;
 
   constructor(
     readonly host: HTMLElement,
@@ -80,6 +82,7 @@ export class MapView {
       preference: 'webgl',
       background: '#a49b77',
       antialias: true,
+      autoStart: false,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
     });
@@ -100,9 +103,38 @@ export class MapView {
     this.app.canvas.addEventListener('pointercancel', this.pointerUp);
     this.app.canvas.addEventListener('wheel', this.wheel, { passive: false });
     this.app.canvas.addEventListener('contextmenu', this.contextMenu);
+    this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.host);
     this.resize();
+    if (this.continuous) this.app.start();
+    else this.requestRender();
+  }
+
+  /** Runs the PixiJS ticker continuously during live battles; renders on demand while idle. */
+  setContinuous(enabled: boolean) {
+    if (enabled === this.continuous) return;
+    this.continuous = enabled;
+    if (!this.ready) return;
+    if (enabled) {
+      if (this.renderFrame !== null) {
+        cancelAnimationFrame(this.renderFrame);
+        this.renderFrame = null;
+      }
+      this.app.start();
+    } else {
+      this.app.stop();
+      this.requestRender();
+    }
+  }
+
+  /** Schedules a single coalesced render frame while the continuous ticker is stopped. */
+  requestRender() {
+    if (!this.ready || this.continuous || this.renderFrame !== null) return;
+    this.renderFrame = requestAnimationFrame(() => {
+      this.renderFrame = null;
+      if (this.ready && !this.continuous) this.app.render();
+    });
   }
 
   get ready(): boolean {
@@ -207,6 +239,7 @@ export class MapView {
       this.terrainResolution = resolution;
       this.terrain.cacheAsTexture({ resolution, antialias: true });
     }
+    this.requestRender();
   }
 
   private zoomAt(factor: number, x: number, y: number) {
@@ -318,8 +351,14 @@ export class MapView {
 
   private contextMenu = (event: MouseEvent) => event.preventDefault();
 
+  private contextRestored = () => this.requestRender();
+
   destroy(onBeforeAppDestroy?: () => void) {
     this.destroyed = true;
+    if (this.renderFrame !== null) {
+      cancelAnimationFrame(this.renderFrame);
+      this.renderFrame = null;
+    }
     this.observer?.disconnect();
     if (this.app.renderer) {
       onBeforeAppDestroy?.();
@@ -330,6 +369,7 @@ export class MapView {
       this.app.canvas.removeEventListener('pointercancel', this.pointerUp);
       this.app.canvas.removeEventListener('wheel', this.wheel);
       this.app.canvas.removeEventListener('contextmenu', this.contextMenu);
+      this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
       this.app.destroy(true, { children: true });
     }
   }

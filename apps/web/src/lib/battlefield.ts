@@ -55,7 +55,7 @@ export class Battlefield {
       onClick: input.onClick,
       onHover: input.onHover,
       onPointerWorld: (point) => {
-        this.editorOverlay.updateBrush(point);
+        if (this.editorOverlay.updateBrush(point)) this.mapView.requestRender();
         input.onPointer?.(point);
       },
       onViewportChange: () => {
@@ -97,15 +97,19 @@ export class Battlefield {
   ) {
     this.mapView.syncTerrain(scenario, catalog, overlay);
     this.battleLayer.update(scenario, snapshot, selected, showHp, running, catalog, analysis);
+    this.mapView.setContinuous(running);
+    this.mapView.requestRender();
   }
 
   /** Shows the Officer Mode draft plan's route chains (main queue first, then branches). */
   setPlanPreview(chains: readonly (readonly RouteStop[])[]) {
     this.battleLayer.setPlanPreview(chains);
+    this.mapView.requestRender();
   }
 
   setEditor(options: EditorOptions) {
     this.editorOverlay.setEditor(options, this.mapView.currentScenario);
+    this.mapView.requestRender();
   }
 
   /** Installs (or, with `null`, removes) a screen's own left-drag gesture handlers. */
@@ -114,21 +118,21 @@ export class Battlefield {
   }
 
   setGhost(ghost: PlacementGhost | null) {
-    this.interaction.setGhost(ghost);
+    if (this.interaction.setGhost(ghost)) this.mapView.requestRender();
   }
 
   /** Draws the selected squad's engagement and charge rings (setup only), or clears them. */
   setDoctrineMarks(marks: DoctrineMarks | null) {
-    this.interaction.setDoctrine(marks);
+    if (this.interaction.setDoctrine(marks)) this.mapView.requestRender();
   }
 
   /** Rings the selected gun and shows its crew radius and crew squad (setup only). */
   setGunFocus(focus: GunFocus | null) {
-    this.interaction.setFocus(focus);
+    if (this.interaction.setFocus(focus)) this.mapView.requestRender();
   }
 
   setSelectionBox(box: SelectionBox | null) {
-    this.interaction.setBox(box);
+    if (this.interaction.setBox(box)) this.mapView.requestRender();
   }
 
   /** The map point under client (viewport) coordinates, e.g. an HTML drop, or `null`. */

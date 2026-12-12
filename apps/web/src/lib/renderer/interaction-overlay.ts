@@ -51,26 +51,34 @@ export class InteractionOverlay {
 
   constructor(private readonly mapView: MapView) {}
 
-  setGhost(ghost: PlacementGhost | null) {
+  setGhost(ghost: PlacementGhost | null): boolean {
+    if (ghost === this.ghost) return false;
     this.ghost = ghost;
     this.redraw();
+    return true;
   }
 
-  setBox(box: SelectionBox | null) {
+  setBox(box: SelectionBox | null): boolean {
+    if (box === this.box) return false;
     this.box = box;
     this.redraw();
+    return true;
   }
 
   /** The selected squad's doctrine rings, or `null`. */
-  setDoctrine(marks: DoctrineMarks | null) {
+  setDoctrine(marks: DoctrineMarks | null): boolean {
+    if (marks === this.doctrine) return false;
     this.doctrine = marks;
     this.redraw();
+    return true;
   }
 
   /** The selected gun's crew focus (drawn with a selection ring), or `null`. */
-  setFocus(focus: GunFocus | null) {
+  setFocus(focus: GunFocus | null): boolean {
+    if (focus === this.focus) return false;
     this.focus = focus;
     this.redraw();
+    return true;
   }
 
   redraw() {

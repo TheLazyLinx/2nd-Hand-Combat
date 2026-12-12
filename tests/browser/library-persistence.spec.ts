@@ -113,6 +113,7 @@ test('a saved full scenario loads through Skirmish and reset restores its detach
   await page.getByTestId('reset-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
   await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
   const starts = await page.evaluate(() =>
     window.observedWorkers.at(-1)!.sent.filter((message) => message.type === 'start'),
   );

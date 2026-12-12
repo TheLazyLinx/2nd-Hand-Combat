@@ -45,6 +45,16 @@ export class EditorOverlay {
 
   options?: EditorOptions;
   private readonly routes: RouteChainPainter;
+  private brushVisible = false;
+  private annotationsKey: {
+    steepEdges?: Point[];
+    issues?: EditorOptions['issues'];
+    scale: number;
+    sceneX: number;
+    sceneY: number;
+    width: number;
+    height: number;
+  } | null = null;
 
   constructor(private readonly mapView: MapView) {
     this.routes = new RouteChainPainter(mapView);
@@ -59,7 +69,6 @@ export class EditorOverlay {
     if (options.camera) {
       this.mapView.setCamera(options.camera);
     }
-    this.annotations.clear();
     this.editorFeedback.clear();
     const map = scenario?.map;
     if (map && options.resizePreview) {
@@ -127,33 +136,63 @@ export class EditorOverlay {
           .stroke({ color: 0x30382d, width: 0.06 });
       }
     }
-    // Dense cliffs can contain tens of thousands of edges. Aggregate only at
-    // display resolution so every affected area retains a warning marker.
-    const bins = new Set<string>();
-    const binPixels = 16;
+    this.updateAnnotations(options);
+  }
+
+  private updateAnnotations(options: EditorOptions) {
+    const steepEdges = options.steepEdges?.length ? options.steepEdges : undefined;
+    const issues = options.issues?.length ? options.issues : undefined;
     const scaleX = this.mapView.scene.scale.x;
     const sceneX = this.mapView.scene.x;
     const sceneY = this.mapView.scene.y;
-    for (const point of options.steepEdges ?? []) {
-      if (!this.mapView.isPointNearViewport(point)) continue;
-      if ((options.steepEdges?.length ?? 0) <= 2000) {
-        this.annotations.circle(point.x, point.y, 0.16);
-        bins.add(`${point.x},${point.y}`);
-        continue;
-      }
-      const screenX = point.x * scaleX + sceneX;
-      const screenY = point.y * scaleX + sceneY;
-      const bx = Math.floor(screenX / binPixels);
-      const by = Math.floor(screenY / binPixels);
-      const key = `${bx},${by}`;
-      if (bins.has(key)) continue;
-      bins.add(key);
-      const x = ((bx + 0.5) * binPixels - sceneX) / scaleX;
-      const y = ((by + 0.5) * binPixels - sceneY) / scaleX;
-      this.annotations.circle(x, y, Math.min(0.16, 4 / scaleX));
+    const width = this.mapView.host.clientWidth;
+    const height = this.mapView.host.clientHeight;
+    const prev = this.annotationsKey;
+    if (
+      prev &&
+      prev.steepEdges === steepEdges &&
+      prev.issues === issues &&
+      prev.scale === scaleX &&
+      prev.sceneX === sceneX &&
+      prev.sceneY === sceneY &&
+      prev.width === width &&
+      prev.height === height
+    ) {
+      return;
     }
-    if (bins.size) this.annotations.fill({ color: 0xf0aa34, alpha: 0.85 });
-    for (const issue of options.issues ?? []) {
+    this.annotationsKey = { steepEdges, issues, scale: scaleX, sceneX, sceneY, width, height };
+    this.annotations.clear();
+    // Dense cliffs can contain tens of thousands of edges. Aggregate at display resolution
+    // using 2-triangle rects so zooming and panning stay responsive on software WebGL.
+    let drewSteep = false;
+    if (steepEdges) {
+      if (steepEdges.length <= 2000) {
+        for (const point of steepEdges) {
+          if (!this.mapView.isPointNearViewport(point)) continue;
+          this.annotations.circle(point.x, point.y, 0.16);
+          drewSteep = true;
+        }
+      } else {
+        const bins = new Set<number>();
+        const binPixels = 16;
+        const half = Math.min(0.16, 4 / scaleX);
+        const size = half * 2;
+        for (const point of steepEdges) {
+          if (!this.mapView.isPointNearViewport(point)) continue;
+          const bx = Math.floor((point.x * scaleX + sceneX) / binPixels);
+          const by = Math.floor((point.y * scaleX + sceneY) / binPixels);
+          const key = ((bx + 1024) << 15) | (by + 1024);
+          if (bins.has(key)) continue;
+          bins.add(key);
+          const x = ((bx + 0.5) * binPixels - sceneX) / scaleX;
+          const y = ((by + 0.5) * binPixels - sceneY) / scaleX;
+          this.annotations.rect(x - half, y - half, size, size);
+        }
+        drewSteep = bins.size > 0;
+      }
+      if (drewSteep) this.annotations.fill({ color: 0xf0aa34, alpha: 0.85 });
+    }
+    for (const issue of issues ?? []) {
       if (issue.position && this.mapView.isPointNearViewport(issue.position)) {
         this.annotations
           .circle(issue.position.x, issue.position.y, 0.45)
@@ -191,9 +230,15 @@ export class EditorOverlay {
     }
   }
 
-  updateBrush(point: Point | null) {
+  updateBrush(point: Point | null): boolean {
+    if (!point || !this.options) {
+      if (!this.brushVisible) return false;
+      this.brush.clear();
+      this.brushVisible = false;
+      return true;
+    }
     this.brush.clear();
-    if (!point || !this.options) return;
+    this.brushVisible = true;
     const radius = Math.max(0, this.options.brushRadius ?? 0);
     const vertex = this.options.brushAtVertices ?? false;
     const x = vertex ? Math.round(point.x) : Math.floor(point.x);
@@ -206,5 +251,6 @@ export class EditorOverlay {
         2 * radius + (vertex ? 0.3 : 1),
       )
       .stroke({ color: 0xffffff, width: 0.08, alpha: 0.9 });
+    return true;
   }
 }
