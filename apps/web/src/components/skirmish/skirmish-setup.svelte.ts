@@ -10,7 +10,7 @@
  * Invariant: async results apply only within the battle session (`LiveBattle.generation`) that
  * requested them, and setup edits are refused while a request is in flight (`busy`).
  */
-import { nearestLiveUnit } from '../../lib/live-frame';
+import { livePick } from '../../lib/live-frame';
 import {
   emptySkirmishScenario,
   skirmishRun,
@@ -118,10 +118,12 @@ export class SkirmishSetup {
     this.selected = id;
   }
 
-  /** A click on the live battle map inspects the nearest visible soldier. */
+  /** A click on the live battle map inspects the soldier or heavy MG under it (`livePick`). */
   liveClick(x: number, y: number) {
     if (!this.scenario || this.battle.phase === 'setup' || this.battle.busy) return;
-    this.selected = nearestLiveUnit(this.battle.snapshot, x, y, PICK_RADIUS_M);
+    const pick = livePick(this.battle.snapshot, x, y, PICK_RADIUS_M);
+    if (pick?.kind === 'gun') this.selectGun(pick.id);
+    else this.selected = pick?.id ?? null;
   }
 
   /**

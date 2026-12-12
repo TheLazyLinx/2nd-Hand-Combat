@@ -2,12 +2,15 @@
   /**
    * Skirmish right dock: the force roster grouped by squad (scrolling on top) and the details of
    * the selection below it: the after-action report, the squad / multi-soldier card, the selected
-   * gun's card, the selected soldier's setup editor, or his live status during the battle. Wires roster clicks and squad
-   * actions to the `SkirmishDeploy` and `SkirmishSetup` controllers.
+   * gun's setup card or live status, the selected soldier's setup editor, or his live status
+   * during the battle. Wires roster clicks and squad actions to the `SkirmishDeploy` and
+   * `SkirmishSetup` controllers.
    */
-  import { inventoryPending, liveUnitState } from '../../lib/live-frame';
+  import { inventoryPending, livePosture, liveUnitState } from '../../lib/live-frame';
+  import { squadOf } from '../../lib/live-status';
   import FactionPanel from '../FactionPanel.svelte';
   import type { LiveBattle } from '../live-battle.svelte';
+  import LiveGunStatus from '../LiveGunStatus.svelte';
   import Results from '../Results.svelte';
   import SquadSelection from '../SquadSelection.svelte';
   import GunCard from './GunCard.svelte';
@@ -65,7 +68,7 @@
           phase === 'setup' ? deploy.rosterClick(id, modifiers) : setup.select(id)}
         onSelectSquad={(groupId, modifiers) => deploy.selectSquad(groupId, modifiers)}
         selectedGun={setup.selectedGun}
-        onSelectGun={phase === 'setup' ? (id) => setup.selectGun(id) : undefined}
+        onSelectGun={(id) => setup.selectGun(id)}
       />
     {/each}
   </div>
@@ -107,11 +110,22 @@
         onClose={() => (setup.selected = null)}
         onRemove={() => void deploy.removeSelected()}
       />
+    {:else if catalog && scenario && phase !== 'setup' && setup.selectedGun !== null}
+      <LiveGunStatus
+        {catalog}
+        {scenario}
+        frame={battle.snapshot}
+        gunId={setup.selectedGun}
+        onSelectUnit={(id) => setup.select(id)}
+        onClose={() => setup.selectGun(null)}
+      />
     {:else if catalog && selectedUnit && selectedState}
       <LiveUnitStatus
         {catalog}
         unit={selectedUnit}
         state={selectedState}
+        squad={squadOf(scenario, selectedUnit)}
+        posture={livePosture(battle.snapshot, selectedUnit.id)}
         inventoryPending={selectedInventoryPending}
       />
     {/if}

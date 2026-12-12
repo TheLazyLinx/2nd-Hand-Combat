@@ -9,6 +9,7 @@
   import Icon from '../Icon.svelte';
   import { formatDecimal, formatWhole } from '../../lib/format';
   import { crewCandidates, gunsOf } from '../../lib/guns';
+  import { compassBearing } from '../../lib/live-status';
   import type { Catalog, Scenario } from '../../lib/types';
 
   interface Props {
@@ -35,10 +36,7 @@
     gun && faction !== null ? crewCandidates(scenario, faction, gun.position) : [],
   );
   const crew = $derived(candidates.find((c) => c.groupId === gun?.assignedGroup) ?? null);
-  /** Compass bearing (0° north, clockwise) of the gun's facing; map y grows southward. */
-  const bearing = $derived(
-    gun ? Math.round(((((gun.facingRad * 180) / Math.PI + 90) % 360) + 360) % 360) : 0,
-  );
+  const bearing = $derived(gun ? compassBearing(gun.facingRad) : 0);
   const radius = $derived(formatWhole(catalog.gunCrewRadius));
 </script>
 

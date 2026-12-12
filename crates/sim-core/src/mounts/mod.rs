@@ -1,9 +1,9 @@
 //! Crew-served heavy machine guns, physical mounts, malfunctions, and proficiencies (ADR 0022).
 //!
-//! Owns `MountSystem` runtime state, crew assignment & capture (`crew/`), burst firing &
-//! cooling/jams (`fire.rs`), group movement orders that carry the gun (`group_move.rs`), catalog
-//! specs (`spec.rs`), fog-filtered snapshots (`snapshot.rs`), and scenario validation
-//! (`validation.rs`).
+//! Owns `MountSystem` runtime state, crew assignment & capture (`crew/`), target choice &
+//! cooling/jams (`fire.rs`), bursts at the cyclic rate (`burst.rs`, ADR 0029), group movement
+//! orders that carry the gun (`group_move.rs`), catalog specs (`spec.rs`), fog-filtered
+//! snapshots (`snapshot.rs`), and scenario validation (`validation.rs`).
 //!
 //! Invariants:
 //! - When `scenario.emplaced_weapons.is_empty()`, `MountSystem` stays disabled with zero per-tick
@@ -11,6 +11,7 @@
 //! - Fog-of-war snapshots hide unspotted enemy mounts completely and mask hostile internal state
 //!   (`loaded_rounds`, `reserve_rounds`, `heat`).
 
+mod burst;
 mod crew;
 mod fire;
 mod group_move;
@@ -22,6 +23,8 @@ pub(crate) mod validation;
 
 #[cfg(test)]
 mod gun_laying_tests;
+#[cfg(test)]
+mod team_tests;
 #[cfg(test)]
 mod tests;
 
@@ -95,6 +98,10 @@ pub(crate) struct MountRuntime {
     pub beaten_zone_order: Option<(Point, f64)>,
     /// Lay, ranging error, and ranged-in facings (ADR 0026 §4, §4a).
     pub lay: lay::GunLay,
+    /// The burst being fired over these ticks, if any (ADR 0029).
+    pub burst: Option<burst::Burst>,
+    /// Cadence clock reading (`tick × cyclic_rpm`) at which the next round may fire (ADR 0029).
+    pub next_round: u64,
 }
 
 /// Read-only movement/hold guidance handed to `decisions::decide_with` for a crewman.
@@ -172,6 +179,8 @@ impl MountSystem {
                     locked_facing: false,
                     beaten_zone_order: None,
                     lay: lay::GunLay::new(p.position, facing, ranged_in),
+                    burst: None,
+                    next_round: 0,
                 })
             })
             .collect();

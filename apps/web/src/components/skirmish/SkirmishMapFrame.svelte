@@ -8,8 +8,7 @@
    */
   import type { HoverCard } from '../../lib/hover-card';
   import { factionColorHex } from '../../lib/factions';
-  import { formatFixed } from '../../lib/format';
-  import { formatClock } from '../../lib/skirmish-setup';
+  import { formatDuration } from '../../lib/format';
   import type { PlaybackSpeed, Scenario } from '../../lib/types';
 
   interface Props {
@@ -73,11 +72,13 @@
         {playbackSpeed > 1 ? `Behind ${playbackSpeed}× target` : 'Simulation behind real time'}
       </span>{/if}<span class="map-readout">{terrainReadout}</span><span data-testid="battle-clock">
       {setup ? 'DEPLOYMENT' : 'LIVE VIEW'} / {elapsed !== null
-        ? `${formatFixed(elapsed, 1)}s`
-        : '00:00'} /
+        ? formatDuration(elapsed)
+        : setup
+          ? '00:00'
+          : '--:--'} /
       {scenario?.timeLimit === null
         ? 'NO LIMIT'
-        : formatClock(scenario?.timeLimit ?? defaultTimeLimit)}
+        : formatDuration(scenario?.timeLimit ?? defaultTimeLimit)}
     </span>{#if onShortcuts}<button
         class="shortcut-button"
         aria-label="Shortcuts"

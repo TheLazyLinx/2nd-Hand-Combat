@@ -123,7 +123,7 @@
             : unitDefinition(catalog, armed.id).name;
       return `PLACING ${side} ${what.toUpperCase()} · SHIFT KEEPS PLACING · R TURNS · ESC CANCELS`;
     }
-    if (phase !== 'setup') return 'AUTONOMOUS COMBAT · CLICK A SOLDIER TO INSPECT';
+    if (phase !== 'setup') return 'AUTONOMOUS COMBAT · CLICK A SOLDIER OR GUN TO INSPECT';
     if (doctrineMarks) return doctrineMarks.summary.toUpperCase();
     if (setup.selectedGun !== null) return 'DRAG THE GUN TO MOVE IT · R TURNS IT · DEL REMOVES IT';
     return 'CLICK OR BOX-SELECT · SHIFT/CTRL ADDS · DRAG TO MOVE · G FORMS A SQUAD';

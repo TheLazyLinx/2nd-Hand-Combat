@@ -4,7 +4,13 @@
 import { expect, test } from '@playwright/test';
 import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
 import { CompactSnapshotView } from '../../apps/web/src/lib/compact-snapshot';
-import { formatDecimal, formatFixed, formatHp, formatWhole } from '../../apps/web/src/lib/format';
+import {
+  formatDecimal,
+  formatDuration,
+  formatFixed,
+  formatHp,
+  formatWhole,
+} from '../../apps/web/src/lib/format';
 import { hoverCard } from '../../apps/web/src/lib/hover-card';
 import type { Catalog, Scenario } from '../../apps/web/src/lib/types';
 import { latestFrame, mapPosition, observeWorkers, openSkirmish, place } from './helpers';
@@ -40,6 +46,17 @@ test(
     expect(formatDecimal(Number.NaN, 1)).toBe('—');
   },
 );
+
+test('formatDuration truncates battle time to mm:ss', { tag: '@smoke' }, () => {
+  expect(formatDuration(0)).toBe('00:00');
+  expect(formatDuration(12.6)).toBe('00:12');
+  expect(formatDuration(59.99)).toBe('00:59');
+  expect(formatDuration(182)).toBe('03:02');
+  expect(formatDuration(1800)).toBe('30:00');
+  expect(formatDuration(6000)).toBe('100:00');
+  expect(formatDuration(-3)).toBe('00:00');
+  expect(formatDuration(Number.NaN)).toBe('—');
+});
 
 test('hoverCard formats fractional live HP as whole numbers', { tag: '@smoke' }, () => {
   const O = COMPACT_LAYOUT.offset;

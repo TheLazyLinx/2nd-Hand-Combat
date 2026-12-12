@@ -4,6 +4,7 @@
  * live state from it and the inspection replies. Presentation only; decodes what the Worker sent.
  */
 import { CompactSnapshotView } from './compact-snapshot';
+import { GUN_PICK_RADIUS_M } from './guns';
 import type { InventorySnapshot, UnitContactsUpdate, UnitSnapshot, WorkerReply } from './types';
 
 /** Placeholder inventory while the inspected soldier's inventory is still in flight. */
@@ -77,4 +78,58 @@ export function nearestLiveUnit(
   radius: number,
 ): number | null {
   return frame ? frame.findNearest(x, y, radius) : null;
+}
+
+/** What a click on the live map picks. */
+export type LivePick = { kind: 'soldier'; id: number } | { kind: 'gun'; id: number };
+
+/**
+ * What a click at `(x, y)` picks: the nearest shown heavy MG within `GUN_PICK_RADIUS_M`, unless
+ * the nearest visible soldier within `soldierRadius` m is nearer and not one of its crew. The
+ * gunner lies on his gun, so a click on a gun picks the gun; its crew list reaches the men.
+ * Fog of war has already left out hostile guns never spotted.
+ */
+export function livePick(
+  frame: CompactSnapshotView | null,
+  x: number,
+  y: number,
+  soldierRadius: number,
+): LivePick | null {
+  if (!frame) return null;
+  let gun: { id: number; d: number; crewIds: number[] } | null = null;
+  for (const m of frame.emplacedWeapons) {
+    const d = Math.hypot(m.position.x - x, m.position.y - y);
+    if (d <= GUN_PICK_RADIUS_M && (!gun || d < gun.d)) gun = { id: m.id, d, crewIds: m.crewIds };
+  }
+  const soldier = frame.findNearest(x, y, soldierRadius);
+  const index = soldier === null ? undefined : frame.indexOf(soldier);
+  if (soldier === null || index === undefined) return gun && { kind: 'gun', id: gun.id };
+  const soldierD = Math.hypot(frame.x(index) - x, frame.y(index) - y);
+  if (gun && (gun.d <= soldierD || gun.crewIds.includes(soldier))) {
+    return { kind: 'gun', id: gun.id };
+  }
+  return { kind: 'soldier', id: soldier };
+}
+
+/** A soldier's posture as the live inspector names it (ADR 0025, ADR 0027). */
+export type Posture = 'standing' | 'kneeling' | 'crouched' | 'ducked' | 'prone';
+
+/**
+ * Live posture of soldier `unitId`: prone, else ducked below his cover, else crouched to it,
+ * else kneeling or standing. `null` when the frame keeps it private (an enemy under fog of war,
+ * or a soldier without a morale model) or he is down.
+ */
+export function livePosture(
+  frame: CompactSnapshotView | null,
+  unitId: number | null,
+): Posture | null {
+  if (!frame || unitId === null) return null;
+  const i = frame.indexOf(unitId);
+  if (i === undefined || frame.moraleState(i) === null) return null;
+  const injury = frame.injuryState(i);
+  if (injury === 'incapacitated' || injury === 'killed') return null;
+  if (frame.prone(i)) return 'prone';
+  if (frame.ducked(i)) return 'ducked';
+  if (frame.crouched(i)) return 'crouched';
+  return frame.kneeling(i) ? 'kneeling' : 'standing';
 }

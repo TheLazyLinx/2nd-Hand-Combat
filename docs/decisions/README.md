@@ -34,6 +34,7 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0026](0026-aiming-time-fire-tempo-and-command-paced-volleys.md) | Aiming time, fire tempo, and command-paced volleys | Accepted | Post-Sprint F balance |
 | [0027](0027-fitted-cover-postures-and-ducking.md) | Fitted cover postures, gun-laying bodies, and ducking between shots | Accepted | Post-Sprint G balance |
 | [0028](0028-1914-sidearms-carbine-binoculars-and-ncos.md) | 1914 sidearms, the Berthier carbine, field binoculars, and NCOs | Accepted | H1 |
+| [0029](0029-five-man-mg-crews-setup-pacing-and-cyclic-bursts.md) | Five-man MG crews, setup pacing, and cyclic-rate bursts | Accepted | H2 |
 
 ## Adding or updating records
 

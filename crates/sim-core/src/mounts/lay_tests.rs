@@ -147,6 +147,8 @@ fn gun_against(
     let mut offsets = Vec::new();
     for _ in 0..400 {
         let fired = battle.mounts_for_test()[0].shots_fired;
+        // One offset per burst: a burst fires its rounds over several ticks (ADR 0029).
+        let was_bursting = battle.mounts_for_test()[0].burst.is_some();
         for u in battle.units_mut_for_test() {
             u.vitals.wounds = None;
             (u.vitals.hp, u.vitals.max_hp) = (10_000.0, 10_000.0);
@@ -166,7 +168,8 @@ fn gun_against(
         if mount.shots_fired > 0 {
             burst.get_or_insert(t);
         }
-        if mount.shots_fired > fired {
+        // A burst begins when laid and may wait a tick for its first round at the cyclic rate.
+        if !was_bursting && (mount.burst.is_some() || mount.shots_fired > fired) {
             offsets.push(mount.lay.last_offset);
         }
     }

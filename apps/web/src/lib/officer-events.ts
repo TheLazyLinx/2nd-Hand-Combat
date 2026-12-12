@@ -4,7 +4,7 @@
  * into newest-first text rows. Presentation only: it never decides or re-derives disobedience.
  */
 import { unitDefinition } from './factions';
-import { formatFixed } from './format';
+import { formatDuration, formatFixed } from './format';
 import type {
   Catalog,
   ComplianceEvent,
@@ -34,10 +34,9 @@ const COMPLIANCE_TEXT: Record<ComplianceEventKind, string> = {
   brokeFireDiscipline: 'fired early, breaking volley discipline',
 };
 
-/** `m:ss` battle clock for a simulation tick. */
-export function battleClock(tick: number): string {
-  const seconds = Math.floor(tick * STEP_SECONDS);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+/** `mm:ss` battle clock for a simulation tick. */
+function battleClock(tick: number): string {
+  return formatDuration(tick * STEP_SECONDS);
 }
 
 /** Seconds (one decimal) from `now` until `tick`, never negative. */

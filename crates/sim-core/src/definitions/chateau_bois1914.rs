@@ -259,7 +259,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         100,
         240,
         "MG-Trupp Park",
-        "de-mg-crew-1914",
+        &super::ww1::DE_MG_TEAM,
         mg_at,
         1.5,
     );

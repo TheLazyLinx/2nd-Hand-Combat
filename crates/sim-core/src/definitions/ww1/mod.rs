@@ -1,7 +1,8 @@
-//! August 1914 catalog (ADR 0016 §5, ADR 0017 §5 and §8, ADR 0028): French and German infantry,
-//! NCOs and officers, rifles, the Berthier carbine, pistols, ammunition, bayonets, blades, field
-//! binoculars, and the field dressing. `mod.rs` holds the typed item and weapon IDs, loadouts, and
-//! unit specs; `items.rs` the item tables; `arms.rs` the weapon, bayonet, and blade specs.
+//! August 1914 catalog (ADR 0016 §5, ADR 0017 §5 and §8, ADR 0028, ADR 0029): French and German
+//! infantry, NCOs, officers and heavy-MG teams, rifles, the Berthier carbine, pistols, ammunition,
+//! bayonets, blades, field binoculars, and the field dressing. `mod.rs` holds the typed item and
+//! weapon IDs and the infantry, NCO and officer loadouts and specs; `mg_crews.rs` the MG team
+//! roles; `items.rs` the item tables; `arms.rs` the weapon, bayonet, and blade specs.
 //!
 //! Invariants:
 //! - Physical dimensions and masses follow the sourced table in ADR 0017 §8; ballistic, timing,
@@ -21,8 +22,10 @@ use crate::{
 
 mod arms;
 mod items;
+mod mg_crews;
 pub(crate) use arms::*;
 pub(crate) use items::*;
+pub(crate) use mg_crews::*;
 
 // ------------------------------------------------------------------ IDs
 pub(crate) const ITEM_LEBEL: ItemId = item_id("lebel-1886");
@@ -42,6 +45,7 @@ pub(crate) const ITEM_DEGEN_1889: ItemId = item_id("degen-1889");
 pub(crate) const ITEM_FIELD_DRESSING: ItemId = item_id("field-dressing");
 pub(crate) const ITEM_P08: ItemId = item_id("p08-luger");
 pub(crate) const ITEM_BINOCULARS: ItemId = item_id("binoculars-1914");
+pub(crate) const ITEM_BERTHIER_1892: ItemId = item_id("berthier-1892");
 /// Number of items in the base 1914 table; the registry places them after the core items.
 pub(crate) const ITEM_COUNT: usize = 15;
 
@@ -102,22 +106,6 @@ const DE_OFFICER_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_FIELD_DRESSING, 1),
     (ITEM_RATION, 1),
     (ITEM_WATER, 1),
-];
-const FR_MG_CREW_LOADOUT: &[(ItemId, u32)] = &[
-    (ITEM_M1892, 1),
-    (ITEM_8MM_92, 24),
-    (ITEM_8MM_LEBEL, 144),
-    (ITEM_FIELD_DRESSING, 1),
-    (ITEM_RATION, 2),
-    (ITEM_WATER, 2),
-];
-const DE_MG_CREW_LOADOUT: &[(ItemId, u32)] = &[
-    (ITEM_P08, 1),
-    (ITEM_9MM_PARABELLUM, 24),
-    (ITEM_792_MAUSER, 250),
-    (ITEM_FIELD_DRESSING, 1),
-    (ITEM_RATION, 2),
-    (ITEM_WATER, 2),
 ];
 
 const HEAVY_MG_PROFICIENCIES: &[crate::types::WeaponProficiency] =
@@ -180,20 +168,6 @@ const DE_OFFICER_BASE: UnitSpec = UnitSpec {
     conspicuity: 1.05,
     ..DE_INFANTRY_BASE
 };
-const FR_MG_CREW_BASE: UnitSpec = UnitSpec {
-    id: "fr-mg-crew-1914",
-    name: "French MG crew (1914)",
-    default_loadout: FR_MG_CREW_LOADOUT,
-    default_proficiencies: HEAVY_MG_PROFICIENCIES,
-    ..FR_INFANTRY_BASE
-};
-const DE_MG_CREW_BASE: UnitSpec = UnitSpec {
-    id: "de-mg-crew-1914",
-    name: "German MG crew (1914)",
-    default_loadout: DE_MG_CREW_LOADOUT,
-    default_proficiencies: HEAVY_MG_PROFICIENCIES,
-    ..DE_INFANTRY_BASE
-};
 // Squad leaders (ADR 0028): the rifleman's kit and body with NCO steadiness.
 const FR_NCO_BASE: UnitSpec = UnitSpec {
     id: "fr-nco-1914",
@@ -226,10 +200,6 @@ const FR_OFFICER_PRONE_POSTURE: UnitSpec = prone_posture(FR_OFFICER_BASE);
 const FR_OFFICER_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_OFFICER_BASE);
 const DE_OFFICER_PRONE_POSTURE: UnitSpec = prone_posture(DE_OFFICER_BASE);
 const DE_OFFICER_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_OFFICER_BASE);
-const FR_MG_CREW_PRONE_POSTURE: UnitSpec = prone_posture(FR_MG_CREW_BASE);
-const FR_MG_CREW_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_MG_CREW_BASE);
-const DE_MG_CREW_PRONE_POSTURE: UnitSpec = prone_posture(DE_MG_CREW_BASE);
-const DE_MG_CREW_KNEELING_POSTURE: UnitSpec = kneeling_posture(DE_MG_CREW_BASE);
 const FR_NCO_PRONE_POSTURE: UnitSpec = prone_posture(FR_NCO_BASE);
 const FR_NCO_KNEELING_POSTURE: UnitSpec = kneeling_posture(FR_NCO_BASE);
 const DE_NCO_PRONE_POSTURE: UnitSpec = prone_posture(DE_NCO_BASE);
@@ -242,10 +212,6 @@ const FR_OFFICER_PRONE: ProneSpec =
     prone_spec(&FR_OFFICER_PRONE_POSTURE, &FR_OFFICER_KNEELING_POSTURE);
 const DE_OFFICER_PRONE: ProneSpec =
     prone_spec(&DE_OFFICER_PRONE_POSTURE, &DE_OFFICER_KNEELING_POSTURE);
-const FR_MG_CREW_PRONE: ProneSpec =
-    prone_spec(&FR_MG_CREW_PRONE_POSTURE, &FR_MG_CREW_KNEELING_POSTURE);
-const DE_MG_CREW_PRONE: ProneSpec =
-    prone_spec(&DE_MG_CREW_PRONE_POSTURE, &DE_MG_CREW_KNEELING_POSTURE);
 const FR_NCO_PRONE: ProneSpec = prone_spec(&FR_NCO_PRONE_POSTURE, &FR_NCO_KNEELING_POSTURE);
 const DE_NCO_PRONE: ProneSpec = prone_spec(&DE_NCO_PRONE_POSTURE, &DE_NCO_KNEELING_POSTURE);
 
@@ -265,14 +231,6 @@ pub(crate) const DE_OFFICER: UnitSpec = UnitSpec {
     prone: Some(&DE_OFFICER_PRONE),
     ..DE_OFFICER_BASE
 };
-pub(crate) const FR_MG_CREW: UnitSpec = UnitSpec {
-    prone: Some(&FR_MG_CREW_PRONE),
-    ..FR_MG_CREW_BASE
-};
-pub(crate) const DE_MG_CREW: UnitSpec = UnitSpec {
-    prone: Some(&DE_MG_CREW_PRONE),
-    ..DE_MG_CREW_BASE
-};
 pub(crate) const FR_NCO: UnitSpec = UnitSpec {
     prone: Some(&FR_NCO_PRONE),
     ..FR_NCO_BASE
@@ -283,7 +241,7 @@ pub(crate) const DE_NCO: UnitSpec = UnitSpec {
 };
 
 /// The 1914 unit specs, in catalog order (later additions last).
-pub(crate) const UNITS: [&UnitSpec; 8] = [
+pub(crate) const UNITS: [&UnitSpec; 13] = [
     &FR_INFANTRY,
     &DE_INFANTRY,
     &FR_OFFICER,
@@ -292,6 +250,11 @@ pub(crate) const UNITS: [&UnitSpec; 8] = [
     &DE_MG_CREW,
     &FR_NCO,
     &DE_NCO,
+    &FR_MG_LEADER,
+    &FR_MG_AIDE,
+    &FR_MG_AMMO,
+    &DE_MG_LEADER,
+    &DE_MG_AMMO,
 ];
 
 /// Healing per medical item (field dressing restores +15 condition and stops bleeding; ADR 0023 §3).

@@ -122,7 +122,7 @@ test('Clear all removes every soldier, squad and gun once confirmed', async ({ p
   await page.getByTestId('clear-forces').click();
   await page.getByRole('group', { name: 'Confirm clear all' }).getByText('Keep').click();
   await expect(page.getByTestId('confirm-clear')).toHaveCount(0);
-  expect((await analyzed(page))?.units.length).toBe(18);
+  expect((await analyzed(page))?.units.length).toBe(20);
 
   await page.getByTestId('clear-forces').click();
   await page.getByTestId('confirm-clear').click();

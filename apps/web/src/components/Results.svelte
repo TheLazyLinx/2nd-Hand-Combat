@@ -1,7 +1,7 @@
-﻿<script lang="ts">
+<script lang="ts">
   /** After-action battle results summary displaying winner/draw, reason, and per-faction counts. */
   import { factionColorHex, factionById, factionName } from '../lib/factions';
-  import { formatFixed } from '../lib/format';
+  import { formatDuration } from '../lib/format';
   import type { BattleResult, FactionDefinition } from '../lib/types';
 
   interface Props {
@@ -32,7 +32,8 @@
                 ? result.winner === null
                   ? 'All sides routed'
                   : 'Opposing forces routed'
-                : 'Opposing forces eliminated'} &middot; {formatFixed(result.elapsed, 1)} seconds
+                : 'Opposing forces eliminated'} &middot;\n
+    <span data-testid="result-duration">Duration {formatDuration(result.elapsed)}</span>
   </p>
   <div class="result-grid">
     {#each result.factions as entry (entry.faction)}

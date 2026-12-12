@@ -7,7 +7,7 @@
    */
   import { factionColorHex } from '../../lib/factions';
   import Icon from '../Icon.svelte';
-  import { formatFixed } from '../../lib/format';
+  import { formatDuration } from '../../lib/format';
   import type { PlaybackSpeed, Scenario } from '../../lib/types';
 
   type ViewerMode = 'commander' | 'allSeeing';
@@ -45,6 +45,13 @@
     onZoom,
     onSwitchViewer,
   }: Props = $props();
+
+  /** `mm:ss` elapsed against the time limit (`/ NO LIMIT` when the battle has none). */
+  const clock = $derived(
+    scenario
+      ? `${formatDuration(elapsed ?? 0)} / ${scenario.timeLimit === null ? 'NO LIMIT' : formatDuration(scenario.timeLimit)}`
+      : formatDuration(elapsed ?? 0),
+  );
 </script>
 
 <div class="terrain-controls mission-strip">
@@ -89,9 +96,7 @@
         {playbackSpeed > 1 ? `Behind ${playbackSpeed}× target` : 'Simulation behind real time'}
       </span>
     {/if}
-    <span data-testid="officer-clock">
-      {elapsed !== null ? `${formatFixed(elapsed, 1)}s` : '0.0s'}
-    </span>
+    <span data-testid="officer-clock">{clock}</span>
   </div>
   <div
     class="battlefield"

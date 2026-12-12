@@ -22,6 +22,7 @@ use crate::{
     world::WorldView,
 };
 
+#[derive(Clone, Copy, Debug)]
 pub(super) enum BurstTarget {
     Unit { target_idx: usize, aim_height: f64 },
     BeatenZone { center: Point, radius: f64 },
@@ -117,16 +118,21 @@ pub(super) fn publish_gun_state(
     } else {
         0
     };
-    let busy_until = [
-        mount.reloading_until_tick.unwrap_or(0),
-        jammed,
-        mount.overheat_until_tick,
-        mount.cooldown_until_tick,
-        mount.takeover_ready_tick,
-    ]
-    .into_iter()
-    .max()
-    .unwrap_or(0);
+    // A burst in progress keeps him on the sights between its rounds (ADR 0029).
+    let busy_until = if mount.burst.is_some() {
+        0
+    } else {
+        [
+            mount.reloading_until_tick.unwrap_or(0),
+            jammed,
+            mount.overheat_until_tick,
+            mount.cooldown_until_tick,
+            mount.takeover_ready_tick,
+        ]
+        .into_iter()
+        .max()
+        .unwrap_or(0)
+    };
     let has_work = mount.beaten_zone_order.is_some()
         || units[g_idx].combat.beaten_zone_order.is_some()
         || observed

@@ -27,15 +27,22 @@ test('an MG team deploys whole in one click with its gun emplaced and crewed by 
   await page.getByTestId('deploy-squad-fr-mg-team-1914').click();
   await clickMap(page, 20.5, 40.5);
 
-  await expect(page.getByTestId('faction-0').locator('.roster-unit')).toHaveCount(3);
+  await expect(page.getByTestId('faction-0').locator('.roster-unit')).toHaveCount(5);
   await expect(page.getByTestId('selection-card')).toContainText('Mitrailleuse 1');
   await expect(page.getByTestId('deploy-squad-fr-mg-team-1914')).not.toHaveClass(/armed/);
   await expect
     .poll(async () => squadNamed(await analyzed(page), 'Mitrailleuse 1')?.units.length)
-    .toBe(3);
+    .toBe(5);
   const scenario = await analyzed(page);
   const team = squadNamed(scenario, 'Mitrailleuse 1')!;
-  expect(team.units.map((u) => u.definitionId)).toEqual(Array(3).fill('fr-mg-crew-1914'));
+  // The five-man team of ADR 0029: chef de pièce, tireur, chargeur, aide-chargeur, pourvoyeur.
+  expect(team.units.map((u) => u.definitionId)).toEqual([
+    'fr-mg-leader-1914',
+    'fr-mg-crew-1914',
+    'fr-mg-crew-1914',
+    'fr-mg-aide-1914',
+    'fr-mg-ammo-1914',
+  ]);
   expect(team.units.map((u) => u.id)).toContain(team.group.leader);
   expect(scenario!.emplacedWeapons).toEqual([
     expect.objectContaining({
@@ -155,7 +162,7 @@ test('the Map Maker squad tool places a whole MG team as one undoable step', asy
 
   await expect
     .poll(async () => squadNamed(await analyzed(page), 'MG-Trupp 1')?.units.length)
-    .toBe(3);
+    .toBe(5);
   const placed = (await analyzed(page))!;
   const team = squadNamed(placed, 'MG-Trupp 1')!;
   expect(placed.emplacedWeapons.length).toBe(before.emplacedWeapons.length + 1);

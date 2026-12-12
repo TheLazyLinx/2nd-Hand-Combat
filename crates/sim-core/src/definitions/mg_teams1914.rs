@@ -1,5 +1,5 @@
 //! Shared builders for 1914 heavy-MG positions in the built-in presets (*La Ferté Ridge*,
-//! *Château-Bois Counterattack*): a three-man crew squad and the emplaced gun it serves.
+//! *Château-Bois Counterattack*): a five-man team (ADR 0029) and the emplaced gun it serves.
 //!
 //! Invariant: an emplaced gun built here starts `Emplaced`, held by its faction, assigned to its
 //! crew group, and ranged in on its own sector only (ADR 0026 §4a).
@@ -10,24 +10,37 @@ use crate::types::*;
     clippy::too_many_arguments,
     reason = "one positional call per gun team keeps the order of battle readable"
 )]
-/// A three-man crew squad (leader on the gun, two behind at `behind_x`) under `parent`.
+/// A five-man team (`team` lists its roles leader first, as `ww1::DE_MG_TEAM`) under `parent`,
+/// led by its first man. The gunner lies on the gun; loader and number three at their crew spots
+/// 0.9 m behind it (`behind_x` gives the rear's sign and scale) and 0.8 m to either side; the
+/// leader and number four a little further back, all within reach to pass ammunition.
 pub(super) fn mg_team(
     faction: u32,
     group_id: u32,
     parent: u32,
     first_id: u32,
     name: &str,
-    crew: &str,
+    team: &[&str; 5],
     at: Point,
     behind_x: f64,
 ) -> (GroupDefinition, Vec<UnitPlacement>) {
-    let units: Vec<UnitPlacement> = [(0.0, 0.0), (behind_x, -1.0), (behind_x, 1.0)]
+    let back = behind_x.abs().max(1e-6);
+    let crew_spot = 0.9 * behind_x / back;
+    let spots = [
+        (2.0 * crew_spot, -1.6),
+        (0.0, 0.0),
+        (crew_spot, 0.8),
+        (crew_spot, -0.8),
+        (2.6 * crew_spot, 0.0),
+    ];
+    let units: Vec<UnitPlacement> = spots
         .iter()
+        .zip(team)
         .enumerate()
-        .map(|(k, &(dx, dy))| UnitPlacement {
+        .map(|(k, (&(dx, dy), &def))| UnitPlacement {
             id: first_id + k as u32,
             faction,
-            definition_id: crew.into(),
+            definition_id: def.into(),
             position: Point {
                 x: at.x + dx,
                 y: at.y + dy,
