@@ -22,6 +22,8 @@ export type * from '../generated/sim-types';
 
 /** Worker presentation playback multiplier (E10: never alters fixed simulation steps). */
 export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
+/** Every playback speed, slowest first. */
+export const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 2, 4];
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';

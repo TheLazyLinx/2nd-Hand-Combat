@@ -5,6 +5,7 @@
    * through callbacks; the builder owns the draft.
    */
   import { formatWhole } from '../../lib/format';
+  import Icon from '../Icon.svelte';
   import {
     COMPLETION_KINDS,
     completionOfKind,
@@ -85,7 +86,7 @@
             {disabled}
             onclick={() => onRemove(i)}
           >
-            ✕
+            <Icon name="close" size={14} />
           </button>
         </div>
       </li>

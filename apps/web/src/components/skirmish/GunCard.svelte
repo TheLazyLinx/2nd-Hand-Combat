@@ -6,6 +6,7 @@
    * Rust validates every change.
    */
   import { factionName } from '../../lib/factions';
+  import Icon from '../Icon.svelte';
   import { formatDecimal, formatWhole } from '../../lib/format';
   import { crewCandidates, gunsOf } from '../../lib/guns';
   import type { Catalog, Scenario } from '../../lib/types';
@@ -52,7 +53,9 @@
           {definition ? ` · ${definition.mountName}` : ''} · {gun.ammoRounds} rounds
         </p>
       </div>
-      <button class="text-button" onclick={onClose} aria-label="Clear selection">&times;</button>
+      <button class="text-button" onclick={onClose} aria-label="Clear selection">
+        <Icon name="close" size={14} />
+      </button>
     </div>
     <label class="selection-field">
       Crewed by <select

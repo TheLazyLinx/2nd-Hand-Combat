@@ -37,10 +37,12 @@ fn member(definition_id: &str, offset: Point, leader: bool) -> SquadMember {
     }
 }
 
-/// A leader behind the centre of a single line of `riflemen` soldiers abreast.
+/// A leader (his nation's NCO, ADR 0028) behind the centre of a single line of `riflemen`
+/// soldiers abreast.
 fn rifle_line(rifleman: &str, riflemen: usize) -> Vec<SquadMember> {
     let half = (riflemen as f64 - 1.0) / 2.0;
-    std::iter::once(member(rifleman, at(-LEADER_BEHIND_M, 0.0), true))
+    let leader = super::ww1::nco_of(rifleman);
+    std::iter::once(member(leader, at(-LEADER_BEHIND_M, 0.0), true))
         .chain((0..riflemen).map(|k| {
             let right = (k as f64 - half) * LINE_INTERVAL_M;
             member(rifleman, at(0.0, right), false)

@@ -269,7 +269,8 @@ pub(super) fn step_combat(
             ctx.land_round(g_idx, &trace, damage);
         }
 
-        // The gunner corrects onto the strike when he can see where the burst fell.
+        // The gunner corrects onto the strike when he, or a friend with binoculars up within
+        // voice of him (ADR 0028), can see where the burst fell.
         let strike = Point {
             x: centre.x + shift_x,
             y: centre.y + shift_y,
@@ -281,7 +282,8 @@ pub(super) fn step_combat(
                 strike,
                 ctx.units[g_idx].body().eye_height(),
                 BEATEN_ZONE_AIM_HEIGHT_M,
-            );
+            )
+            || crate::optics::observer_sees_strike(ctx.units, ctx.terrain, g_idx, strike);
         mount
             .lay
             .after_burst(strike_seen, mount.facing_rad, ctx.tick);

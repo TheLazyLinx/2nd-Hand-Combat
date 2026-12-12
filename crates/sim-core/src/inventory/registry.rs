@@ -144,6 +144,7 @@ const ITEM_PARTS: &[&[ItemSpec]] = &[
     &CORE_ITEMS,
     &crate::definitions::ww1::ITEMS,
     &LATER_ITEMS,
+    &crate::definitions::ww1::ADDED_ITEMS,
     TEST_ITEMS,
 ];
 

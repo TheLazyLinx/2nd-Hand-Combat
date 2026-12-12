@@ -18,6 +18,7 @@
   } from '../lib/officer-setup';
   import { draftRouteStops } from '../lib/order-plan';
   import type { Catalog, OfficerExperience, Scenario, Viewer } from '../lib/types';
+  import { preferences } from './preferences.svelte';
   import StageHead from './StageHead.svelte';
   import OfficerBriefing from './officer/OfficerBriefing.svelte';
   import OfficerCommandPanel from './officer/OfficerCommandPanel.svelte';
@@ -43,9 +44,10 @@
   let allowAllSeeingViewer = $state(false);
   let commanderExperience = $state<OfficerExperience | null>(null);
   let viewerMode = $state<'commander' | 'allSeeing'>('commander');
-  let terrainOverlay = $state(true);
-  let leftOpen = $state(true);
-  let rightOpen = $state(true);
+  // Start from the saved preferences (U1); docks the player changes are remembered.
+  let terrainOverlay = $state(preferences.value.layers.terrainOverlay);
+  let leftOpen = $state(preferences.value.docks.left);
+  let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();
 
   const battle = new LiveBattle({
@@ -54,6 +56,8 @@
     liveErrorsAsOrderErrors: true,
     exactEnemyHp: () => exactEnemyHp,
   });
+  battle.changeSpeed(preferences.value.defaultSpeed);
+  battle.togglePauseOnContact(preferences.value.pauseOnContact);
   const orders = new OfficerOrders(battle, () => scenario);
   /** Names of the squads Shift-clicked besides the recipient. */
   const alsoOrdering = $derived(
@@ -144,6 +148,7 @@
   });
 
   $effect(() => battle.inspect(orders.selectedUnitId));
+  $effect(() => preferences.rememberDocks(leftOpen, rightOpen));
 
   /** What Rust's plan check depends on besides the draft: the live commander and his capacity. */
   const planCheckKey = $derived(

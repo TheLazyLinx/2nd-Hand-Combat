@@ -6,9 +6,8 @@
    * plus presentation-only tactical playback speed
    * (`0.5×`, `1×`, `2×`, `4×`) and optional Pause-on-first-contact toggle (Sprint E Phase 25).
    */
-  import type { PlaybackSpeed } from '../../lib/types';
-
-  const SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 2, 4];
+  import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../lib/types';
+  import Icon from '../Icon.svelte';
 
   interface Props {
     phase: 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
@@ -93,7 +92,7 @@
   </div>
   <div class="playback-controls" aria-label="Playback controls">
     <div class="speed-group" role="group" aria-label="Playback speed">
-      {#each SPEEDS as s (s)}
+      {#each PLAYBACK_SPEEDS as s (s)}
         <button
           type="button"
           class="speed-btn"
@@ -125,7 +124,7 @@
           disabled={busy || !canUndo}
           onclick={onUndo}
         >
-          &#8630;
+          <Icon name="undo" />
         </button><button
           data-testid="redo-setup"
           aria-label="Redo"
@@ -133,7 +132,7 @@
           disabled={busy || !canRedo}
           onclick={onRedo}
         >
-          &#8631;
+          <Icon name="redo" />
         </button>
       </span>{/if}{#if phase === 'setup' && onClear}{#if confirmingClear}<span
           class="clear-confirm"

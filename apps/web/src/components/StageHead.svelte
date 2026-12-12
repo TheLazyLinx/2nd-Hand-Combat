@@ -4,6 +4,7 @@
    * screen's own strip controls (`children`). Presentation only; the screen owns the open state.
    */
   import type { Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
 
   interface Props {
     leftOpen: boolean;
@@ -21,7 +22,7 @@
     aria-pressed={leftOpen}
     onclick={() => (leftOpen = !leftOpen)}
   >
-    &#9664;&#9654;
+    <Icon name="dock-left" />
   </button>
   {@render children?.()}
   <button
@@ -30,6 +31,6 @@
     aria-pressed={rightOpen}
     onclick={() => (rightOpen = !rightOpen)}
   >
-    &#9664;&#9654;
+    <Icon name="dock-right" />
   </button>
 </div>

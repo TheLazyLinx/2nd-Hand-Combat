@@ -80,11 +80,14 @@ Catalog entries also model 1914 French and German infantry and officers at the s
 | Gewehr 98 | 4.09 kg | 1,250 mm | 2.7 s bolt cycle; 5-round stripper clip (4.5 s); single-cartridge top-up out of contact (2.0 s each); range 400 m; damage 55 |
 | Seitengewehr 98 (long) | 0.75 kg | 650 mm | 520 mm projection; fixed reach 1.92 m |
 | Modèle 1892 revolver | 0.84 kg | 240 mm | 6 rounds; opening the cylinder (2 s) then each round (1.5 s); range 25 m |
-| Mauser C96 / C96 "Red 9" | 1.13 kg | 312 mm | 10-round charger (6 s); range 50 m; the Red 9 is a deliberate 1914 anachronism |
+| Pistole 08 (Luger) | 0.88 kg | 222 mm | German default sidearm ([ADR 0028](docs/decisions/0028-1914-sidearms-carbine-binoculars-and-ncos.md)); 8-round box changed whole (3 s); range 25 m; mass and length provisional |
+| Mauser C96 / C96 "Red 9" | 1.13 kg | 312 mm | 10-round charger (6 s); range 50 m; private-purchase / 1916 options for custom loadouts only |
+| Mousqueton Berthier Mle 1892 | 3.05 kg | 945 mm | 3-round en-bloc clip, loads only when empty (3 s); range 300 m; no unit's default yet |
+| Field binoculars | 0.50 kg | 110 mm | officers; 450 m spotting while still, steady, and not firing; lets a nearby MG range on strikes its gunner cannot see (ADR 0028) |
 | Sabre M1882 / Degen 1889 | 1.11 / 1.10 kg | 1,000 / 960 mm | one-handed; reach 1.80 / 1.77 m; drawn in 1 s, sheathed in 1.5 s |
 | Field dressing | 0.10 kg | 120 mm | heals 10 |
 
-1914 riflemen carry the rifle, 120 rounds, bayonet, entrenching tool, a field dressing, two rations, and two water. Officers carry a pistol, 24–40 rounds, a blade, a field dressing, a ration, and water. A magazine is filled from carried rounds before battle (loading from carried rounds does not count as a fired use; actual shots fired record ammunition use, and live snapshots expose loaded magazine rounds, reload state, fixed bayonets, and drawn blades via `WeaponStatusSnapshot`). Officers draw the blade for a charge, or in contact with an empty pistol, under the `bayonet` ("cold steel") doctrine; while drawn the pistol cannot fire.
+1914 riflemen carry the rifle, 120 rounds, bayonet, entrenching tool, a field dressing, two rations, and two water. NCOs (*caporal*, *sergent*, *Unteroffizier*) carry the rifleman's kit. Officers carry a pistol (French Mle 1892, German Pistole 08), 24 rounds, a blade, field binoculars, a field dressing, a ration, and water. A magazine is filled from carried rounds before battle (loading from carried rounds does not count as a fired use; actual shots fired record ammunition use, and live snapshots expose loaded magazine rounds, reload state, fixed bayonets, and drawn blades via `WeaponStatusSnapshot`). Officers draw the blade for a charge, or in contact with an empty pistol, under the `bayonet` ("cold steel") doctrine; while drawn the pistol cannot fire.
 
 ### Close combat
 

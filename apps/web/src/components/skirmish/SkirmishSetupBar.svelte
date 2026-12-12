@@ -5,6 +5,7 @@
    * the terrain overlay toggle. Presentation only.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
+  import Icon from '../Icon.svelte';
   import type { SavedScenario } from '../../lib/scenario-library';
   import type { Catalog, Scenario, Viewer } from '../../lib/types';
 
@@ -72,14 +73,14 @@
 
 <div class="terrain-controls mission-strip">
   <span class="camera-buttons">
-    <button aria-label="Fit map" title="Fit map" onclick={onFit}>&#x2922;</button><button
+    <button aria-label="Fit map" title="Fit map" onclick={onFit}><Icon name="fit" /></button><button
       aria-label="Zoom in"
       title="Zoom in"
       onclick={() => onZoom(1.25)}
     >
-      +
+      <Icon name="zoom-in" />
     </button><button aria-label="Zoom out" title="Zoom out" onclick={() => onZoom(0.8)}>
-      &minus;
+      <Icon name="zoom-out" />
     </button>
   </span>
   <label>

@@ -9,7 +9,7 @@
     grid-column: 1/-1;
   }
   .faction:first-of-type {
-    border-right: 1px solid #deded0;
+    border-right: 1px solid var(--surface-sunken);
   }
   .landing:after {
     opacity: 0.4;

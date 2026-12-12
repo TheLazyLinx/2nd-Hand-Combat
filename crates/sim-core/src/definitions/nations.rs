@@ -5,10 +5,12 @@
 /// `(definition id, nation)` for every national unit and mount definition.
 const NATIONS: &[(&str, &str)] = &[
     ("fr-infantry-1914", FRANCE),
+    ("fr-nco-1914", FRANCE),
     ("fr-officer-1914", FRANCE),
     ("fr-mg-crew-1914", FRANCE),
     ("st-etienne-1907", FRANCE),
     ("de-infantry-1914", GERMANY),
+    ("de-nco-1914", GERMANY),
     ("de-officer-1914", GERMANY),
     ("de-mg-crew-1914", GERMANY),
     ("mg-08", GERMANY),

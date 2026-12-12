@@ -15,14 +15,14 @@
   padding: 0 16px 14px;
 }
 .terrain-panel {
-  border-top: 1px solid #deded0;
+  border-top: 1px solid var(--surface-sunken);
   padding-top: 4px;
 }
 .palette-heading {
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #8a8d7d;
+  color: var(--ink-faint);
   margin: 14px 0 6px;
 }
 .faction-tabs {
@@ -49,7 +49,7 @@
   font-weight: 600;
 }
 .faction-tabs button.active {
-  border-color: #bd6b42;
+  border-color: var(--accent);
   background: #fbf8ef;
 }
 .palette-item {
@@ -69,7 +69,7 @@
   border-color: #c9ccbb;
 }
 .palette-item.armed {
-  border-color: #bd6b42;
+  border-color: var(--accent);
   background: #f7e6d6;
 }
 .palette-item strong {
@@ -95,13 +95,13 @@
 .palette-help {
   font-size: 11px;
   line-height: 1.5;
-  color: #7d8172;
+  color: var(--ink-muted);
   margin: 12px 0 0;
 }
 kbd {
   display: inline-block;
   padding: 0 4px;
-  border: 1px solid #b8bcaa;
+  border: 1px solid var(--line);
   border-bottom-width: 2px;
   background: #fbf8ef;
   font: 700 9px/1.5 inherit;
@@ -138,13 +138,13 @@ kbd {
   text-align: left;
 }
 .squad-head small {
-  color: #7d8172;
+  color: var(--ink-muted);
 }
 .squad-head.muted {
   margin: 0;
   border-left-color: #c9ccbb;
   background: transparent;
-  color: #7d8172;
+  color: var(--ink-muted);
   font-weight: 700;
 }
 .roster-squad .roster-unit,
@@ -163,7 +163,7 @@ kbd {
 .selection-card {
   padding: 16px;
   background: #ebece0;
-  border-bottom: 1px solid #d8d8c8;
+  border-bottom: 1px solid var(--surface-muted);
 }
 .selection-card h3 {
   font-size: 19px;
@@ -179,8 +179,8 @@ kbd {
 .selection-field input {
   flex: 1;
   padding: 5px;
-  border: 1px solid #b8bcaa;
-  background: #f5f2e8;
+  border: 1px solid var(--line);
+  background: var(--surface-card);
 }
 .selection-actions {
   display: flex;
@@ -190,21 +190,21 @@ kbd {
 }
 .selection-actions button,
 .selection-actions select {
-  border: 1px solid #a5aa98;
-  background: #f5f2e8;
-  color: #364033;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--olive);
   padding: 6px 9px;
   font-size: 11px;
   font-weight: 700;
 }
 .selection-actions button.danger {
   border-color: #c08b74;
-  color: #8a3b22;
+  color: var(--danger);
 }
 .selection-note {
   margin: 10px 0 0;
   font-size: 11px;
-  color: #8a3b22;
+  color: var(--danger);
 }
 
 /* Officer Mode: further squads an order also goes to. */
@@ -215,7 +215,7 @@ kbd {
   font-weight: 600;
 }
 .officer-also.muted {
-  color: #7d8172;
+  color: var(--ink-muted);
   font-weight: 400;
 }
 .officer-also .text-button {
@@ -255,7 +255,7 @@ kbd {
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8a8d7d;
+  color: var(--ink-faint);
   margin-right: 2px;
 }
 
@@ -264,19 +264,19 @@ kbd {
   font-weight: 700;
 }
 .squad-status.steady {
-  color: #4f6b3d;
+  color: var(--tone-steady);
 }
 .squad-status.shaken {
-  color: #9a7426;
+  color: var(--tone-shaken);
 }
 .squad-status.pinned {
-  color: #b0602b;
+  color: var(--tone-pinned);
 }
 .squad-status.broken,
 .squad-status.out {
-  color: #8a3b22;
+  color: var(--tone-broken);
 }
 .squad-status.unknown {
-  color: #8a8d7d;
+  color: var(--ink-faint);
   font-weight: 400;
 }

@@ -289,6 +289,7 @@ fn friendly_fire_reticence_withholds_for_zone_voice_and_corridor_and_resumes_whe
             voice_units[0].nav.position,
             voice_units[1].nav.position,
             voice_units[0].body(),
+            voice_units[0].spotting_range(),
             voice_units[1].body(),
             false
         ),

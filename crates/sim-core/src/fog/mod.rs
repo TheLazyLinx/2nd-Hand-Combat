@@ -34,13 +34,15 @@ fn sighting_visible_now(
     if sighting.fresh {
         return true;
     }
-    let range = observer.def.spotting_range * target.def.conspicuity;
+    let observer_range = observer.spotting_range();
+    let range = observer_range * target.def.conspicuity;
     observer.nav.position.distance(target.nav.position) <= range + 1e-6
         && map::detectable_t(
             terrain,
             observer.nav.position,
             target.nav.position,
             observer.body(),
+            observer_range,
             target.body(),
             tick < target.combat.revealed_until,
         )
@@ -179,7 +181,7 @@ impl ViewerVisibility {
             // Also show dead and surrendered hostile bodies physically on the map that lie within
             // clear direct spotting sight of a living viewer unit, respecting target conspicuity
             // while keeping unseen distant casualties and prisoners hidden.
-            let base_range = observer.def.spotting_range;
+            let base_range = observer.spotting_range();
             for (j, target) in units.iter().enumerate() {
                 let inactive_on_map = target.is_dead()
                     || target.is_incapacitated()
@@ -195,6 +197,7 @@ impl ViewerVisibility {
                         observer.nav.position,
                         target.nav.position,
                         observer.body(),
+                        base_range,
                         target.body(),
                         false,
                     )

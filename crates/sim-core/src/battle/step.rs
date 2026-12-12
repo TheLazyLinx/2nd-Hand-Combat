@@ -45,9 +45,10 @@ impl Battle {
         }
     }
 
-    /// Sight, contact memory, contact sharing, morale, and the pre-decision steps of orders,
-    /// mounts, and formations.
+    /// Binoculars up or down (from last tick's movement), sight, contact memory, contact sharing,
+    /// morale, and the pre-decision steps of orders, mounts, and formations.
     fn perceive(&mut self) {
+        crate::optics::update(&mut self.units, &self.moved, self.tick);
         let terrain = self.terrain.view(&self.scenario.map);
         self.spatial.rebuild(&self.units);
         // Sight is refreshed every tick for each living unit via the spatial grid; far pairs are

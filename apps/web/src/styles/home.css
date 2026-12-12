@@ -74,20 +74,76 @@
   width: 50px;
 }
 .menu button strong {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--font-display);
   font-size: 22px;
   flex: 1;
 }
 .menu button b {
   font-size: 21px;
 }
-.menu button small {
-  font-size: 9px;
-  letter-spacing: 0.14em;
+.menu button .menu-text {
+  flex: 1;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: inherit;
+  letter-spacing: normal;
+  color: inherit;
+}
+.menu button .menu-text small {
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 .menu button:not(:disabled):hover {
   padding-left: 12px;
   color: #a45938;
+}
+
+/* Featured 1914 scenario card and the roadmap line. */
+.featured {
+  max-width: 520px;
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--surface-card);
+}
+.featured h2 {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: 22px;
+}
+.featured p {
+  margin: 0 0 var(--space-3);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.featured .eyebrow {
+  margin: 0;
+}
+.featured-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.featured-actions button {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--olive);
+  background: var(--olive);
+  color: var(--surface-card);
+  font-weight: 700;
+}
+.featured-actions button + button {
+  background: transparent;
+  color: var(--olive);
+}
+.roadmap {
+  max-width: 520px;
+  margin: var(--space-4) 0 0;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 .landing-foot span {
   color: #c66f43;

@@ -198,6 +198,14 @@ impl Unit {
         }
     }
 
+    /// How far he spots a conspicuity-1.0 target: his posture's naked-eye range, or his
+    /// binoculars' while he has them up (ADR 0028). Observer-side only: kept out of `Body`, which
+    /// per-target sight queries build for every pair, so they never touch `perception`.
+    #[inline]
+    pub(crate) fn spotting_range(&self) -> f64 {
+        self.def.spotting_range.max(self.perception.optics_range)
+    }
+
     #[inline]
     pub(crate) fn is_low_hp(&self) -> bool {
         self.vitals.hp <= self.vitals.max_hp * self.doctrine.fallback_hp / 100.0

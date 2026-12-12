@@ -10,7 +10,7 @@
 }
 .modal {
   width: min(100%, 420px);
-  background: #f5f2e8;
+  background: var(--surface-card);
   padding: 30px;
   box-shadow: 0 15px 60px #17211755;
 }
@@ -30,7 +30,7 @@
   max-width: 600px;
   margin: 10vh auto;
   padding: 40px;
-  background: #f5f2e8;
+  background: var(--surface-card);
 }
 .options-card h1 {
   font-size: 48px;
@@ -45,11 +45,11 @@
   align-items: center;
   gap: 20px;
   padding: 22px 0;
-  border-bottom: 1px solid #deded0;
+  border-bottom: 1px solid var(--surface-sunken);
 }
 .option-row:first-of-type {
   margin-top: 25px;
-  border-top: 1px solid #deded0;
+  border-top: 1px solid var(--surface-sunken);
 }
 .option-row strong {
   font-size: 14px;

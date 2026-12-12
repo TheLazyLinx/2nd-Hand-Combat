@@ -87,6 +87,8 @@ const _: () = {
     assert!(names(ww1::WEAPON_M1892, "m1892-revolver"));
     assert!(names(ww1::WEAPON_C96, "c96"));
     assert!(names(ww1::WEAPON_C96_RED9, "c96-red9"));
+    assert!(names(ww1::WEAPON_P08, "p08-luger"));
+    assert!(names(ww1::WEAPON_BERTHIER_1892, "berthier-1892"));
 };
 
 #[inline]

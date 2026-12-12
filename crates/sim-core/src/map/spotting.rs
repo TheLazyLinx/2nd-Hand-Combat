@@ -253,24 +253,28 @@ pub(super) fn spotting_cost_chunked_t(
 }
 
 /// Whether an observer at `a` detects a target at `b`: in range, eye-to-eye line clear, and
-/// vegetation spotting cost within budget (or `revealed` / within 2 m).
+/// vegetation spotting cost within budget (or `revealed` / within 2 m). `observer_range` is his
+/// range against a conspicuity-1.0 target: `Unit::spotting_range`, his posture's naked eye or his
+/// binoculars while they are up (ADR 0028), or `Body::spotting_range` where no unit is involved.
 ///
-/// `#[inline]` (measured with `bench:rust:check`, 11 December 2026): perception's hot loop calls
-/// this once per observer-target pair. Without the hint, whether it was inlined there depended on
-/// how the crate happened to be split into codegen units, and both perception stages ran about
-/// twice as slow whenever it was not (0.25 vs 0.11 ms a step on 384x256-open-protected).
-#[inline]
+/// `#[inline(always)]` (measured with `bench:rust:check`): perception's hot loop calls this once
+/// per observer-target pair, and both perception stages run about twice as slow whenever it is not
+/// inlined there (0.25 vs 0.11 ms a step on 384x256-open-protected, 11 December 2026). A plain
+/// `#[inline]` left that to LLVM's heuristics, which unrelated edits flipped: ADR 0028's sight
+/// changes alone took the 1914 benchmarks' perception from 0.78 to 1.56 ms (12 December 2026).
+#[inline(always)]
 pub(crate) fn detectable_t(
     t: Terrain<'_>,
     a: Point,
     b: Point,
     observer: Body,
+    observer_range: f64,
     target: Body,
     revealed: bool,
 ) -> bool {
     let distance = a.distance(b);
     // Conspicuity scales the observer's budget against this target (`* 1.0` for legacy).
-    let spotting_range = observer.spotting_range() * target.conspicuity();
+    let spotting_range = observer_range * target.conspicuity();
     if distance > spotting_range {
         return false;
     }

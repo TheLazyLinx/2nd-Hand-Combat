@@ -86,6 +86,7 @@ pub(crate) fn is_known_friendly(terrain: Terrain<'_>, shooter: &Unit, ally: &Uni
         shooter.nav.position,
         ally.nav.position,
         shooter.body(),
+        shooter.spotting_range(),
         ally.body(),
         false,
     )

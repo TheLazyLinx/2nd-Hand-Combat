@@ -136,6 +136,6 @@ The kinematic constants are provisional, `// Provisional` in `MELEE`: `rear_grip
 
 ## Open Questions
 
-- Whether officers should carry binoculars with a gameplay effect, for example a longer spotting range while stationary. Not proposed; the frames stay cosmetic.
+- Whether officers should carry binoculars with a gameplay effect, for example a longer spotting range while stationary. Not proposed; the frames stay cosmetic. **Resolved by [ADR 0028](0028-1914-sidearms-carbine-binoculars-and-ncos.md)**, which also makes the Pistole 08 the default German sidearm.
 - Whether a soldier should drop an empty pistol and draw the sabre automatically under `never`. Not proposed.
 - A source for the Degen 1889's weight, and measured widths for all items, before collision uses them.

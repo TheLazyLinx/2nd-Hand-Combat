@@ -104,7 +104,8 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
     });
 }
 
-/// Sight of hostile `j` at `target_pos` by observer `me`. `held` is `Some(previous_sighting)`
+/// Sight of hostile `j` at `target_pos` by observer `me`, whose spotting range against a
+/// conspicuity-1.0 target is `range` (`Unit::spotting_range`, read once per pass). `held` is `Some(previous_sighting)`
 /// when the pass does not sample far pairs fresh; held far sightings retain their earlier sampled
 /// position, posture, and tick instead of disclosing live movement between samples. An observer
 /// ducked behind cover (ADR 0027) is not looking: he holds near pairs too.
@@ -112,6 +113,7 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
 fn sight(
     world: WorldView<'_>,
     me: &Unit,
+    range: f64,
     j: usize,
     target_pos: Point,
     revealed: bool,
@@ -120,7 +122,7 @@ fn sight(
     let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let target = &units[j];
     // Per-target budget: exactly `range` for conspicuity 1.0 (legacy-identical).
-    let r = me.def.spotting_range * target.def.conspicuity;
+    let r = range * target.def.conspicuity;
     let dx = target_pos.x - me.nav.position.x;
     let dy = target_pos.y - me.nav.position.y;
     let d2 = dx * dx + dy * dy;
@@ -153,6 +155,7 @@ fn sight(
         me.nav.position,
         target_pos,
         me.body(),
+        range,
         target.body(),
         revealed,
     )
@@ -187,7 +190,8 @@ pub(crate) fn observe_all_with_grid(
         marks.load(units.len(), previous);
     }
     let my_faction = me.placement.faction;
-    let query = me.def.spotting_range * crate::definitions::max_conspicuity();
+    let range = me.spotting_range();
+    let query = range * crate::definitions::max_conspicuity();
     spatial.query_hostile_radius(me.nav.position, query, my_faction, |entry| {
         if !is_hostile(my_faction, entry.faction) {
             return;
@@ -197,6 +201,7 @@ pub(crate) fn observe_all_with_grid(
         if let Some(s) = sight(
             world,
             me,
+            range,
             j,
             entry.position,
             tick < entry.revealed_until,
@@ -248,7 +253,8 @@ pub(crate) fn refresh_post_movement(
         marks.load(units.len(), &pre[i]);
         let my_faction = u.placement.faction;
         let mut added_moved = false;
-        let query = u.def.spotting_range * crate::definitions::max_conspicuity();
+        let range = u.spotting_range();
+        let query = range * crate::definitions::max_conspicuity();
         spatial.query_hostile_radius(u.nav.position, query, my_faction, |entry| {
             let j = entry.index();
             if !moved[j] || !is_hostile(my_faction, entry.faction) {
@@ -257,6 +263,7 @@ pub(crate) fn refresh_post_movement(
             if let Some(s) = sight(
                 world,
                 u,
+                range,
                 j,
                 entry.position,
                 tick < entry.revealed_until,

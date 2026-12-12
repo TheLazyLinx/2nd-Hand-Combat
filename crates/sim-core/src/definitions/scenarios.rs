@@ -125,7 +125,8 @@ fn doctrine_overrides(
     reason = "one positional call per command keeps each order of battle readable"
 )]
 /// A leader group with child sections. `files` lists each section's soldier positions; the
-/// first soldier of each section leads it. Returns (groups, units) with IDs from `first_id`.
+/// first soldier of each section leads it, as his nation's NCO (`ww1::nco_of`, ADR 0028).
+/// Returns (groups, units) with IDs from `first_id`.
 pub(super) fn command(
     faction: u32,
     first_group: u32,
@@ -167,7 +168,12 @@ pub(super) fn command(
         let gid = first_group + 1 + k as u32;
         let mut section_leader = None;
         for &at in file {
-            let uid = place(soldier, at, gid, None);
+            let definition = if section_leader.is_none() {
+                super::ww1::nco_of(soldier)
+            } else {
+                soldier
+            };
+            let uid = place(definition, at, gid, None);
             section_leader.get_or_insert(uid);
         }
         groups.push(GroupDefinition {
@@ -207,8 +213,6 @@ pub(super) fn deployed_line(
     }
     pts
 }
-
-pub(crate) const BOIS_LE_COMTE_RED9: &str = "German leader (C96 Red 9)";
 
 fn bois_le_comte() -> ScenarioPreset {
     let map = bois_le_comte_map();
@@ -299,26 +303,17 @@ fn bois_le_comte() -> ScenarioPreset {
         100,
         200,
         "1. Zug",
-        (
-            "de-officer-1914",
-            Point { x: 312.5, y: 128.5 },
-            Some(UnitLoadout::Named {
-                name: BOIS_LE_COMTE_RED9.into(),
-            }),
-        ),
+        // The officer's default kit: Pistole 08 and field binoculars (ADR 0028).
+        ("de-officer-1914", Point { x: 312.5, y: 128.5 }, None),
         &["1. Gruppe", "2. Gruppe", "3. Gruppe", "4. Gruppe"],
         "de-infantry-1914",
         &de_files,
     );
     if let Some(leader) = de_units.iter_mut().find(|u| u.id == 200) {
-        leader.doctrine.engagement_distance = Some(50.0);
+        leader.doctrine.engagement_distance = Some(25.0);
     }
     groups.extend(de_groups);
     units.extend(de_units);
-    let entry = |item_id: &str, quantity: u32| LoadoutEntry {
-        item_id: item_id.into(),
-        quantity,
-    };
     ScenarioPreset {
         id: "bois-le-comte-1914".into(),
         name: "Bois-le-Comte, 22 August 1914".into(),
@@ -332,17 +327,7 @@ fn bois_le_comte() -> ScenarioPreset {
             seed: 22,
             factions,
             groups,
-            loadouts: vec![NamedLoadout {
-                name: BOIS_LE_COMTE_RED9.into(),
-                entries: vec![
-                    entry("c96-red9", 1),
-                    entry("9mm-parabellum", 40),
-                    entry("degen-1889", 1),
-                    entry("field-dressing", 1),
-                    entry("ration", 1),
-                    entry("water", 1),
-                ],
-            }],
+            loadouts: Vec::new(),
             units,
             objective_zones: vec![ObjectiveZoneDefinition {
                 id: 1,

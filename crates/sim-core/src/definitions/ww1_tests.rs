@@ -4,6 +4,9 @@
 
 use crate::{battle::Battle, definitions::STEP, melee, types::*, unit::Unit};
 
+#[path = "ww1_h1_tests.rs"]
+mod h1;
+
 fn pt(x: f64, y: f64) -> Point {
     Point { x, y }
 }
@@ -91,16 +94,29 @@ fn loaded(u: &Unit) -> u32 {
 /// Steps while keeping the dummy alive; returns (shots, reload starts as (tick, rounds added,
 /// action cooldown set)).
 fn sustained_fire(shooter: &str, distance: f64, seconds: f64) -> (u32, Vec<(u32, u32, u32)>) {
+    sustained_fire_with(shooter, None, distance, seconds)
+}
+
+/// `sustained_fire` by a `shooter` carrying `kit` instead of his unit type's loadout.
+fn sustained_fire_with(
+    shooter: &str,
+    kit: Option<UnitLoadout>,
+    distance: f64,
+    seconds: f64,
+) -> (u32, Vec<(u32, u32, u32)>) {
     let mut b = battle(
         200,
         vec![
-            place(
-                1,
-                0,
-                shooter,
-                pt(10.5, 10.5),
-                doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
-            ),
+            UnitPlacement {
+                loadout: kit,
+                ..place(
+                    1,
+                    0,
+                    shooter,
+                    pt(10.5, 10.5),
+                    doctrine(BayonetPolicy::Never, 0.0, Mission::Hold),
+                )
+            },
             dummy(2, pt(10.5 + distance, 10.5)),
         ],
     );
@@ -205,7 +221,9 @@ fn revolver_reload_opens_once_then_loads_all_six_before_firing() {
 
 #[test]
 fn c96_reloads_a_ten_round_charger() {
-    let (_, reloads) = sustained_fire("de-officer-1914", 30.0, 30.0);
+    // The C96 is private-purchase optional kit since ADR 0028, no longer the default sidearm.
+    let kit = loadout(&[("c96", 1), ("763-mauser", 40), ("degen-1889", 1)]);
+    let (_, reloads) = sustained_fire_with("de-officer-1914", kit, 30.0, 30.0);
     assert!(!reloads.is_empty());
     assert!(
         reloads.iter().all(|&(_, n, cd)| n == 10 && cd == 120),

@@ -25,7 +25,7 @@ Executing **C1–C3** changes two documented boundaries and therefore **must not
 
 - **Strict schema-bump precedent (Checkpoint 2):** Following the v7 → v8 precedent (where `schemaVersion` was bumped even though new fields carried defaults, because scenario types do not use `deny_unknown_fields` and older builds silently drop unknown fields), every new scenario field introduced in **C1–C3** ships behind an explicit `schemaVersion` bump:
   - **Schema v9 is taken** by [HISTORICAL_1914_REALISM.md](HISTORICAL_1914_REALISM.md) H5 (new doctrine fields, owner-approved 12 December 2026).
-  - **Schema v10 (C1):** `ObstacleMaterial` (`Stone`, `Brick`, `Timber`, `Earth`), `RoofZone` overhead cover zones, and building durability metadata, with backward-compatible v9 migration (defaulting missing materials to `Stone` and empty roof zones).
+  - **Schema v10 (C1):** `ObstacleMaterial` (`Stone`, `Brick`, `Timber`, `Earth`), `RoofZone` overhead cover zones, and building durability metadata. Omitted materials default to `Stone` and omitted roof zones to none in Rust. Before beta, saved v9 documents become unsupported rather than converted (owner decision of 12 December 2026, recorded in [HISTORICAL_1914_REALISM.md](HISTORICAL_1914_REALISM.md)); after beta, the bump adds an in-memory v9 migration.
   - **Schema v11 (C2–C3, or batched into v10 if C1–C3 ship in one sprint):** Off-map battery definitions, shell allotments, pre-battle fire schedules, and direct-fire field gun mounts.
 - **ADR supersession:** Author numbered ADRs (`ADR 0033` for C1; `ADR 0034` for C2–C3) rather than modifying accepted ADRs.
 - **Continuous fixed balance baseline (Checkpoint 3):** Record before/after `npm run report:doctrine`, fixed-baseline `sim-bench report1914 --seeds 20`, and `npm run bench:rust:check` on every phase before requesting fingerprint updates.
@@ -63,7 +63,7 @@ Physical gun weights, calibres, traverse limits, and shell types come from the r
 ### Scope
 
 - **Obstacle material model & soft-cover ballistic attenuation (`types/map.rs`, `ballistics/`):**
-  - Add `ObstacleMaterial` (`Stone`, `Brick`, `Timber`, `Earth`) on `Obstacle` under the explicit **schema v10** bump (with v9 import migration defaulting omitted materials to `Stone`).
+  - Add `ObstacleMaterial` (`Stone`, `Brick`, `Timber`, `Earth`) on `Obstacle` under the explicit **schema v10** bump (omitted materials default to `Stone`; v9 saves follow the pre-beta unsupported rule above).
   - Full-power rifle/MG rounds stop in `Stone` and `Earth`, lose energy with thickness-scaled pass-through probability through thin `Timber` (fences, barns) or light `Brick` (provisional attenuation table), while pistol rounds stop in all solid cover.
 - **Physical grid-native hollow buildings (`map/`, `ballistics/`, `pathfinding/`):**
   - Replace solid impassable `2.4 m` house blocks with hollow 1 m-cell perimeters composed of:

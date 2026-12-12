@@ -1,6 +1,6 @@
 # 1914 Historical Accuracy & Realism Plan — 2nd Hand Combat
 
-Status: **Proposed planning document** (12 December 2026; merged via PR #43 and revised following technical and historical review).
+Status: **Accepted** (12 December 2026; merged via PR #43, revised following technical and historical review, and accepted by the owner the same day). Per-phase checkpoints below still apply.
 
 This plan audits the current August–September 1914 France-vs-Germany infantry and heavy machine-gun simulation and lays out a standalone, PR-sized roadmap (**H1–H6**) within the existing infantry-combat scope.
 
@@ -15,6 +15,9 @@ Recorded after the second review of this plan. These decide direction; each impl
 1. **Larger maps:** The 384 × 256 m map limit (`definitions/maps.rs:157`) will be raised. H3's long-range effects depend on it; see the H3 prerequisite.
 2. **Doctrine and schema:** H5 changes doctrine meaning (Checkpoint 3) and bumps portable scenarios to **schema v9** (Checkpoint 2) for the new doctrine fields.
 3. **MG crews and templates:** 5-man heavy MG crews (H2) and full-strength `French section (61)` / `German Zug (73)` templates (H6) are approved. They replace the 11 December 2026 UI overhaul choices of a "gun + 3 crew" MG template and no half-platoon template.
+4. **No save conversion before beta:** The schema v9 bump (H5) follows the pre-beta rule of remediation PR 4b: v8 documents are listed as unsupported (deletable, not opened) rather than converted. Once the owner declares beta, later bumps add in-memory migration.
+5. **Fire at will in every 1914 scenario:** H5 moves all built-in volley defaults to `AtWill`, not only *Bois-le-Comte*: also the *Vaux-sur-Semois* rear squads and the *Château-Bois* support squad's standing plan.
+6. **Plan accepted:** This plan and [UI_IMPROVEMENTS.md](UI_IMPROVEMENTS.md) are accepted; H1 and U1 start in parallel.
 
 ---
 
@@ -68,7 +71,7 @@ Every physical dimension, rate of fire, and organizational figure in this plan n
 | **Heavy MG crews & bursts** | 3-man pistol-only crews, `5–6 s` setup/pack (`mounts/spec.rs`), entire 5–6 round burst executes on one 50 ms tick (`mounts/fire.rs:217`). | 4–5 man gun crews (German crews armed with pistols; French per-gun crew of *chef de pièce*, *tireur*, *chargeur* and *aide-chargeur*, with *pourvoyeurs* in the section's rear echelon); setup took much longer than 5–6 s; MG 08 cyclic rate `450–600 rpm` by lock type. | **H1, H2** |
 | **Ballistic drop** | Straight 3D hitscan rays (`ballistics/mod.rs`), zero gravity drop or velocity differentiation. | Flat grazing fire *did* hit standing men at 250 m even with ±50 m range error (~10–15 cm drop), so Sprint G's note reflects real danger space — drop is needed for beaten zones, prone/partial cover, plunging fire, pistol drop, and divergence at **600 m+**. | **H3** |
 | **Wound trauma & pacing** *(owner trade-off)* | First torso hit `4% KIA / 14% WIA / 82% LightlyWounded` (`wounds/zones.rs:137`, intentionally soft for medical visibility); instant 1-tick field dressing; unused entrenching tools; short deployment/capture timers. | Explicit realism-vs-observability trade-offs for owner decision: firmer first-hit trauma, timed `4–6 s` field dressing, hasty prone scrapes with entrenching tools, and pacing calibration. | **H4** |
-| **Doctrine & volleys** | *Bois-le-Comte* defaults both fire bases to `Volley`; identical French/German specs. | Both 1906 German and 1914 French manuals prescribed controlled independent fire (*Schützenfeuer* / *feu à volonté*); presets should reflect those actual manuals rather than national stereotypes. | **H5** |
+| **Doctrine & volleys** | *Bois-le-Comte* defaults both fire bases to `Volley`, as do the *Vaux-sur-Semois* rear squads and the *Château-Bois* support squad's standing plan; identical French/German specs. | Both 1906 German and 1914 French manuals prescribed controlled independent fire (*Schützenfeuer* / *feu à volonté*); presets should reflect those actual manuals rather than national stereotypes. | **H5** |
 | **Scenario OOBs & `BAL-1`** | Built-in scenarios field 31–49 FR vs. 13–33 DE detachments; Sprint G `BAL-1` open. | Full paper strengths: 15-man *escouades* / 61-man *section* vs. 9-man *Gruppen* / 73-man *Zug* + 5-man MG crews; measure `BAL-1` honestly and fix engine behavior where needed. | **H6** |
 
 ---
@@ -78,7 +81,7 @@ Every physical dimension, rate of fire, and organizational figure in this plan n
 All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007](../decisions/0007-agent-workflow-and-human-checkpoints.md) remain strictly enforced:
 
 - **ADR supersession rule** ([docs/decisions/README.md](../decisions/README.md)): Never silently rewrite accepted ADRs (`0016`, `0017`, `0022`, `0023`, `0026`). Author new numbered ADRs (`0028+`) that supersede or amend prior decisions and cross-link both files.
-- **Checkpoint 2 (`schemaVersion` precedent):** Scenario types do not use `deny_unknown_fields`, so older builds silently drop unknown fields; per the v7 → v8 precedent, **no new scenario JSON fields are added silently on v8**. **H5 bumps portable scenarios to schema v9** (owner-approved 12 December 2026) for its new doctrine fields, with an in-memory v8 → v9 migration filling defaults that preserve today's behavior. H1–H4 and H6 add only catalog IDs and simulation behavior. If the map-size increase (H3 prerequisite) needs a schema change, it joins the same v9 bump rather than adding a separate one. Terrain material tags (`ObstacleMaterial`) and building/artillery scenario fields take the next bump (**schema v10**) in [1914_COMBINED_ARMS_AND_DESTRUCTION.md](1914_COMBINED_ARMS_AND_DESTRUCTION.md).
+- **Checkpoint 2 (`schemaVersion` precedent):** Scenario types do not use `deny_unknown_fields`, so older builds silently drop unknown fields; per the v7 → v8 precedent, **no new scenario JSON fields are added silently on v8**. **H5 bumps portable scenarios to schema v9** (owner-approved 12 December 2026) for its new doctrine fields. Before beta there is no v8 → v9 conversion: saved v8 documents become unsupported (Owner Decision 4), and the new fields' Rust defaults preserve today's behavior for any scenario that omits them. H1–H4 and H6 add only catalog IDs and simulation behavior. If the map-size increase (H3 prerequisite) needs a schema change, it joins the same v9 bump rather than adding a separate one. Terrain material tags (`ObstacleMaterial`) and building/artillery scenario fields take the next bump (**schema v10**) in [1914_COMBINED_ARMS_AND_DESTRUCTION.md](1914_COMBINED_ARMS_AND_DESTRUCTION.md).
 - **Checkpoint 3 (Doctrine meaning & outcome fingerprints):** Every phase changing simulation physics, specs, or defaults logs before/after `npm run report:doctrine` and fixed-baseline `sim-bench report1914 --seeds 20` tables and obtains explicit owner approval before updating `crates/sim-bench/fingerprints.json`.
 - **Wire-type & hygiene discipline:** Run `npm run gen:types` after any wire-type change (verified by `npm run check:types-sync`), keep files under ~400 lines (~500 lines for `mod.rs`), run `npm run verify:fast` per change and `npm run verify` before merge.
 
@@ -92,7 +95,7 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
 | **H2** | Heavy MG 5-man crews, realistic setup & cyclic bursts | ADR 0029 (amends 0022) / v8 | CP 3 | 5-man MG crews (owner-approved), 20–30 s setup, fractional-accumulator bursts |
 | **H3** | Analytic ballistic drop & grazing/plunging arcs | ADR 0030 (amends 0009, 0026) / v8 | CP 3 | Drag-model arc checked against range tables; long-range divergence once maps are enlarged |
 | **H4** | Wound trauma trade-off, timed dressing & pacing | ADR 0031 (amends 0023) / v8 | CP 3, CP 5* | Owner-signed trauma table, 4–6 s field dressing, hasty rifle-pit scrapes, deployment/capture pacing |
-| **H5** | Regulation-based 1914 doctrine, new doctrine fields & `AtWill` defaults | ADR 0032 (amends 0016, 0018) / **v9** | CP 2, CP 3 | Conditional charge & entrench-on-hold doctrine fields, `AtWill` *Bois-le-Comte*, 1906/1914 manual presets |
+| **H5** | Regulation-based 1914 doctrine, new doctrine fields & `AtWill` defaults | ADR 0032 (amends 0016, 0018) / **v9** | CP 2, CP 3 | Conditional charge & entrench-on-hold doctrine fields, `AtWill` in all 1914 scenarios, 1906/1914 manual presets |
 | **H6** | Full-strength 1914 OOBs, scaling gate & engine `BAL-1` | Calibration pass / v8 | CP 3 | Full 15/9-man squads & *sections*/*Züge*, `sim-bench` budget gate, engine-first `BAL-1` diagnostics |
 
 *\*CP 5 check in H4 only if the hasty-scrape cover overlay requires clarifying `SCOPE.md:62`'s "terrain deformation" note.*
@@ -175,7 +178,7 @@ H3's effects 2–4 apply on current maps and can ship before the increase. Effec
     4. **Pistol trajectory realism:** Low-velocity sidearms (~225–350 m/s) drop sharply past `50–100 m`.
 - **Implementation (`ballistics/mod.rs`, `ballistics/hits.rs`):**
   - Evaluate an analytic parabolic + simplified drag height function $z(s)$ along the existing allocation-free grid break points and `SpatialGrid::query_segment` pass — **zero per-tick flying projectiles and zero per-shot heap allocations**.
-  - **Deferred cleanly (no scope/schema creep):** Close-file over-penetration is omitted (rare in 1914 extended lines and disproportionate in ray-continuation complexity); `ObstacleMaterial` soft-cover attenuation is deferred to the explicit **schema v9** bump in [1914_COMBINED_ARMS_AND_DESTRUCTION.md](1914_COMBINED_ARMS_AND_DESTRUCTION.md) to honor v7 → v8 schema precedent.
+  - **Deferred cleanly (no scope/schema creep):** Close-file over-penetration is omitted (rare in 1914 extended lines and disproportionate in ray-continuation complexity); `ObstacleMaterial` soft-cover attenuation is deferred to the explicit **schema v10** bump in [1914_COMBINED_ARMS_AND_DESTRUCTION.md](1914_COMBINED_ARMS_AND_DESTRUCTION.md) to honor v7 → v8 schema precedent.
 
 ### Governance & Verification
 
@@ -218,14 +221,17 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
 
 ### Scope
 
-- **Retire `Volley` as the default in *Bois-le-Comte* (`scenarios.rs`):**
-  - Switch both German defending *Gruppen* and French north fire-base *escouades* in *Bois-le-Comte* from `FireDiscipline::Volley` to controlled `FireDiscipline::AtWill` (`FireTempo::Aimed`, `max_shooters_per_target: 3`), reflecting both the 1906 German *Exerzier-Reglement* (*Schützenfeuer*) and the April 1914 French *Règlement de manœuvre* (*feu à volonté*).
+- **Retire `Volley` as the default in every built-in 1914 scenario (Owner Decision 5):**
+  - Switch from `FireDiscipline::Volley` to controlled `FireDiscipline::AtWill` (`FireTempo::Aimed`, `max_shooters_per_target: 3`), reflecting both the 1906 German *Exerzier-Reglement* (*Schützenfeuer*) and the April 1914 French *Règlement de manœuvre* (*feu à volonté*):
+    - *Bois-le-Comte* (`scenarios.rs`): both German defending *Gruppen* and the French north fire-base *escouades*.
+    - *Vaux-sur-Semois* (`encounter1914.rs`): the French rear support *escouade* and the German rear *Gruppe*.
+    - *Château-Bois* (`chateau_bois1914.rs`): the support *escouade*'s standing-plan `SetFireDiscipline` step.
   - Keep `FireDiscipline::Volley` fully selectable in the Doctrine Editor and presets (`1914 Close Order`, `1914 Fire Base (Volley)`) for direct comparison.
 - **New doctrine fields (doctrine meaning change, Checkpoint 3; schema v9, Checkpoint 2; owner-approved 12 December 2026):** Today's doctrine cannot express two behaviors the 1914 regulations describe. ADR 0032 adds them to `Doctrine` / `DoctrineOverrides` (`types/doctrine.rs`) with defaults that reproduce current behavior exactly:
   - **`charge_trigger`** (`distance` | `enemySuppressed`; default `distance`, names provisional). `distance` keeps today's rule: charge inside `charge_distance`. `enemySuppressed` also requires that the squad's known targets near the charge path are pinned or suppressed above a threshold, modeling the *Ex. R.*'s assault only after fire superiority is won. The threshold is set in ADR 0032 (provisional) and measured in the doctrine report.
   - **`entrench_on_hold`** (`bool`; default `false`). When the squad holds a position and the H4 hasty-scrape rules allow it, soldiers carrying an entrenching tool dig in. **Depends on H4**; if H4's scrape is deferred, this field is deferred with it.
   - **Already expressible, no new field:** *Selbständigkeit* (acting without waiting for the officer when out of his voice) is `Initiative::High`, and officer-controlled movement is `Initiative::Low` (ADR 0018 §1). Fire-and-movement between squads (one fires while another bounds) is an Officer Mode plan using `OnGroupStepCompleted` steps (ADR 0024), not a single squad's doctrine; ship it as a standing-plan example in a built-in scenario, not as a preset.
-  - **Schema v9:** both fields are portable doctrine data, so they ship with the v8 → v9 bump. The in-memory migration fills `charge_trigger: distance` and `entrench_on_hold: false`, so every v8 scenario plays identically. Add `tests/browser/schema-v9.spec.ts` mirroring `schema-v8.spec.ts`, plus Rust schema tests, and regenerate wire types (`npm run gen:types`).
+  - **Schema v9:** both fields are portable doctrine data, so they ship with the v8 → v9 bump. There is no conversion before beta (Owner Decision 4): stored v8 saves are listed as unsupported and can be deleted. In Rust, an omitted field defaults to `charge_trigger: distance` and `entrench_on_hold: false`, so built-in and newly authored scenarios that leave them out play as today. Add `tests/browser/schema-v9.spec.ts` mirroring `schema-v8.spec.ts` (a stored v8 save is listed as unsupported without hiding current saves), plus Rust schema tests, and regenerate wire types (`npm run gen:types`).
   - **Doctrine Editor:** the new fields join U6's **Engagement & Movement** (`charge_trigger`) and **Supplies & Medical** (`entrench_on_hold`, renamed **Supplies, Medical & Fieldworks**) groups.
 - **Regulation-grounded 1914 presets (`definitions/presets.rs`):**
   - Avoid national stereotypes (both armies executed costly dense-line attacks in August 1914, and `"Auftragstaktik"` is a later historiographical term rather than a 1914 platoon manual title). Ground presets in the actual regulations, using only existing fields plus the two above:

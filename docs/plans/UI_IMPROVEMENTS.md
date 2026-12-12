@@ -1,6 +1,6 @@
 # UI Improvements Plan — 2nd Hand Combat
 
-Status: **Proposed planning document** (12 December 2026; merged via PR #43 and revised following technical review).
+Status: **Accepted** (12 December 2026; merged via PR #43, revised following technical review, and accepted by the owner the same day). U1 starts in parallel with realism phase H1.
 
 This plan records the UI/UX design decisions agreed for polishing the browser frontend across Skirmish, Officer Mode, Map Maker, Home, Options, and the PixiJS tactical map. It builds on the map-first shell (PR #40) and the float-safe number formatting pass merged in PR #43.
 
@@ -70,7 +70,7 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
 
 ### Scope
 - **Unified `mm:ss` battle clocks:**
-  - Add `formatDuration(seconds: number): string` (`mm:ss`, using whole seconds) to `apps/web/src/lib/format.ts` (replacing `formatClock` in `skirmish-setup.ts` and `battleClock` in `officer-events.ts`).
+  - Move the existing `mm:ss` helper `formatClock` from `skirmish-setup.ts` into `apps/web/src/lib/format.ts` as `formatDuration(seconds: number): string`, and replace `battleClock` (`m:ss`) in `officer-events.ts` with it. `formatDuration` **truncates** to whole seconds, as `battleClock` does today; `formatClock` currently rounds, which would show `00:13` at 12.6 s of battle time.
   - Use `mm:ss` across `SkirmishMapFrame.svelte` (`LIVE VIEW / 00:12 / 30:00`), `OfficerMapFrame.svelte` (adding `/ 30:00` or `/ NO LIMIT` beside elapsed time), and `Results.svelte` (`Duration 03:02`).
   - Keep tenths (`0.1s`) strictly for short sub-minute timers: order delivery ETAs (`OfficerOrderStatus.svelte`, `OfficerHqCard.svelte`) and contact age labels (`LiveUnitStatus.svelte`, `contacts-layer.ts`).
   - *Flagged test update:* `tests/browser/skirmish-transport.spec.ts` currently matches `/\d+\.\ds/` on `battle-clock`; update those two assertions to `/\d{2}:\d{2}/` and flag the test edit explicitly in the PR handoff.
