@@ -196,7 +196,9 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await page.getByTestId('start-battle').click();
-  await expect(page.getByTestId('battle-clock')).toContainText(/\d+\.\ds/, { timeout: 15_000 });
+  await expect(page.getByTestId('battle-clock')).toContainText(/LIVE VIEW \/ \d{2}:\d{2}/, {
+    timeout: 15_000,
+  });
   await page.getByTestId('pause-battle').click();
   await expect(page.getByTestId('battle-status')).toContainText('PAUSED');
 
@@ -251,7 +253,9 @@ test('turning off exact enemy health hides a spotted enemy HP readout under fog 
   await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await page.getByTestId('start-battle').click();
-  await expect(page.getByTestId('battle-clock')).toContainText(/\d+\.\ds/, { timeout: 15_000 });
+  await expect(page.getByTestId('battle-clock')).toContainText(/LIVE VIEW \/ \d{2}:\d{2}/, {
+    timeout: 15_000,
+  });
   await page.getByTestId('pause-battle').click();
 
   await page.getByTestId('viewer-select').selectOption('faction:0');

@@ -3,8 +3,9 @@
    * Per-faction roster: soldiers grouped under their squads (unassigned soldiers last), each with
    * live behavior/HP status. A soldier click selects him, Shift/Ctrl-click adds or removes him; a
    * squad header selects the whole squad; during a battle it shows the squad's fit soldiers and
-   * state (Steady, Shaken, Pinned, Broken). In setup, the faction's heavy MGs follow, each naming
-   * its crew squad; a click selects the gun. Presentation only.
+   * state (Steady, Shaken, Pinned, Broken). The faction's heavy MGs follow (in setup its
+   * placements, in battle the guns the frame shows it holding), each naming its crew squad; a
+   * click selects the gun. Presentation only.
    */
   import type { PointerModifiers } from '../lib/battlefield';
   import Icon from './Icon.svelte';
@@ -58,10 +59,13 @@
       : [],
   );
   const unassigned = $derived(roster.filter((u) => u.group === undefined));
-  const guns = $derived(
-    onSelectGun
-      ? (scenario ? gunsOf(scenario) : []).filter((m) => m.initialFaction === faction.id)
-      : [],
+  /** Setup placements, or during a battle the guns the frame shows this faction holding. */
+  const guns: { id: number; definitionId: string; assignedGroup?: number | null }[] = $derived(
+    !onSelectGun
+      ? []
+      : snapshot
+        ? snapshot.emplacedWeapons.filter((m) => m.faction === faction.id)
+        : (scenario ? gunsOf(scenario) : []).filter((m) => m.initialFaction === faction.id),
   );
   const modifiers = (e: MouseEvent): PointerModifiers => ({
     additive: e.shiftKey || e.ctrlKey || e.metaKey,

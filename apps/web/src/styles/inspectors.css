@@ -1,0 +1,114 @@
+/* Live inspectors (UI_IMPROVEMENTS U2): the soldier and heavy-MG cards' header strip, badges,
+ * pills and tags, meter grid and status chips, shared by LiveUnitStatus and LiveGunStatus.
+ * Tones repeat what the text says and are never the only signal. */
+.live-head h3 {
+  margin-bottom: 2px;
+}
+.live-id {
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+.live-sub {
+  margin: 0 0 var(--space-1);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+}
+.badge,
+.pill,
+.tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+.badge {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pill {
+  border-radius: 8px;
+  font-weight: 600;
+}
+.tag {
+  color: var(--ink-muted);
+  background: transparent;
+}
+.badge.tone-steady,
+.pill.tone-steady {
+  border-color: var(--tone-steady);
+  color: var(--tone-steady);
+}
+.badge.tone-shaken,
+.pill.tone-shaken {
+  border-color: var(--tone-shaken);
+  color: var(--tone-shaken);
+}
+.badge.tone-pinned,
+.pill.tone-pinned,
+.tag.tone-pinned {
+  border-color: var(--tone-pinned);
+  color: var(--tone-pinned);
+}
+.badge.tone-broken,
+.pill.tone-broken {
+  border-color: var(--tone-broken);
+  color: var(--tone-broken);
+}
+.meter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+}
+.chip-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  font-size: 11px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface-card);
+}
+.chip-label {
+  min-width: 52px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+/* Read by screen readers and text queries, not drawn. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

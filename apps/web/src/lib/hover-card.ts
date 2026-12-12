@@ -9,7 +9,9 @@
 import type { CompactSnapshotView } from './compact-snapshot';
 import { behaviorLabel, factionName, unitDefinition } from './factions';
 import { formatWhole, formatHp } from './format';
-import { GUN_PICK_RADIUS_M, gunAt, gunsOf } from './guns';
+import { gunAt, gunsOf } from './guns';
+import { livePick } from './live-frame';
+import { compassBearing, MORALE_LABELS, MOUNT_STATE_LABELS } from './live-status';
 import type { Catalog, EmplacedWeaponSnapshot, Point, Scenario } from './types';
 import { PICK_RADIUS_M, unitAt } from './unit-selection';
 
@@ -19,24 +21,7 @@ export interface HoverCard {
   lines: string[];
 }
 
-const MORALE_LABELS = {
-  steady: 'Steady',
-  shaken: 'Shaken',
-  pinned: 'Pinned down',
-  broken: 'Broken',
-  surrendered: 'Surrendered',
-} as const;
-
-const GUN_STATES = {
-  emplaced: 'Emplaced',
-  pivoting: 'Turning',
-  packing: 'Packing up',
-  packed: 'Packed',
-  settingUp: 'Setting up',
-} as const;
-
-const degrees = (rad: number) =>
-  `${formatWhole(Math.round((((rad * 180) / Math.PI) % 360) + 360) % 360)}°`;
+const degrees = (rad: number) => `${compassBearing(rad)}°`;
 
 /**
  * The card for whatever is under `point`, or `null`. `frame` is the live battle frame (`null`
@@ -49,11 +34,9 @@ export function hoverCard(
   point: Point,
 ): HoverCard | null {
   if (frame) {
-    const id = frame.findNearest(point.x, point.y, PICK_RADIUS_M);
-    if (id !== null) return soldierCard(scenario, catalog, frame, id);
-    const gun = frame.emplacedWeapons.find(
-      (m) => Math.hypot(m.position.x - point.x, m.position.y - point.y) <= GUN_PICK_RADIUS_M,
-    );
+    const pick = livePick(frame, point.x, point.y, PICK_RADIUS_M);
+    if (pick?.kind === 'soldier') return soldierCard(scenario, catalog, frame, pick.id);
+    const gun = pick && frame.emplacedWeapons.find((m) => m.id === pick.id);
     return gun ? liveGunCard(scenario, catalog, gun) : null;
   }
   const id = unitAt(scenario.units, point);
@@ -117,7 +100,7 @@ function setupGunCard(scenario: Scenario, catalog: Catalog, id: number): HoverCa
 
 function liveGunCard(scenario: Scenario, catalog: Catalog, gun: EmplacedWeaponSnapshot): HoverCard {
   const side = gun.faction === null ? 'Unclaimed' : factionName(scenario.factions, gun.faction);
-  const state: string[] = [GUN_STATES[gun.state]];
+  const state: string[] = [MOUNT_STATE_LABELS[gun.state]];
   if (gun.jammed) state.push(gun.clearingJam ? 'Clearing a jam' : 'Jammed');
   else if (gun.overheated) state.push('Overheated');
   else if (gun.reloading) state.push('Reloading');

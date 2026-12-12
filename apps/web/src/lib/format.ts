@@ -25,6 +25,19 @@ export function formatHp(value: number): string {
   return String(Math.max(1, Math.round(value)));
 }
 
+/**
+ * `mm:ss` duration for battle clocks and time limits, **truncated** to whole seconds so the clock
+ * never shows a second that has not yet passed (12.6 s reads `00:12`). Minutes grow past `99`
+ * unpadded; negative values read `00:00`.
+ */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return NON_FINITE;
+  const whole = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 /** Fixed `1` or `2` decimal places (weights, multipliers, live clocks), normalizing `-0`. */
 export function formatFixed(value: number, decimals: 1 | 2): string {
   if (!Number.isFinite(value)) return NON_FINITE;

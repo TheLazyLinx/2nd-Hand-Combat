@@ -1,92 +1,140 @@
 <script lang="ts">
-  /** Live soldier behavior, weapon/magazine, morale, terrain, contact, and inventory readout. */
+  /**
+   * Live soldier inspector (UI_IMPROVEMENTS U2): a header strip (name, id, squad, behaviour and
+   * injury badges with bleeding and wound tags), meters for condition, morale, suppression and
+   * exertion, chips for posture, the ready weapon and the ground he stands on, then his known
+   * contacts and inventory. What fog of war withholds (morale, weapon, posture, kit) is left out,
+   * never shown as zero.
+   */
   import { behaviorLabel, unitDefinition } from '../../lib/factions';
   import { formatFixed, formatHp, formatWhole } from '../../lib/format';
-  import type {
-    Catalog,
-    InjuryState,
-    NonBattleCondition,
-    UnitPlacement,
-    UnitSnapshot,
-  } from '../../lib/types';
+  import type { Posture } from '../../lib/live-frame';
+  import {
+    HIT_ZONE_LABELS,
+    INJURY_LABELS,
+    INJURY_TONES,
+    levelTone,
+    MORALE_LABELS,
+    MORALE_TONES,
+    NON_BATTLE_LABELS,
+    POSTURE_LABELS,
+    terrainReadout,
+    weaponReadout,
+  } from '../../lib/live-status';
+  import type { Catalog, UnitPlacement, UnitSnapshot } from '../../lib/types';
   import InventoryDisplay from '../InventoryDisplay.svelte';
+  import StatMeter from '../StatMeter.svelte';
 
   interface Props {
     catalog: Catalog;
     unit: UnitPlacement;
     state: UnitSnapshot;
+    /** His squad's name, `null` when he has none. */
+    squad?: string | null;
+    /** His live posture, `null` when the frame keeps it private or he is down. */
+    posture?: Posture | null;
     inventoryPending?: boolean;
   }
 
-  let { catalog, unit, state, inventoryPending = false }: Props = $props();
+  let {
+    catalog,
+    unit,
+    state,
+    squad = null,
+    posture = null,
+    inventoryPending = false,
+  }: Props = $props();
 
-  const INJURY_LABELS: Record<InjuryState, string> = {
-    healthy: 'Healthy',
-    lightlyWounded: 'Walking wounded',
-    incapacitated: 'Incapacitated (WIA)',
-    killed: 'Killed (KIA)',
-  };
-
-  const NON_BATTLE_LABELS: Record<NonBattleCondition, string> = {
-    dysentery: 'Dysentery',
-    exhausted: 'Exhausted',
-    chronicStress: 'Chronic stress',
-  };
-
-  function itemName(itemId: string | null): string {
-    if (!itemId) return 'Unarmed';
-    return catalog.items.find((item) => item.id === itemId)?.name ?? itemId;
-  }
+  const vitals = $derived(state.vitals);
+  const morale = $derived(state.morale);
+  const weapon = $derived(state.weapon ? weaponReadout(catalog, state.weapon) : null);
 </script>
 
-<section class="editor" data-testid="unit-terrain-status">
-  <h3>{unitDefinition(catalog, unit.definitionId).name} #{unit.id}</h3>
-  <p data-testid="unit-behavior">
-    Status: {behaviorLabel(state.behavior)}
-  </p>
-  {#if state.vitals}
-    <p data-testid="unit-vitals">
-      Condition: {formatHp(state.vitals.condition)}% | {INJURY_LABELS[
-        state.vitals.injury
-      ]}{#if state.vitals.bleeding}
-        &nbsp;(bleeding){:else if state.vitals.stabilized}
-        &nbsp;(stabilized){/if}{#if state.vitals.lastHitZone}
-        &nbsp;| Hit: {state.vitals.lastHitZone}{/if}{#if state.vitals.nonBattleCondition}
-        &nbsp;| {NON_BATTLE_LABELS[state.vitals.nonBattleCondition]}{/if}
-    </p>
+<section class="editor live-status" data-testid="unit-terrain-status">
+  <header class="live-head">
+    <h3>
+      {unitDefinition(catalog, unit.definitionId).name} <small class="live-id">#{unit.id}</small>
+    </h3>
+    {#if squad}<p class="live-sub" data-testid="unit-squad">{squad}</p>{/if}
+    <div class="badge-row">
+      <span class="badge" data-testid="unit-behavior">
+        <span class="sr-only">Status:</span>
+        {behaviorLabel(state.behavior)}
+      </span>
+      {#if vitals}
+        <span class={`badge tone-${INJURY_TONES[vitals.injury]}`} data-testid="unit-injury">
+          {INJURY_LABELS[vitals.injury]}
+        </span>
+        {#if vitals.bleeding}
+          <span class="pill tone-broken" data-testid="unit-bleeding">Bleeding</span>
+        {:else if vitals.stabilized}
+          <span class="pill" data-testid="unit-stabilized">Stabilized</span>
+        {/if}
+        {#if vitals.lastHitZone}<span class="tag">{HIT_ZONE_LABELS[vitals.lastHitZone]}</span>{/if}
+        {#if vitals.nonBattleCondition}
+          <span class="tag">{NON_BATTLE_LABELS[vitals.nonBattleCondition]}</span>
+        {/if}
+      {/if}
+    </div>
+  </header>
+
+  {#if vitals || morale}
+    <div class="meter-grid">
+      {#if vitals}
+        <StatMeter
+          testid="unit-vitals"
+          label="Condition"
+          value={vitals.condition}
+          display={`${formatHp(vitals.condition)}%`}
+          tone={levelTone(vitals.condition, false)}
+        />
+      {/if}
+      {#if morale}
+        <StatMeter
+          testid="unit-morale"
+          label="Morale"
+          value={morale.morale}
+          display={`${MORALE_LABELS[morale.state]} · ${formatWhole(morale.morale)}`}
+          tone={MORALE_TONES[morale.state]}
+        />
+        <StatMeter
+          testid="unit-suppression"
+          label="Suppression"
+          value={morale.suppression}
+          display={formatWhole(morale.suppression)}
+          tone={levelTone(morale.suppression, true)}
+        />
+        <StatMeter
+          testid="unit-exertion"
+          label="Exertion"
+          value={morale.exertion}
+          display={formatWhole(morale.exertion)}
+          tone={levelTone(morale.exertion, true)}
+        />
+      {/if}
+    </div>
   {/if}
-  {#if state.weapon}
-    <p data-testid="unit-weapon-status">
-      {#if state.weapon.sheathing}Sheathing: {itemName(state.weapon.readyItemId)}…{:else}Ready: {itemName(
-          state.weapon.readyItemId,
-        )}{#if state.weapon.bladeDrawn}
-          {state.weapon.switching
-            ? ' (drawing…)'
-            : ' (drawn)'}{/if}{/if}{#if state.weapon.magazineCapacity !== null}
-        &nbsp;| Magazine: {state.weapon.magazineLoaded ?? 0} / {state.weapon
-          .magazineCapacity}{#if state.weapon.reloading}
-          (reloading…){/if}{/if}{#if state.weapon.fixedBayonet}
-        &nbsp;| {state.weapon.switching && !state.weapon.bladeDrawn && !state.weapon.sheathing
-          ? 'Fixing bayonet…'
-          : `${itemName(state.weapon.fixedBayonet)} fixed`}{/if}
-    </p>
-  {/if}
-  <p>
-    {state.terrain.surface} | elevation {formatFixed(state.terrain.elevation, 1)} m | Actual movement
-    x{formatFixed(state.terrain.movementMultiplier, 2)}
-  </p>
-  <p>
-    {state.terrain.revealed ? 'Revealed' : 'Not revealed'} | {state.terrain.protection === null
-      ? 'No current target'
-      : `${formatWhole(state.terrain.protection * 100)}% directional protection against target #${state.targetId}`}
-  </p>
-  {#if state.morale}
-    <p data-testid="unit-morale">
-      Morale: {state.morale.state} ({formatWhole(state.morale.morale)}) | Suppression {formatWhole(
-        state.morale.suppression,
-      )} | Exertion {formatWhole(state.morale.exertion)} | {state.morale.stance}
-    </p>
-  {/if}
+
+  <ul class="chip-list">
+    {#if posture}
+      <li class="chip" data-testid="unit-posture">
+        <span class="chip-label">Posture</span>{POSTURE_LABELS[posture]}
+      </li>
+    {/if}
+    {#if weapon}
+      <li class="chip" data-testid="unit-weapon-status">
+        <span class="chip-label">Weapon</span>{weapon.text}
+        {#if weapon.tag}<span class="tag">{weapon.tag}</span>{/if}
+      </li>
+    {/if}
+    <li class="chip" data-testid="unit-terrain">
+      <span class="chip-label">Ground</span>{terrainReadout(catalog, state.terrain)}
+      <span class={`tag ${state.terrain.revealed ? 'tone-pinned' : ''}`}>
+        {state.terrain.revealed ? 'Revealed' : 'Not revealed'}
+      </span>
+    </li>
+  </ul>
+
   <div class="contacts-panel" data-testid="unit-contacts">
     <strong>Known contacts ({state.contacts.length})</strong>
     {#if state.contacts.length === 0}

@@ -8,7 +8,7 @@
  * Rust re-validates every order and plan, and `checkPlan` shows Rust's refusal for the draft
  * before it is sent.
  */
-import { nearestLiveUnit } from '../../lib/live-frame';
+import { livePick, nearestLiveUnit } from '../../lib/live-frame';
 import {
   appendStep,
   EMPTY_PLAN,
@@ -45,6 +45,8 @@ export class OfficerOrders {
   private planCheck = 0;
   /** Soldier shown in the live status card. */
   selectedUnitId = $state<number | null>(null);
+  /** Heavy MG shown in the live gun card, in place of a soldier. */
+  selectedGunId = $state<number | null>(null);
   /** Squads Shift-clicked on the map besides the recipient; orders go to each of them too. */
   extraGroups = $state.raw<number[]>([]);
 
@@ -78,6 +80,7 @@ export class OfficerOrders {
   /** Back to the defaults a new or reset battle starts with. */
   resetForBattle() {
     this.selectedUnitId = null;
+    this.selectedGunId = null;
     this.armedTool = 'commanderMove';
     this.resetPlan();
   }
@@ -148,17 +151,26 @@ export class OfficerOrders {
   mapClick(x: number, y: number, modifiers: PointerModifiers = { additive: false }) {
     const battle = this.battle;
     if (!battle.live) return;
+    const inspecting = this.armedTool === 'commanderMove' || this.armedTool === 'inspect';
+    const radius = this.armedTool === 'inspect' ? INSPECT_PICK_RADIUS_M : PICK_RADIUS_M;
+    const pick = livePick(battle.snapshot, x, y, radius);
+    if (pick?.kind === 'gun' && inspecting && !modifiers.additive && this.planRecording === null) {
+      this.selectedGunId = pick.id;
+      this.selectedUnitId = null;
+      return;
+    }
     const friend = this.friendlyAt(x, y);
-    const selecting =
-      modifiers.additive || this.armedTool === 'commanderMove' || this.armedTool === 'inspect';
+    const selecting = modifiers.additive || inspecting;
     if (friend && friend.group !== undefined && selecting && this.planRecording === null) {
       if (modifiers.additive) this.toggleSquad(friend.group);
       else this.selectTarget(`group:${friend.group}`);
       this.selectedUnitId = friend.id;
+      this.selectedGunId = null;
       return;
     }
     if (this.armedTool === 'inspect') {
-      this.selectedUnitId = nearestLiveUnit(battle.snapshot, x, y, INSPECT_PICK_RADIUS_M);
+      this.selectedUnitId = pick?.kind === 'soldier' ? pick.id : null;
+      this.selectedGunId = null;
       return;
     }
     const pt = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };

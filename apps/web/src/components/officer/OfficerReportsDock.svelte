@@ -2,12 +2,14 @@
   /**
    * Officer Mode right dock: the after-action report, then either the "How to command" help
    * (briefing) or, during the battle, the contingency plan builder, the officer's event log and the
-   * live status of the inspected soldier. Plan drafting state lives in `OfficerOrders`.
+   * live status of the inspected soldier or heavy MG. Plan drafting state lives in `OfficerOrders`.
    */
-  import { inventoryPending, liveUnitState } from '../../lib/live-frame';
+  import { inventoryPending, livePosture, liveUnitState } from '../../lib/live-frame';
+  import { squadOf } from '../../lib/live-status';
   import { planCaps } from '../../lib/order-plan';
   import type { Scenario } from '../../lib/types';
   import type { LiveBattle } from '../live-battle.svelte';
+  import LiveGunStatus from '../LiveGunStatus.svelte';
   import Results from '../Results.svelte';
   import LiveUnitStatus from '../skirmish/LiveUnitStatus.svelte';
   import OfficerEventLog from './OfficerEventLog.svelte';
@@ -73,11 +75,25 @@
       onSend={() => void orders.sendPlan()}
     />
     <OfficerEventLog catalog={battle.catalog} {scenario} {officer} />
-    {#if selectedUnit && selectedState}
+    {#if scenario && orders.selectedGunId !== null}
+      <LiveGunStatus
+        catalog={battle.catalog}
+        {scenario}
+        frame={battle.snapshot}
+        gunId={orders.selectedGunId}
+        onSelectUnit={(id) => {
+          orders.selectedGunId = null;
+          orders.selectedUnitId = id;
+        }}
+        onClose={() => (orders.selectedGunId = null)}
+      />
+    {:else if selectedUnit && selectedState}
       <LiveUnitStatus
         catalog={battle.catalog}
         unit={selectedUnit}
         state={selectedState}
+        squad={squadOf(scenario, selectedUnit)}
+        posture={livePosture(battle.snapshot, selectedUnit.id)}
         inventoryPending={selectedInventoryPending}
       />
     {/if}

@@ -103,14 +103,6 @@ export function timeLimitSeconds(raw: string): number | null {
   return seconds;
 }
 
-/** `mm:ss` for a non-negative number of seconds. */
-export function formatClock(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  const mins = Math.floor(whole / 60);
-  const secs = whole % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
 /**
  * `scenario` with no soldiers, squads or guns: the deployment cleared. The map, factions,
  * objectives, named loadouts and time limit stay; an Officer Mode block, which names a
