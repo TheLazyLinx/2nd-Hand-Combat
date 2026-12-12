@@ -8,6 +8,16 @@ This plan audits the current August–September 1914 France-vs-Germany infantry 
 
 ---
 
+## Owner Decisions (12 December 2026)
+
+Recorded after the second review of this plan. These decide direction; each implementation PR still records its own checkpoint approval with before/after reports.
+
+1. **Larger maps:** The 384 × 256 m map limit (`definitions/maps.rs:157`) will be raised. H3's long-range effects depend on it; see the H3 prerequisite.
+2. **Doctrine and schema:** H5 changes doctrine meaning (Checkpoint 3) and bumps portable scenarios to **schema v9** (Checkpoint 2) for the new doctrine fields.
+3. **MG crews and templates:** 5-man heavy MG crews (H2) and full-strength `French section (61)` / `German Zug (73)` templates (H6) are approved. They replace the 11 December 2026 UI overhaul choices of a "gun + 3 crew" MG template and no half-platoon template.
+
+---
+
 ## Realism Philosophy, Scope & Attribution Policy
 
 - **High tactical verisimilitude within current scope:** Fix verifiable historical inaccuracies (default German sidearm, 1916 scenario anachronism, single-tick MG bursts, fast MG setup, volley-default fire bases, inverted detachment OOBs), add analytic ballistic drop for grazing/plunging fire and long-range divergence, and surface explicit owner trade-offs where playability and lethality compete (wound probabilities, timed medical care, capture pacing).
@@ -24,16 +34,20 @@ This plan audits the current August–September 1914 France-vs-Germany infantry 
 
 ## Historical Sources & Calibration Policy
 
-Every physical dimension, rate of fire, and organizational figure in this plan cites its source below; any value chosen for simulation pacing or readability is marked **`(provisional)`**, following [ADR 0017 §8](../decisions/0017-officer-sidearms-blades-and-weapon-switching.md).
+Every physical dimension, rate of fire, and organizational figure in this plan names its source below; any value chosen for simulation pacing or readability is marked **`(provisional)`**, following [ADR 0017 §8](../decisions/0017-officer-sidearms-blades-and-weapon-switching.md).
 
-| Reference | Scope Used Here |
-| --- | --- |
-| **German *Exerzier-Reglement für die Infanterie* (*Ex. R. f. d. I.*)**, 29 May 1906 (reprinted with *Deckblätter* 1–99 through April 1913) | *Schützenlinie*, *Feuerkampf* fire superiority, controlled independent fire (*Schützenfeuer*), junior-leader *Selbständigkeit*, entrenching when halted, *Gruppe* (1 *Unteroffizier* + 8) & *Zug* organization |
-| **French *Règlement de manœuvre de l'infanterie***, 20 April 1914, and ***Règlement sur le service des armées en campagne***, December 1913 | *Feu à volonté*, fire-and-movement operational articles vs. offensive preface, *escouade* (1 *caporal* + 14) & *section* organization |
-| **German *Maschinengewehr-Schießvorschrift*** & **Imperial German *MG-Kompanie* tables (1914)**; Goldsmith, *The Devil's Paintbrush* (1989) | MG 08 cyclic rate (`450–500 rpm`), 4–6 man *MG-Trupp*, *Pistole 08* for officers/gun handlers, *Gewehr 98* for supporting foot crewmen, *Karabiner 98AZ* (1914 designation; `Kar 98a` is 1923) for mounted/train troops |
-| **French *Instruction sur les sections de mitrailleuses* (1914)**; Huon, *Les Armes françaises de 1914–1918*; **ADR 0017 §8** | St-Étienne Mle 1907 crew roles (*chef de pièce*, *tireur*, *chargeur*, *pourvoyeurs*), *Mousqueton Berthier Mle 1892* (3-round Mannlicher clip, `3.05 kg`, `945 mm`), *Mle 1892* revolver, rifle dimensions & masses |
-| **German *Schießvorschrift für die Infanterie* (1909)** & **French *Instruction sur l'armement et les munitions*** | `7.92×57 mm S-Patrone` (~878 m/s muzzle, ~800 m/s average to 250 m) and `8×50 mmR Balle D` (~701 m/s muzzle, ~650 m/s average to 250 m) flat-trajectory danger spaces |
-| **Walter, *The Luger Story* / *Rifles of the World*** | *Pistole 08* (`877 g`, `222 mm`, 8-round detachable magazine, `9×19 mm Parabellum`, ~350 m/s); *Mauser C96* private-purchase status; 1916 *C96 "Red 9"* wartime contract |
+**Verification status (checked 12 December 2026 by web search, not by reading the primary texts):** *Confirmed* means the work exists and an independent source agrees with the figure cited from it; *Exists* means the work exists but the specific figure was not checked; *Unverified* means no supporting source was found. Before any figure goes into an ADR, check it against the cited work and record the page, article or table.
+
+| Reference | Scope Used Here | Status |
+| --- | --- | --- |
+| **German *Exerzier-Reglement für die Infanterie*** (*Ex. R. f. d. I.*), 29 May 1906, with later amendment sheets (*Deckblätter*) | *Schützenlinie*, *Feuerkampf* fire superiority, controlled independent fire (*Schützenfeuer*), junior-leader *Selbständigkeit*, entrenching when halted, *Gruppe* & *Zug* organization | **Exists** (Bavarian War Archive holding "mit Deckblättern"; 1910 French translation). The earlier claim of "*Deckblätter* 1–99 through April 1913" is **unverified** and removed. |
+| **French *Règlement de manœuvre d'infanterie du 20 avril 1914*** (digitized on Gallica) and ***Règlement sur le service des armées en campagne*** (December 1913) | *Feu à volonté*, fire direction delegable to *serre-files*, *escouade* & *section* organization | **Confirmed** to exist. Historians note it changed 1904 execution procedures as little as possible. *Escouade* strength of 1 + 14 is **unverified**. |
+| **German MG units 1914:** *Maschinengewehr-Schießvorschrift*; Danish summary *German machine gun and hunter units, 1914* (chakoten.dk); IR 63 regimental weapons page (ir63.org) | MG 08 crew size and roles; crew sidearms | **Partly confirmed.** Crew: 4 per gun (common reference figure) or 5 (group leader, gunner, helper, 2 ammunition men, per the chakoten.dk summary). Crew sidearm: Pistole 08 (or Mauser M1914) per IR 63. **No source found for rifles or carbines issued to MG crews.** Goldsmith, *The Devil's Paintbrush*, is a history of Hiram Maxim's gun, not an organization source, and is removed from this row. |
+| **French infantry MG section 1914:** section composition tables (mitrailleuse.fr; *Musée de l'Armée* object sheet) | St-Étienne Mle 1907 crew roles | **Confirmed:** per gun, *caporal chef de pièce*, *tireur*, *chargeur*, *aide-chargeur*; per two-gun section, also a *télémétreur* (rangefinder), an *armurier* and 4 *pourvoyeurs* held with the rear echelon. *Mousqueton* issue to MG crews is **unverified**. The previously cited *Instruction sur les sections de mitrailleuses (1914)* was not found. |
+| **Mousqueton Berthier Mle 1892** (reference specifications) | `3.1 kg`, `945 mm`, 3-round Mannlicher *en-bloc* clip | **Confirmed.** |
+| **German *Schießvorschrift für die Infanterie*** (Berlin, 1909) & French ammunition references | `7.92×57 mm S-Patrone` and `8×50 mmR Balle D` muzzle velocities | **Exists** (1909 *Schießvorschrift* confirmed). Velocities: *S-Patrone* `854–890 m/s` across sources (`878 m/s` is within the range); *Balle D* `700–730 m/s` (`701 m/s` is within the range). |
+| **Walter, *The Luger Story*** | *Pistole 08* (`877 g`, `222 mm`, 8-round magazine, `9×19 mm`) | **Unverified** (book and figures not checked). *C96 "Red 9"*: 1916 Imperial German Army contract for 9 mm C96s, about 135,000–150,000 made — **confirmed**. |
+| **MG cyclic rates** (reference specifications) | MG 08 and St-Étienne Mle 1907 | **Confirmed as ranges:** MG 08 `450–600 rpm` depending on lock and booster; St-Étienne hydraulically adjustable from about `8` to `600–650 rpm`. Any single simulated rate is a **(provisional)** choice within those ranges. |
 
 ---
 
@@ -51,7 +65,7 @@ Every physical dimension, rate of fire, and organizational figure in this plan c
 | --- | --- | --- | --- |
 | **German sidearm & Red 9** | `de-officer-1914` and `de-mg-crew-1914` default to Mauser C96 (`ww1/mod.rs`); *Bois-le-Comte* uses 1916 C96 "Red 9" (`scenarios.rs:338`). | Standard 1914 issue was **Pistole 08 (Luger P08)** in `9 mm Parabellum` (ammo already in catalog); C96 was private-purchase; Red 9 is 1916. | **H1** |
 | **Officer optics & NCOs** | Officers share `300 m` spotting with riflemen (ADR 0017 Open Question 1); squad leaders use plain rifleman specs. | Officers and MG leaders used **field binoculars** to spot targets and observe burst fall-of-shot (`mounts/fire.rs:277` already supports observed-strike correction); NCOs formed a distinct command tier. | **H1, H5** |
-| **Heavy MG crews & bursts** | 3-man pistol-only crews, `5–6 s` setup/pack (`mounts/spec.rs`), entire 5–6 round burst executes on one 50 ms tick (`mounts/fire.rs:217`). | 5–6 man crews (supporting men armed with Gewehr 98 on German teams, Mousqueton Berthier Mle 1892 on French teams); setup took much longer than 5–6 s; MG 08 cyclic rate was `450–500 rpm`. | **H1, H2** |
+| **Heavy MG crews & bursts** | 3-man pistol-only crews, `5–6 s` setup/pack (`mounts/spec.rs`), entire 5–6 round burst executes on one 50 ms tick (`mounts/fire.rs:217`). | 4–5 man gun crews (German crews armed with pistols; French per-gun crew of *chef de pièce*, *tireur*, *chargeur* and *aide-chargeur*, with *pourvoyeurs* in the section's rear echelon); setup took much longer than 5–6 s; MG 08 cyclic rate `450–600 rpm` by lock type. | **H1, H2** |
 | **Ballistic drop** | Straight 3D hitscan rays (`ballistics/mod.rs`), zero gravity drop or velocity differentiation. | Flat grazing fire *did* hit standing men at 250 m even with ±50 m range error (~10–15 cm drop), so Sprint G's note reflects real danger space — drop is needed for beaten zones, prone/partial cover, plunging fire, pistol drop, and divergence at **600 m+**. | **H3** |
 | **Wound trauma & pacing** *(owner trade-off)* | First torso hit `4% KIA / 14% WIA / 82% LightlyWounded` (`wounds/zones.rs:137`, intentionally soft for medical visibility); instant 1-tick field dressing; unused entrenching tools; short deployment/capture timers. | Explicit realism-vs-observability trade-offs for owner decision: firmer first-hit trauma, timed `4–6 s` field dressing, hasty prone scrapes with entrenching tools, and pacing calibration. | **H4** |
 | **Doctrine & volleys** | *Bois-le-Comte* defaults both fire bases to `Volley`; identical French/German specs. | Both 1906 German and 1914 French manuals prescribed controlled independent fire (*Schützenfeuer* / *feu à volonté*); presets should reflect those actual manuals rather than national stereotypes. | **H5** |
@@ -64,7 +78,7 @@ Every physical dimension, rate of fire, and organizational figure in this plan c
 All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007](../decisions/0007-agent-workflow-and-human-checkpoints.md) remain strictly enforced:
 
 - **ADR supersession rule** ([docs/decisions/README.md](../decisions/README.md)): Never silently rewrite accepted ADRs (`0016`, `0017`, `0022`, `0023`, `0026`). Author new numbered ADRs (`0028+`) that supersede or amend prior decisions and cross-link both files.
-- **Checkpoint 2 (`schemaVersion` precedent):** Scenario types do not use `deny_unknown_fields`, so older builds silently drop unknown fields; per the v7 → v8 precedent, **no new scenario JSON fields are added silently on v8**. Phases **H1–H6** add only catalog IDs and simulation behavior, keeping portable scenarios strictly on **schema v8**. Terrain material tags (`ObstacleMaterial`) and building/artillery scenario fields wait for the explicit **schema v9** bump in [1914_COMBINED_ARMS_AND_DESTRUCTION.md](1914_COMBINED_ARMS_AND_DESTRUCTION.md).
+- **Checkpoint 2 (`schemaVersion` precedent):** Scenario types do not use `deny_unknown_fields`, so older builds silently drop unknown fields; per the v7 → v8 precedent, **no new scenario JSON fields are added silently on v8**. **H5 bumps portable scenarios to schema v9** (owner-approved 12 December 2026) for its new doctrine fields, with an in-memory v8 → v9 migration filling defaults that preserve today's behavior. H1–H4 and H6 add only catalog IDs and simulation behavior. If the map-size increase (H3 prerequisite) needs a schema change, it joins the same v9 bump rather than adding a separate one. Terrain material tags (`ObstacleMaterial`) and building/artillery scenario fields take the next bump (**schema v10**) in [1914_COMBINED_ARMS_AND_DESTRUCTION.md](1914_COMBINED_ARMS_AND_DESTRUCTION.md).
 - **Checkpoint 3 (Doctrine meaning & outcome fingerprints):** Every phase changing simulation physics, specs, or defaults logs before/after `npm run report:doctrine` and fixed-baseline `sim-bench report1914 --seeds 20` tables and obtains explicit owner approval before updating `crates/sim-bench/fingerprints.json`.
 - **Wire-type & hygiene discipline:** Run `npm run gen:types` after any wire-type change (verified by `npm run check:types-sync`), keep files under ~400 lines (~500 lines for `mod.rs`), run `npm run verify:fast` per change and `npm run verify` before merge.
 
@@ -74,11 +88,11 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
 
 | Phase | Focus | New ADR / Schema | Checkpoints | Key Deliverable |
 | --- | --- | --- | --- | --- |
-| **H1** | Sidearms, carbines, officer binoculars & NCO roles | ADR 0028 (amends 0017) / v8 | CP 3 | Luger P08, Berthier Mle 1892, Kar 98AZ, binoculars via `after_burst`, NCO specs |
-| **H2** | Heavy MG 5-man crews, realistic setup & cyclic bursts | ADR 0029 (amends 0022) / v8 | CP 3 | 5-man MG crews (Gewehr 98 / Berthier), 20–30 s setup, fractional-accumulator bursts (`450–500 rpm`) |
-| **H3** | Analytic ballistic drop & grazing/plunging arcs | ADR 0030 (amends 0009, 0026) / v8 | CP 3 | Velocity-based parabolic arc (*S-Patrone* vs. *Balle D*), grazing/plunging fire, 600 m+ range divergence |
+| **H1** | Sidearms, carbine, officer binoculars & NCO roles | ADR 0028 (amends 0017) / v8 | CP 3 | Luger P08, Berthier Mle 1892, binoculars via `after_burst`, NCO specs |
+| **H2** | Heavy MG 5-man crews, realistic setup & cyclic bursts | ADR 0029 (amends 0022) / v8 | CP 3 | 5-man MG crews (owner-approved), 20–30 s setup, fractional-accumulator bursts |
+| **H3** | Analytic ballistic drop & grazing/plunging arcs | ADR 0030 (amends 0009, 0026) / v8 | CP 3 | Drag-model arc checked against range tables; long-range divergence once maps are enlarged |
 | **H4** | Wound trauma trade-off, timed dressing & pacing | ADR 0031 (amends 0023) / v8 | CP 3, CP 5* | Owner-signed trauma table, 4–6 s field dressing, hasty rifle-pit scrapes, deployment/capture pacing |
-| **H5** | Regulation-based 1914 doctrine & `AtWill` defaults | ADR 0032 (amends 0016, 0018) / v8 | CP 3 | `AtWill` *Bois-le-Comte*, 1906/1914 manual presets, subtle provisional spec distinctions |
+| **H5** | Regulation-based 1914 doctrine, new doctrine fields & `AtWill` defaults | ADR 0032 (amends 0016, 0018) / **v9** | CP 2, CP 3 | Conditional charge & entrench-on-hold doctrine fields, `AtWill` *Bois-le-Comte*, 1906/1914 manual presets |
 | **H6** | Full-strength 1914 OOBs, scaling gate & engine `BAL-1` | Calibration pass / v8 | CP 3 | Full 15/9-man squads & *sections*/*Züge*, `sim-bench` budget gate, engine-first `BAL-1` diagnostics |
 
 *\*CP 5 check in H4 only if the hasty-scrape cover overlay requires clarifying `SCOPE.md:62`'s "terrain deformation" note.*
@@ -92,8 +106,8 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
 - **Pistole 08 (Luger P08) (`p08-luger`):** Add to `crates/sim-core/src/definitions/ww1/{items,arms,mod}.rs` reusing existing `9mm-parabellum` (`877 g`, `222 mm`, 8-round detachable box magazine, ~350 m/s muzzle velocity; Walter). Make `p08-luger` (with 24–32 rounds) the default sidearm for `de-officer-1914` and `de-mg-crew-1914`.
 - **Mauser C96 & 1916 Red 9 cleanup:** Keep `c96` (`7.63 mm`) in the catalog as optional private-purchase gear. Replace the 1916 `c96-red9` override in *Bois-le-Comte* (`scenarios.rs:338`) with `p08-luger`, retaining `c96-red9` in the catalog only for custom-scenario compatibility.
 - **Period carbines in the 1914 catalog:**
-  - **Mousqueton Berthier Mle 1892** (`berthier-1892`): `3.05 kg`, `945 mm`, `8mm-lebel`, 3-round Mannlicher en-bloc clip (~3.0 s reload, provisional; physical specs per Huon) — standard long arm for French MG *pourvoyeurs* and artillerymen.
-  - **Karabiner 98AZ** (`kar-98az`, 1914 designation; `Kar 98a` was the 1923 Reichswehr redesignation): `3.60 kg`, `1090 mm`, `792-mauser`, 5-round stripper clip (~4.2 s reload, provisional) — available in catalog for mounted/train/specialist troops.
+  - **Mousqueton Berthier Mle 1892** (`berthier-1892`): `3.05 kg`, `945 mm`, `8mm-lebel`, 3-round Mannlicher en-bloc clip (~3.0 s reload, provisional; mass, length and clip confirmed) — period carbine of French artillerymen and specialist troops. Its issue to MG crews is **unverified**, so H2 marks that loadout provisional.
+  - **Karabiner 98AZ — not added.** No source found arms 1914 German MG crews with carbines (they carried pistols), so no German spec in this plan would carry it. Add it when a mounted, pioneer or artillery spec needs it, rather than adding an unused catalog item now.
 - **Field binoculars (`binoculars-1914`):** Add an optics catalog item carried by `fr-officer-1914` and `de-officer-1914` (resolving ADR 0017 Open Question 1):
   - Extends effective spotting range (`300 m → 450 m`, provisional) **only while stationary, unpinned, and not firing or in melee**.
   - **Organic MG strike observation (no flat multiplier):** Extend `mounts/fire.rs:277–287` so that when a stationary, unpinned friendly observer carrying `binoculars-1914` within voice/whistle range of the emplaced gun has line of sight to the burst's `strike` point (using the observer's higher eye height and extended binocular range), `strike_seen` evaluates `true`. The existing `mount.lay.after_burst(strike_seen, ...)` state machine handles ranging convergence with zero arbitrary bonus factors.
@@ -102,7 +116,7 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
 ### Governance & Verification
 
 - **ADR 0028** amending ADR 0017.
-- Native Rust tests: P08 reload/ballistics, Berthier 3-round en-bloc vs. Kar 98AZ 5-round clip, stationary/unpinned binocular spotting gate, observer-enabled `strike_seen` ranging convergence on an obstructed low-sled MG, and `c96-red9` custom-scenario compatibility.
+- Native Rust tests: P08 reload/ballistics, Berthier 3-round en-bloc reload, stationary/unpinned binocular spotting gate, observer-enabled `strike_seen` ranging convergence on an obstructed low-sled MG, and `c96-red9` custom-scenario compatibility.
 - Log before/after `report` and fixed-baseline `report1914 --seeds 20`; obtain Checkpoint 3 approval before updating `fingerprints.json`.
 
 ---
@@ -111,30 +125,40 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
 
 ### Scope
 
-- **5-man 1914 MG crews (`definitions/mg_teams1914.rs`, `definitions/squads.rs`):** Expand both French St-Étienne Mle 1907 and German MG 08 teams from 3 pistol-only men to **5-man crews** matching 1914 *MG-Trupp* / *pièce de mitrailleuse* roles:
-  - **Gunner & Loader (2 men):** `HeavyMg` proficiency, armed with `p08-luger` (DE) or `m1892-revolver` (FR) plus spare belt/strip reserve.
-  - **Ammo Bearers / Close Protection (3 men):**
-    - **German MG 08 team:** armed with standard **Gewehr 98** (`gewehr-98`) + bulk `792-mauser` belts (reflecting 1914 *MG-Kompanie* foot crew armament rather than issuing cavalry/driver carbines to dismounted ammo bearers).
-    - **French St-Étienne team:** armed with **Mousqueton Berthier Mle 1892** (`berthier-1892`) + bulk `8mm-lebel` strips (matching French *pourvoyeur* issue).
-  - Ammo bearers defend flanks with small arms while idle and step into gunner/loader slots on casualties (preserving ADR 0022 proficiency rules).
+- **5-man 1914 MG crews (`definitions/mg_teams1914.rs`, `definitions/squads.rs`; owner-approved 12 December 2026, replacing the 11 December "gun + 3 crew" template):** Expand both teams from 3 men to **5**, following the sourced 1914 roles:
+  - **German MG 08 team:** group leader (*Gewehrführer*), gunner, helper and 2 ammunition men (chakoten.dk summary), **all armed with `p08-luger`** (IR 63: MG crews carried the Pistole 08 or Mauser M1914). Gunner and helper hold `HeavyMg` proficiency; the leader observes fall of shot (binoculars, H1). Ammunition men carry bulk `792-mauser` belts.
+  - **French St-Étienne team:** *caporal chef de pièce*, *tireur*, *chargeur*, *aide-chargeur*, and 1 *pourvoyeur* (the per-gun crew of 4 plus a share of the section's 4 rear-echelon *pourvoyeurs*). *Tireur*, *chargeur* and *aide-chargeur* hold `HeavyMg` proficiency. Sidearms: `m1892-revolver` for *chef de pièce*, *tireur* and *chargeur*. The **`berthier-1892` for *aide-chargeur* and *pourvoyeur* is provisional** until a source confirms *mousqueton* issue to MG crews.
+  - With pistol-armed German crews, close protection of the MG 08 comes from the infantry it supports, as in 1914. Do not give crews rifles to make the gun self-defending.
+  - Crewmen step into gunner/loader slots on casualties, preserving ADR 0022 proficiency rules.
 - **Setup & pack pacing (`mounts/spec.rs`, provisional calibration):**
   - Raise full `setup_seconds` / `pack_seconds` from `5–6 s` to **`20–25 s` (St-Étienne tripod)** and **`25–30 s` (MG 08 *Schlitten* sled)** so uprooting a 51–62 kg mount is a deliberate tactical commitment.
   - Keep fast **`3.5–4.0 s` sector pivot** and short crewed sled drags (`drag_speed_crew`).
 - **Deterministic fractional-accumulator cyclic bursts (`mounts/fire.rs`, `mounts/mod.rs`):**
   - Replace the single-tick burst loop (`mounts/fire.rs:217`) with a deterministic per-mount burst state using a **fractional round accumulator** at `STEP = 0.05 s` (`20 Hz`):
-    - **MG 08:** `480 rpm` (`0.40` rounds/tick; authentic `450–500 rpm` cyclic rate per Goldsmith / *MG-Schießvorschrift*, instead of the 600 rpm artifact of firing every 2 ticks).
-    - **St-Étienne Mle 1907:** `400 rpm` (`0.333...` rounds/tick; within its ~375–450 rpm service cadence).
+    - **MG 08:** `480 rpm` (`0.40` rounds/tick, **provisional**), within the sourced `450–600 rpm` range. The accumulator means any rate can be chosen, not only those that divide the 50 ms tick.
+    - **St-Étienne Mle 1907:** `400 rpm` (`0.333...` rounds/tick, **provisional**). The gun's rate was hydraulically adjustable from about `8` to `600–650 rpm`, so this is a chosen service setting, not a fixed property. A later phase may expose it as a per-mount setting.
   - Re-checks target state, friendly-fire reticence, jam rolls, and remaining feed rounds as each round fires, halting mid-burst if the gun jams, empties, or loses its gunner.
 
 ### Governance & Verification
 
 - **ADR 0029** amending ADR 0022.
-- Native Rust tests: 5-man ammo-bearer defense & takeover, Gewehr 98 vs. Berthier crew loadouts, 20–30 s setup/pack vs. fast pivot, fractional accumulator shot cadence over 10+ bursts (verifying exact `480 rpm` / `400 rpm` averages and mid-burst halt on jam/empty).
+- Native Rust tests: 5-man crew takeover order on casualties, P08-only German vs. revolver/Berthier French crew loadouts, 20–30 s setup/pack vs. fast pivot, fractional accumulator shot cadence over 10+ bursts (verifying exact `480 rpm` / `400 rpm` averages and mid-burst halt on jam/empty).
 - Log before/after fixed-baseline `report1914 --seeds 20` and `report`.
 
 ---
 
 ## Phase H3 — Analytic Ballistic Drop & Grazing/Plunging Fire
+
+### Prerequisite — larger maps (owner-approved 12 December 2026)
+
+Maps are capped at 384 × 256 m (`definitions/maps.rs:157`), so the longest line of fire is about 460 m. Effect 1 below needs lines of 600–800 m and only appears once the cap is raised. The increase gets its own ADR (amending the map limits under [ADR 0012](../decisions/0012-world-scale-and-terrain-resolution.md)), which sets:
+
+- the new maximum dimensions, enough for at least an 800 m line of fire;
+- grid memory and the cost of pathfinding, visibility and Map Maker analysis at that size, gated by `npm run bench:rust:check`;
+- renderer cost and camera fit at that size;
+- whether a schema change is needed. If so, it joins H5's v9 bump.
+
+H3's effects 2–4 apply on current maps and can ship before the increase. Effect 1's code ships with H3, but its scenario-level verification waits for the larger maps.
 
 ### Scope
 
@@ -144,7 +168,8 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
     - `8 mm Balle D` ($\bar{v} \approx 650\text{ m/s}$): $\Delta z \approx \pm 15\text{ cm}$.
   - A standing soldier at `250 m` **remains inside the danger space** even with a `±50 m` ranging error — Sprint G's observation (`SPRINT_G.md:446`) is authentic 1914 grazing-fire physics, not a bug.
   - Analytic ballistic drop therefore targets four real physical effects:
-    1. **Long-range divergence (`600 m+`):** At `600–800 m`, a `±50–70 m` ranging error shifts height by `~0.75–1.2 m`, physically overshooting or falling short of standing infantry and making ranged-in ground decisive on long lanes and future kilometre maps (ADR 0012).
+    1. **Long-range divergence (`600 m+`, needs the larger maps):** The drag-free formula above understates this. With average velocities near 620–680 m/s it gives only `~0.3–0.7 m` for a `±50–70 m` error at `600–800 m`. Real bullets slow down, so their descent angle steepens with range and the true shift is larger. The shift is roughly the range error times the tangent of the descent angle, so the size of this effect must come from the implemented drag model, checked against period range tables. Do not quote it from this formula.
+       - **The danger space is asymmetric.** Rounds are aimed at centre of mass (~1.0–1.2 m on a standing man). A round that lands 1 m high clears his head, but one that lands 1 m low still hits his legs. Overshooting therefore misses at much smaller range errors than undershooting, and a short round "strikes the ground" only once its drop exceeds the aim height.
     2. **Beaten-zone ground strikes & prone/partial cover:** At `200–400 m`, `±10–25 cm` drop visibly alters hits on prone soldiers (`0.40 m` profile), crouching men behind low walls, and grazing beaten-zone ground impacts.
     3. **Plunging fire & cartridge contrast:** *S-Patrone* (~878 m/s muzzle) flies flatter with deeper danger space than *Balle D* (~701 m/s muzzle); descending arcs at longer range or from crests strike behind low cover more steeply than straight rays.
     4. **Pistol trajectory realism:** Low-velocity sidearms (~225–350 m/s) drop sharply past `50–100 m`.
@@ -156,9 +181,11 @@ All six human-approval checkpoints in [AGENTS.md](../../AGENTS.md) and [ADR 0007
 
 - **ADR 0030** amending ADR 0009 and ADR 0026.
 - Native Rust ballistic verification suite:
+  - **Trajectory function against range tables:** for *S-Patrone* and *Balle D*, the computed sight elevation, drop and time of flight at 200 / 400 / 600 / 800 m match the period range tables within a stated tolerance. The tables come from the *Schießvorschrift* (1909) and French ammunition references. Record the table source and page in ADR 0030. Test the function directly; this does not need a large map.
   - At `250 m`, confirm ±50 m MG ranging error stays within realistic ~10–15 cm vertical shift (verifying grazing danger space rather than breaking physics).
-  - At `650–800 m`, confirm ±60–80 m MG ranging error physically overshoots or strikes ground short of a standing target while ranged-in bursts hit.
+  - **Asymmetry:** at a range where the model's shift for a given error exceeds the target's head clearance but not its aim height, a long error misses over the head while the same short error still hits the legs.
   - Confirm *S-Patrone* produces a flatter mid-range arc than *Balle D*, and pistol rounds drop rapidly beyond `75 m`.
+  - **After the map-size increase:** a scenario-level `sim-bench` check that an unranged MG at `650–800 m` loses most hits on standing infantry while ranged-in bursts keep them. Its thresholds are derived from the range-table-checked model, not set in advance.
 - Performance gate: `npm run bench:rust:check` stays within ADR 0001 budgets. Log fixed-baseline `report1914 --seeds 20`.
 
 ---
@@ -194,10 +221,16 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
 - **Retire `Volley` as the default in *Bois-le-Comte* (`scenarios.rs`):**
   - Switch both German defending *Gruppen* and French north fire-base *escouades* in *Bois-le-Comte* from `FireDiscipline::Volley` to controlled `FireDiscipline::AtWill` (`FireTempo::Aimed`, `max_shooters_per_target: 3`), reflecting both the 1906 German *Exerzier-Reglement* (*Schützenfeuer*) and the April 1914 French *Règlement de manœuvre* (*feu à volonté*).
   - Keep `FireDiscipline::Volley` fully selectable in the Doctrine Editor and presets (`1914 Close Order`, `1914 Fire Base (Volley)`) for direct comparison.
+- **New doctrine fields (doctrine meaning change, Checkpoint 3; schema v9, Checkpoint 2; owner-approved 12 December 2026):** Today's doctrine cannot express two behaviors the 1914 regulations describe. ADR 0032 adds them to `Doctrine` / `DoctrineOverrides` (`types/doctrine.rs`) with defaults that reproduce current behavior exactly:
+  - **`charge_trigger`** (`distance` | `enemySuppressed`; default `distance`, names provisional). `distance` keeps today's rule: charge inside `charge_distance`. `enemySuppressed` also requires that the squad's known targets near the charge path are pinned or suppressed above a threshold, modeling the *Ex. R.*'s assault only after fire superiority is won. The threshold is set in ADR 0032 (provisional) and measured in the doctrine report.
+  - **`entrench_on_hold`** (`bool`; default `false`). When the squad holds a position and the H4 hasty-scrape rules allow it, soldiers carrying an entrenching tool dig in. **Depends on H4**; if H4's scrape is deferred, this field is deferred with it.
+  - **Already expressible, no new field:** *Selbständigkeit* (acting without waiting for the officer when out of his voice) is `Initiative::High`, and officer-controlled movement is `Initiative::Low` (ADR 0018 §1). Fire-and-movement between squads (one fires while another bounds) is an Officer Mode plan using `OnGroupStepCompleted` steps (ADR 0024), not a single squad's doctrine; ship it as a standing-plan example in a built-in scenario, not as a preset.
+  - **Schema v9:** both fields are portable doctrine data, so they ship with the v8 → v9 bump. The in-memory migration fills `charge_trigger: distance` and `entrench_on_hold: false`, so every v8 scenario plays identically. Add `tests/browser/schema-v9.spec.ts` mirroring `schema-v8.spec.ts`, plus Rust schema tests, and regenerate wire types (`npm run gen:types`).
+  - **Doctrine Editor:** the new fields join U6's **Engagement & Movement** (`charge_trigger`) and **Supplies & Medical** (`entrench_on_hold`, renamed **Supplies, Medical & Fieldworks**) groups.
 - **Regulation-grounded 1914 presets (`definitions/presets.rs`):**
-  - Avoid national stereotypes (both armies executed costly dense-line attacks in August 1914, and `"Auftragstaktik"` is a later historiographical term rather than a 1914 platoon manual title). Ground presets in the actual regulations:
-    - **`1906/1913 German Infantry Drill (Ex. R. f. d. I.)`**: `SkirmishLine`, `FireDiscipline::AtWill`, `FireTempo::Aimed` (*Feuerkampf* fire superiority), higher NCO initiative (*Selbständigkeit* when out of officer voice), hasty scrape on `Hold`, bayonet charge once enemy fire is suppressed.
-    - **`1914 French Infantry Drill (Règlement, Apr 1914)`**: fire-and-movement pairing (fire-base `Line`/`SkirmishLine` + assault elements advancing in bounds under officer control, `FireDiscipline::AtWill`, `BayonetPolicy::OnCharge`), alongside the existing **`1914 Close Order`** preset for testing rigid dense-line assaults directly.
+  - Avoid national stereotypes (both armies executed costly dense-line attacks in August 1914, and `"Auftragstaktik"` is a later historiographical term rather than a 1914 platoon manual title). Ground presets in the actual regulations, using only existing fields plus the two above:
+    - **`1906 German Infantry Drill (Ex. R. f. d. I.)`**: `SkirmishLine`, `FireDiscipline::AtWill`, `FireTempo::Aimed` (*Feuerkampf* fire superiority), `Initiative::High` (*Selbständigkeit*), `entrench_on_hold: true`, `charge_trigger: enemySuppressed`.
+    - **`1914 French Infantry Drill (Règlement, 20 Apr 1914)`**: `SkirmishLine`, `FireDiscipline::AtWill`, `Initiative::Low` (officer-controlled advance), `BayonetPolicy::OnCharge`, `charge_trigger: distance`. Keep the existing **`1914 Close Order`** preset for testing rigid dense-line assaults directly.
 - **Subtle, provisional unit-spec distinctions (`definitions/ww1/mod.rs`):**
   - Keep any national stat variation strictly within **~5–10% (`provisional`)** and grounded in documented 1914 institutional structure (removing any misattribution to France's *Loi des trois ans*, which was a conscription-duration manpower law, not a combat drill regulation):
     - **German career NCO cadre (`de-nco-1914`, `de-infantry-1914`):** modest edge in suppression-resistant bolt cycling (`drill: 0.88` vs. `0.83`, provisional) and acting-leader handover steadiness.
@@ -205,8 +238,10 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
 
 ### Governance & Verification
 
-- **ADR 0032** amending ADR 0016 and ADR 0018.
-- **Doctrine-dominance test (Rule 10):** Cross `[FR specs, DE specs] × [1906/1913 German Drill, 1914 French Drill, 1914 Close Order]` on identical terrain & seeds via `sim-bench report1914`, proving doctrine choice shifts casualties and win rates substantially more than the ~5–10% spec differences. Log fixed-baseline `report1914 --seeds 20`.
+- **ADR 0032** amending ADR 0016 and ADR 0018, recording the two new doctrine fields, their defaults, and the v8 → v9 migration.
+- **Checkpoint 2 (schema v9)** and **Checkpoint 3 (doctrine meaning + fingerprints)** recorded in the PR, with before/after `npm run report:doctrine`.
+- **New-field behavior tests (Rule 10):** with the same scenario and seed, `charge_trigger: enemySuppressed` delays or withholds a charge that `distance` launches against an unsuppressed defender. `entrench_on_hold: true` produces scrapes that `false` does not. With both fields at their defaults, standard doctrine fingerprints are unchanged, so any drift comes from the preset and scenario changes alone.
+- **Doctrine-dominance test (Rule 10):** Cross `[FR specs, DE specs] × [1906 German Drill, 1914 French Drill, 1914 Close Order]` on identical terrain & seeds via `sim-bench report1914`, proving doctrine choice shifts casualties and win rates substantially more than the ~5–10% spec differences. Log fixed-baseline `report1914 --seeds 20`.
 
 ---
 
@@ -220,7 +255,7 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
     - ***August 1914 Encounter*:** Full French *section* (**61 men**, 4 × 15) vs. full German *Zug* (**73 men**, officer + 8 × 9) — matching the historical paper ratio between a French *section* and a German *Zug*.
     - ***La Ferté Ridge, September 1914*:** Full French *section* (**61 men**) + 5-man St-Étienne Mle 1907 vs. German *Halbzug* (**28–37 men**) + two 5-man MG 08 teams.
     - ***Château-Bois Counterattack, September 1914*:** Full French *section* (**61 men**, standing plans) vs. German *Halbzug* (**28–37 men**) + 5-man MG 08.
-  - Add full-strength 1914 OOB templates to the Skirmish / Map Maker squad palette (`French section (61)`, `German Zug (73)`, `5-man MG 08 section`, `5-man St-Étienne section`).
+  - Add full-strength 1914 OOB templates to the Skirmish / Map Maker squad palette (`French section (61)`, `German Zug (73)`, `5-man MG 08 section`, `5-man St-Étienne section`). Owner-approved 12 December 2026; these replace the 11 December choices of a "gun + 3 crew" MG template and no multi-squad template. Like the existing templates, they live in the Rust catalog (`squadTemplates`) and the TypeScript screens instantiate them.
 - **Performance & frame-budget gate (hard prerequisite):**
   - Profile 130–180 unit battles on `384 × 256 m` maps using `npm run bench:rust:check` and Playwright `@stress` suites before locking full paper strengths. Optimize hot simulation paths first if any ADR 0001 budget is exceeded.
 - **Engine-first `BAL-1` diagnostic pass (no scenario rigging):**
@@ -250,7 +285,7 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
 
 For every implementation PR in H1–H6:
 
-1. **Author or cite the numbered ADR (`0028+`)** and obtain human approval for any triggered Checkpoint (CP 3 doctrine/fingerprint update; CP 5 if H4 hasty scrapes touch `SCOPE.md`).
+1. **Author or cite the numbered ADR (`0028+`)** and obtain human approval for any triggered Checkpoint (CP 3 doctrine/fingerprint update; CP 2 for H5's schema v9 bump; CP 5 if H4 hasty scrapes touch `SCOPE.md`).
 2. **Run native Rust checks & type sync:** `npm run test:rust`, `npm run lint:rust`, `npm run fmt:check`, `npm run gen:types`, `npm run check:types-sync`.
 3. **Record the fixed-baseline simulation diff:**
    - `npm run report:doctrine`

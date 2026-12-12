@@ -101,7 +101,12 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
 - **Read-only After-Action telemetry in Rust (`crates/sim-core`):**
   - Extend `FactionResult` (`crates/sim-core/src/types/outcome.rs`) with `#[serde(default)]` read-only counters, kept **completely outside** `aim/round.rs` and `combat.rs`:
     - `shots_fired: u32` — summed from `unit.combat.shots` across `self.units` when building `BattleResult` (do **not** add `mount.shots_fired`, because `mounts/fire.rs:290` already credits emplaced MG bursts to the gunner's `unit.combat.shots`). Computed in Rust rather than TypeScript so Fog-of-War views (whose `snapshot.units` omit unseen enemies) still report complete post-battle totals.
-    - `hits_landed: u32` and `friendly_fire_hits: u32` — tallied per faction inside `Battle::step` by iterating the `ImpactEvent` slice already emitted by `aim/round.rs` (`hit_unit_id.is_some()` and `friendly_fire`), adding zero counting logic to `aim/round.rs` or `combat.rs` and drawing zero RNG.
+    - `hits_landed: u32` and `friendly_fire_hits: u32` — tallied per shooter faction in `Battle::resolve_combat` (`battle/step.rs`) from the `ImpactEvent`s that combat appends to `recent_impacts`, adding zero counting logic to `aim/round.rs` or `combat.rs` and drawing zero RNG. `recent_impacts` is a display log, not an event queue, so the tally must follow four rules:
+      1. **Count each event once.** The log retains events for `IMPACT_RETENTION_TICKS` (6) ticks, so a tally over the whole slice would count every hit up to six times. Count only events with `event.tick == self.tick`.
+      2. **Count before the cap trims the log.** `resolve_combat` drains the oldest entries once the log exceeds `MAX_RECENT_IMPACTS` (256); the tally runs immediately after `combat::execute_with_context` returns and before that drain, so a busy tick in a 130–180 soldier battle cannot drop hits from the count.
+      3. **Count only shots.** Melee strikes (`melee/strike.rs`) also emit `ImpactEvent`s with `hit_unit_id` set, and grenade blasts emit `ImpactSource::Blast`; both would inflate a rate whose denominator is `shots_fired`. Count only `source == ImpactSource::Shot`.
+      4. **Count only real hits.** `hits_landed` counts `hit_unit_id.is_some() && !friendly_fire`; `friendly_fire_hits` counts `hit_unit_id.is_some() && friendly_fire`. A friendly-fire flag without a hit unit (a near miss) counts toward neither.
+    - The AAR labels the ratio **"Shot hit rate"** (rifle, pistol and MG rounds), not overall effectiveness, since melee and grenade casualties are excluded by rule 3.
   - Regenerate `apps/web/src/generated/sim-types.ts` via `npm run gen:types`.
   - Gate: `standard_doctrine_outcome_fingerprints_match_baseline` and every `report1914` outcome remain byte-identical.
 - **After-Action Report modal (`ResultsModal.svelte` + upgraded `Results.svelte`):**
@@ -110,7 +115,11 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
   - Actions: **Inspect battlefield** (dismisses the modal so the player can pan the final battlefield and inspect soldiers; a persistent **After-action report** pill stays in the action bar to reopen it) and **Reset battle**.
 
 ### Verification
-- Rust unit tests confirming `FactionResult.shots_fired` and `hits_landed` match fired shots/hits and leave all doctrine fingerprints unchanged.
+- Rust unit tests confirming `FactionResult.shots_fired` and `hits_landed` match fired shots/hits and leave all doctrine fingerprints unchanged, including:
+  - a hit counted exactly once although it stays in `recent_impacts` for six ticks;
+  - a tick producing more than `MAX_RECENT_IMPACTS` events still counting every hit;
+  - a bayonet strike and a grenade casualty leaving `hits_landed` unchanged;
+  - a friendly-fire hit counted only in `friendly_fire_hits`.
 - Playwright tests verifying squad collapse/expand on *Bois-le-Comte*, auto-expand on map click, AAR modal appearance on battle end, dismiss-to-inspect, reopen pill, and Reset.
 
 ---
@@ -119,9 +128,17 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
 
 ### Scope
 - **Shared keyboard camera & playback controller (`apps/web/src/lib/battle-shortcuts.ts`):**
-  - `WASD` / Arrow keys: smooth camera panning in `MapView` (respecting `preferences.cameraPanSpeed`, using a lightweight `requestAnimationFrame` pan loop while keys are held, quiet when typing in inputs/selects).
-  - `Space`: strictly pause / resume during a live battle (inactive in setup so accidental presses never start a battle).
-  - `Shift+1` / `Shift+2` / `Shift+3` / `Shift+4`: set playback speed to `0.5×` / `1×` / `2×` / `4×` during live battle (leaving unmodified `1`–`7` conflict-free for Officer Mode order tools in Phase U5).
+  - **Keyboard-layout rule (AZERTY, QWERTZ and other layouts):** A shortcut is chosen either for its **position** or for its **letter**, and is matched accordingly:
+    - **Position (`event.code`):** camera movement (`KeyW`/`KeyA`/`KeyS`/`KeyD`, arrows), the digit row (`Digit0`–`Digit7`), and `Space`. Matching `event.key` here breaks on other layouts:
+      - On AZERTY the unshifted digit row types `&`, `é`, `"`, `'`, `(`, `-`, `è`, and `Shift` produces the digits. A digit shortcut matched by `event.key` would therefore need `Shift` on AZERTY, so `1` (a U5 tool) and `Shift+1` (a speed setting) would swap meanings.
+      - Shifted digits on QWERTY report `!`, `@`, `#`, `$`, so `Shift+1` never arrives as `'1'`.
+      - The `WASD` positions are `ZQSD` on AZERTY; `event.code` keeps the movement cluster under the left hand without a per-layout table.
+    - **Letter (`event.key`, case-insensitive):** mnemonic shortcuts whose meaning is the letter printed on the key, such as `Ctrl+Z`/`Ctrl+Y` undo/redo, `G` group, `F` formation, `R` rotate, `Delete`, `Esc`, and `?`. These follow the user's layout, as the existing `skirmish-shortcuts.ts` and `maker-shortcuts.ts` already do.
+    - Both kinds go through one shared matcher in `battle-shortcuts.ts`, so no component reads `event.key`/`event.code` ad hoc. All shortcuts ignore events whose target is an input, select, textarea or `contenteditable` element, and events with `event.isComposing` set.
+    - The digit shortcuts also accept `Numpad1`–`Numpad7` and `Numpad0` **unmodified only**. `Shift+Numpad` is unreliable: with Num Lock on, Windows sends navigation keys such as `End` and `ArrowDown` instead. The speed shortcuts therefore use the digit row alone.
+  - `WASD` / Arrow keys (`event.code`, so `ZQSD` on AZERTY): smooth camera panning in `MapView` (respecting `preferences.cameraPanSpeed`, using a lightweight `requestAnimationFrame` pan loop while keys are held, quiet when typing in inputs/selects). The pan loop also stops on `blur`, so a key held while focus leaves the page does not pan forever.
+  - `Space` (`event.code === 'Space'`): strictly pause / resume during a live battle (inactive in setup so accidental presses never start a battle).
+  - `Shift+1` / `Shift+2` / `Shift+3` / `Shift+4` (`event.code` `Digit1`–`Digit4` with `shiftKey`): set playback speed to `0.5×` / `1×` / `2×` / `4×` during live battle (leaving unmodified `1`–`7` conflict-free for Officer Mode order tools in Phase U5). Physical digit-row keys, so the same keys work on QWERTY and AZERTY.
   - `0` or `Home`: fit map to viewport.
   - `MapView.centerOn(x, y, minZoom?)`: smooth center on double-clicked roster units, squads, heavy MGs, or Officer Mode events; jumps directly without animation when `prefers-reduced-motion: reduce` is active.
 - **Map Layers popover (`apps/web/src/components/LayersPopover.svelte`):**
@@ -135,10 +152,17 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
 - **Toggleable Symbol Key (`apps/web/src/components/SymbolKey.svelte`):**
   - Compact popover/modal opened from a legend button next to `?` in the map header.
   - Documents procedural unit silhouettes (rifleman, NCO chevron, officer star), posture cues (standing, kneeling/crouched, ducked, prone), status rings (lightly wounded, WIA/bleeding, shaken, pinned, broken, surrendered), heavy MG states, and fog-of-war reported vs. ghost markers.
-- Update `ShortcutSheet.svelte` to list all new camera & playback shortcuts.
+- Update `ShortcutSheet.svelte` to list all new camera & playback shortcuts. Position-based shortcuts display the label printed on the user's own key, so an AZERTY player sees `Z Q S D` rather than `W A S D`. The labels come from `navigator.keyboard.getLayoutMap()` (available in the Desktop Chromium target; needs only a small local type declaration, no dependency), falling back to US labels such as `W A S D` and `1`–`4` when the API is unavailable or rejects.
 
 ### Verification
-- Browser tests verifying `WASD`/arrow panning moves camera bounds, `Space` pauses/resumes (and does not start from setup), `Shift+1`–`Shift+4` switches speed buttons, `prefers-reduced-motion: reduce` disables smooth center animation, `LayersPopover` toggles hide/show rendered overlays via dataset counters, and `SymbolKey` opens/closes with focus return.
+- Browser tests verifying `WASD`/arrow panning moves camera bounds, `Space` pauses/resumes (and does not start from setup), `Shift+1`–`Shift+4` switches speed buttons,
+  - **AZERTY behavior:** Playwright's keyboard always uses a US layout, so these tests dispatch `KeyboardEvent`s carrying AZERTY's real `key`/`code` pairs:
+    - `{ code: 'Digit1', key: '&' }` arms the first Officer tool and does not change speed;
+    - `{ code: 'Digit1', key: '1', shiftKey: true }` sets `0.5×`;
+    - `{ code: 'KeyW', key: 'z' }` pans the camera;
+    - `{ code: 'KeyW', key: 'z', ctrlKey: true }` still triggers undo by letter, not pan, in Map Maker.
+  - **Input focus:** typing in a text input triggers no shortcut.
+  - **Other U4 behavior:** `prefers-reduced-motion: reduce` disables smooth center animation, `LayersPopover` toggles hide/show rendered overlays via dataset counters, and `SymbolKey` opens/closes with focus return.
 
 ---
 
@@ -159,7 +183,7 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
 - **Skirmish map parity in `OfficerMapFrame.svelte` & `OfficerMode.svelte`:**
   - Live hover card beside the pointer (reading `battle.snapshot`, so Commander POV fog hides unseen enemies and withheld internals identically to the map).
   - Live cell terrain readout (`x,y · SURFACE · 2.4 M · ×0.70`) in the map top bar on hover.
-  - `?` shortcut sheet and Officer Mode keyboard shortcuts (`1`–`7` arm Move HQ / Inspect / Move-Advance / Hold at Point / Assault-Charge / Fall Back / Beaten Zone; `Shift+1`–`Shift+4` set playback speed; `Esc` returns to default tool or cancels recording; `Space`, `WASD`/arrows, `0`).
+  - `?` shortcut sheet and Officer Mode keyboard shortcuts, using U4's shared matcher and keyboard-layout rule (`1`–`7` arm Move HQ / Inspect / Move-Advance / Hold at Point / Assault-Charge / Fall Back / Beaten Zone, matched on `Digit1`–`Digit7` or unmodified `Numpad1`–`Numpad7`, so AZERTY players press the same physical keys without `Shift`; `Shift+1`–`Shift+4` set playback speed; `Esc` returns to default tool or cancels recording; `Space`, `WASD`/arrows, `0`).
 
 ### Verification
 - Playwright tests in `officer-mode.spec.ts` (or a dedicated `officer-ui.spec.ts`) verifying squad-strip click & Shift-click multi-ordering, right-dock tab switching & Events unread badge, Commander-POV hover card hiding unseen enemies, terrain readout, and Officer keyboard shortcuts.
@@ -208,7 +232,7 @@ This plan records the UI/UX design decisions agreed for polishing the browser fr
   - **Pinned Validation strip:** fixed footer at the bottom of the right dock showing `Ready to test` / error & warning count pill; clicking expands the issue list, and clicking a located issue centers the map camera on its cell/entity.
   - Auto-switching to `Selected` on map selection keeps selection-driven tests working; tests that interact directly with `Forces`, `Scenario`, or `Library` controls when another tab is active will need explicit tab-click navigation steps (flagged under Checkpoint 4).
 - **Hover cards & `?` shortcut sheet:**
-  - Reuse `hoverCard(...)` over placed units and heavy MGs while using the Select tool, add the cell terrain readout to the map top bar, and wire a Map Maker `?` shortcut sheet (`Esc`, `Delete`, `G`, `Ctrl+Z`/`Ctrl+Y`, `WASD`/arrows).
+  - Reuse `hoverCard(...)` over placed units and heavy MGs while using the Select tool, add the cell terrain readout to the map top bar, and wire a Map Maker `?` shortcut sheet (`Esc`, `Delete`, `G`, `Ctrl+Z`/`Ctrl+Y`, `WASD`/arrows), following U4's keyboard-layout rule. The letter shortcuts (`G`, `Ctrl+Z`/`Ctrl+Y`) match `event.key`. Camera panning matches `event.code` and ignores keys held with `Ctrl`/`Meta`, so AZERTY's `Ctrl+Z` (the physical `KeyW`) undoes and does not pan.
 
 ### Verification
 - Existing `map-maker.spec.ts`, `library-*.spec.ts`, `schema-v7.spec.ts`, and `schema-v8.spec.ts` pass, plus new tests verifying dock collapse/expand, auto-switching to `Selected` on click, pinned Validation jump-to-issue, and Map Maker hover card.
