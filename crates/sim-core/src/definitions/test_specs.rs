@@ -9,10 +9,10 @@ use crate::inventory::{
     ITEM_TEST_RIFLE,
 };
 
-// Explicit indices after the six production weapons; checked against their specs below.
-pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(6);
-pub(crate) const WEAPON_TEST_BAYONET_RIFLE: WeaponId = WeaponId(7);
-pub(crate) const WEAPON_TEST_RIFLE: WeaponId = WeaponId(8);
+// Explicit indices after the eight production weapons; checked against their specs below.
+pub(crate) const WEAPON_TEST_CARBINE: WeaponId = WeaponId(8);
+pub(crate) const WEAPON_TEST_BAYONET_RIFLE: WeaponId = WeaponId(9);
+pub(crate) const WEAPON_TEST_RIFLE: WeaponId = WeaponId(10);
 
 pub(super) const TEST_WEAPONS: [&WeaponSpec; 3] = [
     &TEST_CARBINE_SPEC,

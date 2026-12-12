@@ -1,6 +1,7 @@
 /* Global and screen styles, split by screen (review ARCH-1). Rules cascade in this import
  * order, which is the order of the former single file; keep overrides after what they override.
  * Map Maker styles live in maker.css; component-scoped styles stay in their components. */
+@import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/home.css';
 @import './styles/battle-layout.css';

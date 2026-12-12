@@ -16,14 +16,14 @@
 .coordinate-entry input {
   width: 55px;
   padding: 5px;
-  border: 1px solid #b8bcaa;
-  background: #f5f2e8;
+  border: 1px solid var(--line);
+  background: var(--surface-card);
 }
 .coordinate-entry button {
-  border: 1px solid #a5aa98;
+  border: 1px solid var(--line-strong);
   background: transparent;
   padding: 6px 10px;
-  color: #364033;
+  color: var(--olive);
   font-size: 11px;
   font-weight: 700;
 }
@@ -52,9 +52,9 @@
 .editor select,
 .terrain-inspector input {
   padding: 6px;
-  border: 1px solid #b8bcaa;
-  background: #f5f2e8;
-  color: #30382d;
+  border: 1px solid var(--line);
+  background: var(--surface-card);
+  color: var(--ink);
 }
 .terrain-inspector input {
   width: 58px;
@@ -96,9 +96,9 @@
 }
 .editor input[type='number'] {
   padding: 6px;
-  border: 1px solid #b8bcaa;
-  background: #f5f2e8;
-  color: #30382d;
+  border: 1px solid var(--line);
+  background: var(--surface-card);
+  color: var(--ink);
 }
 .inventory ul {
   font-size: 12px;
@@ -111,6 +111,6 @@
 }
 .editor select:focus-visible,
 .editor summary:focus-visible {
-  outline: 3px solid #c56d42;
+  outline: 3px solid var(--accent-focus);
   outline-offset: 3px;
 }

@@ -91,6 +91,45 @@ pub(crate) const C96_RED9: WeaponSpec = WeaponSpec {
     ammo_item: ITEM_9MM_PARABELLUM,
     ..C96
 };
+// Pistole 08 (Luger), the standard 1914 German officer and MG-crew sidearm (ADR 0028). Its
+// 8-round detachable box is changed whole, modelled as an 8-round charger into an empty pistol.
+// Short 100 mm barrel: revolver-like reach. Ballistic and timing values provisional.
+pub(crate) const P08: WeaponSpec = WeaponSpec {
+    id: "p08-luger",
+    max_range: 350.0,
+    damage: 40.0,
+    ammo_item: ITEM_9MM_PARABELLUM,
+    cooldown: 0.8,
+    magazine: Some(MagazineSpec {
+        capacity: 8,
+        reload: Reload::Clip {
+            rounds: 8,
+            seconds: 3.0,
+            single_round_seconds: None,
+        },
+    }),
+    ..M1892
+};
+// Mousqueton Berthier Mle 1892 (ADR 0028): 3-round Mannlicher en-bloc clip, which loads only into
+// an empty magazine and cannot be topped up. Mass, length and clip confirmed; range, spread and
+// reload time provisional. No bayonet: the catalog has none that fits it.
+pub(crate) const BERTHIER_1892: WeaponSpec = WeaponSpec {
+    id: "berthier-1892",
+    range: 300.0,
+    max_range: 600.0,
+    dispersion_moa: 5.0,
+    compatible_bayonets: &[],
+    magazine: Some(MagazineSpec {
+        capacity: 3,
+        reload: Reload::Clip {
+            rounds: 3,
+            seconds: 3.0,
+            single_round_seconds: None,
+        },
+    }),
+    line_up_factor: 0.8,
+    ..LEBEL
+};
 
 // ------------------------------------------------------------------ bayonets and blades
 // Provisional contest values; lengths from ADR 0017 §8.
@@ -116,8 +155,16 @@ pub(super) const SG_98_BAYONET: BayonetSpec = BayonetSpec {
 };
 pub(crate) const BAYONETS: [&BayonetSpec; 2] = [&LEBEL_BAYONET, &SG_98_BAYONET];
 
-/// The 1914 weapons in `WeaponId` order (`WEAPON_LEBEL` through `WEAPON_C96_RED9`).
-pub(crate) const WEAPONS: [&WeaponSpec; 5] = [&LEBEL, &GEWEHR_98, &M1892, &C96, &C96_RED9];
+/// The 1914 weapons in `WeaponId` order (`WEAPON_LEBEL` through `WEAPON_BERTHIER_1892`).
+pub(crate) const WEAPONS: [&WeaponSpec; 7] = [
+    &LEBEL,
+    &GEWEHR_98,
+    &M1892,
+    &C96,
+    &C96_RED9,
+    &P08,
+    &BERTHIER_1892,
+];
 
 pub(super) const SABRE_1882: BladeSpec = BladeSpec {
     item: ITEM_SABRE_1882,

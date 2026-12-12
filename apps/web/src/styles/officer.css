@@ -1,7 +1,7 @@
 /* Officer Mode command cards and the plan builder (also used by the Map Maker standing plan). */
 /* Officer Mode command cards (components/officer/): shared rows, buttons, lists. */
 .officer-card {
-  border-bottom: 1px solid #deded0;
+  border-bottom: 1px solid var(--surface-sunken);
 }
 .officer-meta {
   font-size: 12px;
@@ -18,7 +18,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: #7d8172;
+  color: var(--ink-muted);
   margin: 12px 0 6px;
   text-transform: uppercase;
 }
@@ -37,16 +37,16 @@
 .officer-row button,
 .officer-grid button,
 .officer-follow button {
-  border: 1px solid #a5aa98;
-  background: #f5f2e8;
-  color: #30382d;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--ink);
   padding: 7px 8px;
   font-size: 11px;
   font-weight: 700;
 }
 .officer-card button.active-tool {
-  background: #bd6b42;
-  border-color: #bd6b42;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 .officer-follow {
@@ -74,7 +74,7 @@
 }
 .officer-empty {
   font-size: 11px;
-  color: #7d8172;
+  color: var(--ink-muted);
   margin-top: 6px;
 }
 .officer-list {
@@ -85,8 +85,8 @@
   gap: 6px;
 }
 .officer-list li {
-  background: #f5f2e8;
-  border: 1px solid #d8d8c8;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-muted);
   padding: 6px 8px;
   font-size: 11px;
   display: flex;
@@ -104,7 +104,7 @@
 .plan-hint,
 .plan-empty {
   font-size: 11px;
-  color: #7d8172;
+  color: var(--ink-muted);
   margin: 6px 0;
 }
 .plan-hint {
@@ -118,17 +118,17 @@
   margin-top: 8px;
 }
 .plan-builder button {
-  border: 1px solid #a5aa98;
-  background: #f5f2e8;
-  color: #30382d;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--ink);
   padding: 7px 8px;
   font-size: 11px;
   font-weight: 700;
 }
 .plan-builder button.recording,
 .plan-send:not(:disabled) {
-  background: #bd6b42;
-  border-color: #bd6b42;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 .plan-send {
@@ -151,8 +151,8 @@
   gap: 4px;
 }
 .plan-steps li {
-  background: #f5f2e8;
-  border: 1px solid #d8d8c8;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-muted);
   padding: 5px 6px;
   font-size: 11px;
   display: grid;

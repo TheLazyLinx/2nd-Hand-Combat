@@ -40,9 +40,9 @@
   margin-bottom: 0.5rem;
 }
 .maker :is(header, .map-tools, .tools, .controls, aside, .modal) button {
-  border: 1px solid #a5aa98;
-  background: #f5f2e8;
-  color: #364033;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--olive);
   padding: 7px 10px;
   font-size: 12px;
   font-weight: 600;
@@ -151,9 +151,9 @@
 .maker :is(.controls, aside, .modal) select {
   max-width: 100%;
   padding: 0.4rem;
-  border: 1px solid #b8bcaa;
+  border: 1px solid var(--line);
   background: #faf8ef;
-  color: #30382d;
+  color: var(--ink);
   font: inherit;
 }
 .maker textarea {
@@ -188,7 +188,7 @@
 }
 .maker .library-item {
   padding: 0.7rem 0;
-  border-top: 1px solid #b8bcaa;
+  border-top: 1px solid var(--line);
 }
 .maker .library-item strong {
   display: block;

@@ -1,0 +1,42 @@
+/* Field Manual design tokens (UI_IMPROVEMENTS.md, Phase U1): the shared palette, status tones,
+ * type and spacing. Imported first by style.css so every stylesheet and component can use them.
+ * Values are the shades the screens already used; change a shade here, not at each use. Status
+ * tones are never the only signal: every badge pairs its tone with a text label or shape. */
+:root {
+  /* Surfaces: parchment page, cards, and recessed wells. */
+  --surface-page: #e9e5d7;
+  --surface-card: #f5f2e8;
+  --surface-sunken: #deded0;
+  --surface-muted: #d8d8c8;
+
+  /* Ink and rules. */
+  --ink: #30382d;
+  --ink-muted: #7d8172;
+  --ink-faint: #8a8d7d;
+  --line: #b8bcaa;
+  --line-strong: #a5aa98;
+
+  /* Olive chrome and the burnt-terracotta accent. */
+  --olive: #364033;
+  --accent: #bd6b42;
+  --accent-focus: #c56d42;
+
+  /* Morale and status tones (steady, shaken, pinned, broken). */
+  --tone-steady: #4f6b3d;
+  --tone-shaken: #9a7426;
+  --tone-pinned: #b0602b;
+  --tone-broken: #8a3b22;
+  /* Destructive actions and their warnings. */
+  --danger: #8a3b22;
+
+  /* Type. */
+  --font-body: 'DM Sans', sans-serif;
+  --font-display: 'Playfair Display', Georgia, serif;
+
+  /* Spacing scale. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+}

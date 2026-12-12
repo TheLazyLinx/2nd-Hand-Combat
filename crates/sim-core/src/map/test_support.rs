@@ -35,7 +35,15 @@ pub(crate) fn spotting_cost(m: &ArenaMap, a: Point, b: Point) -> f64 {
 pub(crate) fn detectable(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> bool {
     let cache = TerrainCache::without_neighbors(m);
     let unit = Body::upright(crate::definitions::default_unit_spec());
-    detectable_t(cache.view(m), a, b, unit, unit, revealed)
+    detectable_t(
+        cache.view(m),
+        a,
+        b,
+        unit,
+        unit.spotting_range(),
+        unit,
+        revealed,
+    )
 }
 
 pub(crate) fn exposure(m: &ArenaMap, a: Point, b: Point, revealed: bool) -> f64 {

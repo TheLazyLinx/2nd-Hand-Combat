@@ -3,7 +3,7 @@
 use super::*;
 
 /// Detection multiplied by target exposure, sharing coarse-chunk traversal for all four rays.
-/// Matches `if detectable_t(t, a, b, shooter, target, revealed) { shot_fraction_t(t, a, b, shooter, target) } else { 0.0 }`.
+/// Matches `if detectable_t(t, a, b, shooter, shooter.spotting_range(), target, revealed) { shot_fraction_t(t, a, b, shooter, target) } else { 0.0 }`.
 pub(crate) fn exposure_t(
     t: Terrain<'_>,
     a: Point,

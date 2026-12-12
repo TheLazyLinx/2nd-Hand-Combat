@@ -31,7 +31,46 @@ pub(super) const fn item(
     }
 }
 
-use ItemCategory::{Ammo, Bayonet, Blade, Medical, Weapon};
+use ItemCategory::{Ammo, Bayonet, Blade, Medical, Tool, Weapon};
+
+/// 1914 items added by ADR 0028. The registry places them after its `LATER_ITEMS`, so no earlier
+/// `ItemId` moves. P08 mass and length are provisional until checked against Walter.
+pub(crate) const ADDED_ITEMS: [ItemSpec; 3] = [
+    item(
+        "p08-luger",
+        "Pistole 08 (Luger)",
+        Weapon,
+        877,
+        1000,
+        1,
+        Some(WEAPON_P08),
+        222,
+        140,
+    ),
+    item(
+        "berthier-1892",
+        "Mousqueton Berthier Mle 1892",
+        Weapon,
+        3050,
+        4500,
+        2,
+        Some(WEAPON_BERTHIER_1892),
+        945,
+        120,
+    ),
+    // Carried on a neck strap, so no hands. Mass and size provisional.
+    item(
+        "binoculars-1914",
+        "Field binoculars",
+        Tool,
+        500,
+        800,
+        0,
+        None,
+        110,
+        160,
+    ),
+];
 // Masses as carried (ADR 0017 §8); widths are estimates reserved for future collision.
 pub(crate) const ITEMS: [ItemSpec; ITEM_COUNT] = [
     item(

@@ -179,7 +179,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         rear.doctrine.fire_discipline = Some(FireDiscipline::Volley);
     }
     if let Some(lt) = de_units.iter_mut().find(|u| u.id == 200) {
-        lt.doctrine.engagement_distance = Some(50.0);
+        lt.doctrine.engagement_distance = Some(25.0);
     }
 
     groups.extend(de_groups);

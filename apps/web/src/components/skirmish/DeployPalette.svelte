@@ -10,6 +10,7 @@
   import { catalogNations, factionColorHex, factionNation } from '../../lib/factions';
   import { formatDecimal, formatWhole } from '../../lib/format';
   import { formationLabel } from '../../lib/squads';
+  import Icon from '../Icon.svelte';
   import type { Catalog, Formation, Scenario } from '../../lib/types';
   import type { Deployable } from './skirmish-deploy.svelte';
 
@@ -135,7 +136,9 @@
       ondragstart={(e) => dragStart(e, what)}
       ondragend={onDragEnd}
     >
-      <span class="palette-glyph" aria-hidden="true">{template.gun ? '⊕' : '⁂'}</span>
+      <span class="palette-glyph" aria-hidden="true">
+        <Icon name={template.gun ? 'mg' : 'squad'} />
+      </span>
       <span>
         <strong>{template.name}</strong>
         <small>

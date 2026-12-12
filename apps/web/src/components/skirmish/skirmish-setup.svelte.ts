@@ -83,12 +83,24 @@ export class SkirmishSetup {
   }
 
   /** The first setup once the catalog arrives: `initial` (from Map Maker) or the first map. */
-  fromCatalog(catalog: Catalog, initial: ScenarioDocument | null) {
-    this.mapId = initial ? 'editor' : (catalog.maps[0]?.id ?? '');
-    this.description = initial?.description ?? catalog.maps[0]?.description ?? '';
+  /** The first setup: `initial` (a Map Maker test), else the built-in scenario `presetKey`
+   * (`scenario:<id>`) when the catalog has it, else the first built-in map. */
+  fromCatalog(catalog: Catalog, initial: ScenarioDocument | null, presetKey: string | null = null) {
+    const builtIn = initial
+      ? undefined
+      : catalog.scenarios.find((p) => `scenario:${p.id}` === presetKey);
+    this.mapId = initial
+      ? 'editor'
+      : builtIn
+        ? `scenario:${builtIn.id}`
+        : (catalog.maps[0]?.id ?? '');
+    this.description =
+      initial?.description ?? builtIn?.description ?? catalog.maps[0]?.description ?? '';
     const next = initial
       ? structuredClone(initial.scenario)
-      : emptySkirmishScenario(catalog, catalog.maps[0].map);
+      : builtIn
+        ? structuredClone(builtIn.scenario)
+        : emptySkirmishScenario(catalog, catalog.maps[0].map);
     this.scenario = next;
     this.lastNumericTimeLimit = next.timeLimit ?? catalog.defaultTimeLimit;
     this.selection = [];

@@ -6,6 +6,7 @@
    * callbacks; Rust resolves effective doctrine and validates every change.
    */
   import { groupEffectiveDoctrine } from '../lib/doctrine';
+  import Icon from './Icon.svelte';
   import { copy } from '../lib/editor';
   import {
     applyDoctrinePreset,
@@ -89,7 +90,9 @@
         {squad ? ` · ${units.length} soldiers` : ''}
       </p>
     </div>
-    <button class="text-button" onclick={onClear} aria-label="Clear selection">&times;</button>
+    <button class="text-button" onclick={onClear} aria-label="Clear selection">
+      <Icon name="close" size={14} />
+    </button>
   </div>
   {#if squad}
     <label class="selection-field">

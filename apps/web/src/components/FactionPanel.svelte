@@ -7,6 +7,7 @@
    * its crew squad; a click selects the gun. Presentation only.
    */
   import type { PointerModifiers } from '../lib/battlefield';
+  import Icon from './Icon.svelte';
   import type { CompactSnapshotView } from '../lib/compact-snapshot';
   import { orderedGroupsForFaction } from '../lib/doctrine';
   import { behaviorLabel, factionColorHex, unitDefinition } from '../lib/factions';
@@ -77,7 +78,7 @@
     disabled={busy || (!editable && !live)}
     onclick={(e) => onSelect(unit.id, modifiers(e))}
   >
-    <span class="unit-icon">{leads ? '▲' : '✦'}</span>
+    <span class="unit-icon"><Icon name={leads ? 'leader' : 'soldier'} size={14} /></span>
     <span>
       <strong>{unitDef?.name ?? unit.definitionId} #{unit.id}</strong><small>
         {live
@@ -151,7 +152,7 @@
           disabled={busy}
           onclick={() => onSelectGun?.(gun.id)}
         >
-          <span class="unit-icon">⊕</span>
+          <span class="unit-icon"><Icon name="mg" size={14} /></span>
           <span>
             <strong>{def?.name ?? gun.definitionId}</strong><small>
               {crew ? `Crew: ${crew.name}` : 'Crew: any soldier who reaches it'}

@@ -1,5 +1,5 @@
 //! Built-in scenario preset tests: every preset validates and can start, and Bois-le-Comte
-//! resolves its forces, command trees, doctrine, and the German leader's Red 9 as authored.
+//! resolves its forces, command trees, doctrine, and the German leader's Pistole 08 as authored.
 
 use super::*;
 use crate::{analyze_skirmish_scenario, battle::Battle, validate_skirmish_scenario};
@@ -58,7 +58,7 @@ fn bois_le_comte_fields_a_french_section_against_a_german_zug() {
 }
 
 #[test]
-fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
+fn bois_le_comte_doctrine_and_sidearm_resolve_as_authored() {
     let s = preset().scenario;
     let analysis = analyze_skirmish_scenario(&s);
     let doctrine = |id: u32| {
@@ -89,7 +89,8 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         "the lieutenant goes with the assault"
     );
     assert_eq!(doctrine(1).engagement_distance, 25.0);
-    assert_eq!(doctrine(200).engagement_distance, 50.0);
+    // Matched to the Pistole 08's 25 m reach, as the French lieutenant's is to his revolver's.
+    assert_eq!(doctrine(200).engagement_distance, 25.0);
     assert!(
         analysis
             .issues
@@ -123,7 +124,8 @@ fn bois_le_comte_doctrine_and_red9_resolve_as_authored() {
         .unwrap();
     assert_eq!(
         leader.inventory.held_weapon_spec().map(|w| w.id),
-        Some("c96-red9")
+        Some("p08-luger"),
+        "the 1914 Pistole 08, not the 1916 Red 9 (ADR 0028)"
     );
 }
 

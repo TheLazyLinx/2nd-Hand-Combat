@@ -69,7 +69,7 @@
 .lag-badge {
   color: #f6d38b;
   background: #6b3b24;
-  border: 1px solid #c56d42;
+  border: 1px solid var(--accent-focus);
   padding: 2px 7px;
   border-radius: 2px;
 }
@@ -132,7 +132,7 @@
 }
 .action-bar small {
   margin-top: 5px;
-  color: #7d8172;
+  color: var(--ink-muted);
   font-size: 12px;
 }
 .actions {
@@ -142,17 +142,17 @@
 .actions button,
 .options-card button,
 .loading button {
-  border: 1px solid #a5aa98;
+  border: 1px solid var(--line-strong);
   background: transparent;
-  color: #364033;
+  color: var(--olive);
   padding: 12px 17px;
   font-size: 11px;
   font-weight: 700;
 }
 .actions .primary {
-  background: #bd6b42;
+  background: var(--accent);
   color: white;
-  border-color: #bd6b42;
+  border-color: var(--accent);
   min-width: 145px;
 }
 .primary span {

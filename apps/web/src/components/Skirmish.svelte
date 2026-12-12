@@ -16,6 +16,7 @@
   import { hoverCard } from '../lib/hover-card';
   import type { ScenarioDocument } from '../lib/types';
   import { LiveBattle } from './live-battle.svelte';
+  import { preferences } from './preferences.svelte';
   import StageHead from './StageHead.svelte';
   import DeployPalette from './skirmish/DeployPalette.svelte';
   import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
@@ -33,6 +34,8 @@
     /** Show a visible enemy's exact HP under fog of war. */
     exactEnemyHp?: boolean;
     initialDocument?: ScenarioDocument | null;
+    /** A built-in scenario (`scenario:<id>`) to open on instead of the first map. */
+    initialPreset?: string | null;
     onBack: () => void;
     returnToMaker?: boolean;
     /** Opens a document as a new unsaved Map Maker draft. */
@@ -43,21 +46,23 @@
     showHp = true,
     exactEnemyHp = true,
     initialDocument = null,
+    initialPreset = null,
     onBack,
     returnToMaker = false,
     onOpenInMaker,
   }: Props = $props();
 
-  let terrainOverlay = $state(true);
-  let leftOpen = $state(true);
-  let rightOpen = $state(true);
+  // Start from the saved preferences (U1); docks the player changes are remembered.
+  let terrainOverlay = $state(preferences.value.layers.terrainOverlay);
+  let leftOpen = $state(preferences.value.docks.left);
+  let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();
   /** A palette entry being dragged toward the map. */
   let dragging = $state.raw<Deployable | null>(null);
   let shortcutsOpen = $state(false);
 
   const battle = new LiveBattle({
-    onReady: (catalog) => setup.fromCatalog(catalog, initialDocument),
+    onReady: (catalog) => setup.fromCatalog(catalog, initialDocument, initialPreset),
     onMapClick: (x, y) => setup.liveClick(x, y),
     onHover: (x, y) => {
       setup.inspectX = x;
@@ -72,6 +77,8 @@
     pauseWhenHidden: true,
     exactEnemyHp: () => exactEnemyHp,
   });
+  battle.changeSpeed(preferences.value.defaultSpeed);
+  battle.togglePauseOnContact(preferences.value.pauseOnContact);
   const setup = new SkirmishSetup(battle);
   const deploy = new SkirmishDeploy(setup, battle);
 
@@ -177,6 +184,7 @@
   });
 
   $effect(() => battle.inspect(setup.selected));
+  $effect(() => preferences.rememberDocks(leftOpen, rightOpen));
 
   function closeAll() {
     battle.close();

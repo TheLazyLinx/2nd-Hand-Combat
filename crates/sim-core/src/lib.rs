@@ -25,6 +25,7 @@ mod mounts;
 mod movement;
 mod navigation;
 mod objectives;
+mod optics;
 #[cfg(test)]
 mod oracles;
 mod orders;

@@ -26,6 +26,7 @@
   } from '../../lib/order-plan';
   import type { ContingencyTrigger, OrderPayload, Scenario, StepCompletion } from '../../lib/types';
   import OfficerPlanSteps from './OfficerPlanSteps.svelte';
+  import Icon from '../Icon.svelte';
   import PlanConditionField from './PlanConditionField.svelte';
 
   interface Props {
@@ -193,7 +194,7 @@
             {disabled}
             onclick={() => dropBranch(bi)}
           >
-            ✕
+            <Icon name="close" size={14} />
           </button>
         </div>
         <div class="plan-step-controls">

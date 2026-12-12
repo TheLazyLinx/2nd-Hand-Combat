@@ -58,6 +58,9 @@ pub(crate) struct PerceptionMemory {
     primary_id: Option<u32>,
     threats: Vec<ThreatMemory>,
     pub last_contact: u32,
+    /// Spotting range of binoculars he has up this tick, else `0.0`; set once a tick before sight
+    /// by `optics::update` (ADR 0028).
+    pub optics_range: f64,
 }
 
 impl PerceptionMemory {

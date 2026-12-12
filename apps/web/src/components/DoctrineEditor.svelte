@@ -7,6 +7,7 @@
    */
   import { formatDoctrineSource } from '../lib/doctrine';
   import { formatDecimal } from '../lib/format';
+  import Icon from './Icon.svelte';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
   import MissionDoctrineFields from './doctrine/MissionDoctrineFields.svelte';
   import SquadDoctrineFields from './doctrine/SquadDoctrineFields.svelte';
@@ -68,7 +69,9 @@
       {#if subtitle}<p class="editor-subtitle">{subtitle}</p>{/if}
     </div>
     {#if onClose}
-      <button class="text-button" onclick={onClose} aria-label="Close details"> &times; </button>
+      <button class="text-button" onclick={onClose} aria-label="Close details">
+        <Icon name="close" size={14} />
+      </button>
     {/if}
   </div>
 
