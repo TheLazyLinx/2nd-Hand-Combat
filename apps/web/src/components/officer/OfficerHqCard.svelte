@@ -6,6 +6,7 @@
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import { unitDefinition } from '../../lib/factions';
+  import { formatFixed, formatWhole } from '../../lib/format';
   import { secondsUntil } from '../../lib/officer-events';
   import { groupLabel as nameOfGroup, type ArmedOrderTool } from '../../lib/order-plan';
   import type { Catalog, OfficerSnapshot, OrderInput, Scenario } from '../../lib/types';
@@ -65,16 +66,21 @@
   </h3>
   {#if officer}
     <p class="officer-meta">
-      Voice: <strong>{officer.effectiveVoiceRange.toFixed(1)} m</strong> · Whistle:
-      <strong>{officer.effectiveWhistleRange.toFixed(1)} m</strong>
+      Voice: <strong>{formatFixed(officer.effectiveVoiceRange, 1)} m</strong> · Whistle:
+      <strong>{formatFixed(officer.effectiveWhistleRange, 1)} m</strong>
     </p>
     {#if officer.followGroupId !== null}
       <p class="officer-meta">
-        Following {groupLabel(officer.followGroupId)} at {officer.followDistanceM?.toFixed(0) ?? 12} m
+        Following {groupLabel(officer.followGroupId)} at {formatWhole(
+          officer.followDistanceM ?? 12,
+        )} m
       </p>
     {:else if officer.commanderMove}
       <p class="officer-meta">
-        Moving to ({officer.commanderMove.x.toFixed(1)}, {officer.commanderMove.y.toFixed(1)})
+        Moving to ({formatFixed(officer.commanderMove.x, 1)}, {formatFixed(
+          officer.commanderMove.y,
+          1,
+        )})
       </p>
     {/if}
     {#if officer.handoverUntilTick > tick}

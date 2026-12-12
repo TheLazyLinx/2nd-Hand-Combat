@@ -189,7 +189,7 @@ export class OfficerOrders {
         ? ({ kind: 'group', groupId: this.planGroupId } as const)
         : ({
             kind: 'nearbyVoice',
-            radiusM: Math.max(5, Math.round(battle.officer?.effectiveVoiceRange ?? 30)),
+            radiusM: Math.max(5, battle.officer?.effectiveVoiceRange ?? 30),
           } as const);
     void this.issue({ target, payload });
     this.armedTool = 'commanderMove';

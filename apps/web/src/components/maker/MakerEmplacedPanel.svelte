@@ -7,6 +7,7 @@
    * values.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
+  import { formatDecimal } from '../../lib/format';
   import type { Catalog, EmplacedWeaponPlacement, MountStateKind, Scenario } from '../../lib/types';
 
   interface Props {
@@ -98,7 +99,7 @@
   </label>
   {#if definition}
     <small>
-      Traverse ±{definition.traverseHalfArcDeg}° · feed {definition.feedCapacity} rounds
+      Traverse ±{formatDecimal(definition.traverseHalfArcDeg, 1)}° · feed {definition.feedCapacity} rounds
     </small>
   {/if}
   <label>
@@ -133,8 +134,8 @@
   </label>
   {#if definition}
     <small>
-      A ranged-in gun's first bursts inside its ±{definition.traverseHalfArcDeg}° arc land on
-      target; elsewhere the crew must range in.
+      A ranged-in gun's first bursts inside its ±{formatDecimal(definition.traverseHalfArcDeg, 1)}°
+      arc land on target; elsewhere the crew must range in.
     </small>
   {/if}
   <label>

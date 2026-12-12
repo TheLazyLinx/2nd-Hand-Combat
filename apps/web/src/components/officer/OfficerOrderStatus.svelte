@@ -3,6 +3,7 @@
    * Officer Mode order status: orders still in transit (recipient, payload, transport, ETA) and
    * each squad's active order as reported in the Commander-POV `OfficerSnapshot`. Display only.
    */
+  import { formatDecimal } from '../../lib/format';
   import { secondsUntil } from '../../lib/officer-events';
   import { groupLabel as nameOfGroup, payloadLabel as describePayload } from '../../lib/order-plan';
   import type { OfficerSnapshot, OrderPayload, OrderTarget, Scenario } from '../../lib/types';
@@ -22,7 +23,7 @@
   function targetLabel(target: OrderTarget): string {
     if (target.kind === 'commanderSelf') return 'Commander';
     if (target.kind === 'group') return groupLabel(target.groupId);
-    return `Nearby (${Math.round(target.radiusM)} m)`;
+    return `Nearby (${formatDecimal(target.radiusM, 1)} m)`;
   }
 </script>
 
@@ -51,7 +52,9 @@
           <strong>{groupLabel(active.groupId)}</strong>
           <span>
             {active.maneuver ? payloadLabel(active.maneuver) : 'Autonomous'}
-            {active.beatenZone ? ` + Beaten Zone (${active.beatenZoneRadius ?? 8} m)` : ''}
+            {active.beatenZone
+              ? ` + Beaten Zone (${formatDecimal(active.beatenZoneRadius ?? 8, 1)} m)`
+              : ''}
           </span>
         </li>
       {/each}

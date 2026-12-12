@@ -6,6 +6,7 @@
    * `catalog.doctrineRules` (Rust owns validation).
    */
   import { formatDoctrineSource } from '../../lib/doctrine';
+  import { formatDecimal } from '../../lib/format';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../../lib/types';
 
   type Field = 'mission' | 'chargeDistance' | 'bayonet' | 'maxShootersPerTarget';
@@ -75,10 +76,10 @@
   'chargeDistance',
   'charge-distance',
   effective.chargeDistance > 0
-    ? `Charge within ${effective.chargeDistance} m`
+    ? `Charge within ${formatDecimal(effective.chargeDistance, 1)} m`
     : effective.chargeDistance === 0
       ? 'Never charge'
-      : `Charge distance (${effective.chargeDistance} m)`,
+      : `Charge distance (${formatDecimal(effective.chargeDistance, 1)} m)`,
 )}
 <input
   id={tid('charge-distance')}

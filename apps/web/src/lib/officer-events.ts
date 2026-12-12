@@ -4,6 +4,7 @@
  * into newest-first text rows. Presentation only: it never decides or re-derives disobedience.
  */
 import { unitDefinition } from './factions';
+import { formatFixed } from './format';
 import type {
   Catalog,
   ComplianceEvent,
@@ -41,7 +42,7 @@ export function battleClock(tick: number): string {
 
 /** Seconds (one decimal) from `now` until `tick`, never negative. */
 export function secondsUntil(tick: number, now: number): string {
-  return Math.max(0, (tick - now) * STEP_SECONDS).toFixed(1);
+  return formatFixed(Math.max(0, (tick - now) * STEP_SECONDS), 1);
 }
 
 function groupName(scenario: Scenario, groupId: number): string {

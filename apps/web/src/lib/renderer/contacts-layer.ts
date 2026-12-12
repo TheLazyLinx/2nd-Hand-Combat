@@ -6,6 +6,7 @@
 
 import { Container, Graphics, Text } from 'pixi.js';
 import { factionColor } from '../factions';
+import { formatFixed } from '../format';
 import type { Scenario, ViewerContact } from '../types';
 import type { MapView } from './map-view';
 
@@ -114,7 +115,7 @@ export class ContactsLayer {
         const label = this.borrowLabel(labelIndex++);
         const hopSuffix =
           contact.source === 'reported' && contact.hops > 1 ? ` · ${contact.hops}h` : '';
-        label.text = `${contact.ageSeconds.toFixed(1)}s${hopSuffix}`;
+        label.text = `${formatFixed(contact.ageSeconds, 1)}s${hopSuffix}`;
         label.alpha = Math.max(0.35, fade);
         label.position.set(x, y + 0.36);
         label.visible = true;

@@ -10,6 +10,7 @@
 
 import { Container, Graphics, Text } from 'pixi.js';
 import { factionColor } from '../factions';
+import { formatWhole } from '../format';
 import type {
   EmplacedWeaponSnapshot,
   GroupSnapshot,
@@ -236,7 +237,7 @@ export class TacticalLayer {
         const suffix = contested
           ? ' · CONTESTED'
           : progress > 0.005
-            ? ` · ${Math.round(progress * 100)}%`
+            ? ` · ${formatWhole(progress * 100)}%`
             : '';
         label.text = `${zone.name}${suffix}`;
         label.position.set(pos.x, pos.topY - (progress > 0.005 ? 0.5 : 0));

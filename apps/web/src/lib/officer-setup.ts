@@ -4,6 +4,7 @@
  * Pure functions; Rust validates the resulting scenario before a battle starts.
  */
 import { orderedGroupsForFaction } from './doctrine';
+import { formatDecimal } from './format';
 import type { ArmedOrderTool } from './order-plan';
 import type { OfficerExperience, Scenario } from './types';
 
@@ -90,6 +91,6 @@ export function officerMapHint(
     case 'fallBackRally':
       return 'CLICK MAP FOR FALL BACK / RALLY POINT';
     case 'beatenZone':
-      return `CLICK MAP FOR BEATEN ZONE CENTRE (${beatenRadius} m)`;
+      return `CLICK MAP FOR BEATEN ZONE CENTRE (${formatDecimal(beatenRadius, 1)} m)`;
   }
 }
