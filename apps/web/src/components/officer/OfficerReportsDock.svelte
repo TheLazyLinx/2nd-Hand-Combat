@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * Officer Mode right dock: the after-action report, then either the "How to command" help
+   * Officer Mode right dock: either the "How to command" help
    * (briefing) or, during the battle, the contingency plan builder, the officer's event log and the
    * live status of the inspected soldier or heavy MG. Plan drafting state lives in `OfficerOrders`.
+   * The after-action report is a modal (`ResultsModal`).
    */
   import { inventoryPending, livePosture, liveUnitState } from '../../lib/live-frame';
   import { squadOf } from '../../lib/live-status';
@@ -10,7 +11,6 @@
   import type { Scenario } from '../../lib/types';
   import type { LiveBattle } from '../live-battle.svelte';
   import LiveGunStatus from '../LiveGunStatus.svelte';
-  import Results from '../Results.svelte';
   import LiveUnitStatus from '../skirmish/LiveUnitStatus.svelte';
   import OfficerEventLog from './OfficerEventLog.svelte';
   import type { OfficerOrders } from './officer-orders.svelte';
@@ -45,7 +45,6 @@
 </script>
 
 <aside class="dock dock-right sidebar" aria-label="Plans and reports">
-  {#if battle.result}<Results result={battle.result} factions={scenario?.factions ?? []} />{/if}
   {#if phase === 'setup'}
     <div class="sidebar-head">
       <p class="eyebrow">COMMAND</p>

@@ -25,6 +25,7 @@
   import OfficerMapFrame from './officer/OfficerMapFrame.svelte';
   import OfficerReportsDock from './officer/OfficerReportsDock.svelte';
   import { OfficerOrders } from './officer/officer-orders.svelte';
+  import ResultsModal from './ResultsModal.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
 
   interface Props {
@@ -340,11 +341,21 @@
         onReset={reset}
         onChangeSpeed={(speed) => battle.changeSpeed(speed)}
         onTogglePauseOnContact={(enabled) => battle.togglePauseOnContact(enabled)}
+        onOpenReport={() => (battle.reportOpen = true)}
+        reportOpen={battle.reportOpen}
       />
     </section>
 
     <OfficerReportsDock {battle} {orders} {scenario} disabled={ordersDisabled} />
   </div>
+  {#if battle.result && battle.reportOpen}<ResultsModal
+      result={battle.result}
+      factions={scenario?.factions ?? []}
+      zones={scenario?.objectiveZones}
+      zoneState={battle.snapshot?.objectives}
+      onClose={() => (battle.reportOpen = false)}
+      onReset={reset}
+    />{/if}
 </main>
 
 <style>

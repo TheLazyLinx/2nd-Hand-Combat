@@ -1,10 +1,15 @@
 //! 3D traced shot resolution and dispersed grenade ballistics (ADR 0009).
 //!
+//! A round from a weapon with `Ballistics` follows an analytic arc (ADR 0030, `trajectory.rs`):
+//! its height is evaluated at the same grid break points, chord by chord, so the trace stays
+//! allocation-free. A round without them is the straight ray, bit-identical to before.
+//!
 //! Reuses `map`'s allocation-free grid break points and `SpatialGrid::query_segment` so every
 //! shot traces in 3D against ground, obstacles, living soldier cylinders (any faction except the
 //! shooter), and vegetation stop chances with first-hit collision order and zero per-shot heap
 //! allocations. `mod.rs` holds the shot types and the trace; `hits.rs` the per-collider ray
-//! intersection tests; `grenade.rs` grenade landing and blast line of sight.
+//! intersection tests; `grenade.rs` grenade landing and blast line of sight; `trajectory.rs`
+//! drop, sight settings and the arc.
 
 use crate::{
     consumables, dispersion,
@@ -17,8 +22,11 @@ use crate::{
 
 mod grenade;
 mod hits;
+mod trajectory;
 pub(crate) use grenade::*;
 use hits::*;
+use trajectory::Arc;
+pub(crate) use trajectory::{Ballistics, Sights};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ShotTrace {
@@ -50,6 +58,8 @@ pub(crate) struct ShotParams {
     pub sigma_rad: f64,
     /// Near-miss collection pad (metres); `0.0` disables collection (legacy path unchanged).
     pub suppression_pad: f64,
+    /// The weapon's exterior ballistics; `None` traces a straight ray (ADR 0030).
+    pub ballistics: Option<Ballistics>,
 }
 
 #[derive(Clone, Copy)]
@@ -59,6 +69,21 @@ struct RaySegment {
     z0: f64,
     dz_total: f64,
     s_max: f64,
+    /// Lift and drop over the straight dispersed line (`Arc::STRAIGHT` for a straight ray).
+    arc: Arc,
+}
+
+impl RaySegment {
+    /// The round's height at segment parameter `t` (horizontal fraction from `a` to `b`).
+    #[inline]
+    fn z(&self, t: f64) -> f64 {
+        let z = self.z0 + self.dz_total * t;
+        if self.arc.is_straight() {
+            z
+        } else {
+            z + self.arc.offset(t)
+        }
+    }
 }
 
 /// Traces a single dispersed 3D shot from the shooter's muzzle toward `(aim_pos, aim_height)` and
@@ -157,6 +182,7 @@ pub(crate) fn trace_shot_from_muzzle(
         z0,
         dz_total: s_max * dir_z,
         s_max,
+        arc: Arc::new(params.ballistics, dh, (b.x - a.x).hypot(b.y - a.y)),
     };
     let cuts = map::breaks(terrain.map, a, b);
 
@@ -242,15 +268,14 @@ pub(crate) fn trace_shot_from_muzzle(
 
     let impact = map::point(a, b, best_t);
     let hit_height_above_ground = best_unit.map(|idx| {
-        (ray.z0 + ray.dz_total * best_t)
+        ray.z(best_t)
             - terrain
                 .cache
                 .ground_height(terrain.map, units[idx].nav.position)
     });
     let t_back = (best_t - 0.05 / s_max).max(0.0);
     let approach = map::point(a, b, t_back);
-    let approach_height =
-        ray.z0 + ray.dz_total * t_back - terrain.cache.ground_height(terrain.map, approach);
+    let approach_height = ray.z(t_back) - terrain.cache.ground_height(terrain.map, approach);
     ShotTrace {
         impact,
         kind: best_kind,
@@ -280,7 +305,7 @@ fn closest_approach(ray: RaySegment, p: Point, ground: f64, body: Body) -> Optio
     let cx = ray.a.x + dx * t;
     let cy = ray.a.y + dy * t;
     let dh = (p.x - cx).hypot(p.y - cy);
-    let z = ray.z0 + ray.dz_total * t;
+    let z = ray.z(t);
     let dz = (ground - z).max(z - (ground + body.body_height())).max(0.0);
     Some((t, (dh.hypot(dz) - body.body_radius()).max(0.0)))
 }

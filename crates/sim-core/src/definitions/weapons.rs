@@ -8,6 +8,7 @@
 //!   A compile-time check ties every `WEAPON_*` constant to its spec's string ID instead.
 
 use super::*;
+use crate::ballistics::Ballistics;
 use crate::const_table::{join, part_total, str_eq};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +38,8 @@ pub(crate) struct WeaponSpec {
     pub line_up_factor: f64,
     /// Best shooter spread its sights allow (50%-circle diameter, MOA; ADR 0026 §2).
     pub sight_floor_moa: f64,
+    /// Exterior ballistics and sights (ADR 0030); `None` fires a straight ray.
+    pub ballistics: Option<Ballistics>,
 }
 
 /// Stripped-down generic service rifle (Sprint E Phase 21a, decision E9): modeled on the 1914
@@ -63,6 +66,8 @@ pub(super) const RIFLE_SPEC: WeaponSpec = WeaponSpec {
     // Neutral line-up; the shooter's 10 MOA training floor sets the best spread.
     line_up_factor: 1.0,
     sight_floor_moa: 0.0,
+    // Generic weapon: no ballistic data, so its rounds fly straight (ADR 0030 §5).
+    ballistics: None,
 };
 
 #[cfg(test)]

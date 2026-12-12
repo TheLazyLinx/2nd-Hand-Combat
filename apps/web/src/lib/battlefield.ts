@@ -144,6 +144,10 @@ export class Battlefield {
     this.mapView.fit();
   }
 
+  centerOn(point: Point) {
+    this.mapView.centerOn(point);
+  }
+
   zoomBy(factor: number) {
     this.mapView.zoomBy(factor);
   }

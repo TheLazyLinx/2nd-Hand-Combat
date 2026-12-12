@@ -93,6 +93,7 @@ fn hit_rate(configure: impl Fn(&mut Unit)) -> f64 {
                 max_range: weapon.max_range,
                 sigma_rad: sigma,
                 suppression_pad: 0.0,
+                ballistics: None,
             },
             &mut rng,
             &mut near,

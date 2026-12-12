@@ -10,8 +10,48 @@
 //! Survivors are alive, present, and not surrendered; casualties are killed plus surrendered;
 //! fled units are counted separately. Without morale every survivor is combat-effective, so
 //! `rout` can never fire for legacy units.
+//!
+//! Shot telemetry (UI_IMPROVEMENTS U3) is read-only: `shots_fired` sums each soldier's fired
+//! rounds, and `ShotTally` counts shot hits from each tick's impact events once, before the
+//! impact log is trimmed. Neither draws randomness nor feeds back into the battle.
 
 use crate::{objectives::ObjectiveSystem, types::*, unit::Unit};
+
+/// Shot hits one side has landed, indexed like `Scenario::factions`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ShotTally {
+    pub hits_landed: u32,
+    pub friendly_fire_hits: u32,
+}
+
+/// Adds tick `tick`'s shot hits from `impacts` to each shooter's side. The log keeps events for
+/// several ticks, so only this tick's (appended last) are counted, each once. Melee strikes and
+/// blasts are not shots, and a friendly-fire flag without a struck soldier is not a hit.
+pub(crate) fn tally_shots(
+    tally: &mut [ShotTally],
+    scenario: &Scenario,
+    units: &[Unit],
+    impacts: &[ImpactEvent],
+    tick: u32,
+) {
+    for event in impacts.iter().rev().take_while(|e| e.tick == tick) {
+        if event.source != ImpactSource::Shot || event.hit_unit_id.is_none() {
+            continue;
+        }
+        let Ok(shooter) = units.binary_search_by_key(&event.shooter_id, |u| u.placement.id) else {
+            continue;
+        };
+        let faction = units[shooter].placement.faction;
+        let Some(side) = scenario.factions.iter().position(|f| f.id == faction) else {
+            continue;
+        };
+        if event.friendly_fire {
+            tally[side].friendly_fire_hits += 1;
+        } else {
+            tally[side].hits_landed += 1;
+        }
+    }
+}
 
 fn count(units: &[Unit], faction: u32, pred: impl Fn(&Unit) -> bool) -> usize {
     units
@@ -20,11 +60,12 @@ fn count(units: &[Unit], faction: u32, pred: impl Fn(&Unit) -> bool) -> usize {
         .count()
 }
 
-fn faction_results(scenario: &Scenario, units: &[Unit]) -> Vec<FactionResult> {
+fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> Vec<FactionResult> {
     scenario
         .factions
         .iter()
-        .map(|f| {
+        .zip(tally)
+        .map(|(f, hits)| {
             let survivors = count(units, f.id, Unit::can_act) as u32;
             let total = count(units, f.id, |_| true) as u32;
             let kia = count(units, f.id, Unit::is_dead) as u32;
@@ -37,6 +78,11 @@ fn faction_results(scenario: &Scenario, units: &[Unit]) -> Vec<FactionResult> {
             let surrendered = count(units, f.id, |u| {
                 !u.is_dead() && !u.is_incapacitated() && !u.is_fled() && u.is_surrendered()
             }) as u32;
+            let shots_fired = units
+                .iter()
+                .filter(|u| u.placement.faction == f.id)
+                .map(|u| u.combat.shots)
+                .sum();
             FactionResult {
                 faction: f.id,
                 survivors,
@@ -46,6 +92,9 @@ fn faction_results(scenario: &Scenario, units: &[Unit]) -> Vec<FactionResult> {
                 kia,
                 wia,
                 walking_wounded,
+                shots_fired,
+                hits_landed: hits.hits_landed,
+                friendly_fire_hits: hits.friendly_fire_hits,
             }
         })
         .collect()
@@ -55,9 +104,10 @@ pub(crate) fn evaluate(
     scenario: &Scenario,
     units: &[Unit],
     objectives: &ObjectiveSystem,
+    tally: &[ShotTally],
     tick: u32,
 ) -> Option<BattleResult> {
-    let factions = faction_results(scenario, units);
+    let factions = faction_results(scenario, units, tally);
     // Elimination counts every non-casualty living unit (including fled and surrendered, excluding
     // KIA and incapacitated WIA per ADR 0023 Q2), so a side that ran or gave up loses by `rout`,
     // while a side whose last soldiers are all KIA/WIA loses by `elimination`.
@@ -126,8 +176,13 @@ pub(crate) fn evaluate(
 }
 
 /// Immediately concludes an active battle as a draw with `reason: ResultReason::Stopped`.
-pub(crate) fn stopped(scenario: &Scenario, units: &[Unit], tick: u32) -> BattleResult {
-    let factions = faction_results(scenario, units);
+pub(crate) fn stopped(
+    scenario: &Scenario,
+    units: &[Unit],
+    tally: &[ShotTally],
+    tick: u32,
+) -> BattleResult {
+    let factions = faction_results(scenario, units, tally);
     BattleResult {
         winner: None,
         reason: ResultReason::Stopped,
@@ -135,3 +190,7 @@ pub(crate) fn stopped(scenario: &Scenario, units: &[Unit], tick: u32) -> BattleR
         factions,
     }
 }
+
+#[cfg(test)]
+#[path = "results_tests.rs"]
+mod tests;

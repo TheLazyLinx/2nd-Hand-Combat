@@ -302,6 +302,9 @@ export type FactionResult = {
   kia: number;
   wia: number;
   walkingWounded: number;
+  shotsFired: number;
+  hitsLanded: number;
+  friendlyFireHits: number;
 };
 export type FireDiscipline = 'atWill' | 'volley' | 'holdFire';
 export type FirePosture = 'auto' | 'standing' | 'kneeling' | 'prone';

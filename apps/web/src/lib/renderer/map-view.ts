@@ -182,6 +182,17 @@ export class MapView {
     this.callbacks.onCameraChange?.({ ...this.camera });
   }
 
+  /**
+   * Moves the camera to look at `point` (map metres). It zooms in to at least 2× first, because
+   * at 1× the whole map is in view and the edges clamp the camera to the map's centre.
+   */
+  centerOn(point: Point) {
+    if (!this.scenario) return;
+    this.camera = { x: point.x, y: point.y, zoom: Math.max(2, this.camera.zoom) };
+    this.resize();
+    this.callbacks.onCameraChange?.({ ...this.camera });
+  }
+
   zoomBy(factor: number) {
     this.zoomAt(factor, this.host.clientWidth / 2, this.host.clientHeight / 2);
   }
