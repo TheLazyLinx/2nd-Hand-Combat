@@ -80,6 +80,7 @@ export class LiveBattle {
   private generationId = 0;
   private analysisRevision = 0;
   private analyzed: Scenario | null = null;
+  private analysisFailed = false;
 
   constructor(private readonly options: LiveBattleOptions) {}
 
@@ -126,6 +127,7 @@ export class LiveBattle {
     this.generationId++;
     this.analysisRevision++;
     this.analyzed = null;
+    this.analysisFailed = false;
     this.client?.dispose();
     this.client = null;
     this.battlefield?.destroy();
@@ -158,10 +160,16 @@ export class LiveBattle {
       .then((res) => {
         if (rev !== this.analysisRevision) return;
         this.analysis = res;
-        this.error = '';
+        if (this.analysisFailed) {
+          this.analysisFailed = false;
+          this.error = '';
+        }
       })
       .catch((e) => {
-        if (rev === this.analysisRevision) this.error = message(e);
+        if (rev === this.analysisRevision) {
+          this.analysisFailed = true;
+          this.error = message(e);
+        }
       });
   }
 
@@ -199,6 +207,7 @@ export class LiveBattle {
         this.clearLive();
         this.options.onReady(catalog);
         this.phase = 'setup';
+        this.analysisFailed = false;
         this.error = '';
         break;
       }
@@ -285,6 +294,7 @@ export class LiveBattle {
     if (!client || this.busy) return false;
     const token = this.generationId;
     this.busy = true;
+    this.analysisFailed = false;
     this.error = '';
     this.orderError = '';
     this.orderNotice = '';
@@ -319,6 +329,7 @@ export class LiveBattle {
     if (!this.client || !this.starting) return null;
     this.client.reset();
     this.clearLive();
+    this.analysisFailed = false;
     this.error = '';
     this.orderError = '';
     this.orderNotice = '';

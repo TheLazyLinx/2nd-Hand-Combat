@@ -107,6 +107,13 @@
   color: #7d8172;
   font-size: 11px;
 }
+.stage-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .stage .map-frame {
   flex: 1;
   min-height: 0;
@@ -136,6 +143,17 @@
 }
 .stage > .error {
   margin: 0;
+}
+.stage-map > .error {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 34px;
+  z-index: 3;
+  margin: 0;
+  border-left: 3px solid #aa4b2e;
+  box-shadow: 0 4px 14px #17211740;
+  pointer-events: none;
 }
 
 /* Compact strip controls: icon camera buttons and a bounded map picker. */
