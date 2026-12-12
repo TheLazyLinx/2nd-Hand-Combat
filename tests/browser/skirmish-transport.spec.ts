@@ -203,7 +203,9 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   await expect(page.getByTestId('battle-status')).toContainText('PAUSED');
 
   // Inspect a French soldier (82 units, compact frames): behavior, morale, and
-  // magazine weapon status render without falsely reporting out-of-ammunition.
+  // magazine weapon status render without falsely reporting out-of-ammunition. The large
+  // roster starts the battle collapsed (U3).
+  await page.getByTestId('roster-toggle-all-0').click();
   await page.getByTestId('faction-0').locator('.roster-unit').first().click();
   await expect(page.getByTestId('unit-behavior')).toContainText('Status:');
   await expect(page.getByTestId('unit-weapon-status')).toContainText('Ready:');
@@ -218,6 +220,7 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
   // private morale and weapon/magazine readouts, and its kit and supplies (never a stuck
   // "Loading live inventory…").
   await page.getByTestId('viewer-select').selectOption('faction:0');
+  await page.getByTestId('roster-toggle-all-1').click();
   const spottedGerman = page
     .getByTestId('faction-1')
     .locator('.roster-unit:not([disabled])')
@@ -259,6 +262,9 @@ test('turning off exact enemy health hides a spotted enemy HP readout under fog 
   await page.getByTestId('pause-battle').click();
 
   await page.getByTestId('viewer-select').selectOption('faction:0');
+  // Both large rosters start the battle collapsed (U3).
+  await page.getByTestId('roster-toggle-all-0').click();
+  await page.getByTestId('roster-toggle-all-1').click();
   const ownHp = page.getByTestId('faction-0').locator('.roster-unit .unit-hp').first();
   const spottedGermanHp = page
     .getByTestId('faction-1')

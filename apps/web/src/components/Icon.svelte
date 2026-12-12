@@ -17,7 +17,8 @@
     | 'zoom-in'
     | 'zoom-out'
     | 'dock-left'
-    | 'dock-right';
+    | 'dock-right'
+    | 'chevron';
 
   interface Shape {
     d: string;
@@ -53,6 +54,8 @@
     'zoom-out': [{ d: 'M3 8h10' }],
     'dock-left': [{ d: 'M2 3h12v10H2z' }, { d: 'M6 3v10' }, { d: 'M10.5 6 8.5 8l2 2' }],
     'dock-right': [{ d: 'M2 3h12v10H2z' }, { d: 'M10 3v10' }, { d: 'M5.5 6l2 2-2 2' }],
+    /** Points down; a collapsed row rotates it to point right. */
+    chevron: [{ d: 'M4 6l4 4 4-4' }],
   };
 </script>
 

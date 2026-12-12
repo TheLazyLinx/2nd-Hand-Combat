@@ -20,6 +20,7 @@
   import StageHead from './StageHead.svelte';
   import DeployPalette from './skirmish/DeployPalette.svelte';
   import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
+  import ResultsModal from './ResultsModal.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
   import SkirmishMapFrame from './skirmish/SkirmishMapFrame.svelte';
   import SkirmishRosterDock from './skirmish/SkirmishRosterDock.svelte';
@@ -366,9 +367,19 @@
         onRedo={() => setup.travel('redo')}
         onChangeSpeed={(speed) => battle.changeSpeed(speed)}
         onTogglePauseOnContact={(enabled) => battle.togglePauseOnContact(enabled)}
+        onOpenReport={() => (battle.reportOpen = true)}
+        reportOpen={battle.reportOpen}
       />
     </section>
     <SkirmishRosterDock {battle} {setup} {deploy} />
   </div>
   {#if shortcutsOpen}<ShortcutSheet onClose={() => (shortcutsOpen = false)} />{/if}
+  {#if battle.result && battle.reportOpen}<ResultsModal
+      result={battle.result}
+      factions={scenario?.factions ?? []}
+      zones={scenario?.objectiveZones}
+      zoneState={battle.snapshot?.objectives}
+      onClose={() => (battle.reportOpen = false)}
+      onReset={() => setup.reset()}
+    />{/if}
 </main>

@@ -1,17 +1,18 @@
 <script lang="ts">
   /**
    * Skirmish right dock: the force roster grouped by squad (scrolling on top) and the details of
-   * the selection below it: the after-action report, the squad / multi-soldier card, the selected
+   * the selection below it: the squad / multi-soldier card, the selected
    * gun's setup card or live status, the selected soldier's setup editor, or his live status
    * during the battle. Wires roster clicks and squad actions to the `SkirmishDeploy` and
-   * `SkirmishSetup` controllers.
+   * `SkirmishSetup` controllers; a double-clicked roster row centres the camera on it (never on
+   * a soldier or gun the viewer has not spotted). The after-action report is a modal (`ResultsModal`).
    */
   import { inventoryPending, livePosture, liveUnitState } from '../../lib/live-frame';
   import { squadOf } from '../../lib/live-status';
+  import { rosterPoint, type RosterTarget } from '../../lib/roster-focus';
   import FactionPanel from '../FactionPanel.svelte';
   import type { LiveBattle } from '../live-battle.svelte';
   import LiveGunStatus from '../LiveGunStatus.svelte';
-  import Results from '../Results.svelte';
   import SquadSelection from '../SquadSelection.svelte';
   import GunCard from './GunCard.svelte';
   import LiveUnitStatus from './LiveUnitStatus.svelte';
@@ -43,6 +44,11 @@
       battle.inspectedContacts,
     ),
   );
+
+  function center(target: RosterTarget) {
+    const point = scenario ? rosterPoint(target, scenario, battle.snapshot) : null;
+    if (point) battle.battlefield?.centerOn(point);
+  }
 </script>
 
 <aside class="dock dock-right sidebar split-dock" aria-label="Force roster">
@@ -69,11 +75,11 @@
         onSelectSquad={(groupId, modifiers) => deploy.selectSquad(groupId, modifiers)}
         selectedGun={setup.selectedGun}
         onSelectGun={(id) => setup.selectGun(id)}
+        onCenter={center}
       />
     {/each}
   </div>
   <div class="detail-pane">
-    {#if battle.result}<Results result={battle.result} factions={scenario?.factions ?? []} />{/if}
     {#if catalog && scenario && phase === 'setup' && setup.selection.length > 1}
       <SquadSelection
         {catalog}

@@ -61,6 +61,8 @@ export class LiveBattle {
   inspectedInventory = $state.raw<{ unitId: number; inventory: InventorySnapshot } | null>(null);
   inspectedContacts = $state.raw<UnitContactsUpdate | null>(null);
   result = $state.raw<BattleResult | null>(null);
+  /** The after-action report modal is showing; it opens when the battle finishes. */
+  reportOpen = $state(false);
   phase = $state<BattlePhase>('loading');
   error = $state('');
   orderError = $state('');
@@ -144,6 +146,7 @@ export class LiveBattle {
     this.inspectedInventory = null;
     this.inspectedContacts = null;
     this.result = null;
+    this.reportOpen = false;
     this.behindRealTime = false;
     this.autoPausedReason = null;
   }
@@ -185,6 +188,7 @@ export class LiveBattle {
 
   private finish(result: BattleResult) {
     this.result = result;
+    this.reportOpen = true;
     this.behindRealTime = false;
     this.autoPausedReason = null;
     this.phase = 'finished';

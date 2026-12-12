@@ -37,6 +37,8 @@ test('the live soldier inspector shows his meters, badges, posture and ground', 
   await startLaFerte(page);
   await page.getByTestId('pause-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
+  // A large 1914 roster starts the battle collapsed (U3).
+  await page.getByTestId('roster-toggle-all-0').click();
 
   const row = page
     .getByTestId('faction-0')

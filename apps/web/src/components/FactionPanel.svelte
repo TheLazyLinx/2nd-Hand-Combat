@@ -6,8 +6,16 @@
    * state (Steady, Shaken, Pinned, Broken). The faction's heavy MGs follow (in setup its
    * placements, in battle the guns the frame shows it holding), each naming its crew squad; a
    * click selects the gun. Presentation only.
+   *
+   * Each squad's chevron shows or hides its soldier rows (the header itself still selects). A
+   * faction larger than `AUTO_COLLAPSE_UNIT_THRESHOLD` starts a live battle collapsed, except a
+   * squad holding the inspected soldier; selecting a single soldier (e.g. on the map) opens his
+   * squad. A double-click on a soldier, squad header or gun asks the screen to centre the camera.
    */
+  import { untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { PointerModifiers } from '../lib/battlefield';
+  import { AUTO_COLLAPSE_UNIT_THRESHOLD, type RosterTarget } from '../lib/roster-focus';
   import Icon from './Icon.svelte';
   import type { CompactSnapshotView } from '../lib/compact-snapshot';
   import { orderedGroupsForFaction } from '../lib/doctrine';
@@ -31,6 +39,8 @@
     /** The selected gun, and its selection; guns are listed only when given. */
     selectedGun?: number | null;
     onSelectGun?: (id: number) => void;
+    /** Centre the camera on a double-clicked row; rows are not centred when omitted. */
+    onCenter?: (target: RosterTarget) => void;
   }
 
   let {
@@ -46,6 +56,7 @@
     onSelectSquad,
     selectedGun = null,
     onSelectGun,
+    onCenter,
   }: Props = $props();
 
   const roster = $derived(scenario?.units.filter((u) => u.faction === faction.id) ?? []);
@@ -70,6 +81,49 @@
   const modifiers = (e: MouseEvent): PointerModifiers => ({
     additive: e.shiftKey || e.ctrlKey || e.metaKey,
   });
+
+  /** Squads whose soldier rows are hidden. */
+  const collapsed = new SvelteSet<number>();
+  const live = $derived(snapshot !== null && !editable);
+  const anyOpen = $derived(
+    squads.some(({ group, members }) => members.length > 0 && !collapsed.has(group.id)),
+  );
+  const groupsOf = (ids: readonly number[]) =>
+    new Set(roster.filter((u) => ids.includes(u.id)).map((u) => u.group));
+
+  // A large faction starts each live battle collapsed; back in setup every squad is open again.
+  let wasLive = false;
+  $effect(() => {
+    const now = live;
+    untrack(() => {
+      if (now === wasLive) return;
+      wasLive = now;
+      collapsed.clear();
+      if (!now || roster.length <= AUTO_COLLAPSE_UNIT_THRESHOLD) return;
+      const keep = groupsOf(selection);
+      for (const { group } of squads) if (!keep.has(group.id)) collapsed.add(group.id);
+    });
+  });
+
+  // Selecting one soldier (on the map or in the roster) opens his squad so his row stays visible.
+  $effect(() => {
+    const ids = selection;
+    untrack(() => {
+      if (ids.length !== 1) return;
+      const [group] = groupsOf(ids);
+      if (group !== undefined) collapsed.delete(group);
+    });
+  });
+
+  function toggle(groupId: number) {
+    if (!collapsed.delete(groupId)) collapsed.add(groupId);
+  }
+
+  function toggleAll() {
+    const close = anyOpen;
+    collapsed.clear();
+    if (close) for (const { group } of squads) collapsed.add(group.id);
+  }
 </script>
 
 {#snippet soldier(unit: UnitPlacement)}
@@ -81,6 +135,7 @@
     class="roster-unit"
     disabled={busy || (!editable && !live)}
     onclick={(e) => onSelect(unit.id, modifiers(e))}
+    ondblclick={() => onCenter?.({ kind: 'unit', id: unit.id })}
   >
     <span class="unit-icon"><Icon name={leads ? 'leader' : 'soldier'} size={14} /></span>
     <span>
@@ -116,25 +171,49 @@
       </strong><small>FACTION {String(side + 1).padStart(2, '0')}</small>
     </div>
     <span>
+      {#if squads.length > 0}<button
+          class="toggle-all"
+          data-testid={`roster-toggle-all-${faction.id}`}
+          onclick={toggleAll}
+        >
+          {anyOpen ? 'Collapse all' : 'Expand all'}
+        </button>{/if}
       {roster.length} / {catalog?.maxPerFaction ?? '—'}
     </span>
   </div>
   {#each squads as { group, depth, members } (group.id)}
+    {@const open = !collapsed.has(group.id)}
     <div class="roster-squad" style={`margin-left:${depth * 10}px`}>
-      <button
-        class="squad-head"
-        data-testid={`roster-squad-${group.id}`}
-        disabled={busy || members.length === 0}
-        onclick={(e) => onSelectSquad(group.id, modifiers(e))}
-      >
-        <strong>{group.name}</strong>{#if snapshot && !editable}{@const status = squadStatus(
-            snapshot,
-            members.map((u) => u.id),
-          )}<small class={`squad-status ${status.tone}`} data-testid={`squad-status-${group.id}`}>
-            {status.tone === 'unknown' ? '' : `${status.fit}/${status.total} · `}{status.label}
-          </small>{:else}<small>{members.length}</small>{/if}
-      </button>
-      {#each members as unit (unit.id)}{@render soldier(unit)}{/each}
+      <div class="squad-row">
+        <button
+          class="squad-chevron"
+          class:closed={!open}
+          data-testid={`roster-squad-toggle-${group.id}`}
+          aria-expanded={open}
+          aria-controls={`roster-squad-rows-${group.id}`}
+          aria-label={`${open ? 'Hide' : 'Show'} the soldiers of ${group.name}`}
+          disabled={members.length === 0}
+          onclick={() => toggle(group.id)}
+        >
+          <Icon name="chevron" size={12} />
+        </button><button
+          class="squad-head"
+          data-testid={`roster-squad-${group.id}`}
+          disabled={busy || members.length === 0}
+          onclick={(e) => onSelectSquad(group.id, modifiers(e))}
+          ondblclick={() => onCenter?.({ kind: 'squad', groupId: group.id })}
+        >
+          <strong>{group.name}</strong>{#if snapshot && !editable}{@const status = squadStatus(
+              snapshot,
+              members.map((u) => u.id),
+            )}<small class={`squad-status ${status.tone}`} data-testid={`squad-status-${group.id}`}>
+              {status.tone === 'unknown' ? '' : `${status.fit}/${status.total} · `}{status.label}
+            </small>{:else}<small>{members.length}</small>{/if}
+        </button>
+      </div>
+      <div id={`roster-squad-rows-${group.id}`}>
+        {#if open}{#each members as unit (unit.id)}{@render soldier(unit)}{/each}{/if}
+      </div>
     </div>
   {/each}
   {#if unassigned.length > 0}
@@ -155,6 +234,7 @@
           data-testid={`roster-gun-${gun.id}`}
           disabled={busy}
           onclick={() => onSelectGun?.(gun.id)}
+          ondblclick={() => onCenter?.({ kind: 'gun', id: gun.id })}
         >
           <span class="unit-icon"><Icon name="mg" size={14} /></span>
           <span>
@@ -167,3 +247,37 @@
     </div>
   {/if}
 </section>
+
+<style>
+  .squad-row {
+    display: flex;
+  }
+  .squad-row .squad-head {
+    flex: 1;
+    min-width: 0;
+  }
+  .squad-chevron {
+    flex: none;
+    width: 22px;
+    padding: 0;
+    border: 0;
+    background: #e2e3d4;
+    color: #394134;
+  }
+  .squad-chevron :global(svg) {
+    transition: transform 0.12s;
+  }
+  .squad-chevron.closed :global(svg) {
+    transform: rotate(-90deg);
+  }
+  .toggle-all {
+    margin-right: 8px;
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .squad-chevron :global(svg) {
+      transition: none;
+    }
+  }
+</style>

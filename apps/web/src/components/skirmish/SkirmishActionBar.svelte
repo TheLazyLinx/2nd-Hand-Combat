@@ -5,9 +5,12 @@
    * all confirmed in place),
    * plus presentation-only tactical playback speed
    * (`0.5×`, `1×`, `2×`, `4×`) and optional Pause-on-first-contact toggle (Sprint E Phase 25).
+   * Once the battle is over, an "After-action report" pill reopens the report; while the report
+   * is open its own Reset button stands in for this bar's.
    */
   import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../lib/types';
   import Icon from '../Icon.svelte';
+  import { AAR_TRIGGER_ID } from '../ResultsModal.svelte';
 
   interface Props {
     phase: 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
@@ -33,6 +36,9 @@
     canRedo?: boolean;
     onChangeSpeed: (speed: PlaybackSpeed) => void;
     onTogglePauseOnContact: (enabled: boolean) => void;
+    /** After the battle: reopen the after-action report, which is open when `reportOpen`. */
+    onOpenReport?: () => void;
+    reportOpen?: boolean;
   }
 
   let {
@@ -57,6 +63,8 @@
     canRedo = false,
     onChangeSpeed,
     onTogglePauseOnContact,
+    onOpenReport,
+    reportOpen = false,
   }: Props = $props();
 
   let confirmingClear = $state(false);
@@ -181,7 +189,15 @@
         onclick={onEndBattle}
       >
         End battle
-      </button>{/if}{#if hasStarting && phase !== 'setup'}<button
+      </button>{/if}{#if phase === 'finished' && onOpenReport}<button
+        id={AAR_TRIGGER_ID}
+        class="report-pill"
+        data-testid="aar-reopen"
+        aria-haspopup="dialog"
+        onclick={onOpenReport}
+      >
+        After-action report
+      </button>{/if}{#if hasStarting && phase !== 'setup' && !reportOpen}<button
         data-testid="reset-battle"
         onclick={onReset}
       >
@@ -191,6 +207,10 @@
 </div>
 
 <style>
+  .report-pill {
+    border-radius: 999px;
+    font-weight: 700;
+  }
   .history-buttons {
     display: inline-flex;
   }
