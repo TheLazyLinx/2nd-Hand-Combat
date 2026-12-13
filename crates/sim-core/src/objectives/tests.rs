@@ -8,6 +8,8 @@ use crate::{
     Battle, ENGINE_MAX_OBJECTIVE_ZONES,
 };
 
+#[path = "floor_tests.rs"]
+mod floor_tests;
 #[path = "result_tests.rs"]
 mod result_tests;
 
@@ -85,8 +87,15 @@ fn holding_neutral_objective_uncontested_wins_by_objective() {
     let mut map = ArenaMap::flat(40, 20);
     map.obstacles.push(wall(20, 0, 1, 20));
     let scenario = Scenario {
-        objective_zones: vec![circle_zone(1, "Crossroads", pt(10.0, 10.0), 4.0, 5.0, None)],
-        time_limit: Some(60.0),
+        objective_zones: vec![circle_zone(
+            1,
+            "Crossroads",
+            pt(10.0, 10.0),
+            4.0,
+            45.0,
+            None,
+        )],
+        time_limit: Some(540.0),
         ..crate::test_builders::scenario(
             map,
             vec![
@@ -96,8 +105,9 @@ fn holding_neutral_objective_uncontested_wins_by_objective() {
         )
     };
     let mut battle = Battle::new(scenario).unwrap();
-    // After 50 ticks (2.5 s of 5.0 s), progress should be ~0.5 and battle still active.
-    for _ in 0..50 {
+    // After 450 ticks (22.5 s of the 45 s floor hold, ADR 0031 §4), progress should be ~0.5
+    // and battle still active.
+    for _ in 0..450 {
         battle.step();
     }
     assert!(!battle.is_finished());
@@ -108,14 +118,14 @@ fn holding_neutral_objective_uncontested_wins_by_objective() {
     assert!((mid.objectives[0].progress - 0.5).abs() < 1e-6);
     assert!(!mid.objectives[0].contested);
 
-    // After 50 more ticks (total 100 ticks = 5.0 s), faction 0 captures and wins by Objective.
-    for _ in 0..50 {
+    // After 450 more ticks (total 900 ticks = 45 s), faction 0 captures and wins by Objective.
+    for _ in 0..450 {
         battle.step();
     }
-    let result = battle.result().expect("battle should finish at 5.0 s");
+    let result = battle.result().expect("battle should finish at 45 s");
     assert_eq!(result.reason, ResultReason::Objective);
     assert_eq!(result.winner, Some(0));
-    assert!((result.elapsed - 5.0).abs() < 1e-6);
+    assert!((result.elapsed - 45.0).abs() < 1e-6);
     let fin = battle.snapshot();
     assert_eq!(fin.objectives[0].owner, Some(0));
     assert_eq!(fin.objectives[0].progress, 0.0);
@@ -127,8 +137,8 @@ fn contested_zone_pauses_progress_and_unoccupied_decays_at_half_rate() {
     let map = ArenaMap::flat(40, 20);
     let scenario = Scenario {
         seed: 2,
-        objective_zones: vec![rect_zone(1, "Orchard", [8.0, 6.0, 8.0, 8.0], 10.0, None)],
-        time_limit: Some(60.0),
+        objective_zones: vec![rect_zone(1, "Orchard", [8.0, 6.0, 8.0, 8.0], 45.0, None)],
+        time_limit: Some(540.0),
         ..crate::test_builders::scenario(
             map,
             vec![
@@ -138,17 +148,17 @@ fn contested_zone_pauses_progress_and_unoccupied_decays_at_half_rate() {
         )
     };
     let mut battle = Battle::new(scenario).unwrap();
-    // Faction 0 holds for 4.0 s (80 ticks) -> progress = 0.4.
-    for _ in 0..80 {
+    // Faction 0 holds for 18 s (360 ticks) of the 45 s hold -> progress = 0.4.
+    for _ in 0..360 {
         battle.step();
     }
     let before_contest = battle.snapshot().objectives[0].clone();
     assert!((before_contest.progress - 0.4).abs() < 1e-6);
     assert!(!before_contest.contested);
 
-    // Move faction 1 unit inside zone -> contested; progress must pause for 2.0 s (40 ticks).
+    // Move faction 1 unit inside zone -> contested; progress must pause for 9 s (180 ticks).
     battle.units_mut_for_test()[1].nav.position = pt(14.0, 10.0);
-    for _ in 0..40 {
+    for _ in 0..180 {
         battle.step();
     }
     let during_contest = battle.snapshot().objectives[0].clone();
@@ -156,10 +166,10 @@ fn contested_zone_pauses_progress_and_unoccupied_decays_at_half_rate() {
     assert!((during_contest.progress - 0.4).abs() < 1e-6);
     assert_eq!(during_contest.capturing_faction, Some(0));
 
-    // Move both units outside -> unoccupied; decays at 0.5x rate over 4.0 s (80 ticks -> -0.2).
+    // Move both units outside -> unoccupied; decays at 0.5x rate over 18 s (360 ticks -> -0.2).
     battle.units_mut_for_test()[0].nav.position = pt(2.0, 10.0);
     battle.units_mut_for_test()[1].nav.position = pt(30.0, 10.0);
-    for _ in 0..80 {
+    for _ in 0..360 {
         battle.step();
     }
     let after_decay = battle.snapshot().objectives[0].clone();
@@ -167,10 +177,10 @@ fn contested_zone_pauses_progress_and_unoccupied_decays_at_half_rate() {
     assert!((after_decay.progress - 0.2).abs() < 1e-6);
     assert_eq!(after_decay.capturing_faction, Some(0));
 
-    // Move faction 1 inside alone -> drains faction 0's 0.2 progress in 2.0 s (40 ticks),
-    // then climbs to 0.3 over the next 3.0 s (60 ticks).
+    // Move faction 1 inside alone -> drains faction 0's 0.2 progress in 9 s (180 ticks),
+    // then climbs to 0.3 over the next 13.5 s (270 ticks).
     battle.units_mut_for_test()[1].nav.position = pt(12.0, 10.0);
-    for _ in 0..100 {
+    for _ in 0..450 {
         battle.step();
     }
     let rival = battle.snapshot().objectives[0].clone();
@@ -184,8 +194,8 @@ fn non_combat_effective_units_cannot_capture_or_contest() {
     map.obstacles.push(wall(20, 0, 1, 20));
     let scenario = Scenario {
         seed: 3,
-        objective_zones: vec![circle_zone(1, "Bridge", pt(10.0, 10.0), 4.0, 5.0, None)],
-        time_limit: Some(60.0),
+        objective_zones: vec![circle_zone(1, "Bridge", pt(10.0, 10.0), 4.0, 45.0, None)],
+        time_limit: Some(540.0),
         ..crate::test_builders::scenario(
             map,
             vec![
@@ -202,7 +212,7 @@ fn non_combat_effective_units_cannot_capture_or_contest() {
         m.band = Band::Broken;
         m.morale = 0.0;
     }
-    for _ in 0..20 {
+    for _ in 0..180 {
         // Keep unit 3 inside zone and Broken to isolate objective eligibility.
         battle.units_mut_for_test()[2].nav.position = pt(11.0, 10.0);
         if let Some(m) = battle.units_mut_for_test()[2].morale.as_mut() {
@@ -222,7 +232,9 @@ fn non_combat_effective_units_cannot_capture_or_contest() {
         m.surrendered = true;
     }
     let prog_before = snap.objectives[0].progress;
-    for _ in 0..20 {
+    for _ in 0..180 {
+        // Keep unit 2 outside the zone: over the 9 s it would otherwise wander in and capture.
+        battle.units_mut_for_test()[1].nav.position = pt(2.0, 10.0);
         battle.step();
     }
     let after = battle.snapshot();
@@ -239,8 +251,15 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
     map.obstacles.push(wall(20, 0, 1, 20));
     let base = Scenario {
         seed: 4,
-        objective_zones: vec![circle_zone(1, "Village", pt(30.0, 10.0), 4.0, 5.0, Some(1))],
-        time_limit: Some(10.0),
+        objective_zones: vec![circle_zone(
+            1,
+            "Village",
+            pt(30.0, 10.0),
+            4.0,
+            45.0,
+            Some(1),
+        )],
+        time_limit: Some(90.0),
         ..crate::test_builders::scenario(
             map,
             vec![
@@ -259,18 +278,18 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
         !defense.is_finished(),
         "pre-owned zone must not trigger tick-1 auto-win"
     );
-    for _ in 1..200 {
+    for _ in 1..1800 {
         defense.step();
     }
-    let def_res = defense.result().expect("should finish at 10 s time limit");
+    let def_res = defense.result().expect("should finish at 90 s time limit");
     assert_eq!(def_res.reason, ResultReason::ObjectiveHeld);
     assert_eq!(def_res.winner, Some(1));
 
-    // Case B: Attacker (faction 0) pushes into the pre-owned zone and holds for 5 s -> wins immediately!
+    // Case B: Attacker (faction 0) pushes into the pre-owned zone and holds for 45 s -> wins immediately!
     let mut attack = Battle::new(base).unwrap();
     attack.units_mut_for_test()[0].nav.position = pt(30.0, 10.0);
     attack.units_mut_for_test()[1].nav.position = pt(38.0, 10.0);
-    for _ in 0..100 {
+    for _ in 0..900 {
         attack.step();
     }
     let atk_res = attack
@@ -278,7 +297,7 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
         .expect("attacker should win immediately upon flipping pre-owned zone");
     assert_eq!(atk_res.reason, ResultReason::Objective);
     assert_eq!(atk_res.winner, Some(0));
-    assert!((atk_res.elapsed - 5.0).abs() < 1e-6);
+    assert!((atk_res.elapsed - 45.0).abs() < 1e-6);
 }
 
 #[test]
@@ -298,10 +317,10 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
             standing_plan: None,
         }],
         objective_zones: vec![
-            circle_zone(1, "West", pt(10.0, 10.0), 3.0, 10.0, Some(0)),
-            circle_zone(2, "East", pt(30.0, 10.0), 3.0, 5.0, None),
+            circle_zone(1, "West", pt(10.0, 10.0), 3.0, 90.0, Some(0)),
+            circle_zone(2, "East", pt(30.0, 10.0), 3.0, 45.0, None),
         ],
-        time_limit: Some(60.0),
+        time_limit: Some(540.0),
         ..crate::test_builders::scenario(
             map,
             vec![
@@ -313,8 +332,8 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
     let mut baseline = Battle::new(scenario.clone()).unwrap();
     let mut observed = Battle::new(scenario).unwrap();
 
-    // Advance 60 ticks (3.0 s): faction 1 is 60% through capturing East behind the wall.
-    for _ in 0..60 {
+    // Advance 540 ticks (27 s): faction 1 is 60% through capturing East behind the wall.
+    for _ in 0..540 {
         baseline.step();
         observed.step();
         let _ = observed.snapshot_for_viewer(&Viewer::Faction { faction_id: 0 });
@@ -341,9 +360,9 @@ fn non_omniscient_viewer_hides_unobserved_enemy_capture_and_preserves_viewer_inv
         assert_eq!(view.objectives[0].owner, Some(0));
     }
 
-    // Complete capture of East (40 more ticks -> 5.0 s). Because West is still owned by faction 0,
+    // Complete capture of East (360 more ticks -> 45 s). Because West is still owned by faction 0,
     // battle continues; East is now owned by faction 1, still hidden from faction 0!
-    for _ in 0..40 {
+    for _ in 0..360 {
         observed.step();
     }
     assert_eq!(observed.snapshot().objectives[1].owner, Some(1));

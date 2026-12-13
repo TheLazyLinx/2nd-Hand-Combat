@@ -36,6 +36,7 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0028](0028-1914-sidearms-carbine-binoculars-and-ncos.md) | 1914 sidearms, the Berthier carbine, field binoculars, and NCOs | Accepted | H1 |
 | [0029](0029-five-man-mg-crews-setup-pacing-and-cyclic-bursts.md) | Five-man MG crews, setup pacing, and cyclic-rate bursts | Accepted | H2 |
 | [0030](0030-analytic-ballistic-drop-and-sights-as-issued.md) | Analytic ballistic drop and sights as issued | Accepted | H3 |
+| [0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md) | Wound lethality, timed field dressing, pacing, and rifle-pit scrapes | Accepted | H4 |
 
 ## Adding or updating records
 

@@ -144,10 +144,11 @@ impl Battle {
             &mut self.moved,
         );
         self.mounts.sync_after_movement(&self.units);
+        self.earthworks.refresh_cover(&mut self.units, terrain);
     }
 
-    /// Post-movement sight, item actions, fire, and close combat; then compliance events and the
-    /// bounded impact log.
+    /// Post-movement sight, item actions, fire, and close combat; then compliance events, rifle-pit
+    /// digging by those who took no action, and the bounded impact log.
     fn resolve_combat<T: StepTimer>(&mut self, timer: &mut T) {
         let terrain = self.terrain.view(&self.scenario.map);
         let tick = self.tick;
@@ -179,6 +180,12 @@ impl Battle {
             timer,
         );
         self.record_compliance();
+        let terrain = self.terrain.view(&self.scenario.map);
+        let morale = &self.morale;
+        self.earthworks
+            .dig(&mut self.units, self.scratch.combat.idle(), terrain, |u| {
+                crate::earthworks::facing_toward_threat(u, morale.front(u.placement.faction))
+            });
         // Before the cap trims the log, so a busy tick still counts every hit.
         crate::results::tally_shots(
             &mut self.shot_tally,

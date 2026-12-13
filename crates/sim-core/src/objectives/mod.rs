@@ -5,6 +5,8 @@
 //! - Only combat-effective units (`Unit::is_combat_effective()`) capture, hold, or contest a zone;
 //!   dead, `Broken`, `Surrendered`, and `Fled` soldiers never influence objectives.
 //! - Objective evaluation consumes zero RNG and never mutates unit state.
+//! - Capture takes at least `MIN_CONSOLIDATION_SECONDS` of uncontested control, whatever shorter
+//!   `holdSeconds` a scenario authors (ADR 0031 §4); longer authored holds are kept.
 //! - Non-omniscient viewers (`Faction` / `Group`) never learn live enemy capture/contest state in
 //!   an unobserved zone; viewer queries are strictly read-only (`&self`).
 
@@ -28,6 +30,8 @@ use crate::{
 use std::collections::BTreeSet;
 
 pub(crate) const OBJECTIVE_DECAY_FACTOR: f64 = 0.5;
+/// Engine floor on a zone's capture time: a sprint through does not take it (ADR 0031 §4).
+pub(crate) const MIN_CONSOLIDATION_SECONDS: f64 = 45.0;
 const PROGRESS_EPS: f64 = 1e-9;
 
 #[derive(Clone, Debug)]
@@ -79,7 +83,7 @@ impl ObjectiveSystem {
             .map(|def| ObjectiveZoneRuntime {
                 id: def.id,
                 shape: def.shape,
-                hold_seconds: def.hold_seconds,
+                hold_seconds: def.hold_seconds.max(MIN_CONSOLIDATION_SECONDS),
                 initial_owner: def.initial_owner,
                 owner: def.initial_owner,
                 capturing_faction: None,

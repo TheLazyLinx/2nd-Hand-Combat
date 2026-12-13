@@ -67,6 +67,12 @@ pub(crate) struct CombatState {
     /// each tick by the mount system (ADR 0027 Phase 2); `None` when not laying a gun.
     pub gun_sight: Option<f64>,
     pub duck: DuckState,
+    /// Field dressing in progress (ADR 0031 §2): no other action until it is done.
+    pub dressing: Option<crate::wounds::dressing::Dressing>,
+    /// The finished rifle-pit scrape he is in, refreshed after movement (ADR 0031 §5).
+    pub scrape: Option<crate::earthworks::ScrapeCover>,
+    /// Share of his cell's scrape done, on a tick he dug it (ADR 0031 §5); `None` otherwise.
+    pub digging: Option<f64>,
 }
 
 impl CombatState {
@@ -99,6 +105,9 @@ impl CombatState {
             aim: AimState::default(),
             gun_sight: None,
             duck: DuckState::default(),
+            dressing: None,
+            scrape: None,
+            digging: None,
         }
     }
 

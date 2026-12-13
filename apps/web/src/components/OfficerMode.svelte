@@ -8,6 +8,7 @@
    * `OfficerReportsDock` (plan builder, event log, inspected soldier) docks right.
    */
   import { onMount } from 'svelte';
+  import { attachBattleKeyboard } from './battle-keyboard';
   import { LiveBattle } from './live-battle.svelte';
   import {
     defaultCommanderForFaction,
@@ -46,7 +47,6 @@
   let commanderExperience = $state<OfficerExperience | null>(null);
   let viewerMode = $state<'commander' | 'allSeeing'>('commander');
   // Start from the saved preferences (U1); docks the player changes are remembered.
-  let terrainOverlay = $state(preferences.value.layers.terrainOverlay);
   let leftOpen = $state(preferences.value.docks.left);
   let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();
@@ -136,10 +136,9 @@
       scenario,
       battle.snapshot,
       orders.highlighted,
-      showHp,
       phase === 'running',
       catalog,
-      terrainOverlay,
+      { ...preferences.value.layers, showHp },
       battle.analysis,
     );
   });
@@ -201,8 +200,17 @@
   const open = () => void battle.open(() => host);
 
   onMount(() => {
+    // Camera and playback keys (U4); the order tools' keys come in U5.
+    const detachKeys = attachBattleKeyboard({
+      battlefield: () => battle.battlefield,
+      playback: battle,
+      blocked: () => battle.reportOpen,
+    });
     open();
-    return () => battle.close();
+    return () => {
+      detachKeys();
+      battle.close();
+    };
   });
 </script>
 
@@ -312,7 +320,6 @@
         allowAllSeeing={!!officer?.allowAllSeeingViewer}
         hint={mapHint}
         bind:host
-        bind:terrainOverlay
         onFit={() => battle.battlefield?.fit()}
         onZoom={(f) => battle.battlefield?.zoomBy(f)}
         onSwitchViewer={switchViewer}

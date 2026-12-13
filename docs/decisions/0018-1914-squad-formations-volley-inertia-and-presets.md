@@ -1,6 +1,7 @@
 # ADR 0018: 1914 Squad Formations, Volley Fire, Inertia, Initiative, and Doctrine Presets
 
 - **Status:** Accepted (approved 2026-12-03)
+- **Amended by:** [ADR 0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md) §3 (Column → Line and Column → Skirmish Line take a 12–18 s shakeout by squad size, × `deploymentInertia`, instead of §6's 6 s and 5 s)
 - **Target phase:** Sprint E Phase 22 ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md)
 

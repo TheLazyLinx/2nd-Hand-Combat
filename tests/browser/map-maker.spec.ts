@@ -353,6 +353,22 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   });
 });
 
+test('an objective hold shorter than the capture floor is kept and noted', async ({ page }) => {
+  await page.getByRole('button', { name: 'objective', exact: true }).click();
+  await page.getByLabel('Edit column', { exact: true }).fill('20');
+  await page.getByLabel('Edit row', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
+  const hold = page.getByTestId('objective-hold-seconds');
+  const floor = page.getByTestId('objective-hold-floor');
+  await hold.fill('25');
+  await hold.blur();
+  await expect(hold).toHaveValue('25');
+  await expect(floor).toHaveText('Capture takes at least 45 s in battle');
+  await hold.fill('60');
+  await hold.blur();
+  await expect(floor).toHaveCount(0);
+});
+
 test('a scenario authored with Officer Mode defaults runs in Skirmish as a Vanilla battle', async ({
   page,
 }) => {

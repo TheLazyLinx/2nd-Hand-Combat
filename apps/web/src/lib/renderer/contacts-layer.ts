@@ -19,6 +19,8 @@ export class ContactsLayer {
   private labelPool: Text[] = [];
   private lastScenario: Scenario | null = null;
   private lastContacts: readonly ViewerContact[] = [];
+  /** Draws fog-of-war contact and ghost markers. */
+  shown = true;
 
   constructor(private readonly mapView: MapView) {}
 
@@ -66,7 +68,12 @@ export class ContactsLayer {
   redraw() {
     this.graphics.clear();
     for (const label of this.labelPool) label.visible = false;
-    if (!this.mapView.ready || !this.lastScenario || this.lastContacts.length === 0) {
+    if (
+      !this.shown ||
+      !this.mapView.ready ||
+      !this.lastScenario ||
+      this.lastContacts.length === 0
+    ) {
       this.mapView.host.dataset.renderedContacts = '0';
       this.mapView.host.dataset.renderedReportedContacts = '0';
       this.mapView.host.dataset.renderedGhostContacts = '0';

@@ -94,8 +94,16 @@ export function syncUnitVisibility(
   }
 }
 
-/** Draws `view`'s selection ring, status ring and (when `showHp`) condition bar onto `g`. */
-export function drawUnitStatus(g: Graphics, view: UnitView, selected: boolean, showHp: boolean) {
+/**
+ * Draws `view`'s selection ring, status ring and (when `showHp`) condition bar onto `g`; `true`
+ * when it drew a condition bar.
+ */
+export function drawUnitStatus(
+  g: Graphics,
+  view: UnitView,
+  selected: boolean,
+  showHp: boolean,
+): boolean {
   if (selected) {
     g.circle(view.x, view.y, 0.48).stroke({ color: 0xf6e3ad, width: 0.07 });
   }
@@ -129,5 +137,7 @@ export function drawUnitStatus(g: Graphics, view: UnitView, selected: boolean, s
     const fill = view.incapacitated ? 0xc94a3c : view.lightlyWounded ? 0xd99b52 : 0xe4c77e;
     g.rect(view.x - 0.4, view.y - 0.65, 0.8, 0.09).fill(0x302f25);
     g.rect(view.x - 0.4, view.y - 0.65, 0.8 * ratio, 0.09).fill(fill);
+    return true;
   }
+  return false;
 }

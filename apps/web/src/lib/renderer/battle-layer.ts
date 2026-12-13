@@ -26,6 +26,23 @@ const DEAD_COLOR = 0x777368;
 const WIA_COLOR = 0x9b5d47;
 const MAX_ALL_UNIT_LABELS = 64;
 
+/**
+ * Which presentation layers to draw (UI_IMPROVEMENTS U4 Layers popover). Read-only display
+ * choices: hiding a layer never changes what the simulation does.
+ */
+export interface LayerVisibility {
+  /** Terrain grid and contours. */
+  readonly terrainOverlay: boolean;
+  /** Squad cohesion links and formation cues. */
+  readonly showSquadCues: boolean;
+  /** Heavy MG traverse arcs. */
+  readonly showMgArcs: boolean;
+  /** Fog-of-war contact and ghost markers. */
+  readonly showContacts: boolean;
+  /** Soldiers' health bars. */
+  readonly showHp: boolean;
+}
+
 export class BattleLayer {
   readonly range = new Graphics();
   readonly tacticalLayer: TacticalLayer;
@@ -101,6 +118,7 @@ export class BattleLayer {
     let culledUnits = 0;
     let crouchedUnits = 0;
     let duckedUnits = 0;
+    let hpBars = 0;
     const renderedIds: number[] = [];
     for (const view of this.units.values()) {
       if (view.hiddenByFog) continue;
@@ -112,7 +130,7 @@ export class BattleLayer {
       if (view.crouched) crouchedUnits++;
       if (view.ducked) duckedUnits++;
       renderedIds.push(view.id);
-      drawUnitStatus(this.hpLayer, view, this.selectedIds.has(view.id), this.showHp);
+      if (drawUnitStatus(this.hpLayer, view, this.selectedIds.has(view.id), this.showHp)) hpBars++;
     }
     renderedIds.sort((a, b) => a - b);
     let nonRifleRoles = 0;
@@ -126,6 +144,7 @@ export class BattleLayer {
     this.mapView.host.dataset.unitRoles = String(nonRifleRoles);
     this.mapView.host.dataset.crouchedUnits = String(crouchedUnits);
     this.mapView.host.dataset.duckedUnits = String(duckedUnits);
+    this.mapView.host.dataset.renderedHpBars = String(hpBars);
   }
 
   applyCulling() {
@@ -143,14 +162,16 @@ export class BattleLayer {
     scenario: Scenario,
     snapshot: CompactSnapshotView | null,
     selected: ReadonlySet<number>,
-    showHp: boolean,
+    layers: LayerVisibility,
     running: boolean,
     catalog: Catalog,
     analysis: ScenarioAnalysis | null = null,
   ) {
     this.running = running;
     this.selectedIds = selected;
-    this.showHp = showHp;
+    this.showHp = layers.showHp;
+    this.tacticalLayer.setVisibility(layers.showSquadCues, layers.showMgArcs);
+    this.contactsLayer.shown = layers.showContacts;
     if (!this.mapView.ready) return;
 
     const live = new Set(scenario.units.map((unit) => unit.id));

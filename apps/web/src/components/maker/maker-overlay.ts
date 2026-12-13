@@ -22,9 +22,14 @@ export function drawMakerDocument(
     null,
     m.selectedUnitIds,
     false,
-    false,
     catalog,
-    view.terrainOverlay,
+    {
+      terrainOverlay: view.terrainOverlay,
+      showSquadCues: true,
+      showMgArcs: true,
+      showContacts: true,
+      showHp: false,
+    },
     analysis,
   );
   const sel = session.selection;

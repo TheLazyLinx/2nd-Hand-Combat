@@ -18,7 +18,9 @@
     | 'zoom-out'
     | 'dock-left'
     | 'dock-right'
-    | 'chevron';
+    | 'chevron'
+    | 'layers'
+    | 'legend';
 
   interface Shape {
     d: string;
@@ -56,6 +58,14 @@
     'dock-right': [{ d: 'M2 3h12v10H2z' }, { d: 'M10 3v10' }, { d: 'M5.5 6l2 2-2 2' }],
     /** Points down; a collapsed row rotates it to point right. */
     chevron: [{ d: 'M4 6l4 4 4-4' }],
+    // Two stacked sheets.
+    layers: [{ d: 'M8 2.5 14 5.5 8 8.5 2 5.5z' }, { d: 'M2 9l6 3 6-3' }],
+    // A key's entries: a mark and a line of text, twice.
+    legend: [
+      { d: 'M3.5 3.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z', fill: true },
+      { d: 'M7 5h6.5M7 11h6.5' },
+      { d: 'M2 9.5h3v3H2z' },
+    ],
   };
 </script>
 

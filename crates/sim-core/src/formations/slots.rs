@@ -277,14 +277,38 @@ pub(crate) fn follower_catchup_factor(lag: f64) -> f64 {
     }
 }
 
-/// Base formation transition duration in seconds before `deployment_inertia` scaling (ADR 0018 §6).
-pub(crate) const fn reorg_base_seconds(from: Formation, to: Formation) -> f64 {
+/// Column-to-line shakeout bounds (ADR 0031 §3): a squad of `SHAKEOUT_SMALL_SQUAD` or fewer
+/// takes the shorter time, one of `SHAKEOUT_LARGE_SQUAD` or more the longer, linear between.
+const SHAKEOUT_SECONDS: (f64, f64) = (12.0, 18.0);
+const SHAKEOUT_SMALL_SQUAD: usize = 6;
+const SHAKEOUT_LARGE_SQUAD: usize = 16;
+
+/// Seconds a squad of `members` takes to shake out of march column into a firing line, before
+/// `deployment_inertia` scaling (ADR 0031 §3, amending ADR 0018 §6's 5–6 s).
+pub(crate) fn column_shakeout_seconds(members: usize) -> f64 {
+    let span = (SHAKEOUT_LARGE_SQUAD - SHAKEOUT_SMALL_SQUAD) as f64;
+    let frac = (members.saturating_sub(SHAKEOUT_SMALL_SQUAD) as f64 / span).min(1.0);
+    SHAKEOUT_SECONDS.0 + (SHAKEOUT_SECONDS.1 - SHAKEOUT_SECONDS.0) * frac
+}
+
+/// Formation transition duration in seconds for a squad of `members`, before
+/// `deployment_inertia` scaling (ADR 0018 §6; column shakeout ADR 0031 §3).
+pub(crate) fn reorg_seconds(from: Formation, to: Formation, members: usize) -> f64 {
+    match (from, to) {
+        (Formation::Column, Formation::Line | Formation::SkirmishLine) => {
+            column_shakeout_seconds(members)
+        }
+        _ => reorg_base_seconds(from, to),
+    }
+}
+
+/// Transition duration in seconds, other than out of column, before `deployment_inertia`
+/// scaling (ADR 0018 §6).
+const fn reorg_base_seconds(from: Formation, to: Formation) -> f64 {
     if matches!(to, Formation::Loose) {
         return 0.0;
     }
     match (from, to) {
-        (Formation::Column, Formation::Line) => 6.0,
-        (Formation::Column, Formation::SkirmishLine) => 5.0,
         (Formation::Line, Formation::SkirmishLine) | (Formation::SkirmishLine, Formation::Line) => {
             3.0
         }

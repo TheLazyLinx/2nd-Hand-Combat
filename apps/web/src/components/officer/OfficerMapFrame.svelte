@@ -1,12 +1,14 @@
 <script lang="ts">
   /**
-   * Officer Mode battlefield frame: the control strip (camera buttons, viewer, terrain overlay),
-   * then the map frame with POV label, behind-real-time badge, battle clock, the PixiJS host
-   * element filling the stage (bound out to `OfficerMode`, which owns the `Battlefield`), faction
-   * legend and map hint. Presentation only.
+   * Officer Mode battlefield frame: the control strip (camera buttons, viewer, map Layers
+   * popover), then the map frame with POV label, behind-real-time badge, battle clock, the
+   * Symbol Key button, the PixiJS host element filling the stage (bound out to `OfficerMode`,
+   * which owns the `Battlefield`), faction legend and map hint. Presentation only.
    */
   import { factionColorHex } from '../../lib/factions';
   import Icon from '../Icon.svelte';
+  import LayersPopover from '../LayersPopover.svelte';
+  import SymbolKey from '../SymbolKey.svelte';
   import { formatDuration } from '../../lib/format';
   import type { PlaybackSpeed, Scenario } from '../../lib/types';
 
@@ -23,7 +25,6 @@
     allowAllSeeing: boolean;
     hint: string;
     host?: HTMLElement;
-    terrainOverlay: boolean;
     onFit: () => void;
     onZoom: (factor: number) => void;
     onSwitchViewer: (mode: ViewerMode) => void;
@@ -40,7 +41,6 @@
     allowAllSeeing,
     hint,
     host = $bindable(),
-    terrainOverlay = $bindable(),
     onFit,
     onZoom,
     onSwitchViewer,
@@ -81,9 +81,7 @@
   {:else if !briefing}
     <span data-testid="officer-viewer-locked">Viewer locked to Commander POV</span>
   {/if}
-  <label>
-    <input type="checkbox" bind:checked={terrainOverlay} /> Terrain overlay
-  </label>
+  <LayersPopover />
 </div>
 
 <div class="map-frame">
@@ -97,6 +95,7 @@
       </span>
     {/if}
     <span data-testid="officer-clock">{clock}</span>
+    <SymbolKey />
   </div>
   <div
     class="battlefield"

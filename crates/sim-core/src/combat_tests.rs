@@ -195,7 +195,10 @@ fn safe_medical_use_restores_health_and_interrupts_fallback() {
     });
     let mut units = vec![soldier(1, 2.5), soldier(2, 29.5)];
     units[0].vitals.hp = 20.0;
-    execute(&mut units, &map, &mut 2, 100);
+    // The field dressing takes 5 s (100 ticks) and heals when it is done (ADR 0031 §2).
+    for tick in 100..=200 {
+        execute(&mut units, &map, &mut 2, tick);
+    }
     assert_eq!(units[0].vitals.hp, 45.0);
     assert_eq!(units[0].inventory.count("medical-supply"), 1);
     assert!(units[0].needs_decision);
@@ -289,14 +292,17 @@ fn low_health_treats_under_fire_but_out_of_contact_waits() {
     let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
     units[0].vitals.hp = 40.0;
     units[0].doctrine.medical.policy = MedicalPolicy::LowHealth;
-    units[1].combat.set_attack_cooldown(10);
-    execute(&mut units, &map, &mut 2, 1);
+    // The enemy holds fire through the 5 s dressing (ADR 0031 §2): a fresh hit would interrupt it.
+    units[1].combat.set_attack_cooldown(150);
+    for tick in 1..=101 {
+        execute(&mut units, &map, &mut 2, tick);
+    }
     assert_eq!(units[0].vitals.hp, 65.0);
     assert_eq!(units[0].inventory.count("medical-supply"), 1);
     units[0].vitals.hp = 40.0;
     units[0].combat.last_medical = None;
     units[0].doctrine.medical.policy = MedicalPolicy::OutOfContact;
-    execute(&mut units, &map, &mut 2, 2);
+    execute(&mut units, &map, &mut 2, 102);
     assert_eq!(units[0].vitals.hp, 40.0);
     assert_eq!(units[0].inventory.count("medical-supply"), 1);
 }
@@ -315,10 +321,13 @@ fn out_of_contact_does_not_treat_above_threshold_and_obeys_cooldown() {
     execute(&mut units, &map, &mut 2, 100);
     assert_eq!(units[0].inventory.count("medical-supply"), 2);
     units[0].vitals.hp = 40.0;
-    execute(&mut units, &map, &mut 2, 101);
+    // Started at tick 101, the 5 s dressing heals at tick 201 (ADR 0031 §2).
+    for tick in 101..=201 {
+        execute(&mut units, &map, &mut 2, tick);
+    }
     assert_eq!(units[0].vitals.hp, 65.0);
     units[0].vitals.hp = 40.0;
-    execute(&mut units, &map, &mut 2, 102);
+    execute(&mut units, &map, &mut 2, 202);
     assert_eq!(units[0].vitals.hp, 40.0);
     assert_eq!(units[0].inventory.count("medical-supply"), 1);
 }

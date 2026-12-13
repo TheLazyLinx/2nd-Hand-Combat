@@ -1,10 +1,12 @@
 <script lang="ts">
   /**
-   * Options screen (UI_IMPROVEMENTS U1): fullscreen, and every saved preference (health display,
-   * the speed and pause-on-contact a battle starts with, the terrain overlay, the battle screens'
-   * docks), with a reset to defaults. Edits go straight to the preference store, which saves them.
+   * Options screen (UI_IMPROVEMENTS U1, U4): fullscreen, and every saved preference (health
+   * display, the speed and pause-on-contact a battle starts with, the keyboard pan speed, the map
+   * layers, the battle screens' docks), with a reset to defaults. Edits go straight to the
+   * preference store, which saves them.
    */
   import { onMount } from 'svelte';
+  import { PAN_SPEED_RANGE, type MapLayers } from '../lib/preferences';
   import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../lib/types';
   import { preferences } from './preferences.svelte';
 
@@ -17,6 +19,11 @@
   let fullscreen = $state(false);
   let error = $state('');
   const prefs = $derived(preferences.value);
+  const MARKS: { key: keyof MapLayers; label: string }[] = [
+    { key: 'showSquadCues', label: 'Squad cues' },
+    { key: 'showMgArcs', label: 'MG arcs' },
+    { key: 'showContacts', label: 'Contacts' },
+  ];
 
   async function toggleFullscreen() {
     error = '';
@@ -121,6 +128,42 @@
               layers: { ...prefs.layers, terrainOverlay: e.currentTarget.checked },
             })}
         /> On
+      </label>
+    </div>
+    <div class="option-row">
+      <div>
+        <strong>Map marks</strong><small>Also under Layers above each battle map</small>
+      </div>
+      <span class="option-pair">
+        {#each MARKS as mark (mark.key)}<label class="check">
+            <input
+              type="checkbox"
+              checked={prefs.layers[mark.key]}
+              onchange={(e) =>
+                preferences.update({
+                  layers: { ...prefs.layers, [mark.key]: e.currentTarget.checked },
+                })}
+            />
+            {mark.label}
+          </label>{/each}
+      </span>
+    </div>
+    <div class="option-row">
+      <div>
+        <strong>Camera pan speed</strong><small>W A S D and the arrow keys pan the map</small>
+      </div>
+      <label class="check">
+        <input
+          type="range"
+          aria-label="Camera pan speed"
+          data-testid="pref-pan-speed"
+          min={PAN_SPEED_RANGE.min}
+          max={PAN_SPEED_RANGE.max}
+          step="0.25"
+          value={prefs.cameraPanSpeed}
+          oninput={(e) => preferences.update({ cameraPanSpeed: Number(e.currentTarget.value) })}
+        />
+        {prefs.cameraPanSpeed}&times;
       </label>
     </div>
     <div class="option-row">

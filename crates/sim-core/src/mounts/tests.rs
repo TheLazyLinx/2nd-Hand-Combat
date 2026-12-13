@@ -626,6 +626,15 @@ fn overrunning_unguarded_mg_captures_turns_and_fires_on_former_owners() {
             None,
             vec![],
         ),
+        // A third officer, so rounds that put men down (ADR 0031 §1) leave the gun a target.
+        crew_unit(
+            4,
+            0,
+            "de-officer-1914",
+            Point { x: 140.5, y: 23.5 },
+            None,
+            vec![],
+        ),
         crew_unit(
             2,
             1,

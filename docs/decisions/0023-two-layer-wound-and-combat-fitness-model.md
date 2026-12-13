@@ -1,6 +1,7 @@
 # ADR 0023: Two-Layer Wound and Combat Fitness Model
 
 - **Status:** Accepted (approved 2026-12-04; Q1 = shorter 1.5 m buddy stabilization range, Q2 = Yes `ResultReason::Elimination`)
+- **Amended by:** [ADR 0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md) §1–§2 (owner-approved first-hit trauma table; self-aid and buddy stabilization are a timed 5 s field dressing, not instant)
 - **Target phase:** Sprint F Phase 28 (simulation, snapshots & UI; Checkpoint 3) & Phase 31 (schema v7 starting fitness/illness hooks) ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0020](0020-objective-zones-and-territorial-victory.md)
 

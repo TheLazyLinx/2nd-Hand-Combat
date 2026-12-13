@@ -5,7 +5,8 @@
    * selection's editor docks on the right. The battle lifecycle lives in the shared `LiveBattle`
    * (`live-battle.svelte.ts`), setup state in `skirmish/skirmish-setup.svelte.ts`, and deployment
    * gestures in `skirmish/skirmish-deploy.svelte.ts`, keyboard shortcuts in
-   * `skirmish/skirmish-shortcuts.ts`; this component owns layout, the hover card and wiring.
+   * `skirmish/skirmish-shortcuts.ts` (through `battle-keyboard.ts`, with camera and playback
+   * keys); this component owns layout, the hover card and wiring.
    */
   import { onMount } from 'svelte';
   import { presetDocument } from '../lib/editor';
@@ -15,6 +16,7 @@
   import { gunsOf } from '../lib/guns';
   import { hoverCard } from '../lib/hover-card';
   import type { ScenarioDocument } from '../lib/types';
+  import { attachBattleKeyboard } from './battle-keyboard';
   import { LiveBattle } from './live-battle.svelte';
   import { preferences } from './preferences.svelte';
   import StageHead from './StageHead.svelte';
@@ -54,7 +56,6 @@
   }: Props = $props();
 
   // Start from the saved preferences (U1); docks the player changes are remembered.
-  let terrainOverlay = $state(preferences.value.layers.terrainOverlay);
   let leftOpen = $state(preferences.value.docks.left);
   let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();
@@ -148,10 +149,9 @@
       scenario,
       battle.snapshot,
       setup.selectedSet,
-      showHp,
       phase === 'running',
       catalog,
-      terrainOverlay,
+      { ...preferences.value.layers, showHp },
       analysis,
     );
   });
@@ -219,19 +219,23 @@
     const visibility = () => {
       if (document.hidden) battle.pause();
     };
-    const keydown = skirmishShortcuts({
-      setup,
-      deploy,
-      inSetup: () => phase === 'setup',
-      sheetOpen: () => shortcutsOpen,
-      setSheetOpen: (open) => (shortcutsOpen = open),
+    const detachKeys = attachBattleKeyboard({
+      battlefield: () => battle.battlefield,
+      playback: battle,
+      onAction: skirmishShortcuts({
+        setup,
+        deploy,
+        inSetup: () => phase === 'setup',
+        sheetOpen: () => shortcutsOpen,
+        setSheetOpen: (open) => (shortcutsOpen = open),
+      }),
+      blocked: () => shortcutsOpen || battle.reportOpen,
     });
     document.addEventListener('visibilitychange', visibility);
-    window.addEventListener('keydown', keydown);
     open();
     return () => {
       document.removeEventListener('visibilitychange', visibility);
-      window.removeEventListener('keydown', keydown);
+      detachKeys();
       closeAll();
     };
   });
@@ -312,7 +316,6 @@
             {phase}
             busy={battle.busy}
             viewer={setup.viewer}
-            {terrainOverlay}
             onFit={() => battle.battlefield?.fit()}
             onZoom={(factor) => battle.battlefield?.zoomBy(factor)}
             onChangeMap={(id) => setup.changeMap(id)}
@@ -320,7 +323,6 @@
             onViewerChange={(next) => setup.changeViewer(next)}
             onTimeLimitInput={(input) => setup.changeTimeLimitMinutes(input)}
             onToggleNoTimeLimit={(unlimited) => setup.toggleNoTimeLimit(unlimited)}
-            onOverlayChange={(enabled) => (terrainOverlay = enabled)}
           />
         {/if}
       </StageHead>

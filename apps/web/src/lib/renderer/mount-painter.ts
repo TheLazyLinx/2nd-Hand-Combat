@@ -20,8 +20,9 @@ const SETTING_UP_COLOR = 0xe0a243;
 const MG_ARC_RADIUS_M = 16;
 
 /**
- * Draws every mount in view; returns how many were drawn. With no `mounts` snapshot (Map Maker
- * and setup), the scenario's placements are drawn in their initial state.
+ * Draws every mount in view, with emplaced guns' traverse arcs when `showArcs`; returns how many
+ * mounts and arcs were drawn. With no `mounts` snapshot (Map Maker and setup), the scenario's
+ * placements are drawn in their initial state.
  */
 export function drawMounts(
   g: Graphics,
@@ -29,7 +30,8 @@ export function drawMounts(
   scenario: Scenario,
   mounts: readonly EmplacedWeaponSnapshot[] | null,
   unitLookup: ((id: number) => RenderedUnitPos | undefined) | null,
-): number {
+  showArcs: boolean,
+): { mounts: number; arcs: number } {
   const liveMounts: readonly EmplacedWeaponSnapshot[] =
     mounts !== null
       ? mounts
@@ -55,9 +57,10 @@ export function drawMounts(
           reloading: false,
           shotsFired: 0,
         }));
-  if (liveMounts.length === 0) return 0;
+  if (liveMounts.length === 0) return { mounts: 0, arcs: 0 };
 
   let rendered = 0;
+  let arcs = 0;
   for (const mount of liveMounts) {
     const { x, y } = mount.position;
     if (!mapView.inView(x, y)) continue;
@@ -69,7 +72,8 @@ export function drawMounts(
     const ly = fx;
 
     // Subtle traverse fire-lane wedge while emplaced.
-    if (mount.state === 'emplaced') {
+    if (showArcs && mount.state === 'emplaced') {
+      arcs++;
       const a0 = mount.facingRad - mount.traverseHalfArcRad;
       const a1 = mount.facingRad + mount.traverseHalfArcRad;
       g.moveTo(x, y)
@@ -140,5 +144,5 @@ export function drawMounts(
     }
     rendered++;
   }
-  return rendered;
+  return { mounts: rendered, arcs };
 }

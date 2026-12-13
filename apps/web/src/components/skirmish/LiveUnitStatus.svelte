@@ -2,14 +2,15 @@
   /**
    * Live soldier inspector (UI_IMPROVEMENTS U2): a header strip (name, id, squad, behaviour and
    * injury badges with bleeding and wound tags), meters for condition, morale, suppression and
-   * exertion, chips for posture, the ready weapon and the ground he stands on, then his known
-   * contacts and inventory. What fog of war withholds (morale, weapon, posture, kit) is left out,
-   * never shown as zero.
+   * exertion, chips for posture, the ready weapon, field dressing or rifle-pit work and the
+   * ground he stands on, then his known contacts and inventory. What fog of war withholds
+   * (morale, weapon, posture, work, kit) is left out, never shown as zero.
    */
   import { behaviorLabel, unitDefinition } from '../../lib/factions';
   import { formatFixed, formatHp, formatWhole } from '../../lib/format';
   import type { Posture } from '../../lib/live-frame';
   import {
+    fieldworkReadout,
     HIT_ZONE_LABELS,
     INJURY_LABELS,
     INJURY_TONES,
@@ -48,6 +49,7 @@
   const vitals = $derived(state.vitals);
   const morale = $derived(state.morale);
   const weapon = $derived(state.weapon ? weaponReadout(catalog, state.weapon) : null);
+  const work = $derived(state.fieldwork ? fieldworkReadout(state.fieldwork) : null);
 </script>
 
 <section class="editor live-status" data-testid="unit-terrain-status">
@@ -125,6 +127,12 @@
       <li class="chip" data-testid="unit-weapon-status">
         <span class="chip-label">Weapon</span>{weapon.text}
         {#if weapon.tag}<span class="tag">{weapon.tag}</span>{/if}
+      </li>
+    {/if}
+    {#if work}
+      <li class="chip" data-testid="unit-fieldwork">
+        <span class="chip-label">Work</span>{work.text}
+        {#if work.tag}<span class="tag">{work.tag}</span>{/if}
       </li>
     {/if}
     <li class="chip" data-testid="unit-terrain">

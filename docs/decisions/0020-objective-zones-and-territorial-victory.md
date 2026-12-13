@@ -1,6 +1,7 @@
 # ADR 0020: Objective Zones and Territorial Victory
 
 - **Status:** Accepted (approved 2026-12-03)
+- **Amended by:** [ADR 0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md) §4 (capture takes at least 45 s of uncontested control, whatever shorter `holdSeconds` a zone authors)
 - **Target phase:** Sprint E Phase 23 (simulation/types) & end of Phase 24 (schema v6 portability and Map Maker authoring) ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [MAP_MAKER.md](../../MAP_MAKER.md), [ADR 0004](0004-battle-time-limit-and-end-battle.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md)
 

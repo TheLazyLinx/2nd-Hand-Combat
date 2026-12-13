@@ -190,6 +190,7 @@ export class CompactSnapshotView {
       morale: inspection.morale,
       weapon: inspection.weapon,
       vitals: inspection.vitals,
+      fieldwork: inspection.fieldwork,
     };
   }
 }

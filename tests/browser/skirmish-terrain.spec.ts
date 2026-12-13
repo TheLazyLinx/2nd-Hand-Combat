@@ -1,6 +1,6 @@
 // Skirmish terrain: map selection and inspection, terrain movement and sight in real Workers, and preset layouts.
 import { test, expect } from '@playwright/test';
-import { latestFrame, observeWorkers, openSkirmish, place } from './helpers';
+import { observeWorkers, openSkirmish, place } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -21,10 +21,10 @@ test('map selection clears deployment and exposes authoritative terrain inspecti
   await page.getByTestId('fallback-hp').fill('0');
   await place(page, 1, 20.5, 20.5);
   await page.getByTestId('fallback-hp').fill('0');
+  // Paused at first contact: one rifle hit can end this duel (ADR 0031) before the inspection.
+  await page.getByTestId('pause-on-contact').check();
   await page.getByTestId('start-battle').click();
-  await expect
-    .poll(async () => (await latestFrame(page))?.tick ?? 0, { timeout: 10_000 })
-    .toBeGreaterThan(20);
+  await expect(page.getByTestId('battle-status')).toHaveText('PAUSED', { timeout: 10_000 });
   await page
     .getByTestId('faction-0')
     .getByRole('button', { name: /Infantry #1/ })

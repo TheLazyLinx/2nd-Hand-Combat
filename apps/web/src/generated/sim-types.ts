@@ -306,6 +306,12 @@ export type FactionResult = {
   hitsLanded: number;
   friendlyFireHits: number;
 };
+export type FieldworkSnapshot = {
+  task: FieldworkTask;
+  progress: number;
+  remainingSeconds: number | null;
+};
+export type FieldworkTask = 'dressingOwnWound' | 'dressingComrade' | 'digging' | 'inScrape';
 export type FireDiscipline = 'atWill' | 'volley' | 'holdFire';
 export type FirePosture = 'auto' | 'standing' | 'kneeling' | 'prone';
 export type FireTempo = 'rapid' | 'aimed' | 'deliberate';
@@ -713,6 +719,7 @@ export type UnitContactsUpdate = {
   morale: MoraleSnapshot | null;
   weapon: WeaponStatusSnapshot | null;
   vitals: WoundSnapshot | null;
+  fieldwork: FieldworkSnapshot | null;
 };
 export type UnitDefinition = {
   id: string;
@@ -769,6 +776,7 @@ export type UnitSnapshot = {
   morale: MoraleSnapshot | null;
   weapon: WeaponStatusSnapshot | null;
   vitals: WoundSnapshot | null;
+  fieldwork: FieldworkSnapshot | null;
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };
@@ -875,3 +883,6 @@ export const ORDER_PLAN_LIMITS = {
 
 /** Group hierarchy limits (`groups/mod.rs`): doctrine resolution walks at most `maxDepth` ancestors. */
 export const GROUP_LIMITS = { maxDepth: 8 } as const;
+
+/** Objective capture rules (`objectives/mod.rs`): a zone takes at least `minHoldSeconds` to capture, whatever shorter `holdSeconds` it authors (ADR 0031 §4). */
+export const OBJECTIVE_RULES = { minHoldSeconds: 45 } as const;
