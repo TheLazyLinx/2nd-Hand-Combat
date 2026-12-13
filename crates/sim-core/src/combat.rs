@@ -49,6 +49,15 @@ pub(crate) struct CombatScratch {
     hits: Vec<crate::wounds::IncomingHit>,
     buddy_aids: Vec<(usize, usize)>,
     heals: Vec<f64>,
+    /// Per unit: took no action this tick (free to dig, ADR 0031 §5).
+    idle: Vec<bool>,
+}
+
+impl CombatScratch {
+    /// Per unit, from the last combat stage: took no action.
+    pub(crate) fn idle(&self) -> &[bool] {
+        &self.idle
+    }
 }
 
 pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: &mut T) {
@@ -77,6 +86,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         hits,
         buddy_aids,
         heals,
+        idle,
     } = scratch;
     near_misses.clear();
     suppression.clear();
@@ -84,6 +94,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
     buddy_aids.clear();
     heals.clear();
     heals.resize(units.len(), 0.0);
+    idle.clear();
+    idle.resize(units.len(), false);
     if moved.iter().any(|&m| m) {
         spatial.rebuild(units);
     }
@@ -146,6 +158,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
     } else {
         &[]
     };
+    // Dressings in progress finish or break off before anyone chooses this tick's action.
+    crate::wounds::dressing::advance(units, tick, heals, buddy_aids);
     let actions = crate::item_actions::select(
         units,
         spatial,
@@ -170,16 +184,23 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
     };
     for (i, action) in actions.into_iter().enumerate() {
         let action = resolve_danger_close(action, i, &ctx.units[i], ctx.rng, compliance_out);
+        idle[i] = action.is_none();
         let unit = &mut ctx.units[i];
         match action {
             Some(Action::Medical(item)) => {
-                if unit.inventory.use_item_by_id(item).is_ok() {
+                if crate::wounds::dressing::begin(unit, item, None, tick) {
+                    unit.combat.last_medical = Some(tick);
+                } else if unit.inventory.use_item_by_id(item).is_ok() {
                     unit.combat.last_medical = Some(tick);
                     heals[i] = consumables::heal_amount(item);
                 }
             }
             Some(Action::BuddyStabilize { item, patient_idx }) => {
-                if unit.inventory.use_item_by_id(item).is_ok() {
+                // Timed: `dressing::advance` stabilizes him when it is done; instant for legacy
+                // units without wounds.
+                if !crate::wounds::dressing::begin(unit, item, Some(patient_idx), tick)
+                    && unit.inventory.use_item_by_id(item).is_ok()
+                {
                     unit.combat
                         .set_attack_cooldown((2.0 / crate::definitions::STEP) as u32);
                     buddy_aids.push((i, patient_idx));

@@ -1,8 +1,9 @@
 // UI_IMPROVEMENTS U2 over the real Worker/WASM path: `mm:ss` battle clocks in Skirmish and
-// Officer Mode, the structured live soldier inspector (meters, badges, posture), and the
-// clickable heavy-MG inspector in La Ferté Ridge, All-seeing and under fog of war.
+// Officer Mode, the structured live soldier inspector (meters, badges, posture, rifle-pit work),
+// and the clickable heavy-MG inspector in La Ferté Ridge, All-seeing and under fog of war.
 import { expect, test, type Page } from '@playwright/test';
 import { clickMap, inspectedState, latestFrame, observeWorkers, openSkirmish } from './helpers';
+import { fixture, importFile, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -150,4 +151,42 @@ test('under fog of war a spotted enemy MG hides its rounds and heat', async ({ p
   );
   await expect(page.getByTestId('gun-ammo')).toHaveCount(0);
   await expect(page.getByTestId('gun-heat')).toHaveCount(0);
+});
+
+test('the live soldier inspector shows a holding rifleman digging in', async ({ page }) => {
+  // A French rifleman (who carries an entrenching tool) holds on open ground; the German is
+  // sealed behind a wall, so nothing interrupts the work (ADR 0031 §5).
+  const doc = fixture('Digging in');
+  doc.scenario.map = {
+    width: 40,
+    height: 20,
+    surfaces: Array(800).fill('open'),
+    elevations: Array(41 * 21).fill(0),
+    obstacles: [{ x: 20, y: 0, width: 1, height: 20, heightMetres: 3 }],
+    patrol: [{ x: 10.5, y: 10.5 }],
+  };
+  doc.scenario.units = [
+    { faction: 0, definitionId: 'fr-infantry-1914', x: 5.5 },
+    { faction: 1, definitionId: 'de-infantry-1914', x: 35.5 },
+  ].map(({ faction, definitionId, x }) => ({
+    id: faction + 1,
+    faction,
+    definitionId,
+    position: { x, y: 10.5 },
+    doctrine: { mission: 'hold' },
+  }));
+  await openMaker(page);
+  await importFile(page, doc);
+  await page.getByRole('button', { name: 'Test battle', exact: true }).click();
+  await page.getByTestId('faction-0').locator('.roster-unit').first().click();
+  await page.getByTestId('start-battle').click();
+  await page.getByTestId('speed-4').click();
+
+  const work = page.getByTestId('unit-fieldwork');
+  await expect(work).toContainText('WorkDigging in', { timeout: 15_000 });
+  const share = async () => Number((await work.locator('.tag').textContent())?.match(/\d+/)?.[0]);
+  const first = await share();
+  await expect.poll(share, { timeout: 15_000 }).toBeGreaterThan(first);
+  const state = await inspectedState(page, 1);
+  expect(state?.inspection.fieldwork?.task).toBe('digging');
 });

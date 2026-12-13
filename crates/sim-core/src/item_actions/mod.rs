@@ -173,7 +173,8 @@ const PROPOSERS: [Proposer; 8] = [
 ];
 
 fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
-    if !ctx.unit.can_act() {
+    // Bandaging (ADR 0031 §2) occupies him until it is done or interrupted.
+    if !ctx.unit.can_act() || ctx.unit.combat.dressing.is_some() {
         return None;
     }
     if let Some(target_idx) = ctx.unit.melee.free_strike {
@@ -226,7 +227,11 @@ pub(crate) fn select(
     let has_bleeding_wia = units
         .iter()
         .any(|u| u.is_incapacitated() && u.is_bleeding());
-    let mut claimed_patients = Vec::new();
+    // A comrade already being dressed is claimed; nobody else starts on him.
+    let mut claimed_patients: Vec<usize> = units
+        .iter()
+        .filter_map(|u| u.combat.dressing.and_then(|d| d.patient))
+        .collect();
     let mut out = Vec::with_capacity(units.len());
     for (i, unit) in units.iter().enumerate() {
         let ctx = ActionContext {

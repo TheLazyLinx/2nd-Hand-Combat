@@ -20,6 +20,8 @@ mod column_order_tests;
 #[cfg(test)]
 mod corridor_tests;
 #[cfg(test)]
+mod shakeout_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod volley_tests;
@@ -277,7 +279,8 @@ impl FormationSystem {
             let inertia_mult = g
                 .combat_effective_leader(units)
                 .map_or(1.0, |lidx| units[lidx].doctrine.deployment_inertia);
-            let dur = slots::reorg_base_seconds(g.active_formation, formation) * inertia_mult;
+            let dur =
+                slots::reorg_seconds(g.active_formation, formation, g.members.len()) * inertia_mult;
             g.active_formation = formation;
             if dur > 0.0 {
                 let ticks = (dur / STEP).round() as u32;
@@ -338,8 +341,7 @@ impl FormationSystem {
                 })
             {
                 let inertia = units[lidx].doctrine.deployment_inertia;
-                let dur =
-                    slots::reorg_base_seconds(Formation::Column, Formation::SkirmishLine) * inertia;
+                let dur = slots::column_shakeout_seconds(g.members.len()) * inertia;
                 g.active_formation = Formation::SkirmishLine;
                 g.auto_deployed = true;
                 if dur > 0.0 {

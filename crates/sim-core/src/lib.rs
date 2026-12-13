@@ -10,6 +10,7 @@ mod consumables;
 mod decisions;
 mod definitions;
 mod dispersion;
+mod earthworks;
 mod fog;
 mod formations;
 mod groups;

@@ -1,5 +1,6 @@
 //! Ray intersection tests for one traced shot: map clipping, ground, obstacles, soldier
-//! cylinders, and vegetation stop chances, each returning the first hit distance along the ray.
+//! cylinders, rifle-pit berms (ADR 0031 §5), and vegetation stop chances, each returning the
+//! first hit distance along the ray.
 //!
 //! An arced round (ADR 0030) is evaluated with `RaySegment::z` at the grid break points and
 //! taken as straight between neighbouring ones (a chord at most one cell long, where the arc
@@ -187,6 +188,46 @@ pub(super) fn first_obstacle_hit(
         }
     }
     hit.then_some(best)
+}
+
+/// Where a round about to strike a soldier lying in a finished scrape (`cover`) is stopped by
+/// the scrape's spoil berm, or `None` when it passes over the crest or comes from behind the
+/// berm. The crest stands `BERM_STANDOFF_M` in front of him toward the shooter, `BERM_HEIGHT_M`
+/// above the ground, less `FIRING_EXPOSURE_M` while he is up on his weapon (not `ducked`).
+pub(super) fn berm_stop(
+    terrain: Terrain<'_>,
+    ray: RaySegment,
+    center: Point,
+    cover: crate::earthworks::ScrapeCover,
+    ducked: bool,
+) -> Option<f64> {
+    use crate::earthworks::{BERM_HEIGHT_M, BERM_STANDOFF_M, FIRING_EXPOSURE_M};
+    let dx = ray.b.x - ray.a.x;
+    let dy = ray.b.y - ray.a.y;
+    let len2 = dx * dx + dy * dy;
+    if len2 < EPS * EPS {
+        return None;
+    }
+    if let Some((fx, fy)) = cover.facing {
+        // The spoil is thrown up toward the enemy: a shot from behind it finds no berm.
+        if (ray.a.x - center.x) * fx + (ray.a.y - center.y) * fy <= 0.0 {
+            return None;
+        }
+    }
+    let t_center = ((center.x - ray.a.x) * dx + (center.y - ray.a.y) * dy) / len2;
+    let t_berm = t_center - BERM_STANDOFF_M / len2.sqrt();
+    if t_berm <= 0.0 {
+        return None;
+    }
+    let crest = if ducked {
+        BERM_HEIGHT_M
+    } else {
+        BERM_HEIGHT_M - FIRING_EXPOSURE_M
+    };
+    let ground = terrain
+        .cache
+        .ground_height(terrain.map, map::point(ray.a, ray.b, t_berm));
+    (ray.z(t_berm) < ground + crest).then_some(t_berm)
 }
 
 #[inline]

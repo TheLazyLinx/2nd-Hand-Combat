@@ -1,0 +1,230 @@
+//! ADR 0031: the owner-approved first-hit trauma table, and timed field dressing (finishing after
+//! `dressing_seconds`, interrupted by a fresh hit or routing, comrades included).
+
+use super::*;
+use crate::{definitions::STEP, types::*, Battle};
+
+/// Shares of `Killed` and `Incapacitated` among `n` seeded first hits on a healthy soldier.
+fn first_hit_shares(zone: HitZone, n: u64) -> (f64, f64) {
+    let (mut kia, mut wia) = (0u32, 0u32);
+    for seed in 1..=n {
+        let mut rng = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let out = zones::resolve_trauma(
+            zone,
+            55.0,
+            InjuryState::Healthy,
+            100.0,
+            0,
+            &STANDARD_WOUNDS,
+            &mut rng,
+        );
+        match out.injury {
+            InjuryState::Killed => kia += 1,
+            InjuryState::Incapacitated => wia += 1,
+            _ => {}
+        }
+    }
+    (f64::from(kia) / n as f64, f64::from(wia) / n as f64)
+}
+
+#[test]
+fn first_rifle_hits_follow_the_approved_trauma_table() {
+    for (zone, kia, wia) in [
+        (HitZone::Torso, 0.12, 0.38),
+        (HitZone::Head, 0.65, 0.30),
+        (HitZone::Limb, 0.01, 0.18),
+    ] {
+        let (k, w) = first_hit_shares(zone, 20_000);
+        assert!(
+            (k - kia).abs() < 0.015 && (w - wia).abs() < 0.015,
+            "{zone:?}: KIA {k:.3} (want {kia}), WIA {w:.3} (want {wia})"
+        );
+    }
+    // First torso hits wound about three men for every one they kill.
+    let (k, w) = first_hit_shares(HitZone::Torso, 20_000);
+    assert!((2.0..=3.6).contains(&(w / k)), "WIA:KIA {:.2}", w / k);
+}
+
+fn place(id: u32, faction: u32, x: f64, medical: MedicalPolicy) -> UnitPlacement {
+    let mut d = crate::catalog().default_doctrine;
+    d.fallback_hp = 0.0;
+    d.mission = Mission::Hold;
+    d.medical = MedicalDoctrine {
+        policy: medical,
+        ..Default::default()
+    };
+    UnitPlacement {
+        id,
+        faction,
+        definition_id: if faction == 0 {
+            "fr-infantry-1914"
+        } else {
+            "de-infantry-1914"
+        }
+        .into(),
+        position: Point { x, y: 5.5 },
+        doctrine: d.into(),
+        ..Default::default()
+    }
+}
+
+/// French soldiers at `xs` (the first lightly wounded and bleeding, the rest healthy) out of
+/// sight of one German behind a wall.
+fn walled_battle(xs: &[(f64, MedicalPolicy)]) -> Battle {
+    let mut map = ArenaMap::flat(40, 20);
+    map.obstacles.push(Obstacle {
+        x: 20,
+        y: 0,
+        width: 1,
+        height: 20,
+        height_metres: 3.0,
+    });
+    let mut units: Vec<UnitPlacement> = xs
+        .iter()
+        .enumerate()
+        .map(|(i, &(x, policy))| place(i as u32 + 1, 0, x, policy))
+        .collect();
+    units.push(place(10, 1, 35.5, MedicalPolicy::Never));
+    let mut battle = Battle::new(Scenario {
+        time_limit: Some(120.0),
+        ..crate::test_builders::scenario(map, units)
+    })
+    .unwrap();
+    let u = &mut battle.units_mut_for_test()[0];
+    u.vitals.hp = 60.0;
+    let w = u.vitals.wounds.as_mut().unwrap();
+    w.injury = InjuryState::LightlyWounded;
+    w.bleeding_rate = 0.2;
+    battle
+}
+
+/// Steps until unit `idx` starts a dressing; returns the tick it is due to finish.
+fn dressing_started(battle: &mut Battle, idx: usize) -> u32 {
+    for _ in 0..200 {
+        battle.step();
+        if let Some(d) = battle.units_for_test()[idx].combat.dressing {
+            return d.done_tick;
+        }
+    }
+    panic!("unit {idx} never started a field dressing");
+}
+
+#[test]
+fn bandaging_his_own_wound_takes_five_seconds_and_holds_his_fire() {
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    let done = dressing_started(&mut battle, 0);
+    let started = battle.tick();
+    assert_eq!(done - started, (5.0 / STEP) as u32, "5 s of bandaging");
+    while battle.tick() + 1 < done {
+        battle.step();
+        let u = &battle.units_for_test()[0];
+        assert!(u.is_bleeding(), "still bleeding at tick {}", battle.tick());
+        assert!(!u.combat.attack_ready(), "no firing while bandaging");
+        assert_eq!(u.inventory.count("field-dressing"), 1);
+    }
+    battle.step();
+    let u = &battle.units_for_test()[0];
+    assert!(u.combat.dressing.is_none());
+    assert!(!u.is_bleeding(), "bandaged once done");
+    assert!(u.vitals.wounds.unwrap().stabilized);
+    assert_eq!(u.inventory.count("field-dressing"), 0);
+}
+
+#[test]
+fn a_fresh_hit_or_routing_interrupts_a_dressing_and_keeps_it() {
+    // A fresh hit.
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    dressing_started(&mut battle, 0);
+    let tick = battle.tick();
+    let hit = IncomingHit {
+        target_idx: 0,
+        damage: 5.0,
+        source: HitSource::Melee,
+        hit_height_above_ground: None,
+    };
+    let units = battle.units_mut_for_test();
+    let n = units.len();
+    resolve_combat_effects(units, &[hit], &vec![0.0; n], &[], tick, &mut 3);
+    let u = &battle.units_for_test()[0];
+    assert!(
+        u.combat.dressing.is_none(),
+        "the hit broke off his bandaging"
+    );
+    assert!(u.combat.attack_ready(), "free to act at once");
+    assert_eq!(u.inventory.count("field-dressing"), 1, "dressing not used");
+
+    // Routing.
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    let done = dressing_started(&mut battle, 0);
+    battle.units_mut_for_test()[0].combat.behavior = Behavior::Routing;
+    battle.step();
+    let u = &battle.units_for_test()[0];
+    assert!(u.combat.dressing.is_none() && battle.tick() < done);
+    assert_eq!(u.inventory.count("field-dressing"), 1);
+}
+
+#[test]
+fn stabilizing_a_comrade_takes_five_seconds_of_the_rescuer() {
+    let mut battle = walled_battle(&[
+        (5.5, MedicalPolicy::Never),
+        (6.7, MedicalPolicy::OutOfContact),
+    ]);
+    {
+        let u = &mut battle.units_mut_for_test()[0];
+        u.vitals.hp = 40.0;
+        let w = u.vitals.wounds.as_mut().unwrap();
+        w.injury = InjuryState::Incapacitated;
+        w.bleeding_rate = 0.5;
+        w.incapacitated_tick = Some(0);
+        u.combat.behavior = Behavior::Incapacitated;
+    }
+    let done = dressing_started(&mut battle, 1);
+    assert_eq!(
+        battle.units_for_test()[1].combat.dressing.unwrap().patient,
+        Some(0)
+    );
+    while battle.tick() + 1 < done {
+        battle.step();
+        assert!(
+            battle.units_for_test()[0].is_bleeding(),
+            "not yet stabilized"
+        );
+    }
+    battle.step();
+    let patient = &battle.units_for_test()[0];
+    assert!(!patient.is_bleeding() && patient.vitals.wounds.unwrap().stabilized);
+    assert_eq!(
+        battle.units_for_test()[1].inventory.count("field-dressing"),
+        0
+    );
+}
+
+#[test]
+fn the_inspector_shows_his_dressing_and_the_seconds_left() {
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    let done = dressing_started(&mut battle, 0);
+    let work = |battle: &Battle| {
+        battle
+            .snapshot_for_viewer(&Viewer::Faction { faction_id: 0 })
+            .units[0]
+            .fieldwork
+            .clone()
+            .expect("his dressing is shown to his own side")
+    };
+    let first = work(&battle);
+    assert_eq!(first.task, FieldworkTask::DressingOwnWound);
+    assert!((first.remaining_seconds.unwrap() - 5.0).abs() < 1e-9);
+    assert!(first.progress.abs() < 1e-9);
+    for _ in 0..40 {
+        battle.step();
+    }
+    let later = work(&battle);
+    assert!((later.remaining_seconds.unwrap() - 3.0).abs() < 1e-9);
+    assert!((later.progress - 0.4).abs() < 1e-9);
+    while battle.tick() < done {
+        battle.step();
+    }
+    // Done, he is free (a holding rifleman with a spade turns to digging in).
+    let after = battle.snapshot().units[0].fieldwork.clone().map(|w| w.task);
+    assert_ne!(after, Some(FieldworkTask::DressingOwnWound));
+}

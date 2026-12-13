@@ -1,7 +1,7 @@
 /**
  * Labels and one-line readouts for the live inspectors (`LiveUnitStatus`, `LiveGunStatus`) and
  * the hover card: postures, injuries, morale states, gun states and status pills, the ready
- * weapon, the ground a soldier stands on, and a gun's bearing.
+ * weapon, field dressing and rifle-pit work, the ground a soldier stands on, and a gun's bearing.
  *
  * Invariant: pure presentation over what the frame or inspection reply already holds. It never
  * fills in what fog of war withheld: a `null` stays a `null` for the caller to explain.
@@ -11,6 +11,8 @@ import type { Posture } from './live-frame';
 import type {
   Catalog,
   EmplacedWeaponSnapshot,
+  FieldworkSnapshot,
+  FieldworkTask,
   HitZone,
   InjuryState,
   MoraleStateKind,
@@ -142,6 +144,23 @@ export function terrainReadout(catalog: Catalog, terrain: TerrainStatus): string
 /** Compass bearing in whole degrees (0° north, clockwise) of a facing; map y grows southward. */
 export function compassBearing(facingRad: number): number {
   return Math.round(((((facingRad * 180) / Math.PI + 90) % 360) + 360) % 360);
+}
+
+export const FIELDWORK_LABELS: Record<FieldworkTask, string> = {
+  dressingOwnWound: 'Dressing own wound',
+  dressingComrade: 'Dressing comrade',
+  digging: 'Digging in',
+  inScrape: 'In rifle pit',
+};
+
+/** A dressing's seconds left, a scrape's share dug, or nothing once he lies in the pit. */
+export function fieldworkReadout(work: FieldworkSnapshot): { text: string; tag: string | null } {
+  const text = FIELDWORK_LABELS[work.task];
+  if (work.remainingSeconds !== null) {
+    return { text, tag: `${formatFixed(work.remainingSeconds, 1)} s left` };
+  }
+  if (work.task === 'digging') return { text, tag: `${formatWhole(work.progress * 100)}%` };
+  return { text, tag: null };
 }
 
 /** A gun's live trouble, in the order the crew deals with it. */

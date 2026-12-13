@@ -2,7 +2,9 @@
   /**
    * Map Maker objective zone properties: name, hold time, initial owner, and circle radius or
    * rectangle size, plus delete. Edits go out through callbacks; Rust validates the values.
+   * A hold shorter than the engine's capture floor is kept but noted, since play uses the floor.
    */
+  import { OBJECTIVE_RULES } from '../../generated/sim-types';
   import type { ObjectiveZoneDefinition, Scenario } from '../../lib/types';
 
   interface Props {
@@ -38,6 +40,11 @@
       onchange={(e) => onUpdate({ holdSeconds: Number(e.currentTarget.value) })}
     />
   </label>
+  {#if objective.holdSeconds < OBJECTIVE_RULES.minHoldSeconds}
+    <small data-testid="objective-hold-floor">
+      Capture takes at least {OBJECTIVE_RULES.minHoldSeconds} s in battle
+    </small>
+  {/if}
   <label>
     Initial owner <select
       aria-label="Objective initial owner"

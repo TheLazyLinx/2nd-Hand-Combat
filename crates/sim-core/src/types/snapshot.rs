@@ -83,6 +83,30 @@ pub struct WoundSnapshot {
     pub non_battle_condition: Option<NonBattleCondition>,
 }
 
+/// Work that keeps a soldier from his rifle (ADR 0031 §2, §5).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum FieldworkTask {
+    DressingOwnWound,
+    DressingComrade,
+    Digging,
+    // Lying in a finished rifle-pit scrape.
+    InScrape,
+}
+
+/// The inspected soldier's field dressing or rifle-pit work (ADR 0031).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct FieldworkSnapshot {
+    pub task: FieldworkTask,
+    // Share done, `0–1`; `1` in a finished scrape.
+    pub progress: f64,
+    // Seconds left of a field dressing; `None` for digging, whose pace is shared by the cell.
+    pub remaining_seconds: Option<f64>,
+}
+
 /// Morale level of a morale-enabled unit, highest precedence first:
 /// `surrendered > broken > pinned > shaken > steady` (ADR 0014).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -233,6 +257,9 @@ pub struct UnitSnapshot {
     // `None` for units without the two-layer wound model or private hostile state (ADR 0023).
     #[serde(default)]
     pub vitals: Option<WoundSnapshot>,
+    // Field dressing or rifle-pit work; `None` when idle or private hostile state (ADR 0031).
+    #[serde(default)]
+    pub fieldwork: Option<FieldworkSnapshot>,
 }
 
 /// Group-level presentation cue for formations, reorganization inertia, and active volleys (ADR 0018 §8).
@@ -312,4 +339,7 @@ pub struct UnitContactsUpdate {
     // Inspected unit's live two-layer wound/fitness readout for compact-snapshot mode (ADR 0023).
     #[serde(default)]
     pub vitals: Option<WoundSnapshot>,
+    // Inspected unit's field dressing or rifle-pit work (ADR 0031).
+    #[serde(default)]
+    pub fieldwork: Option<FieldworkSnapshot>,
 }

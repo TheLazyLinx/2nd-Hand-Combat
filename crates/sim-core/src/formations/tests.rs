@@ -660,7 +660,8 @@ fn column_to_line_deployment_incurs_inertia_and_respects_multiplier() {
             .find(|g| g.group_id == 1)
             .unwrap()
             .reorganizing;
-        // Step 100 ticks (5.0 s — still inside 6.0 s Column -> Line reorg when inertia = 1.0).
+        // Step 100 ticks (5.0 s — still inside the 12 s Column -> Line shakeout of a 5-man
+        // squad when inertia = 1.0, ADR 0031 §3).
         for _ in 0..100 {
             battle.step();
         }
@@ -671,25 +672,25 @@ fn column_to_line_deployment_incurs_inertia_and_respects_multiplier() {
             .unwrap()
             .reorganizing;
         let dx_5s = battle.units_for_test()[0].nav.position.x - x_before;
-        // Step another 30 ticks (total 6.5 s > 6.0 s) -> reorg finishes.
-        for _ in 0..30 {
+        // Step another 150 ticks (total 12.5 s > 12 s) -> reorg finishes.
+        for _ in 0..150 {
             battle.step();
         }
-        let reorg_at_6_5s = battle
+        let reorg_at_12_5s = battle
             .group_snapshots_for_viewer(&Viewer::AllSeeing)
             .into_iter()
             .find(|g| g.group_id == 1)
             .unwrap()
             .reorganizing;
-        (reorg_right_after, reorg_at_5s, reorg_at_6_5s, dx_5s)
+        (reorg_right_after, reorg_at_5s, reorg_at_12_5s, dx_5s)
     };
 
-    let (r0_std, r5_std, r65_std, dx_std) = run(1.0);
+    let (r0_std, r5_std, r125_std, dx_std) = run(1.0);
     let (r0_zero, r5_zero, _, dx_zero) = run(0.0);
 
     assert!(
-        r0_std && r5_std && !r65_std,
-        "inertia=1.0 should reorganize for 6.0 s"
+        r0_std && r5_std && !r125_std,
+        "inertia=1.0 should reorganize for 12.0 s"
     );
     assert!(
         !r0_zero && !r5_zero,
@@ -1059,7 +1060,13 @@ fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadl
         height: 20,
         height_metres: 1.15,
     });
-    let f0 = vec![(1, Point { x: 20.5, y: 20.5 })]; // 181 m away (> 150 m degraded cap)
+    // Three targets 181 m away (> 150 m degraded cap): one rifle hit can put a man down
+    // (ADR 0031 §1), which must not end the battle before the second volley shot.
+    let f0 = vec![
+        (1, Point { x: 20.5, y: 20.5 }),
+        (2, Point { x: 20.5, y: 16.5 }),
+        (3, Point { x: 20.5, y: 24.5 }),
+    ];
     let f1 = vec![
         (10, Point { x: 204.0, y: 20.0 }), // leader behind wall
         (11, Point { x: 201.5, y: 16.0 }),
@@ -1087,7 +1094,7 @@ fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadl
             ..Default::default()
         },
     );
-    // The lone enemy is unarmed: his fire would cut down a teammate before the leader's first
+    // The enemies are unarmed: their fire would cut down a teammate before the leader's first
     // order (ADR 0026 §6), and is not what this test is about.
     for u in &mut sc.units {
         if u.faction == 0 {

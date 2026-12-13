@@ -44,6 +44,8 @@ pub struct Battle {
     morale: MoraleSystem,
     formations: FormationSystem,
     mounts: crate::mounts::MountSystem,
+    /// Hasty rifle-pit scrapes (ADR 0031 §5).
+    earthworks: crate::earthworks::EarthworkSystem,
     objectives: ObjectiveSystem,
     orders: OrderSystem,
     /// Close-combat contact query radius; `0.0` when no unit can strike (ADR 0015).
@@ -92,6 +94,7 @@ impl Battle {
         let formations = FormationSystem::new(&scenario, &units);
         let mounts = crate::mounts::MountSystem::new(&scenario, units.len());
         let objectives = ObjectiveSystem::new(&scenario);
+        let earthworks = crate::earthworks::EarthworkSystem::new(&units);
         let orders = OrderSystem::new(&scenario, &units);
         let unit_count = units.len();
         let faction_count = scenario.factions.len();
@@ -111,6 +114,7 @@ impl Battle {
             morale,
             formations,
             mounts,
+            earthworks,
             objectives,
             orders,
             melee_radius,
@@ -196,6 +200,10 @@ impl Battle {
     #[cfg(test)]
     pub(crate) fn pinned_verdict_for_test(&self, idx: usize) -> Option<bool> {
         self.orders.pinned_verdict_for_test(idx)
+    }
+    #[cfg(test)]
+    pub(crate) fn earthworks_for_test(&self) -> &crate::earthworks::EarthworkSystem {
+        &self.earthworks
     }
     #[cfg(test)]
     pub(crate) fn mounts_for_test(&self) -> &[crate::mounts::MountRuntime] {

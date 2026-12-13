@@ -88,6 +88,12 @@ impl MoraleSystem {
         }
     }
 
+    /// Unit vector from a faction's retreat edge toward the enemy: its front.
+    pub(crate) fn front(&self, faction: u32) -> (f64, f64) {
+        let (x, y) = self.retreat_edge(faction).direction();
+        (-x, -y)
+    }
+
     pub(crate) fn retreat_edge(&self, faction: u32) -> Edge {
         self.retreat_edges
             .iter()

@@ -2,7 +2,7 @@ use sim_bench::doctrine_suite::{
     fingerprints_from_reports, load_fingerprints, run_scenario, run_standard_suite,
     standard_scenarios, DEFAULT_SEEDS,
 };
-use sim_bench::metrics::run_battle_metrics;
+use sim_bench::metrics::{run_battle_metrics, RunMetrics};
 use sim_core::{
     catalog, default_factions, DoctrineOverrides, GroupDefinition, Point, Scenario, UnitPlacement,
 };
@@ -164,24 +164,50 @@ fn medical_policy_controls_medical_usage_across_seeds() {
 
 #[test]
 fn fallback_threshold_increases_fallback_and_defending_share_across_seeds() {
+    /// `fallbackHp` of the `fallback_high` fixture (`doctrine_suite/scenarios.rs`).
+    const FALLBACK_HP: f64 = 80.0;
     let high = run_scenario(&scenario("fallback_high"), DEFAULT_SEEDS);
     let none = run_scenario(&scenario("fallback_none"), DEFAULT_SEEDS);
-    let more_retreat = high
+    let retreat_share = |r: &RunMetrics| {
+        r.faction(0).behavior_share("falling_back") + r.faction(0).behavior_share("defending")
+    };
+    // The threshold acts only on a man hit but still upright: in a seed whose first hits put
+    // every French soldier down outright (ADR 0031 §1) nobody is left to fall back.
+    let applicable: Vec<(&RunMetrics, &RunMetrics)> = high
         .runs
         .iter()
         .zip(&none.runs)
-        .filter(|(h, n)| {
-            let h_share = h.faction(0).behavior_share("falling_back")
-                + h.faction(0).behavior_share("defending");
-            let n_share = n.faction(0).behavior_share("falling_back")
-                + n.faction(0).behavior_share("defending");
-            h_share > n_share + 0.05
+        .filter(|(h, _)| {
+            h.faction(0)
+                .walking_wounded_min_hp
+                .is_some_and(|hp| hp < FALLBACK_HP)
         })
+        .collect();
+    assert!(
+        applicable.len() * 2 >= DEFAULT_SEEDS.len(),
+        "expected walking wounded below fallbackHp in at least half the seeds, got {}/{}",
+        applicable.len(),
+        DEFAULT_SEEDS.len()
+    );
+    let more_retreat = applicable
+        .iter()
+        .filter(|(h, n)| retreat_share(h) > retreat_share(n) + 0.05)
         .count();
     assert!(
-        more_retreat * 10 >= DEFAULT_SEEDS.len() * 8,
-        "expected fallback_high to spend more time falling back/defending in >= 80% of seeds, got {more_retreat}/{}",
-        DEFAULT_SEEDS.len()
+        more_retreat * 10 >= applicable.len() * 8,
+        "expected fallback_high to spend more time falling back/defending in >= 80% of the seeds where it can act, got {more_retreat}/{}",
+        applicable.len()
+    );
+    let mean_falling_back = |runs: &[RunMetrics]| {
+        runs.iter()
+            .map(|r| r.faction(0).behavior_share("falling_back"))
+            .sum::<f64>()
+            / runs.len() as f64
+    };
+    let (high_mean, none_mean) = (mean_falling_back(&high.runs), mean_falling_back(&none.runs));
+    assert!(
+        high_mean > none_mean + 0.10,
+        "expected fallback_high to fall back clearly more over all seeds, got {high_mean:.3} vs {none_mean:.3}"
     );
 }
 

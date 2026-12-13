@@ -239,6 +239,24 @@ pub(crate) fn trace_shot_from_muzzle(
         ) else {
             return;
         };
+        // A soldier in a finished rifle-pit scrape: a round low enough meets its berm first.
+        if let Some(cover) = target.combat.scrape {
+            if let Some(t_berm) = berm_stop(
+                terrain,
+                ray,
+                entry.position,
+                cover,
+                target.combat.duck.ducked,
+            ) {
+                if t_berm < best_t {
+                    best_t = t_berm;
+                    best_kind = ImpactKind::Ground;
+                    best_unit = None;
+                    best_unit_id = u32::MAX;
+                }
+                return;
+            }
+        }
         if t_hit < best_t - 1e-12
             || ((t_hit - best_t).abs() <= 1e-12
                 && best_kind == ImpactKind::Soldier

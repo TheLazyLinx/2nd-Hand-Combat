@@ -41,6 +41,7 @@ pub(super) fn step_combat(
             let u = &ctx.units[g];
             u.is_combat_effective()
                 && !u.melee.contact
+                && u.combat.dressing.is_none()
                 && u.nav.position.distance(mount.position) <= SEAT_RADIUS_M
                 && mount.state.kind() == MountStateKind::Emplaced
         });

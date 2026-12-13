@@ -125,17 +125,20 @@ pub(crate) fn resolve_trauma(
 ) -> TraumaOutcome {
     let severity = (damage / REF_DAMAGE).clamp(0.20, 2.5);
     let armor = spec.head_armor_factor.clamp(0.0, 0.9);
-    // Calibrated 1914 rifle (55 dmg) trauma table:
-    // - First Torso/Limb hits leave meaningful walking wounded (so medical care, fallback,
-    //   and wounded speed/aim penalties are observable in small-unit fights), while repeat
-    //   hits and Head hits drop or kill decisively with a realistic ~2-3x WIA:KIA ratio.
+    // 1914 rifle (55 dmg) trauma table, the owner-approved middle ground (ADR 0031 §1,
+    // amending ADR 0023 §3; a provisional gameplay trade-off, not a historical constant):
+    // - A first Torso hit: 12% KIA / 38% WIA / 50% walking wounded, so first hits drop men
+    //   noticeably often while half still stay up and keep medical care observable. A Limb hit:
+    //   1% / 18% / 81%. An unhelmeted Head hit: 65% / 30% / 5% graze.
+    // - Repeat hits and hits on the already wounded escalate sharply below, keeping a ~2–3×
+    //   WIA:KIA ratio overall.
     // - Bleeding rates reflect battlefield minutes rather than instant 20 s exsanguination,
     //   so unstabilized WIA survive short firefights and stabilization genuinely saves lives.
     let (mut loss_lo, mut loss_hi) = base_loss_range(zone, armor);
     let (mut p_kia, mut p_wia, bleed_wia, bleed_light) = match zone {
-        HitZone::Head => (0.40 * (1.0 - armor), 0.45 + 0.40 * armor * 0.65, 0.70, 0.45),
-        HitZone::Torso => (0.04, 0.14, 0.35, 0.15),
-        HitZone::Limb => (0.01, 0.12, 0.18, 0.08),
+        HitZone::Head => (0.65 * (1.0 - armor), 0.30 + 0.40 * armor * 0.65, 0.70, 0.45),
+        HitZone::Torso => (0.12, 0.38, 0.35, 0.15),
+        HitZone::Limb => (0.01, 0.18, 0.18, 0.08),
     };
 
     // Repeat torso hits and hits on already wounded soldiers escalate sharply (ADR 0023 §3).

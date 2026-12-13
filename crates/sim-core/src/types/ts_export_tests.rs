@@ -661,6 +661,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             morale: None,
             weapon: None,
             vitals: None,
+            fieldwork: None,
         },
         false,
     );
@@ -692,6 +693,12 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         non_battle_condition: Some(NonBattleCondition::Dysentery),
     };
     assert_json_keys_match_ts(&decls, "WoundSnapshot", &wound_snapshot, false);
+    let fieldwork_snapshot = FieldworkSnapshot {
+        task: FieldworkTask::DressingComrade,
+        progress: 0.4,
+        remaining_seconds: Some(3.0),
+    };
+    assert_json_keys_match_ts(&decls, "FieldworkSnapshot", &fieldwork_snapshot, false);
     assert_json_keys_match_ts(
         &decls,
         "UnitContactsUpdate",
@@ -716,6 +723,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             morale: Some(morale_snapshot.clone()),
             weapon: Some(weapon_snapshot.clone()),
             vitals: Some(wound_snapshot),
+            fieldwork: Some(fieldwork_snapshot),
         },
         false,
     );
@@ -888,6 +896,16 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         &decls,
         "HitZone",
         &[HitZone::Head, HitZone::Torso, HitZone::Limb],
+    );
+    assert_enum_variants_match_ts(
+        &decls,
+        "FieldworkTask",
+        &[
+            FieldworkTask::DressingOwnWound,
+            FieldworkTask::DressingComrade,
+            FieldworkTask::Digging,
+            FieldworkTask::InScrape,
+        ],
     );
     assert_enum_variants_match_ts(
         &decls,

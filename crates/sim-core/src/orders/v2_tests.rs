@@ -370,7 +370,7 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
             center: p(134.5, 20.5),
             radius: 3.0,
         },
-        hold_seconds: 5.0,
+        hold_seconds: 45.0,
         initial_owner: None,
     });
     sc.objective_zones.push(ObjectiveZoneDefinition {
@@ -380,7 +380,7 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
             center: p(30.5, 35.5),
             radius: 2.0,
         },
-        hold_seconds: 5.0,
+        hold_seconds: 45.0,
         initial_owner: None,
     });
     let mut battle = Battle::new(sc).unwrap();
@@ -421,8 +421,9 @@ fn contingency_plan_b_respects_perceived_state_no_fog_leak_and_commander_pov_del
         })
         .unwrap();
 
-    // Advance well past messenger delivery (~25 s = 500 ticks) and objective #1 capture (5 s by unit 4).
-    for _ in 0..600 {
+    // Advance well past messenger delivery (~25 s = 500 ticks) and objective #1 capture (45 s by
+    // unit 4, the floor hold of ADR 0031 §4).
+    for _ in 0..1000 {
         battle.step();
     }
     assert!(!battle.is_finished());

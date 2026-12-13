@@ -3,7 +3,7 @@
 
 use super::*;
 
-const TIME_LIMIT_S: f64 = 30.0;
+const TIME_LIMIT_S: f64 = 270.0;
 const ZONE_A: Point = Point { x: 30.0, y: 5.0 };
 const ZONE_B: Point = Point { x: 30.0, y: 15.0 };
 /// Zone C, off to the attacker's side and never entered.
@@ -15,9 +15,9 @@ fn zone_battle(a_owner: Option<u32>, b_owner: Option<u32>, c_owner: Option<u32>)
     Battle::new(Scenario {
         seed: 4,
         objective_zones: vec![
-            circle_zone(1, "A", ZONE_A, 4.0, 5.0, a_owner),
-            circle_zone(2, "B", ZONE_B, 4.0, 5.0, b_owner),
-            circle_zone(3, "C", ZONE_C, 2.0, 5.0, c_owner),
+            circle_zone(1, "A", ZONE_A, 4.0, 45.0, a_owner),
+            circle_zone(2, "B", ZONE_B, 4.0, 45.0, b_owner),
+            circle_zone(3, "C", ZONE_C, 2.0, 45.0, c_owner),
         ],
         time_limit: Some(TIME_LIMIT_S),
         ..crate::test_builders::scenario(
@@ -53,9 +53,9 @@ fn a_side_that_keeps_every_zone_it_started_with_wins_by_holding_them() {
 
 #[test]
 fn a_zone_lost_and_retaken_makes_the_same_win_a_capture() {
-    // The attacker takes A in 5 s, then the defender retakes it (5 s) and keeps both zones.
+    // The attacker takes A in 45 s, then the defender retakes it (45 s) and keeps both zones.
     let result = run(zone_battle(Some(1), Some(1), None), |t| {
-        if t < 6.0 {
+        if t < 54.0 {
             (ZONE_A, ZONE_B)
         } else {
             (AWAY, ZONE_A)

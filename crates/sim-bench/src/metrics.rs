@@ -1,6 +1,6 @@
 //! Metric collection and deterministic FNV-1a outcome fingerprints for headless battles.
 
-use sim_core::{Battle, Behavior, Scenario, Snapshot, Surface, UnitSnapshot};
+use sim_core::{Battle, Behavior, InjuryState, Scenario, Snapshot, Surface, UnitSnapshot};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default)]
@@ -21,6 +21,9 @@ pub struct FactionMetrics {
     pub first_shot_x_sum: f64,
     pub first_shot_count: u32,
     pub item_uses: BTreeMap<String, u32>,
+    /// Lowest condition any soldier had while walking wounded (hit but upright), `None` if
+    /// nobody was: the only men whose fallback threshold can act.
+    pub walking_wounded_min_hp: Option<f64>,
 }
 
 impl FactionMetrics {
@@ -213,6 +216,14 @@ pub fn run_battle_metrics(scenario: Scenario, max_ticks: u32) -> RunMetrics {
                 }
             }
             prev_shots.insert(u.id, u.shots_fired);
+            if u.vitals
+                .as_ref()
+                .is_some_and(|v| v.injury == InjuryState::LightlyWounded)
+            {
+                let hp = known_hp(u);
+                fm.walking_wounded_min_hp =
+                    Some(fm.walking_wounded_min_hp.map_or(hp, |m: f64| m.min(hp)));
+            }
 
             if known_hp(u) > 0.0 && u.behavior != Behavior::Incapacitated {
                 fm.living_unit_ticks += 1;

@@ -141,6 +141,9 @@ fn threshold_crossing_interrupts_engagement() {
     battle.units[1].nav.position = Point { x: 8.5, y: 10.5 };
     battle.units[0].vitals.hp = 80.0;
     battle.units[0].doctrine.fallback_hp = 50.0;
+    // He does not fire back this tick: his point-blank shot could put the enemy down (ADR 0031
+    // §1) and end the battle before his fallback decision.
+    battle.units[0].combat.action_cooldown = 200;
     battle.step();
     // One point-blank rifle hit (ADR 0023 §3): condition 80 drops by a loss inside the hit zone's
     // band, below `fallback_hp = 50`, and leaves the soldier upright and walking wounded.

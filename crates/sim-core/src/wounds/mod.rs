@@ -1,9 +1,9 @@
 //! Two-layer wound and combat fitness model (ADR 0023).
 //!
 //! Owns `WoundSpec`, `WoundState`, combat-effect resolution (hits, self-medical, opportunistic
-//! 1.5 m buddy field-dressing stabilization), smooth performance hooks (speed, dispersion,
-//! exertion, charge winded threshold), and re-exports per-tick bleeding/attrition (`fitness`)
-//! and hit-zone/trauma tables (`zones`).
+//! 1.5 m buddy field-dressing stabilization, both timed by `dressing`, ADR 0031), smooth
+//! performance hooks (speed, dispersion, exertion, charge winded threshold), and re-exports
+//! per-tick bleeding/attrition (`fitness`) and hit-zone/trauma tables (`zones`).
 //!
 //! Invariants:
 //! - Units with `UnitSpec::wounds == None` (legacy test dummies) skip every wound hook and
@@ -11,6 +11,9 @@
 //! - For wound-enabled units, `Unit::vitals.hp` IS Layer 1 `condition` (`0.0..=100.0`), so
 //!   health bars, `fallback_hp`, and melee wound scaling stay in lockstep with zero desync.
 
+#[cfg(test)]
+mod care_tests;
+pub(crate) mod dressing;
 mod fitness;
 #[cfg(test)]
 mod tests;
@@ -45,6 +48,8 @@ pub(crate) struct WoundSpec {
     pub light_wound_dispersion_mult: f64,
     /// Additional exertion gain multiplier while `LightlyWounded`.
     pub light_wound_exertion_mult: f64,
+    /// Seconds a field dressing, his own or a comrade's, keeps him busy (ADR 0031 §2).
+    pub dressing_seconds: f64,
 }
 
 /// Standard 1914 unarmored infantry wound & fitness specification (ADR 0023).
@@ -55,6 +60,7 @@ pub(crate) const STANDARD_WOUNDS: WoundSpec = WoundSpec {
     light_wound_speed_factor: 0.85,
     light_wound_dispersion_mult: 1.25,
     light_wound_exertion_mult: 1.30,
+    dressing_seconds: 5.0,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -332,6 +338,8 @@ pub(crate) fn resolve_combat_effects(
     for &hit in hits {
         let u = &mut units[hit.target_idx];
         u.perception.last_contact = tick;
+        // A fresh hit interrupts any field dressing he was applying (ADR 0031 §2).
+        dressing::interrupt(u);
         if u.vitals.wounds.is_some() {
             apply_hit(u, hit, tick, rng);
         } else {

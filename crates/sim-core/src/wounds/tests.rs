@@ -189,7 +189,8 @@ fn unstabilized_incapacitated_bleeds_out_while_buddy_within_1_5m_stabilizes_wia(
         w.incapacitated_tick = Some(0);
         u.combat.behavior = Behavior::Incapacitated;
     }
-    for _ in 0..10 {
+    // Stabilizing takes the buddy a 5 s field dressing (ADR 0031 §2).
+    for _ in 0..110 {
         b_buddy.step();
     }
     let patient = &b_buddy.units_for_test()[0];
