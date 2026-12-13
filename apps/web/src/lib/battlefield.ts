@@ -10,7 +10,7 @@
 
 import type { CompactSnapshotView } from './compact-snapshot';
 import type { DoctrineMarks } from './doctrine-marks';
-import { BattleLayer } from './renderer/battle-layer';
+import { BattleLayer, type LayerVisibility } from './renderer/battle-layer';
 import { EditorOverlay, type EditorOptions } from './renderer/editor-overlay';
 import {
   InteractionOverlay,
@@ -22,7 +22,15 @@ import { MapView, type Camera, type PointerModifiers } from './renderer/map-view
 import type { RouteStop } from './order-plan';
 import type { Catalog, Point, Scenario, ScenarioAnalysis } from './types';
 
-export type { Camera, EditorOptions, GunFocus, PlacementGhost, PointerModifiers, SelectionBox };
+export type {
+  Camera,
+  EditorOptions,
+  GunFocus,
+  LayerVisibility,
+  PlacementGhost,
+  PointerModifiers,
+  SelectionBox,
+};
 
 /** Map input a screen listens to. */
 export interface BattlefieldInput {
@@ -89,14 +97,13 @@ export class Battlefield {
     scenario: Scenario,
     snapshot: CompactSnapshotView | null,
     selected: ReadonlySet<number>,
-    showHp: boolean,
     running: boolean,
     catalog: Catalog,
-    overlay: boolean,
+    layers: LayerVisibility,
     analysis: ScenarioAnalysis | null = null,
   ) {
-    this.mapView.syncTerrain(scenario, catalog, overlay);
-    this.battleLayer.update(scenario, snapshot, selected, showHp, running, catalog, analysis);
+    this.mapView.syncTerrain(scenario, catalog, layers.terrainOverlay);
+    this.battleLayer.update(scenario, snapshot, selected, layers, running, catalog, analysis);
     this.mapView.setContinuous(running);
     this.mapView.requestRender();
   }
@@ -144,8 +151,17 @@ export class Battlefield {
     this.mapView.fit();
   }
 
-  centerOn(point: Point) {
-    this.mapView.centerOn(point);
+  /** Glides (or, under reduced motion, jumps) to look at `point`, zoomed to `minZoom` or more. */
+  centerOn(point: Point, minZoom?: number) {
+    this.mapView.centerOn(point, minZoom);
+  }
+
+  /**
+   * Pans the camera along (`x`, `y`), each -1, 0 or 1 in screen axes, at `speed` times the base
+   * rate until called with a zero vector.
+   */
+  setPan(x: number, y: number, speed: number) {
+    this.mapView.motion.setPan(x, y, speed);
   }
 
   zoomBy(factor: number) {

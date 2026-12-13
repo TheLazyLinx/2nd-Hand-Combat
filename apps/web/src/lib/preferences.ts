@@ -3,8 +3,8 @@
  *
  * Invariants:
  * - Presentation only. Nothing here changes a battle's outcome: health display, the playback
- *   speed and pause-on-contact a battle starts with (Worker pacing), the terrain overlay, and
- *   which docks are open.
+ *   speed and pause-on-contact a battle starts with (Worker pacing), the keyboard pan speed, the
+ *   map layers (U4) and which docks are open.
  * - `parsePreferences` never throws. Each field falls back to its default when missing or
  *   invalid, so a later phase can add a field under the same key, and a malformed record costs
  *   only the fields it breaks.
@@ -15,6 +15,21 @@ import { PLAYBACK_SPEEDS, type PlaybackSpeed } from './types';
 
 export const PREFERENCES_KEY = '2hc:prefs:v1';
 
+/** The keyboard pan speed multiplier's bounds. */
+export const PAN_SPEED_RANGE = { min: 0.5, max: 2 } as const;
+
+/** Presentation layers a player can hide; health bars are `Preferences.showHp`. */
+export interface MapLayers {
+  /** Terrain grid and contours. */
+  terrainOverlay: boolean;
+  /** Squad cohesion links and formation cues. */
+  showSquadCues: boolean;
+  /** Heavy MG traverse arcs. */
+  showMgArcs: boolean;
+  /** Fog-of-war contact and ghost markers. */
+  showContacts: boolean;
+}
+
 export interface Preferences {
   /** Health bars over soldiers during battle. */
   showHp: boolean;
@@ -24,8 +39,10 @@ export interface Preferences {
   defaultSpeed: PlaybackSpeed;
   /** Pause at first contact, as a battle starts. */
   pauseOnContact: boolean;
-  /** Map layers shown when a battle screen opens. */
-  layers: { terrainOverlay: boolean };
+  /** Keyboard camera pan speed, a multiplier in `PAN_SPEED_RANGE`. */
+  cameraPanSpeed: number;
+  /** Map layers shown on the battle screens (U4 Layers popover). */
+  layers: MapLayers;
   /** Battle screen docks, remembered as the player leaves them. */
   docks: { left: boolean; right: boolean };
 }
@@ -36,7 +53,8 @@ export function defaultPreferences(): Preferences {
     exactEnemyHp: true,
     defaultSpeed: 1,
     pauseOnContact: false,
-    layers: { terrainOverlay: true },
+    cameraPanSpeed: 1,
+    layers: { terrainOverlay: true, showSquadCues: true, showMgArcs: true, showContacts: true },
     docks: { left: true, right: true },
   };
 }
@@ -53,6 +71,12 @@ function flag(value: unknown, fallback: boolean): boolean {
 
 function speed(value: unknown, fallback: PlaybackSpeed): PlaybackSpeed {
   return PLAYBACK_SPEEDS.find((s) => s === value) ?? fallback;
+}
+
+function panSpeed(value: unknown, fallback: number): number {
+  return typeof value === 'number' && value >= PAN_SPEED_RANGE.min && value <= PAN_SPEED_RANGE.max
+    ? value
+    : fallback;
 }
 
 /** Preferences from a stored JSON string (`null` when nothing is stored). */
@@ -74,7 +98,13 @@ export function parsePreferences(raw: string | null): Preferences {
     exactEnemyHp: flag(p.exactEnemyHp, defaults.exactEnemyHp),
     defaultSpeed: speed(p.defaultSpeed, defaults.defaultSpeed),
     pauseOnContact: flag(p.pauseOnContact, defaults.pauseOnContact),
-    layers: { terrainOverlay: flag(layers.terrainOverlay, defaults.layers.terrainOverlay) },
+    cameraPanSpeed: panSpeed(p.cameraPanSpeed, defaults.cameraPanSpeed),
+    layers: {
+      terrainOverlay: flag(layers.terrainOverlay, defaults.layers.terrainOverlay),
+      showSquadCues: flag(layers.showSquadCues, defaults.layers.showSquadCues),
+      showMgArcs: flag(layers.showMgArcs, defaults.layers.showMgArcs),
+      showContacts: flag(layers.showContacts, defaults.layers.showContacts),
+    },
     docks: {
       left: flag(docks.left, defaults.docks.left),
       right: flag(docks.right, defaults.docks.right),

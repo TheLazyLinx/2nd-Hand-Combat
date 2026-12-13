@@ -30,7 +30,7 @@ test('parsePreferences keeps valid fields and defaults the rest', { tag: '@smoke
     ...defaultPreferences(),
     exactEnemyHp: false,
     pauseOnContact: true,
-    layers: { terrainOverlay: false },
+    layers: { ...defaultPreferences().layers, terrainOverlay: false },
     docks: { left: false, right: true },
   });
   expect(parsePreferences(JSON.stringify({ defaultSpeed: 0.5 })).defaultSpeed).toBe(0.5);
@@ -67,6 +67,7 @@ test('preferences survive a reload and set up Skirmish and Officer Mode', async 
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
   await expect(page.getByTestId('speed-2')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('pause-on-contact')).toBeChecked();
+  await page.getByTestId('layers-button').click();
   await expect(page.getByRole('checkbox', { name: 'Terrain grid' })).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Show left panel' })).toHaveAttribute(
     'aria-pressed',
@@ -77,7 +78,8 @@ test('preferences survive a reload and set up Skirmish and Officer Mode', async 
   await page.getByTestId('open-officer-mode').click();
   await expect(page.getByTestId('speed-2')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('pause-on-contact')).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Terrain overlay' })).not.toBeChecked();
+  await page.getByTestId('layers-button').click();
+  await expect(page.getByRole('checkbox', { name: 'Terrain grid' })).not.toBeChecked();
 });
 
 test('a battle screen remembers the docks the player leaves', async ({ page }) => {

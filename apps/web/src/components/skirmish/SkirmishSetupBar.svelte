@@ -2,10 +2,11 @@
   /**
    * Skirmish mission strip above the map: camera, map / scenario picker (with Open in Map Maker;
    * the description shows as its tooltip and in the left dock), time limit, fog-of-war viewer and
-   * the terrain overlay toggle. Presentation only.
+   * the map Layers popover. Presentation only.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import Icon from '../Icon.svelte';
+  import LayersPopover from '../LayersPopover.svelte';
   import type { SavedScenario } from '../../lib/scenario-library';
   import type { Catalog, Scenario, Viewer } from '../../lib/types';
 
@@ -18,14 +19,12 @@
     phase: 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
     busy: boolean;
     viewer: Viewer;
-    terrainOverlay: boolean;
     onFit: () => void;
     onZoom: (factor: number) => void;
     onChangeMap: (id: string) => void;
     onViewerChange: (viewer: Viewer) => void;
     onTimeLimitInput: (input: HTMLInputElement) => void;
     onToggleNoTimeLimit: (unlimited: boolean) => void;
-    onOverlayChange: (enabled: boolean) => void;
     /** Opens an unsaved Map Maker copy of the selected built-in scenario (absent: hidden). */
     onOpenInMaker?: () => void;
   }
@@ -39,14 +38,12 @@
     phase,
     busy,
     viewer,
-    terrainOverlay,
     onFit,
     onZoom,
     onChangeMap,
     onViewerChange,
     onTimeLimitInput,
     onToggleNoTimeLimit,
-    onOverlayChange,
     onOpenInMaker,
   }: Props = $props();
 
@@ -163,11 +160,5 @@
       {/if}
     </select>
   </label>
-  <label>
-    <input
-      type="checkbox"
-      checked={terrainOverlay}
-      onchange={(e) => onOverlayChange(e.currentTarget.checked)}
-    /> Terrain grid
-  </label>
+  <LayersPopover />
 </div>

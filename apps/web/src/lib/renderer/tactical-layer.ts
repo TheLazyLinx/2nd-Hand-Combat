@@ -46,6 +46,8 @@ export class TacticalLayer {
   private membersByGroup = new Map<number, number[]>();
   private factionByGroup = new Map<number, number>();
   private lastUnitLookup: ((id: number) => RenderedUnitPos | undefined) | null = null;
+  private showSquadCues = true;
+  private showMgArcs = true;
 
   constructor(private readonly mapView: MapView) {}
 
@@ -88,6 +90,13 @@ export class TacticalLayer {
     this.mapView.host.dataset.renderedGroupLinks = '0';
     this.mapView.host.dataset.renderedFormationCues = '0';
     this.mapView.host.dataset.renderedMounts = '0';
+    this.mapView.host.dataset.renderedMgArcs = '0';
+  }
+
+  /** Shows or hides squad cohesion links and formation cues, and heavy MG traverse arcs. */
+  setVisibility(squadCues: boolean, mgArcs: boolean) {
+    this.showSquadCues = squadCues;
+    this.showMgArcs = mgArcs;
   }
 
   update(
@@ -129,23 +138,28 @@ export class TacticalLayer {
       this.mapView.host.dataset.renderedGroupLinks = '0';
       this.mapView.host.dataset.renderedFormationCues = '0';
       this.mapView.host.dataset.renderedMounts = '0';
+      this.mapView.host.dataset.renderedMgArcs = '0';
       return;
     }
 
     const renderedObjectives = this.drawObjectives(this.lastScenario);
-    const { links, cues } = this.drawGroupCues(this.lastScenario);
-    const renderedMounts = drawMounts(
+    const { links, cues } = this.showSquadCues
+      ? this.drawGroupCues(this.lastScenario)
+      : { links: 0, cues: 0 };
+    const drawn = drawMounts(
       this.graphics,
       this.mapView,
       this.lastScenario,
       this.lastMounts,
       this.lastUnitLookup,
+      this.showMgArcs,
     );
 
     this.mapView.host.dataset.renderedObjectives = String(renderedObjectives);
     this.mapView.host.dataset.renderedGroupLinks = String(links);
     this.mapView.host.dataset.renderedFormationCues = String(cues);
-    this.mapView.host.dataset.renderedMounts = String(renderedMounts);
+    this.mapView.host.dataset.renderedMounts = String(drawn.mounts);
+    this.mapView.host.dataset.renderedMgArcs = String(drawn.arcs);
   }
 
   private zoneCenter(zone: ObjectiveZoneDefinition): { x: number; y: number; topY: number } {

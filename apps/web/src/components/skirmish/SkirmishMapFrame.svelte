@@ -1,15 +1,16 @@
 <script lang="ts">
   /**
    * Skirmish tactical map frame: header (behind-real-time badge, terrain under the cursor, battle
-   * clock against the time limit, the "?" shortcut-sheet button), the Battlefield host element
-   * filling the stage (exposing the map size for tests and accepting deploy-palette drops), the
-   * hover card beside the pointer, and the faction legend with the current map hint. Presentation
-   * only; `Skirmish` owns the Battlefield created in `host`.
+   * clock against the time limit, the Symbol Key and "?" shortcut-sheet buttons), the
+   * Battlefield host element filling the stage (exposing the map size for tests and accepting
+   * deploy-palette drops), the hover card beside the pointer, and the faction legend with the
+   * current map hint. Presentation only; `Skirmish` owns the Battlefield created in `host`.
    */
   import type { HoverCard } from '../../lib/hover-card';
   import { factionColorHex } from '../../lib/factions';
   import { formatDuration } from '../../lib/format';
   import type { PlaybackSpeed, Scenario } from '../../lib/types';
+  import SymbolKey from '../SymbolKey.svelte';
 
   interface Props {
     scenario: Scenario | null;
@@ -79,7 +80,7 @@
       {scenario?.timeLimit === null
         ? 'NO LIMIT'
         : formatDuration(scenario?.timeLimit ?? defaultTimeLimit)}
-    </span>{#if onShortcuts}<button
+    </span><SymbolKey />{#if onShortcuts}<button
         class="shortcut-button"
         aria-label="Shortcuts"
         title="Shortcuts (?)"

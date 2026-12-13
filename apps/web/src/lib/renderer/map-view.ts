@@ -1,12 +1,15 @@
 /**
- * Shared PixiJS map canvas: owns the WebGL Application, camera pan/zoom, the cached static
- * terrain (painted by `terrain-painter.ts`), and world/screen mapping.
+ * Shared PixiJS map canvas: owns the WebGL Application, camera pan/zoom (keyboard panning and
+ * glides in `camera-motion.ts`), the cached static terrain (painted by `terrain-painter.ts`), and
+ * world/screen mapping. The host's `data-camera` reads `x,y,zoom` for tests.
  *
  * Invariant: presentation only — never modifies simulation state or imports Worker/UI modules.
  */
 
 import { Application, Container, Graphics } from 'pixi.js';
 import type { Catalog, Point, Scenario } from '../types';
+import { CameraMotion, type CameraHost } from './camera-motion';
+import { MapPointer } from './map-pointer';
 import { paintTerrain } from './terrain-painter';
 
 export interface Camera {
@@ -42,19 +45,14 @@ export interface PointerCallbacks {
   capturesGestures?: () => boolean;
 }
 
-/** Pointer travel (CSS px) under which a right-button press counts as a click, not a pan. */
-const SECONDARY_CLICK_SLOP_PX = 4;
-
-const modifiersOf = (event: MouseEvent): PointerModifiers => ({
-  additive: event.shiftKey || event.ctrlKey || event.metaKey,
-});
-
-export class MapView {
+export class MapView implements CameraHost {
   readonly app = new Application();
   readonly scene = new Container();
   readonly terrain = new Graphics();
 
   camera: Camera = { x: 0, y: 0, zoom: 1 };
+  readonly motion = new CameraMotion(this);
+  private readonly input: MapPointer;
   viewBounds: ViewBounds = { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
   destroyed = false;
 
@@ -64,18 +62,15 @@ export class MapView {
   private overlayRef?: boolean;
   private maxTextureSize = 4096;
   private terrainResolution = 0;
-  private pointer: number | null = null;
-  private panning = false;
-  private suppressClick = false;
-  private lastPointer = { x: 0, y: 0 };
-  private pressedAt = { x: 0, y: 0 };
   private continuous = false;
   private renderFrame: number | null = null;
 
   constructor(
     readonly host: HTMLElement,
     private readonly callbacks: PointerCallbacks,
-  ) {}
+  ) {
+    this.input = new MapPointer(this, callbacks);
+  }
 
   async init(layers: Container[]) {
     await this.app.init({
@@ -96,13 +91,7 @@ export class MapView {
     this.app.canvas.setAttribute('aria-label', 'Battlefield map');
     this.scene.addChild(this.terrain, ...layers);
     this.app.stage.addChild(this.scene);
-    this.app.canvas.addEventListener('click', this.click);
-    this.app.canvas.addEventListener('pointermove', this.hover);
-    this.app.canvas.addEventListener('pointerdown', this.pointerDown);
-    this.app.canvas.addEventListener('pointerup', this.pointerUp);
-    this.app.canvas.addEventListener('pointercancel', this.pointerUp);
-    this.app.canvas.addEventListener('wheel', this.wheel, { passive: false });
-    this.app.canvas.addEventListener('contextmenu', this.contextMenu);
+    this.input.attach(this.app.canvas);
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.host);
@@ -177,20 +166,31 @@ export class MapView {
 
   fit() {
     if (!this.scenario) return;
+    this.motion.stop();
     this.camera = { x: this.scenario.map.width / 2, y: this.scenario.map.height / 2, zoom: 1 };
     this.resize();
     this.callbacks.onCameraChange?.({ ...this.camera });
   }
 
   /**
-   * Moves the camera to look at `point` (map metres). It zooms in to at least 2× first, because
-   * at 1× the whole map is in view and the edges clamp the camera to the map's centre.
+   * Glides the camera to look at `point` (map metres), or jumps there under reduced motion. It
+   * zooms in to at least `minZoom` (2× by default), because at 1× the whole map is in view and
+   * the edges clamp the camera to the map's centre.
    */
-  centerOn(point: Point) {
+  centerOn(point: Point, minZoom = 2) {
     if (!this.scenario) return;
-    this.camera = { x: point.x, y: point.y, zoom: Math.max(2, this.camera.zoom) };
+    this.motion.glideTo(point, minZoom);
+  }
+
+  moveCamera(camera: Camera) {
+    if (!this.scenario) return;
+    this.camera = { ...camera };
     this.resize();
     this.callbacks.onCameraChange?.({ ...this.camera });
+  }
+
+  metresPerPixel(): number {
+    return 1 / this.scene.scale.x;
   }
 
   zoomBy(factor: number) {
@@ -230,6 +230,9 @@ export class MapView {
         : Math.max(halfY, Math.min(this.scenario.map.height - halfY, this.camera.y));
     this.scene.position.set(width / 2 - this.camera.x * scale, height / 2 - this.camera.y * scale);
     this.scene.scale.set(scale);
+    this.host.dataset.camera = [this.camera.x, this.camera.y, this.camera.zoom]
+      .map((v) => v.toFixed(2))
+      .join(',');
     const pad = 1.5;
     this.viewBounds = {
       minX: -this.scene.x / scale - pad,
@@ -253,8 +256,10 @@ export class MapView {
     this.requestRender();
   }
 
-  private zoomAt(factor: number, x: number, y: number) {
+  /** Zooms by `factor` about canvas point (`x`, `y`), keeping the map point there in place. */
+  zoomAt(factor: number, x: number, y: number) {
     if (!this.scenario) return;
+    this.motion.cancelGlide();
     const old = this.scene.scale.x;
     const worldX = (x - this.scene.x) / old;
     const worldY = (y - this.scene.y) / old;
@@ -273,10 +278,11 @@ export class MapView {
   /** The map point under client (viewport) coordinates, or `null` off the map. */
   worldAt(clientX: number, clientY: number): Point | null {
     if (!this.ready) return null;
-    return this.coordinates({ clientX, clientY });
+    return this.pointAt({ clientX, clientY });
   }
 
-  private coordinates(event: Pick<MouseEvent, 'clientX' | 'clientY'>, clamp = false): Point | null {
+  /** The map point under a pointer event, or `null` off the map (`clamp` keeps it on the map). */
+  pointAt(event: Pick<MouseEvent, 'clientX' | 'clientY'>, clamp = false): Point | null {
     if (!this.scenario) return null;
     const rect = this.app.canvas.getBoundingClientRect();
     let x = (event.clientX - rect.left - this.scene.x) / this.scene.scale.x;
@@ -290,82 +296,11 @@ export class MapView {
       : null;
   }
 
-  private click = (event: MouseEvent) => {
-    if (this.suppressClick) {
-      this.suppressClick = false;
-      return;
-    }
-    if (this.callbacks.capturesGestures?.() || event.button !== 0) return;
-    const point = this.coordinates(event);
-    if (point) this.callbacks.onClick(point.x, point.y, modifiersOf(event));
-  };
-
-  private hover = (event: PointerEvent) => {
-    if (this.pointer === event.pointerId) {
-      if (this.panning) {
-        this.camera.x -= (event.clientX - this.lastPointer.x) / this.scene.scale.x;
-        this.camera.y -= (event.clientY - this.lastPointer.y) / this.scene.scale.y;
-        this.resize();
-        this.callbacks.onCameraChange?.({ ...this.camera });
-      } else {
-        const point = this.coordinates(event, true);
-        if (point) this.callbacks.onGestureMove?.(point);
-      }
-      this.lastPointer = { x: event.clientX, y: event.clientY };
-    }
-    const point = this.coordinates(event);
-    this.callbacks.onPointerWorld?.(point);
-    if (point) this.callbacks.onHover(Math.floor(point.x), Math.floor(point.y));
-  };
-
-  private pointerDown = (event: PointerEvent) => {
-    const point = this.coordinates(event);
-    if (!point) return;
-    this.panning = event.button === 1 || event.button === 2;
-    if (!this.panning && (!this.callbacks.capturesGestures?.() || event.button !== 0)) return;
-    event.preventDefault();
-    this.pointer = event.pointerId;
-    this.lastPointer = { x: event.clientX, y: event.clientY };
-    this.pressedAt = { x: event.clientX, y: event.clientY };
-    this.app.canvas.setPointerCapture(event.pointerId);
-    if (!this.panning) this.callbacks.onGestureStart?.(point, modifiersOf(event));
-  };
-
-  private pointerUp = (event: PointerEvent) => {
-    if (this.pointer !== event.pointerId) return;
-    const point = this.coordinates(event, true);
-    if (!this.panning && point) this.callbacks.onGestureEnd?.(point, modifiersOf(event));
-    const travel = Math.hypot(event.clientX - this.pressedAt.x, event.clientY - this.pressedAt.y);
-    if (this.panning && event.button === 2 && travel < SECONDARY_CLICK_SLOP_PX) {
-      const at = this.coordinates(event);
-      if (at) this.callbacks.onSecondaryClick?.(at);
-    }
-    if (this.panning) {
-      this.suppressClick = true;
-      setTimeout(() => {
-        this.suppressClick = false;
-      }, 0);
-    }
-    this.pointer = null;
-    this.panning = false;
-  };
-
-  private wheel = (event: WheelEvent) => {
-    event.preventDefault();
-    const rect = this.app.canvas.getBoundingClientRect();
-    this.zoomAt(
-      event.deltaY < 0 ? 1.2 : 1 / 1.2,
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-    );
-  };
-
-  private contextMenu = (event: MouseEvent) => event.preventDefault();
-
   private contextRestored = () => this.requestRender();
 
   destroy(onBeforeAppDestroy?: () => void) {
     this.destroyed = true;
+    this.motion.stop();
     if (this.renderFrame !== null) {
       cancelAnimationFrame(this.renderFrame);
       this.renderFrame = null;
@@ -373,13 +308,7 @@ export class MapView {
     this.observer?.disconnect();
     if (this.app.renderer) {
       onBeforeAppDestroy?.();
-      this.app.canvas.removeEventListener('click', this.click);
-      this.app.canvas.removeEventListener('pointermove', this.hover);
-      this.app.canvas.removeEventListener('pointerdown', this.pointerDown);
-      this.app.canvas.removeEventListener('pointerup', this.pointerUp);
-      this.app.canvas.removeEventListener('pointercancel', this.pointerUp);
-      this.app.canvas.removeEventListener('wheel', this.wheel);
-      this.app.canvas.removeEventListener('contextmenu', this.contextMenu);
+      this.input.detach(this.app.canvas);
       this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
       this.app.destroy(true, { children: true });
     }

@@ -25,6 +25,7 @@
   import { drawMakerDocument } from './maker/maker-overlay';
   import { MakerSession } from './maker/maker-session.svelte';
   import { makerShortcuts } from './maker/maker-shortcuts';
+  import { attachBattleKeyboard } from './battle-keyboard';
   import { formSquad, joinSquad, placementGhost, removeSelection } from './maker/maker-squads';
   import MakerDialogs from './maker/MakerDialogs.svelte';
   import MakerHeader from './maker/MakerHeader.svelte';
@@ -159,8 +160,10 @@
       event.preventDefault();
       event.returnValue = '';
     };
-    const keydown = makerShortcuts(m);
-    window.addEventListener('keydown', keydown);
+    const detachKeys = attachBattleKeyboard({
+      battlefield: () => battlefield,
+      onAction: makerShortcuts(m),
+    });
     window.addEventListener('beforeunload', beforeUnload);
     void (async () => {
       try {
@@ -181,7 +184,7 @@
       }
     })();
     return () => {
-      window.removeEventListener('keydown', keydown);
+      detachKeys();
       window.removeEventListener('beforeunload', beforeUnload);
       active = false;
       m.dispose();
