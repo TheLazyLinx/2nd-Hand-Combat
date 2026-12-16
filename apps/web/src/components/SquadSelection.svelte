@@ -12,7 +12,7 @@
     applyDoctrinePreset,
     NAME_MAX,
     renameEntity,
-    resetDoctrineField,
+    resetDoctrineFields,
     setDoctrineField,
     validName,
   } from '../lib/editor-doctrine';
@@ -158,7 +158,7 @@
     engagementMax={engagementMax(catalog, analysis, units)}
     onChange={(field, value) =>
       onEdit(edited((s) => setDoctrineField(s, 'group', squad.id, field, value)))}
-    onReset={(field) => onEdit(edited((s) => resetDoctrineField(s, 'group', squad.id, field)))}
+    onReset={(fields) => onEdit(edited((s) => resetDoctrineFields(s, 'group', squad.id, fields)))}
     onApplyPreset={(overrides) =>
       onEdit(edited((s) => applyDoctrinePreset(s, 'group', squad.id, overrides)))}
   />

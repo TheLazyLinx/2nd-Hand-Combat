@@ -27,7 +27,7 @@ export const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 2, 4];
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 8;
+  schemaVersion: 9;
   name: string;
   description: string;
   scenario: Scenario;

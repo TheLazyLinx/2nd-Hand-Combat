@@ -68,18 +68,18 @@ export function withUnitPatch(
   };
 }
 
-/** `unit`'s doctrine overrides after setting one field, resetting one, or merging a preset. */
+/** `unit`'s doctrine overrides after setting one field, resetting some, or merging a preset. */
 export function unitDoctrineAfter(
   unit: UnitPlacement,
   change:
     | { set: keyof Doctrine; value: Doctrine[keyof Doctrine] }
-    | { reset: keyof Doctrine }
+    | { reset: readonly (keyof Doctrine)[] }
     | { preset: DoctrineOverrides },
 ): DoctrineOverrides {
   if ('set' in change) return { ...unit.doctrine, [change.set]: change.value };
   if ('preset' in change) return { ...unit.doctrine, ...copy(change.preset) };
   const next = { ...unit.doctrine };
-  delete next[change.reset];
+  for (const field of change.reset) delete next[field];
   return next;
 }
 

@@ -39,6 +39,8 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
         // Ballistics trials measure shots between standing soldiers (ADR 0025 fire postures off).
         fire_posture: FirePosture::Standing,
         fire_while_rushing: true,
+        charge_trigger: ChargeTrigger::Distance,
+        entrench_on_hold: true,
     }
 }
 

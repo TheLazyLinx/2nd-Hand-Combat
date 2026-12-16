@@ -1,5 +1,5 @@
 //! Doctrine options on the wire: grenade and medical doctrine, out-of-ammo behaviour, mission,
-//! bayonet, formation, fire discipline and posture, initiative, position and route preferences,
+//! bayonet, charge trigger, formation, fire discipline and posture, initiative, position and route preferences,
 //! doctrine presets, and the numeric `DoctrineRules` editors validate against.
 
 use super::DoctrineOverrides;
@@ -93,6 +93,19 @@ pub enum BayonetPolicy {
     #[default]
     OnCharge,
     Fixed,
+}
+
+/// What, besides `charge_distance`, a soldier waits for before he charges (ADR 0032 §1).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum ChargeTrigger {
+    /// Charges as soon as the nearest known enemy is inside `charge_distance`.
+    #[default]
+    Distance,
+    /// Also waits until fire superiority shows: the fire on him has slackened and the enemy he
+    /// would charge, if he can see him, is down (1906 *Exerzier-Reglement*).
+    EnemySuppressed,
 }
 
 /// Squad formation posture (ADR 0018).

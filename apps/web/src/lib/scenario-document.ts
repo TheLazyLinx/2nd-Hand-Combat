@@ -3,7 +3,7 @@
  * the portable envelope and field shapes; Rust validates values, enums, and gameplay ranges.
  *
  * Invariants:
- * - Only the current schema, v8, opens. Before beta, saves from older versions are not carried
+ * - Only the current schema, v9 (ADR 0032), opens. Before beta, saves from older versions are not carried
  *   forward (owner, 10 December 2026; remediation PR 4b), so there is no migration: any other
  *   version raises `UnsupportedScenarioVersionError`, which says which version it found.
  * - Parsing makes a detached plain-data document; doctrine overrides are normalized to their
@@ -13,7 +13,7 @@
 import { normalizeOverrides } from './doctrine-overrides';
 import type { FactionDefinition, GroupDefinition, ScenarioDocument } from './types';
 
-export const SCENARIO_SCHEMA_VERSION: ScenarioDocument['schemaVersion'] = 8;
+export const SCENARIO_SCHEMA_VERSION: ScenarioDocument['schemaVersion'] = 9;
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /** A well-formed scenario document from another version of the game. */
@@ -111,7 +111,7 @@ function parseGroups(raw: unknown): GroupDefinition[] {
   });
 }
 
-/** Checks the portable envelope and field shapes of a v8 document; Rust owns gameplay validation. */
+/** Checks the portable envelope and field shapes of a v9 document; Rust owns gameplay validation. */
 export function parseScenarioDocument(json: string): ScenarioDocument {
   if (new TextEncoder().encode(json).byteLength > MAX_DOCUMENT_BYTES)
     throw new Error('Scenario files must be no larger than 8 MiB.');

@@ -51,7 +51,7 @@
   {busy}
   {onClose}
   onChange={(field, value) => onDoctrine(unitDoctrineAfter(unit, { set: field, value }))}
-  onReset={(field) => onDoctrine(unitDoctrineAfter(unit, { reset: field }))}
+  onReset={(fields) => onDoctrine(unitDoctrineAfter(unit, { reset: fields }))}
   onApplyPreset={(preset) => onDoctrine(unitDoctrineAfter(unit, { preset }))}
   {onRemove}
 />

@@ -40,7 +40,9 @@ macro_rules! with_doctrine_fields {
             fire_posture,
             fire_while_rushing,
             fire_tempo,
-            tempo_latitude
+            tempo_latitude,
+            charge_trigger,
+            entrench_on_hold
         }
     };
 }
@@ -51,6 +53,10 @@ fn default_deployment_inertia() -> f64 {
 }
 
 fn default_fire_while_rushing() -> bool {
+    true
+}
+
+fn default_entrench_on_hold() -> bool {
     true
 }
 
@@ -117,6 +123,13 @@ pub struct Doctrine {
     pub fire_tempo: FireTempo,
     #[serde(default)]
     pub tempo_latitude: TempoLatitude,
+    // Charge on `charge_distance` alone, or also wait for fire superiority (ADR 0032 §1).
+    #[serde(default)]
+    pub charge_trigger: ChargeTrigger,
+    // A soldier with an entrenching tool digs a rifle pit while holding (ADR 0031 §5, ADR 0032 §2);
+    // `false` keeps him from digging.
+    #[serde(default = "default_entrench_on_hold")]
+    pub entrench_on_hold: bool,
 }
 
 /// Partial doctrine overrides applied at faction, group, or unit level (ADR 0010).
@@ -194,6 +207,12 @@ pub struct DoctrineOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub tempo_latitude: Option<TempoLatitude>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub charge_trigger: Option<ChargeTrigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub entrench_on_hold: Option<bool>,
 }
 
 macro_rules! doctrine_override_impls {
@@ -221,6 +240,17 @@ macro_rules! doctrine_override_impls {
             pub fn is_empty(&self) -> bool {
                 let Self { $($field),* } = self;
                 true $(&& $field.is_none())*
+            }
+
+            /// Sets every field `other` sets and keeps the rest, as applying a doctrine preset
+            /// does (ADR 0018 §7).
+            pub fn merge(&mut self, other: &DoctrineOverrides) {
+                let DoctrineOverrides { $($field),* } = other;
+                $(
+                    if let Some(v) = $field {
+                        self.$field = Some(v.clone());
+                    }
+                )*
             }
         }
     };

@@ -69,6 +69,28 @@ const MORALE_1914_NCO: MoraleSpec = MoraleSpec {
     discipline: 0.9,
     ..STANDARD_MORALE
 };
+// National distinctions within ~5–10% (ADR 0032 §5, provisional), from institutional structure,
+// not national character. German career NCO cadre: a squad takes the loss of its leader and the
+// handover to the next man 10% more steadily.
+const DE_LEADER_LOSS_SHOCK: f64 = 9.0;
+const MORALE_1914_DE_RIFLEMAN: MoraleSpec = MoraleSpec {
+    leader_loss_shock: DE_LEADER_LOSS_SHOCK,
+    ..STANDARD_MORALE
+};
+const MORALE_1914_DE_NCO: MoraleSpec = MoraleSpec {
+    leader_loss_shock: DE_LEADER_LOSS_SHOCK,
+    ..MORALE_1914_NCO
+};
+// French assault cohesion: riflemen press a bayonet charge on through a comrade's fall a little
+// more surely (+0.10 on the go-on roll).
+const MORALE_1914_FR_RIFLEMAN: MoraleSpec = MoraleSpec {
+    charge_steadiness: 0.10,
+    ..STANDARD_MORALE
+};
+// Drill (ADR 0026 §5, ADR 0032 §5): the German long-service NCO cadre keeps the bolt working a
+// little better under fire.
+const FR_DRILL: f64 = 0.83;
+const DE_DRILL: f64 = 0.88;
 
 const FR_INFANTRY_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_LEBEL, 1),
@@ -127,12 +149,12 @@ const FR_INFANTRY_BASE: UnitSpec = UnitSpec {
     report_delay_seconds: 2.0,
     marksmanship_moa: 20.0,
     aim: Some(&LINE_INFANTRY_AIM),
-    drill: 0.85,
+    drill: FR_DRILL,
     moving_fire_multiplier: 1.0,
     max_weight_grams: 20_000,
     max_stowed_volume_ml: 15_000,
     default_loadout: FR_INFANTRY_LOADOUT,
-    morale: Some(&STANDARD_MORALE),
+    morale: Some(&MORALE_1914_FR_RIFLEMAN),
     prone: None,
     charge_speed_multiplier: 2.2,
     melee_skill: 1.0,
@@ -150,6 +172,8 @@ const DE_INFANTRY_BASE: UnitSpec = UnitSpec {
     default_loadout: DE_INFANTRY_LOADOUT,
     // Feldgrau (provisional).
     conspicuity: 1.0,
+    drill: DE_DRILL,
+    morale: Some(&MORALE_1914_DE_RIFLEMAN),
     ..FR_INFANTRY_BASE
 };
 const FR_OFFICER_BASE: UnitSpec = UnitSpec {
@@ -178,7 +202,7 @@ const FR_NCO_BASE: UnitSpec = UnitSpec {
 const DE_NCO_BASE: UnitSpec = UnitSpec {
     id: "de-nco-1914",
     name: "German NCO (Unteroffizier, 1914)",
-    morale: Some(&MORALE_1914_NCO),
+    morale: Some(&MORALE_1914_DE_NCO),
     ..DE_INFANTRY_BASE
 };
 

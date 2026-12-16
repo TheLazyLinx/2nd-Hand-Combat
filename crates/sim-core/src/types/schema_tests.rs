@@ -1,6 +1,6 @@
 //! Portable scenario schema compatibility (MAP_MAKER.md): older documents deserialize with
-//! defaults that keep their behaviour, and the schema v7 Sprint F and v8 (ADR 0026) fields
-//! round-trip and validate.
+//! defaults that keep their behaviour, and the schema v7 Sprint F, v8 (ADR 0026), and v9
+//! (ADR 0032) fields round-trip and validate.
 
 use super::*;
 
@@ -264,4 +264,82 @@ fn unknown_fire_tempo_or_latitude_values_are_refused() {
     let mut doc = v7_document();
     doc["emplacedWeapons"][0]["rangedIn"] = "yes".into();
     assert!(serde_json::from_value::<Scenario>(doc).is_err());
+}
+
+/// `v8_document` with the schema v9 doctrine fields (ADR 0032) authored at each level.
+fn v9_document() -> serde_json::Value {
+    let mut doc = v8_document();
+    doc["factions"][0]["doctrine"]["chargeTrigger"] = "enemySuppressed".into();
+    doc["groups"][0]["doctrine"]["entrenchOnHold"] = false.into();
+    doc["units"][1]["doctrine"]["chargeTrigger"] = "distance".into();
+    doc
+}
+
+#[test]
+fn v8_scenario_json_deserializes_with_v9_defaults() {
+    let scenario: Scenario = serde_json::from_value(v8_document()).expect("v8 JSON must load");
+    for unit in &scenario.units {
+        let (eff, provenance) = crate::groups::resolve_unit_doctrine(&scenario, unit);
+        assert_eq!(eff.charge_trigger, ChargeTrigger::Distance);
+        assert!(
+            eff.entrench_on_hold,
+            "soldiers dig in by default, as since ADR 0031"
+        );
+        assert_eq!(provenance.charge_trigger, DoctrineSource::GameDefault);
+        assert_eq!(provenance.entrench_on_hold, DoctrineSource::GameDefault);
+    }
+}
+
+#[test]
+fn v9_fields_inherit_load_validate_and_round_trip_unchanged() {
+    let scenario: Scenario = serde_json::from_value(v9_document()).expect("v9 JSON must load");
+    let resolved = |i: usize| {
+        let (eff, _) = crate::groups::resolve_unit_doctrine(&scenario, &scenario.units[i]);
+        (eff.charge_trigger, eff.entrench_on_hold)
+    };
+    // Faction → group → soldier: the leader keeps France's trigger and his squad's spade order,
+    // the soldier overrides the trigger, and the German soldier keeps the catalog defaults.
+    assert_eq!(resolved(0), (ChargeTrigger::EnemySuppressed, false));
+    assert_eq!(resolved(1), (ChargeTrigger::Distance, false));
+    assert_eq!(resolved(2), (ChargeTrigger::Distance, true));
+    assert!(
+        crate::validate_scenario(&scenario, true).valid,
+        "{:?}",
+        issue_codes(&scenario)
+    );
+    let written = serde_json::to_value(&scenario).expect("serialize");
+    for path in [
+        "/factions/0/doctrine/chargeTrigger",
+        "/groups/0/doctrine/entrenchOnHold",
+        "/units/1/doctrine/chargeTrigger",
+    ] {
+        assert_eq!(
+            written.pointer(path),
+            v9_document().pointer(path),
+            "{path} changed on save"
+        );
+    }
+    // A doctrine that leaves them out writes none back.
+    let v8: Scenario = serde_json::from_value(v8_document()).expect("v8 JSON must load");
+    let v8_written = serde_json::to_value(&v8).expect("serialize");
+    assert_eq!(v8_written.pointer("/units/0/doctrine/chargeTrigger"), None);
+    assert_eq!(
+        v8_written.pointer("/groups/0/doctrine/entrenchOnHold"),
+        None
+    );
+}
+
+#[test]
+fn unknown_charge_trigger_or_non_boolean_entrench_values_are_refused() {
+    for (path, value) in [
+        ("chargeTrigger", serde_json::json!("suppressed")),
+        ("entrenchOnHold", serde_json::json!("yes")),
+    ] {
+        let mut doc = v8_document();
+        doc["units"][0]["doctrine"][path] = value.clone();
+        assert!(
+            serde_json::from_value::<Scenario>(doc).is_err(),
+            "{path} = {value} was accepted"
+        );
+    }
 }

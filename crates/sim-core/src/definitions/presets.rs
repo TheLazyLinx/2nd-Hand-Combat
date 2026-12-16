@@ -2,7 +2,9 @@
 //! `Catalog.default_doctrine` and `Catalog.doctrine_presets` (ADR 0018 §7).
 //!
 //! Applying a preset writes its `DoctrineOverrides` directly onto the target faction, group, or
-//! unit so portable scenarios stay self-contained even if presets evolve.
+//! unit so portable scenarios stay self-contained even if presets evolve. The two regulation
+//! presets (ADR 0032 §3) are grounded in the 1906 German and April 1914 French infantry drill
+//! regulations; their numbers are provisional.
 
 use crate::types::*;
 
@@ -34,6 +36,8 @@ pub(crate) fn default_doctrine() -> Doctrine {
         fire_while_rushing: true,
         fire_tempo: FireTempo::Aimed,
         tempo_latitude: TempoLatitude::Limited,
+        charge_trigger: ChargeTrigger::Distance,
+        entrench_on_hold: true,
     }
 }
 
@@ -77,7 +81,7 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
         },
         DoctrinePreset {
             id: "1914-fire-base".into(),
-            name: "1914 Fire Base".into(),
+            name: "1914 Fire Base (Volley)".into(),
             description: "Stationary line holding its post, opening long-range synchronized volleys from nearby cover without charging.".into(),
             doctrine: DoctrineOverrides {
                 formation: Some(Formation::Line),
@@ -120,6 +124,43 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 route_preference: Some(RoutePreference::Protected),
                 fire_tempo: Some(FireTempo::Aimed),
                 tempo_latitude: Some(TempoLatitude::Free),
+                ..Default::default()
+            },
+        },
+        DoctrinePreset {
+            id: "1906-german-drill".into(),
+            name: "1906 German Infantry Drill (Ex. R. f. d. I.)".into(),
+            description: "Exerzier-Reglement für die Infanterie, 1906: a skirmish line winning the fire fight with aimed fire at will, NCOs acting on their own judgement, digging in at every halt, and assaulting only once the enemy is down and his fire has slackened.".into(),
+            doctrine: DoctrineOverrides {
+                formation: Some(Formation::SkirmishLine),
+                formation_over_cover: Some(false),
+                fire_discipline: Some(FireDiscipline::AtWill),
+                fire_tempo: Some(FireTempo::Aimed),
+                max_shooters_per_target: Some(3),
+                initiative: Some(Initiative::High),
+                position_preference: Some(PositionPreference::Cover),
+                charge_distance: Some(60.0),
+                charge_trigger: Some(ChargeTrigger::EnemySuppressed),
+                bayonet: Some(BayonetPolicy::OnCharge),
+                entrench_on_hold: Some(true),
+                ..Default::default()
+            },
+        },
+        DoctrinePreset {
+            id: "1914-french-drill".into(),
+            name: "1914 French Infantry Drill (Règlement, 20 Apr 1914)".into(),
+            description: "Règlement de manœuvre de l'infanterie, 20 April 1914: a skirmish line firing at will, advancing under its officers' control, and closing with the bayonet as soon as it is near enough, without stopping to dig.".into(),
+            doctrine: DoctrineOverrides {
+                formation: Some(Formation::SkirmishLine),
+                formation_over_cover: Some(false),
+                fire_discipline: Some(FireDiscipline::AtWill),
+                fire_tempo: Some(FireTempo::Aimed),
+                max_shooters_per_target: Some(3),
+                initiative: Some(Initiative::Low),
+                charge_distance: Some(70.0),
+                charge_trigger: Some(ChargeTrigger::Distance),
+                bayonet: Some(BayonetPolicy::OnCharge),
+                entrench_on_hold: Some(false),
                 ..Default::default()
             },
         },

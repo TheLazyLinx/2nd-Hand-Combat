@@ -399,6 +399,8 @@ fn decide_doctrine(
 #[cfg(test)]
 mod acceptance_tests;
 #[cfg(test)]
+mod charge_tests;
+#[cfg(test)]
 mod test_support;
 #[cfg(test)]
 pub(crate) use test_support::*;

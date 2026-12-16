@@ -1,7 +1,8 @@
 /**
  * Skirmish setup controller (Svelte 5 runes): the setup scenario and its source (built-in map,
- * built-in scenario, saved record or Map Maker document), the soldier selection (one or many) or
- * the selected heavy MG, validated scenario changes (`apply`), per-soldier and squad edits,
+ * built-in scenario, saved record or Map Maker document), the soldier selection (one or many),
+ * the selected heavy MG, or the faction whose doctrine is open (UI plan U6), validated scenario
+ * changes (`apply`), per-soldier, squad and faction doctrine edits,
  * undo/redo of every kept change (`setup-history.svelte.ts`), clearing the deployment, time
  * limit, fog-of-war viewer, and terrain inspection coordinates. Starts and resets battles through
  * the shared `LiveBattle`; deployment gestures live in `skirmish-deploy.svelte.ts`, scenario
@@ -30,6 +31,8 @@ export class SkirmishSetup {
   description = $state('');
   /** The selected heavy MG, when no soldier is selected. */
   selectedGun = $state<number | null>(null);
+  /** The faction whose doctrine is open, when no soldier or gun is selected. */
+  selectedFaction = $state<number | null>(null);
   #selection = $state.raw<number[]>([]);
   /** `editor`, a map id, `scenario:<id>` or `saved:<id>`. */
   mapId = $state('');
@@ -53,20 +56,32 @@ export class SkirmishSetup {
 
   constructor(private readonly battle: LiveBattle) {}
 
-  /** Selected soldiers, in the order they were chosen; selecting any clears the gun selection. */
+  /** Selected soldiers, in the order they were chosen; selecting any clears the gun and faction
+   * selections. */
   get selection(): number[] {
     return this.#selection;
   }
 
   set selection(ids: number[]) {
     this.#selection = ids;
-    if (ids.length > 0) this.selectedGun = null;
+    if (ids.length > 0) {
+      this.selectedGun = null;
+      this.selectedFaction = null;
+    }
   }
 
-  /** Selects gun `id` (or nothing) in place of any soldiers. */
+  /** Selects gun `id` (or nothing) in place of any soldiers or faction. */
   selectGun(id: number | null) {
     this.#selection = [];
+    this.selectedFaction = null;
     this.selectedGun = id;
+  }
+
+  /** Opens faction `id`'s doctrine (or closes it) in place of any soldiers or gun. */
+  selectFaction(id: number | null) {
+    this.#selection = [];
+    this.selectedGun = null;
+    this.selectedFaction = id;
   }
 
   /** The one selected soldier, or `null` when none or several are selected. */
@@ -169,6 +184,16 @@ export class SkirmishSetup {
     if (!this.scenario || !this.editable) return;
     this.remember(`unit:${id}`);
     this.scenario = withUnitPatch(this.scenario, id, patch);
+  }
+
+  /** Applies `change` to a copy of the setup as an edit of faction `id`'s doctrine; quick
+   * successive edits of the same faction undo as one step. */
+  editFaction(id: number, change: (draft: Scenario) => void) {
+    if (!this.scenario || !this.editable) return;
+    const draft = structuredClone(this.scenario);
+    change(draft);
+    this.remember(`faction:${id}`);
+    this.scenario = draft;
   }
 
   /** The setup as it stands, for the history. */

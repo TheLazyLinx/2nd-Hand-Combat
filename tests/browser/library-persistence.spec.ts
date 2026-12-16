@@ -40,7 +40,7 @@ test('unsupported and malformed imports leave the current draft intact', async (
   await page.locator('input[type=file]').setInputFiles({
     name: 'future.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ ...fixture(), schemaVersion: 9 })),
+    buffer: Buffer.from(JSON.stringify({ ...fixture(), schemaVersion: 10 })),
   });
   await expect(page.getByRole('alert')).toContainText(/version.*not supported/i);
   await expect(page.getByRole('alert')).toContainText('a newer version of the game');

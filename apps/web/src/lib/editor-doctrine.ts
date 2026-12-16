@@ -42,17 +42,17 @@ export function setDoctrineField<K extends keyof Doctrine>(
   if (target) target.doctrine = { ...target.doctrine, [field]: value };
 }
 
-/** Removes one doctrine override so the field inherits from the next layer up. */
-export function resetDoctrineField(
+/** Removes these doctrine overrides so each field inherits from the next layer up. */
+export function resetDoctrineFields(
   s: Scenario,
   level: DoctrineLevel,
   id: number,
-  field: keyof Doctrine,
+  fields: readonly (keyof Doctrine)[],
 ) {
   const target = holder(s, level, id);
   if (!target) return;
   const next = { ...target.doctrine };
-  delete next[field];
+  for (const field of fields) delete next[field];
   target.doctrine = next;
 }
 

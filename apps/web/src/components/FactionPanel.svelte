@@ -11,6 +11,7 @@
    * faction larger than `AUTO_COLLAPSE_UNIT_THRESHOLD` starts a live battle collapsed, except a
    * squad holding the inspected soldier; selecting a single soldier (e.g. on the map) opens his
    * squad. A double-click on a soldier, squad header or gun asks the screen to centre the camera.
+   * While editable, the header's Doctrine button opens the faction's doctrine (UI plan U6).
    */
   import { untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -41,6 +42,10 @@
     onSelectGun?: (id: number) => void;
     /** Centre the camera on a double-clicked row; rows are not centred when omitted. */
     onCenter?: (target: RosterTarget) => void;
+    /** Opens the faction's doctrine; the header offers it only while `editable`. */
+    onEditDoctrine?: () => void;
+    /** Whether the faction's doctrine is the one open. */
+    doctrineOpen?: boolean;
   }
 
   let {
@@ -57,6 +62,8 @@
     selectedGun = null,
     onSelectGun,
     onCenter,
+    onEditDoctrine,
+    doctrineOpen = false,
   }: Props = $props();
 
   const roster = $derived(scenario?.units.filter((u) => u.faction === faction.id) ?? []);
@@ -171,6 +178,16 @@
       </strong><small>FACTION {String(side + 1).padStart(2, '0')}</small>
     </div>
     <span>
+      {#if editable && onEditDoctrine}<button
+          class="toggle-all"
+          class:active={doctrineOpen}
+          data-testid={`faction-doctrine-button-${faction.id}`}
+          aria-pressed={doctrineOpen}
+          disabled={busy}
+          onclick={onEditDoctrine}
+        >
+          Doctrine
+        </button>{/if}
       {#if squads.length > 0}<button
           class="toggle-all"
           data-testid={`roster-toggle-all-${faction.id}`}

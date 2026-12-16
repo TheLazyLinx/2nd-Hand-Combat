@@ -5,6 +5,7 @@ import {
   inspectedState,
   latestFrame,
   observeWorkers,
+  openDoctrineSection,
   openSkirmish,
   place,
 } from './helpers';
@@ -130,7 +131,7 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
     };
     return {
       format: '2nd-hand-combat-scenario',
-      schemaVersion: 8,
+      schemaVersion: 9,
       name: 'Grenade custom loadout E2E',
       description: 'Verifies grenade doctrine and cluster threshold via custom scenario loadout',
       scenario: {
@@ -198,6 +199,7 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
       .getByRole('button', { name: /Infantry #2/ })
       .click();
   await selectThrower();
+  await openDoctrineSection(page, 'supplies');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-policy').selectOption('never');
 
@@ -237,6 +239,7 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
   expect(never!.shotsFired).toBe(1);
   await page.getByTestId('reset-battle').click();
   await selectThrower();
+  await openDoctrineSection(page, 'supplies');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-policy').selectOption('clusters');
   await page.getByTestId('grenade-enemies').fill('3');
@@ -248,6 +251,7 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
   expect(three!.shotsFired).toBe(1);
   await page.getByTestId('reset-battle').click();
   await selectThrower();
+  await openDoctrineSection(page, 'supplies');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-enemies').fill('2');
   await page.getByTestId('grenade-distance').focus();

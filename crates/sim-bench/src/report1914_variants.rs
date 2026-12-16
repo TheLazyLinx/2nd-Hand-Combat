@@ -56,6 +56,7 @@ pub fn sections() -> Vec<Section> {
             scenario_id: "chateau-bois-1914",
             variants: chateau_bois_variants(),
         },
+        crate::report1914_dominance::dominance_section(),
     ]
 }
 
@@ -156,7 +157,7 @@ pub(crate) fn reinforce_three_to_one(s: &mut Scenario, sources: &[u32]) {
 pub fn bois_le_comte_variants() -> Vec<Variant> {
     vec![
         Variant {
-            name: "as authored (1914 Fire Base Volley + Skirmish Line assault)",
+            name: "as authored (fire base at will + Skirmish Line assault)",
             apply: |_| {},
         },
         Variant {

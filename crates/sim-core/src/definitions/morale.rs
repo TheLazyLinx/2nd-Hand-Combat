@@ -100,6 +100,9 @@ pub(crate) struct MoraleSpec {
     pub exertion_move_penalty: f64,
     /// Range at which a charging (seen) enemy forces a shock check (ADR 0015 §9).
     pub shock_range: f64,
+    /// Added to a charging soldier's chance to press on when a comrade falls (ADR 0015 §9,
+    /// ADR 0032 §5); `0.0` for most soldiers.
+    pub charge_steadiness: f64,
 }
 
 /// Low postures: static companion `UnitSpec`s carrying prone (and optionally kneeling) body
@@ -181,6 +184,7 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     exertion_recovery_per_second: 2.0,
     exertion_move_penalty: 0.3,
     shock_range: 50.0,
+    charge_steadiness: 0.0,
 };
 
 /// Prone posture companion of a standing base spec (ADR 0014 §8, provisional geometry).

@@ -1,6 +1,6 @@
 // Inventory and fire-distribution doctrine in portable scenarios: round trips, rejected and out-of-range imports, and provenance.
 import { test, expect } from '@playwright/test';
-import { observeWorkers } from './helpers';
+import { observeWorkers, openDoctrineSection } from './helpers';
 import { defaultDoctrine, exported, fixture, importFile, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
@@ -12,6 +12,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await importFile(page, fixture('Inventory doctrine document'));
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await expect(page.getByTestId('inventory-load')).toContainText('9.34 / 20.00 kg');
+  await openDoctrineSection(page, 'supplies');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-distance').fill('5.5');
   await page.getByTestId('grenade-enemies').fill('3');
@@ -29,6 +30,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await page.getByTestId('medical-policy').selectOption('outOfContact');
   await expect(page.getByTestId('medical-safe')).toHaveValue('7');
   await page.getByTestId('ammo-behavior').selectOption('continueDoctrine');
+  await openDoctrineSection(page, 'fire');
   await page.getByTestId('fire-while-moving').check();
   await page.getByTestId('maker-no-time-limit').check();
   // Keep the last numeric input focused: exporting must not lose the click to blur validation.
@@ -36,7 +38,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   const document = await exported(page, info.outputPath('inventory-doctrine-v4.json'));
-  expect(document.schemaVersion).toBe(8);
+  expect(document.schemaVersion).toBe(9);
   expect(document.scenario.timeLimit).toBeNull();
   expect(document.scenario.units[0].doctrine).toMatchObject({
     grenades: { policy: 'clusters', maxDistance: 5.5, minEnemies: 3, safetyMargin: 0.75 },
@@ -116,6 +118,7 @@ test('out-of-range inventory doctrine imports as an editable draft with validati
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Test battle', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
+  await openDoctrineSection(page, 'supplies');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
   await page.getByTestId('grenade-distance').fill('5.5');
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
@@ -128,6 +131,7 @@ test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work'
   await openMaker(page);
   await importFile(page, fixture('Fire distribution document'));
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
+  await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('max-shooters')).toHaveValue('0');
   await expect(page.getByTestId('source-maxShootersPerTarget')).toHaveText('Game default');
   await page.getByTestId('max-shooters').fill('3');
@@ -135,7 +139,7 @@ test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const savedDoc = await exported(page, info.outputPath('max-shooters-v5.json'));
-  expect(savedDoc.schemaVersion).toBe(8);
+  expect(savedDoc.schemaVersion).toBe(9);
   expect(savedDoc.scenario.units[0].doctrine.maxShootersPerTarget).toBe(3);
 
   await page.getByTestId('reset-maxShootersPerTarget').click();

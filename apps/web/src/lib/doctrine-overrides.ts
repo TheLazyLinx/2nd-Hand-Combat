@@ -46,6 +46,8 @@ export const DOCTRINE_FIELDS = everyField([
   ['deploymentInertia', 'number', 'Deployment inertia doctrine must be a number.'],
   ['fireTempo', 'string', 'Unknown fire tempo doctrine.'],
   ['tempoLatitude', 'string', 'Unknown tempo latitude doctrine.'],
+  ['chargeTrigger', 'string', 'Unknown charge trigger doctrine.'],
+  ['entrenchOnHold', 'boolean', 'Entrench on hold doctrine must be a boolean.'],
 ]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

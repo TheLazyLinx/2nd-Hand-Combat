@@ -43,6 +43,8 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
             tempo_latitude: Default::default(),
             fire_posture: FirePosture::Auto,
             fire_while_rushing: true,
+            charge_trigger: ChargeTrigger::Distance,
+            entrench_on_hold: true,
         }
         .into(),
         group: None,

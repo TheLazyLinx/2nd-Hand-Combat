@@ -262,3 +262,14 @@ export async function dragOnMap(page: Page, from: [number, number], to: [number,
   await page.mouse.move(end.x, end.y, { steps: 8 });
   await page.mouse.up();
 }
+
+/** Opens Doctrine Editor section `id` (UI plan U6) of the editor with test-id `prefix`, if closed. */
+export async function openDoctrineSection(
+  page: Page,
+  id: 'engagement' | 'fire' | 'formation' | 'supplies',
+  prefix = '',
+) {
+  const section = page.getByTestId(`${prefix}${id}-section`);
+  if (!(await section.evaluate((d) => (d as HTMLDetailsElement).open)))
+    await section.locator(':scope > summary').click();
+}
