@@ -4,6 +4,7 @@ import {
   expectNoFramesWhilePaused,
   latestFrame,
   observeWorkers,
+  openDoctrineSection,
   openSkirmish,
   place,
 } from './helpers';
@@ -244,6 +245,7 @@ test('toggling fire while moving changes shots fired while advancing in real WAS
     .getByTestId('faction-0')
     .getByRole('button', { name: /Infantry #1/ })
     .click();
+  await openDoctrineSection(page, 'fire');
   await page.getByTestId('fire-while-moving').check();
   await expect(page.getByTestId('fire-while-moving')).toBeChecked();
   await page.getByTestId('start-battle').click();
