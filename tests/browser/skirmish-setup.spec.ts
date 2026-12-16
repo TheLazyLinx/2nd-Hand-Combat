@@ -1,6 +1,13 @@
 // Skirmish setup: splash, Rust-validated deployment, Worker lifecycle, time limits, built-in scenarios, doctrine editing, and the selection carried into the battle.
 import { test, expect } from '@playwright/test';
-import { clickMap, latestFrame, observeWorkers, openSkirmish, place } from './helpers';
+import {
+  clickMap,
+  latestFrame,
+  observeWorkers,
+  openDoctrineSection,
+  openSkirmish,
+  place,
+} from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -144,7 +151,8 @@ test('applying a catalog doctrine preset updates squad controls and starts in re
   await page.getByTestId('doctrine-preset').selectOption('1914-close-order');
   await page.getByTestId('apply-doctrine-preset').click();
 
-  await page.getByTestId('squad-doctrine-section').locator('summary').click();
+  await openDoctrineSection(page, 'formation');
+  await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('formation')).toHaveValue('line');
   await expect(page.getByTestId('formation-over-cover')).toBeChecked();
   await expect(page.getByTestId('fire-discipline')).toHaveValue('volley');
@@ -164,7 +172,7 @@ test('fire posture and fire between rushes doctrine edit, show provenance, and s
   await place(page, 0, 20.5, 40.5);
   await place(page, 1, 100.5, 40.5);
   await page.getByTestId('faction-0').locator('.roster-unit').first().click();
-  await page.getByTestId('squad-doctrine-section').locator('summary').click();
+  await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('fire-posture')).toHaveValue('auto');
   await expect(page.getByTestId('fire-while-rushing')).toBeChecked();
   await expect(page.getByTestId('reset-fireWhileRushing')).toHaveCount(0);

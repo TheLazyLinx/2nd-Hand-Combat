@@ -2,8 +2,8 @@
 //!
 //! - Defender test: a morale-enabled unit that sees (`Seen` only) a charging hostile within
 //!   `shock_range` tests at most once per `shock_check_interval_seconds`; failure breaks it.
-//! - Attacker test: a charging unit shocked by a friendly casualty tests; failure sends it to
-//!   ground (pinned).
+//! - Attacker test: a charging unit shocked by a friendly casualty tests, steadied by its spec's
+//!   `charge_steadiness` (ADR 0032 §5); failure sends it to ground (pinned).
 //!
 //! Invariant: rolls use the battle RNG in unit-index order and only when a test applies, so
 //! battles without charges draw nothing extra. Charging behaviour is read only from currently
@@ -59,7 +59,7 @@ impl MoraleSystem {
             if !m.pending_casualty {
                 return Shock::None;
             }
-            let go_on = clamp_probability(base + leader);
+            let go_on = clamp_probability(base + leader + spec.charge_steadiness);
             return if dispersion::next_uniform(rng) < go_on {
                 Shock::None
             } else {

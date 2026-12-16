@@ -13,6 +13,7 @@ import type {
   ScenarioPreset,
   Surface,
 } from './types';
+import { SCENARIO_SCHEMA_VERSION } from './scenario-document';
 
 export type EditorTool =
   | 'surface'
@@ -111,7 +112,7 @@ export function presetDocument(
 ): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 8,
+    schemaVersion: SCENARIO_SCHEMA_VERSION,
     name: preset.name,
     description: preset.description,
     scenario: copy(scenario),
@@ -121,7 +122,7 @@ export function presetDocument(
 export function blankDocument(catalog: Catalog, width = 128, height = 80): ScenarioDocument {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 8,
+    schemaVersion: SCENARIO_SCHEMA_VERSION,
     name: 'Untitled scenario',
     description: '',
     scenario: {

@@ -3,10 +3,10 @@
  * `tempoLatitude` and the heavy MG "ranged in" flag authored in Map Maker, through export, the
  * IndexedDB library and the real Worker start command; a stored pre-v8 save, which is listed as
  * unsupported rather than upgraded (remediation PR 4b); and the plan builder's "another squad's
- * step" condition (ADR 0024 §2a).
+ * step" condition (ADR 0024 §2a). Documents now export as the current schema (v9, ADR 0032).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { observeWorkers } from './helpers';
+import { observeWorkers, openDoctrineSection } from './helpers';
 import {
   applyAt,
   exported,
@@ -44,11 +44,11 @@ test('fire tempo, tempo latitude and a ranged-in gun survive export and the libr
 
   // North fires deliberately; soldier #1 inherits it and takes free latitude for himself.
   await page.getByTestId('edit-faction-doctrine-0').click();
-  await page.getByTestId('faction-squad-doctrine-section').locator('summary').click();
+  await openDoctrineSection(page, 'fire', 'faction-');
   await expect(page.getByTestId('faction-fire-tempo')).toHaveValue('aimed');
   await page.getByTestId('faction-fire-tempo').selectOption('deliberate');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
-  await page.getByTestId('squad-doctrine-section').locator('summary').click();
+  await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('fire-tempo')).toHaveValue('deliberate');
   await expect(page.getByTestId('source-fireTempo')).toHaveText('Faction: North');
   await expect(page.getByTestId('tempo-latitude')).toHaveValue('limited');
@@ -67,7 +67,7 @@ test('fire tempo, tempo latitude and a ranged-in gun survive export and the libr
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const doc = await exported(page, info.outputPath('tempo-ranging-v8.json'));
-  expect(doc.schemaVersion).toBe(8);
+  expect(doc.schemaVersion).toBe(9);
   expect(doc.scenario.factions[0].doctrine.fireTempo).toBe('deliberate');
   expect(doc.scenario.units[0].doctrine).toMatchObject({ tempoLatitude: 'free' });
   expect(doc.scenario.units[0].doctrine).not.toHaveProperty('fireTempo');

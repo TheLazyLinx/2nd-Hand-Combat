@@ -43,6 +43,8 @@ fn duel_doctrine() -> DoctrineOverrides {
         tempo_latitude: Default::default(),
         fire_posture: FirePosture::Auto,
         fire_while_rushing: true,
+        charge_trigger: ChargeTrigger::Distance,
+        entrench_on_hold: true,
     }
     .into()
 }

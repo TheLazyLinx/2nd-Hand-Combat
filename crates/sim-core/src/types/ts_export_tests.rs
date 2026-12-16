@@ -807,6 +807,11 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
     );
     assert_enum_variants_match_ts(
         &decls,
+        "ChargeTrigger",
+        &[ChargeTrigger::Distance, ChargeTrigger::EnemySuppressed],
+    );
+    assert_enum_variants_match_ts(
+        &decls,
         "Surface",
         &[
             Surface::Open,

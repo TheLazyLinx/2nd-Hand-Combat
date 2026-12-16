@@ -1,7 +1,7 @@
 //! Hasty rifle-pit scrapes (ADR 0031 §5): a 1914 soldier carrying an entrenching tool who holds
 //! on diggable ground (open, brush or mud) scrapes a shallow pit with a low spoil berm thrown up
 //! toward the enemy, in 30–45 s of work, as the 1906 German and 1914 French regulations taught
-//! on halting.
+//! on halting. Doctrine `entrenchOnHold` (default on) decides whether he digs at all (ADR 0032 §2).
 //!
 //! Invariants:
 //! - Non-deforming: the map, terrain cache, sight lines and movement are untouched. A finished
@@ -10,8 +10,10 @@
 //! - Digging is slow work, not an action: it advances only on ticks a soldier took no action,
 //!   and its progress stays with the cell, so a scrape left half dug is finished later.
 //! - Consumes no RNG; dig times come from the soldier's ID. A battle in which nobody carries an
-//!   entrenching tool does no work at all.
+//!   entrenching tool, or whose tool carriers may not entrench, does no work at all.
 
+#[cfg(test)]
+mod doctrine_tests;
 #[cfg(test)]
 mod tests;
 
@@ -64,7 +66,9 @@ fn diggable(surface: Surface) -> bool {
 
 /// He holds where he stands with a tool, on diggable ground, free to work.
 pub(crate) fn can_dig(u: &Unit, terrain: Terrain<'_>) -> bool {
-    u.can_act()
+    // His doctrine lets him dig in when he halts (ADR 0032 §2).
+    u.doctrine.entrench_on_hold
+        && u.can_act()
         && !u.is_broken()
         && !u.melee.contact
         && u.combat.dressing.is_none()
@@ -91,9 +95,9 @@ fn cell_of(terrain: Terrain<'_>, p: Point) -> usize {
 impl EarthworkSystem {
     pub(crate) fn new(units: &[Unit]) -> Self {
         Self {
-            enabled: units
-                .iter()
-                .any(|u| u.inventory.count_item(ITEM_ENTRENCHING_TOOL) > 0),
+            enabled: units.iter().any(|u| {
+                u.doctrine.entrench_on_hold && u.inventory.count_item(ITEM_ENTRENCHING_TOOL) > 0
+            }),
             scrapes: Vec::new(),
             any_finished: false,
         }

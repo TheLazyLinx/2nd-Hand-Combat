@@ -9,7 +9,7 @@
   import {
     applyDoctrinePreset,
     NAME_MAX,
-    resetDoctrineField,
+    resetDoctrineFields,
     setDoctrineField,
     setGroupLink,
   } from '../../lib/editor-doctrine';
@@ -123,7 +123,7 @@
     busy={false}
     {onClose}
     onChange={(field, value) => onEdit((s) => setDoctrineField(s, 'group', group.id, field, value))}
-    onReset={(field) => onEdit((s) => resetDoctrineField(s, 'group', group.id, field))}
+    onReset={(fields) => onEdit((s) => resetDoctrineFields(s, 'group', group.id, fields))}
     onApplyPreset={(overrides) =>
       onEdit((s) => applyDoctrinePreset(s, 'group', group.id, overrides))}
     onRemove={() => onDelete(group.id)}

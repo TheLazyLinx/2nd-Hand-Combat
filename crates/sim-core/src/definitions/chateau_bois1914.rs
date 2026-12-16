@@ -123,9 +123,9 @@ fn assault_plan(hedge_y: f64, objective: Point) -> OrderPlan {
     }
 }
 
-/// The support escouade's plan: a volley base in Line on the avenue firing into the park wood
-/// (the MG 08), then Plan B reinforces the farm once the château falls; Plan C holds when low on
-/// ammunition.
+/// The support escouade's plan: a fire base in Line on the avenue firing at will (ADR 0032 §4)
+/// into the park wood (the MG 08), then Plan B reinforces the farm once the château falls; Plan C
+/// holds when low on ammunition.
 fn support_plan(mg: Point) -> OrderPlan {
     OrderPlan {
         steps: vec![
@@ -138,7 +138,7 @@ fn support_plan(mg: Point) -> OrderPlan {
             ),
             step(
                 OrderPayload::SetFireDiscipline {
-                    discipline: FireDiscipline::Volley,
+                    discipline: FireDiscipline::AtWill,
                 },
                 StepCompletion::Immediate,
             ),

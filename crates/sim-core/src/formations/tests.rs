@@ -714,6 +714,8 @@ fn viewer_filtering_hides_hostile_group_snapshots_and_presets_validate() {
             "1914-fire-base",
             "1914-march-column",
             "loose-skirmish",
+            "1906-german-drill",
+            "1914-french-drill",
         ]
     );
     let map = ArenaMap::flat(80, 40);

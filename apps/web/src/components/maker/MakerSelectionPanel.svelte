@@ -12,7 +12,7 @@
   } from '../../lib/doctrine';
   import {
     applyDoctrinePreset,
-    resetDoctrineField,
+    resetDoctrineFields,
     setDoctrineField,
     type DoctrineLevel,
   } from '../../lib/editor-doctrine';
@@ -120,7 +120,8 @@
     return {
       onChange: <K extends keyof Doctrine>(field: K, value: Doctrine[K]) =>
         onEdit((s) => setDoctrineField(s, level, id, field, value)),
-      onReset: (field: keyof Doctrine) => onEdit((s) => resetDoctrineField(s, level, id, field)),
+      onReset: (fields: (keyof Doctrine)[]) =>
+        onEdit((s) => resetDoctrineFields(s, level, id, fields)),
       onApplyPreset: (overrides: DoctrineOverrides) =>
         onEdit((s) => applyDoctrinePreset(s, level, id, overrides)),
     };

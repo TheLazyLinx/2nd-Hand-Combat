@@ -75,7 +75,7 @@ const DE_MG_LEADER_BASE: UnitSpec = UnitSpec {
     id: "de-mg-leader-1914",
     name: "German MG leader (Gewehrführer, 1914)",
     default_loadout: DE_MG_LEADER_LOADOUT,
-    morale: Some(&MORALE_1914_NCO),
+    morale: Some(&MORALE_1914_DE_NCO),
     ..DE_INFANTRY_BASE
 };
 const DE_MG_CREW_BASE: UnitSpec = UnitSpec {

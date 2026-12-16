@@ -298,6 +298,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     exertion_recovery_per_second: 2.0,
     exertion_move_penalty: 0.3,
     shock_range: 6.0,
+    charge_steadiness: 0.0,
 };
 
 /// Test rifleman: small-arena test geometry, weapon, and loadout plus morale and prone posture.

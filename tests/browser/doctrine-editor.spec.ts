@@ -1,0 +1,136 @@
+/**
+ * Doctrine Editor overhaul (UI plan U6): the preset picker previews a preset's description before
+ * it is applied; each collapsible section counts its local overrides, marks overridden fields and
+ * resets them all in one edit; and Skirmish setup edits a faction's doctrine, which its squads
+ * inherit in Rust analysis and which the battle starts with.
+ */
+import { expect, test } from '@playwright/test';
+import {
+  analyzed,
+  clickMap,
+  observeWorkers,
+  openDoctrineSection,
+  openSkirmish,
+  place,
+  squadNamed,
+} from './helpers';
+
+test.beforeEach(async ({ page }) => observeWorkers(page));
+
+test('a preset previews its description, and each section counts, marks and resets its overrides', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await place(page, 1, 100.5, 40.5);
+  await place(page, 0, 20.5, 40.5);
+  const editor = page.getByTestId('selected-unit');
+
+  // Only Engagement & Movement starts open; nothing is overridden yet.
+  await expect(page.getByTestId('engagement-section')).toHaveAttribute('open', '');
+  for (const id of ['fire', 'formation', 'supplies'])
+    await expect(page.getByTestId(`${id}-section`)).not.toHaveAttribute('open', '');
+  await expect(editor.locator('.override-badge')).toHaveCount(0);
+
+  // Choosing a preset shows what it is before anything changes.
+  await page.getByTestId('doctrine-preset').selectOption('1906-german-drill');
+  await expect(page.getByTestId('doctrine-preset-description')).toContainText('Exerzier-Reglement');
+  await expect(page.getByTestId('charge-trigger')).toHaveValue('distance');
+  await expect(editor.locator('.override-badge')).toHaveCount(0);
+
+  await page.getByTestId('apply-doctrine-preset').click();
+  await expect(page.getByTestId('charge-trigger')).toHaveValue('enemySuppressed');
+  await expect(page.getByTestId('source-chargeTrigger')).toHaveText('Soldier override');
+  // The badges show on closed sections too.
+  await expect(page.getByTestId('engagement-overrides')).toHaveText('3 overrides');
+  await expect(page.getByTestId('fire-overrides')).toHaveText('4 overrides');
+  await expect(page.getByTestId('formation-overrides')).toHaveText('3 overrides');
+  await expect(page.getByTestId('supplies-overrides')).toHaveText('1 override');
+  await expect(page.getByTestId('field-chargeTrigger')).toHaveAttribute('data-overridden', 'true');
+  await expect(page.getByTestId('field-mission')).toHaveAttribute('data-overridden', 'false');
+
+  // Reset all clears only that section's overrides, in one edit sent to Rust.
+  await page.getByTestId('fire-reset-all').click();
+  await expect(page.getByTestId('fire-overrides')).toHaveCount(0);
+  await expect(page.getByTestId('fire-reset-all')).toHaveCount(0);
+  await expect(page.getByTestId('engagement-overrides')).toHaveText('3 overrides');
+  await expect(page.getByTestId('fire-section')).not.toHaveAttribute('open', '');
+  await openDoctrineSection(page, 'fire');
+  await expect(page.getByTestId('source-fireTempo')).toHaveText('Game default');
+  await expect(page.getByTestId('field-maxShootersPerTarget')).toHaveAttribute(
+    'data-overridden',
+    'false',
+  );
+  await expect
+    .poll(async () => {
+      const unit = (await analyzed(page))?.units.find((u) => u.faction === 0);
+      return unit && Object.keys(unit.doctrine).sort();
+    })
+    .toEqual([
+      'chargeDistance',
+      'chargeTrigger',
+      'entrenchOnHold',
+      'formation',
+      'formationOverCover',
+      'initiative',
+      'positionPreference',
+    ]);
+});
+
+test('a faction preset set in Skirmish setup is inherited by its squads and starts the battle', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await page.getByTestId('deploy-squad-fr-escouade-1914').click();
+  await clickMap(page, 12.5, 40);
+  await expect
+    .poll(async () => squadNamed(await analyzed(page), 'Escouade 1')?.units.length)
+    .toBe(15);
+  await page.getByTestId('add-soldier-1').click();
+  await page.getByTestId('deploy-squad-de-gruppe-1914').click();
+  await clickMap(page, 110.5, 40);
+
+  // The faction header opens the faction's doctrine in the detail pane.
+  await page.getByTestId('faction-doctrine-button-0').click();
+  const factionEditor = page.getByTestId('faction-doctrine-editor');
+  await expect(factionEditor).toContainText('FACTION DOCTRINE');
+  await expect(page.getByTestId('faction-doctrine-button-0')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByTestId('faction-doctrine-preset').selectOption('1914-french-drill');
+  await expect(page.getByTestId('faction-doctrine-preset-description')).toContainText(
+    'Règlement de manœuvre',
+  );
+  await page.getByTestId('faction-apply-doctrine-preset').click();
+  await expect(page.getByTestId('faction-supplies-overrides')).toHaveText('1 override');
+  await expect
+    .poll(async () => (await analyzed(page))?.factions[0].doctrine)
+    .toMatchObject({ chargeTrigger: 'distance', entrenchOnHold: false, initiative: 'low' });
+
+  // A soldier of the escouade inherits the faction's spade order through Rust's resolution.
+  const squad = squadNamed(await analyzed(page), 'Escouade 1')!;
+  const rifleman = squad.units.find((u) => u.id !== squad.group.leader)!;
+  await page
+    .getByTestId('faction-0')
+    .getByRole('button', { name: new RegExp(`#${rifleman.id}\\b`) })
+    .click();
+  await expect(factionEditor).toHaveCount(0);
+  await openDoctrineSection(page, 'supplies');
+  await expect(page.getByTestId('entrench-on-hold')).not.toBeChecked();
+  await expect(page.getByTestId('source-entrenchOnHold')).toHaveText(/^Faction: /);
+
+  // The battle starts with the faction's doctrine.
+  await expect(page.getByTestId('start-battle')).toBeEnabled();
+  await page.getByTestId('start-battle').click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const start = (window.observedWorkers.at(-1)?.sent ?? []).findLast(
+          (m) => m.type === 'start',
+        );
+        return start?.type === 'start' ? start.scenario.factions[0].doctrine : null;
+      }),
+    )
+    .toMatchObject({ chargeTrigger: 'distance', entrenchOnHold: false, initiative: 'low' });
+  await expect(page.getByTestId('faction-doctrine-button-0')).toHaveCount(0);
+});

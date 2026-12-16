@@ -80,6 +80,7 @@ export type Catalog = {
   defaultTimeLimit: number;
   defaultSeed: number;
 };
+export type ChargeTrigger = 'distance' | 'enemySuppressed';
 export type CommandOrder = {
   seq: number;
   issuedTick: number;
@@ -149,6 +150,8 @@ export type Doctrine = {
   fireWhileRushing: boolean;
   fireTempo: FireTempo;
   tempoLatitude: TempoLatitude;
+  chargeTrigger: ChargeTrigger;
+  entrenchOnHold: boolean;
 };
 export type DoctrineOverrides = {
   engagementDistance?: number;
@@ -174,6 +177,8 @@ export type DoctrineOverrides = {
   fireWhileRushing?: boolean;
   fireTempo?: FireTempo;
   tempoLatitude?: TempoLatitude;
+  chargeTrigger?: ChargeTrigger;
+  entrenchOnHold?: boolean;
 };
 export type DoctrinePreset = {
   id: string;
@@ -205,6 +210,8 @@ export type DoctrineProvenance = {
   fireWhileRushing: DoctrineSource;
   fireTempo: DoctrineSource;
   tempoLatitude: DoctrineSource;
+  chargeTrigger: DoctrineSource;
+  entrenchOnHold: DoctrineSource;
 };
 export type DoctrineRules = {
   engagementDistance: Rule;

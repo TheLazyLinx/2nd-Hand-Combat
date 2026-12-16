@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 export function fixture(name = 'Library round trip') {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 8,
+    schemaVersion: 9,
     name,
     description: 'Portable custom setup',
     scenario: {

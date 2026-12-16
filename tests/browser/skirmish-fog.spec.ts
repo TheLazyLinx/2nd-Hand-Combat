@@ -19,7 +19,7 @@ test('grouped contact sharing exposes Seen and Reported contacts in live UI and 
     const height = 14;
     return {
       format: '2nd-hand-combat-scenario',
-      schemaVersion: 8,
+      schemaVersion: 9,
       name: 'Contact sharing UI test',
       description: 'Verifies Seen vs Reported contact inspection',
       scenario: {
@@ -172,7 +172,7 @@ test(
       const height = 16;
       return {
         format: '2nd-hand-combat-scenario',
-        schemaVersion: 8,
+        schemaVersion: 9,
         name: 'Fog of war E2E',
         description: 'Verifies faction/group fog of war and All-seeing toggle',
         scenario: {

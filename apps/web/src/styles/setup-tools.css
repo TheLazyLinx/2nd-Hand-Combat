@@ -1,4 +1,4 @@
-/* Setup tools: coordinate entry, terrain legend and inspector, doctrine details, and inventory. */
+/* Setup tools: coordinate entry, terrain legend and inspector, doctrine details and sections, and inventory. */
 .coordinate-entry {
   display: flex;
   align-items: center;
@@ -113,4 +113,46 @@
 .editor summary:focus-visible {
   outline: 3px solid var(--accent-focus);
   outline-offset: 3px;
+}
+
+/* Doctrine Editor sections (UI plan U6): override badge, Reset all, and overridden-field accent. */
+.editor .doctrine-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.doctrine-section .section-title {
+  flex: 1 1 auto;
+}
+.override-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #fff;
+  background: var(--accent);
+  padding: 1px 7px;
+  border-radius: 9px;
+}
+.section-reset {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.doctrine-section .section-body {
+  padding-bottom: 2px;
+}
+.doctrine-field {
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+  margin-left: -8px;
+}
+.doctrine-field.overridden {
+  border-left-color: var(--accent);
+}
+.editor details.doctrine-field {
+  margin-top: 12px;
+  padding-top: 8px;
 }

@@ -63,6 +63,8 @@ pub struct DoctrineProvenance {
     pub fire_while_rushing: DoctrineSource,
     pub fire_tempo: DoctrineSource,
     pub tempo_latitude: DoctrineSource,
+    pub charge_trigger: DoctrineSource,
+    pub entrench_on_hold: DoctrineSource,
 }
 
 macro_rules! provenance_game_default {

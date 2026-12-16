@@ -2,8 +2,8 @@
   /**
    * Skirmish right dock: the force roster grouped by squad (scrolling on top) and the details of
    * the selection below it: the squad / multi-soldier card, the selected
-   * gun's setup card or live status, the selected soldier's setup editor, or his live status
-   * during the battle. Wires roster clicks and squad actions to the `SkirmishDeploy` and
+   * gun's setup card or live status, a faction's doctrine in setup (UI plan U6), the selected
+   * soldier's setup editor, or his live status during the battle. Wires roster clicks and squad actions to the `SkirmishDeploy` and
    * `SkirmishSetup` controllers; a double-clicked roster row centres the camera on it (never on
    * a soldier or gun the viewer has not spotted). The after-action report is a modal (`ResultsModal`).
    */
@@ -18,6 +18,7 @@
   import LiveUnitStatus from './LiveUnitStatus.svelte';
   import type { SkirmishDeploy } from './skirmish-deploy.svelte';
   import type { SkirmishSetup } from './skirmish-setup.svelte';
+  import SkirmishFactionDoctrine from './SkirmishFactionDoctrine.svelte';
   import SkirmishUnitEditor from './SkirmishUnitEditor.svelte';
 
   interface Props {
@@ -33,6 +34,9 @@
   const analysis = $derived(battle.analysis);
   const scenario = $derived(setup.scenario);
   const selectedUnit = $derived(setup.selectedUnit);
+  const selectedFaction = $derived(
+    scenario?.factions.find((f) => f.id === setup.selectedFaction) ?? null,
+  );
   const selectedInventoryPending = $derived(
     inventoryPending(battle.snapshot, setup.selected, battle.inspectedInventory),
   );
@@ -76,6 +80,9 @@
         selectedGun={setup.selectedGun}
         onSelectGun={(id) => setup.selectGun(id)}
         onCenter={center}
+        onEditDoctrine={() =>
+          setup.selectFaction(setup.selectedFaction === faction.id ? null : faction.id)}
+        doctrineOpen={phase === 'setup' && setup.selectedFaction === faction.id}
       />
     {/each}
   </div>
@@ -104,6 +111,16 @@
         onTurn={(delta) => void deploy.guns.turn(delta)}
         onRemove={() => void deploy.removeSelected()}
         onClose={() => setup.selectGun(null)}
+      />
+    {:else if catalog && scenario && phase === 'setup' && selectedFaction}
+      <SkirmishFactionDoctrine
+        {catalog}
+        {scenario}
+        {analysis}
+        faction={selectedFaction}
+        busy={battle.busy}
+        onEdit={(change) => setup.editFaction(selectedFaction.id, change)}
+        onClose={() => setup.selectFaction(null)}
       />
     {:else if catalog && scenario && selectedUnit && phase === 'setup'}
       <SkirmishUnitEditor

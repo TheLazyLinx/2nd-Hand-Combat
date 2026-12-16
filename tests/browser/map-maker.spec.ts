@@ -1,6 +1,6 @@
 ﻿import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { observeWorkers } from './helpers';
+import { observeWorkers, openDoctrineSection } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await observeWorkers(page);
@@ -81,7 +81,7 @@ test(
         height = 128;
       return {
         format: '2nd-hand-combat-scenario',
-        schemaVersion: 8,
+        schemaVersion: 9,
         name: 'Extreme cliffs',
         description: '',
         scenario: {
@@ -256,7 +256,7 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   const path = info.outputPath('grouped-v4.json');
   await (await downloaded).saveAs(path);
   const exportedDoc = JSON.parse(await readFile(path, 'utf8'));
-  expect(exportedDoc.schemaVersion).toBe(8);
+  expect(exportedDoc.schemaVersion).toBe(9);
   expect(exportedDoc.scenario.factions[0].doctrine).toEqual({ routePreference: 'protected' });
   expect(exportedDoc.scenario.groups).toEqual([
     { id: 1, name: '1st Platoon', faction: 0, doctrine: { engagementDistance: 4 } },
@@ -305,7 +305,8 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   await page.getByTestId('edit-faction-doctrine-0').click();
   await page.getByTestId('faction-doctrine-preset').selectOption('1914-close-order');
   await page.getByTestId('faction-apply-doctrine-preset').click();
-  await page.getByTestId('faction-squad-doctrine-section').locator('summary').click();
+  await openDoctrineSection(page, 'formation', 'faction-');
+  await openDoctrineSection(page, 'fire', 'faction-');
   await expect(page.getByTestId('faction-formation')).toHaveValue('line');
   await expect(page.getByTestId('faction-fire-discipline')).toHaveValue('volley');
 
@@ -332,7 +333,7 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   const path = info.outputPath('v6-authored.json');
   await (await downloaded).saveAs(path);
   const doc = JSON.parse(await readFile(path, 'utf8'));
-  expect(doc.schemaVersion).toBe(8);
+  expect(doc.schemaVersion).toBe(9);
   expect(doc.scenario.factions[0].doctrine).toMatchObject({
     formation: 'line',
     fireDiscipline: 'volley',

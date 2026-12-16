@@ -239,13 +239,15 @@ fn bois_le_comte() -> ScenarioPreset {
             name: "German Empire".into(),
             color: 0x6b6f5a,
             patrol_direction: PatrolDirection::Forward,
-            // 1914 Fire Base behind the village wall: synchronized Mauser volleys in Line spaced
-            // along the prepared stone breastworks.
+            // A fire base behind the village wall in Line spaced along the prepared stone
+            // breastworks, firing aimed Mauser fire at will (Schützenfeuer, ADR 0032 §4).
             doctrine: DoctrineOverrides {
                 formation: Some(Formation::Line),
                 formation_spacing: Some(2.5),
                 formation_over_cover: Some(false),
-                fire_discipline: Some(FireDiscipline::Volley),
+                fire_discipline: Some(FireDiscipline::AtWill),
+                fire_tempo: Some(FireTempo::Aimed),
+                max_shooters_per_target: Some(3),
                 initiative: Some(Initiative::Low),
                 deployment_inertia: Some(1.0),
                 position_preference: Some(PositionPreference::Cover),
@@ -272,8 +274,9 @@ fn bois_le_comte() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_files,
     );
-    // Fire and movement: the 1re and 2e escouades (north) hold their start line as a 1914 Fire Base
-    // delivering synchronized Lebel volleys out to 400 m; 3e and 4e escouades and the lieutenant assault.
+    // Fire and movement: the 1re and 2e escouades (north) hold their start line as a fire base,
+    // firing aimed Lebel fire at will (feu à volonté, ADR 0032 §4) out to 400 m; 3e and 4e
+    // escouades and the lieutenant assault.
     for g in groups.iter_mut().filter(|g| g.id == 2 || g.id == 3) {
         g.doctrine = DoctrineOverrides {
             mission: Some(Mission::Hold),
@@ -282,7 +285,9 @@ fn bois_le_comte() -> ScenarioPreset {
             formation: Some(Formation::Line),
             formation_spacing: Some(2.5),
             formation_over_cover: Some(false),
-            fire_discipline: Some(FireDiscipline::Volley),
+            fire_discipline: Some(FireDiscipline::AtWill),
+            fire_tempo: Some(FireTempo::Aimed),
+            max_shooters_per_target: Some(3),
             position_preference: Some(PositionPreference::Cover),
             ..DoctrineOverrides::default()
         };
@@ -319,7 +324,7 @@ fn bois_le_comte() -> ScenarioPreset {
         name: "Bois-le-Comte, 22 August 1914".into(),
         description: "A French section attacks east across open fields, hedgerows, and a sunken \
                       lane to seize the Bois-le-Comte village wall from a German Zug: two \
-                      escouades deliver synchronized Lebel volleys from the start line while two \
+                      escouades give aimed Lebel fire at will from the start line while two \
                       assault in skirmish lines. Fictional; playable in Skirmish or Officer Mode."
             .into(),
         scenario: Scenario {

@@ -151,10 +151,8 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_cols,
     );
-    // Rear support escouade prepares synchronized volleys once deployed.
-    if let Some(rear) = groups.iter_mut().find(|g| g.id == 4) {
-        rear.doctrine.fire_discipline = Some(FireDiscipline::Volley);
-    }
+    // Every escouade, the rear support one included, gives controlled aimed fire at will once
+    // deployed (`vanguard_doctrine`; no synchronized volleys, ADR 0032 §4).
     if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
         lt.doctrine.engagement_distance = Some(25.0);
     }
@@ -165,7 +163,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         road_column(319.5, 1.0, 5),
         road_column(337.5, 1.0, 5),
     ];
-    let (mut de_groups, mut de_units) = command(
+    let (de_groups, mut de_units) = command(
         1,
         100,
         200,
@@ -175,9 +173,6 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         "de-infantry-1914",
         &de_cols,
     );
-    if let Some(rear) = de_groups.iter_mut().find(|g| g.id == 103) {
-        rear.doctrine.fire_discipline = Some(FireDiscipline::Volley);
-    }
     if let Some(lt) = de_units.iter_mut().find(|u| u.id == 200) {
         lt.doctrine.engagement_distance = Some(25.0);
     }

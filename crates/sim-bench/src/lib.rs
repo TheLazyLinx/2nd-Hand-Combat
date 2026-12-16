@@ -4,6 +4,7 @@ pub mod bench;
 pub mod doctrine_suite;
 pub mod metrics;
 pub mod report1914;
+pub mod report1914_dominance;
 pub mod report1914_fire_manoeuvre;
 pub mod report1914_flank;
 pub mod report1914_format;

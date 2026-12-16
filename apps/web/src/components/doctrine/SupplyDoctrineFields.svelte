@@ -1,60 +1,51 @@
 <script lang="ts">
   /**
-   * Supply doctrine controls (grenade and medical policies with their thresholds) for
-   * DoctrineEditor. Shows effective values with per-field provenance and Inherit buttons; bounds
-   * come from `catalog.doctrineRules`, and Rust validates the values.
+   * Supplies, Medical & Fieldworks doctrine (UI plan U6): grenade and medical policies with their
+   * thresholds, what to do once the rifle is empty, and whether to dig in on halting (ADR 0032
+   * §2). Shows effective values with per-field provenance and Inherit buttons; bounds come from
+   * `catalog.doctrineRules`, and Rust validates the values.
    */
-  import { formatDoctrineSource } from '../../lib/doctrine';
-  import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../../lib/types';
+  import type { Doctrine } from '../../lib/types';
+  import DoctrineField from './DoctrineField.svelte';
+  import {
+    finiteNumber,
+    isOverridden,
+    nonNegativeInt,
+    sourceLabel,
+    type DoctrineFieldsCtx,
+  } from './fields';
 
-  interface Props {
-    effective: Doctrine;
-    overrides: DoctrineOverrides;
-    provenance?: DoctrineProvenance;
-    busy: boolean;
-    catalog: Catalog;
-    tid: (name: string) => string;
-    onChange: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
-    onReset?: (field: keyof Doctrine) => void;
-  }
+  let { ctx }: { ctx: DoctrineFieldsCtx } = $props();
 
-  let { effective, overrides, provenance, busy, catalog, tid, onChange, onReset }: Props = $props();
-
-  const hasOverride = (field: 'grenades' | 'medical') => overrides[field] !== undefined;
-  const sourceLabel = (field: 'grenades' | 'medical') =>
-    provenance ? formatDoctrineSource(provenance[field]) : '';
-
-  /** A typed number, or `null` while the field is empty or not a number (the edit is ignored). */
-  function finiteNumber(raw: string): number | null {
-    if (raw.trim() === '') return null;
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : null;
-  }
-
-  /** As `finiteNumber`, for whole counts (Rust stores them unsigned). */
-  function nonNegativeInt(raw: string): number | null {
-    if (raw.trim() === '') return null;
-    const value = Number(raw);
-    return Number.isInteger(value) && value >= 0 ? value : null;
-  }
+  const effective = $derived(ctx.effective);
+  const catalog = $derived(ctx.catalog);
+  const busy = $derived(ctx.busy);
+  const tid = (name: string) => ctx.tid(name);
+  const onChange = (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) =>
+    ctx.onChange(field, value);
 </script>
 
-<details>
+<details
+  class="doctrine-field"
+  class:overridden={isOverridden(ctx, 'grenades')}
+  data-testid={tid('field-grenades')}
+  data-overridden={isOverridden(ctx, 'grenades')}
+>
   <summary>
     <span>Grenades</span>
-    {#if provenance}
+    {#if ctx.provenance}
       <span class="source-tag" data-testid={tid('source-grenades')}>
-        {sourceLabel('grenades')}
+        {sourceLabel(ctx, 'grenades')}
       </span>
     {/if}
   </summary>
-  {#if onReset && hasOverride('grenades')}
+  {#if ctx.onReset && isOverridden(ctx, 'grenades')}
     <button
       type="button"
       class="inherit-btn"
       data-testid={tid('reset-grenades')}
       disabled={busy}
-      onclick={() => onReset('grenades')}
+      onclick={() => ctx.onReset?.(['grenades'])}
     >
       Inherit grenades
     </button>
@@ -119,22 +110,27 @@
   {/if}
 </details>
 
-<details>
+<details
+  class="doctrine-field"
+  class:overridden={isOverridden(ctx, 'medical')}
+  data-testid={tid('field-medical')}
+  data-overridden={isOverridden(ctx, 'medical')}
+>
   <summary>
     <span>Medical supplies</span>
-    {#if provenance}
+    {#if ctx.provenance}
       <span class="source-tag" data-testid={tid('source-medical')}>
-        {sourceLabel('medical')}
+        {sourceLabel(ctx, 'medical')}
       </span>
     {/if}
   </summary>
-  {#if onReset && hasOverride('medical')}
+  {#if ctx.onReset && isOverridden(ctx, 'medical')}
     <button
       type="button"
       class="inherit-btn"
       data-testid={tid('reset-medical')}
       disabled={busy}
-      onclick={() => onReset('medical')}
+      onclick={() => ctx.onReset?.(['medical'])}
     >
       Inherit medical
     </button>
@@ -197,3 +193,30 @@
     />
   {/if}
 </details>
+
+<DoctrineField
+  {ctx}
+  field="outOfAmmoBehavior"
+  label="When rifle ammunition runs out"
+  inputId="ammo-behavior"
+>
+  <select
+    id={tid('ammo-behavior')}
+    data-testid={tid('ammo-behavior')}
+    disabled={busy}
+    value={effective.outOfAmmoBehavior}
+    onchange={(e) =>
+      onChange('outOfAmmoBehavior', e.currentTarget.value as Doctrine['outOfAmmoBehavior'])}
+  >
+    <option value="withdraw">Withdraw</option>
+    <option value="continueDoctrine">Continue doctrine</option>
+  </select>
+</DoctrineField>
+
+<DoctrineField
+  {ctx}
+  field="entrenchOnHold"
+  label="Dig in when holding (entrenching tool)"
+  inputId="entrench-on-hold"
+  toggle
+/>

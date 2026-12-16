@@ -73,7 +73,8 @@ fn bois_le_comte_doctrine_and_sidearm_resolve_as_authored() {
         (400.0, 0.0)
     );
     assert_eq!(base.formation, Formation::Line);
-    assert_eq!(base.fire_discipline, FireDiscipline::Volley);
+    assert_eq!(base.fire_discipline, FireDiscipline::AtWill);
+    assert_eq!(base.max_shooters_per_target, 3);
     let assault = doctrine(30);
     assert_eq!(assault.mission, Mission::Patrol);
     assert_eq!(
@@ -114,7 +115,8 @@ fn bois_le_comte_doctrine_and_sidearm_resolve_as_authored() {
     assert_eq!(de.mission, Mission::Hold);
     assert_eq!((de.engagement_distance, de.charge_distance), (400.0, 0.0));
     assert_eq!(de.formation, Formation::Line);
-    assert_eq!(de.fire_discipline, FireDiscipline::Volley);
+    assert_eq!(de.fire_discipline, FireDiscipline::AtWill);
+    assert_eq!(de.max_shooters_per_target, 3);
 
     let battle = Battle::new(s).unwrap();
     let leader = battle
