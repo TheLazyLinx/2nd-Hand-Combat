@@ -363,7 +363,7 @@ Reading:
 Open, for the owner:
 
 - (f) ~~accept the aim hold and refresh the two fingerprints~~ approved by the owner on 17 December 2026; `position_cover` and `position_balanced` refreshed;
-- (g) the remaining suppression gap is calibration (rate of aimed fire, suppression per near miss, decay in cover), not a bug: decide whether to revisit ADR 0014 or ADR 0026 numbers;
+- (g) ~~the remaining suppression gap is calibration (rate of aimed fire, suppression per near miss, decay in cover), not a bug: decide whether to revisit ADR 0014 or ADR 0026 numbers~~ deferred by the owner on 17 December 2026: the scenarios have few machine guns and no artillery or direct-fire guns, so weak rifle-only suppression is acceptable for now;
 - (h) ~~the *Château-Bois* French dig rather than fire~~ a misreading: digging only fills ticks with no action, mostly while the man works his bolt, so it never costs a shot (see the next section);
 - (i) a rifleman's aim is not cleared when his man is gone and he has no other target. Friends then count him as still aiming at that man for fire spreading. This was already so before the hold.
 
@@ -428,6 +428,80 @@ Reading:
 - Elsewhere the changes are within a few of 8 seeds. In *Bois-le-Comte* and *Vaux* as authored the French do somewhat worse: their assault escouades now halt when they take losses.
 - Charges still never reach contact.
 - `definitions::scenarios_sprint_f_tests::chateau_bois_starts_in_fog_and_squads_carry_out_their_standing_plans` required the 3e escouade to form its Line base within 200 s; it now does so at 221.6 s. The owner approved raising the bound to 300 s (ADR 0007, 17 December 2026).
+
+### `BAL-1` follow-up: 20-seed before/after tables (18 December 2026)
+
+`report1914 --seeds 20 --scenario all` on `main` (f3ef498, before the aim hold and the halt) and on this branch (fefecee, both rules). `npm run report:doctrine` differs only in the two fingerprints approved with the aim hold (`position_cover`, `position_balanced`). ⚑ marks a variant whose winner changed.
+
+**Bois-le-Comte, 22 August 1914**
+
+| Variant | main (f3ef498) | branch | French casualties | German casualties |
+| --- | --- | --- | ---: | ---: |
+| as authored (fire base at will + Skirmish Line assault) | FR 1 / DE 19 | FR 15 / DE 5 ⚑ | 38.9 → 24.6 | 10.9 → 21.7 |
+| Loose Skirmish control (no 1914 formations or volley) | FR 4 / DE 16 | FR 19 / DE 1 ⚑ | 41.1 → 30.6 | 15.9 → 23.6 |
+| French Close Order assault (Line + formation over cover) | FR 2 / DE 18 | FR 18 / DE 2 ⚑ | 43.2 → 29.9 | 15.9 → 23.6 |
+| no fire spreading (both sides) | FR 16 / DE 4 | FR 19 / DE 1 | 29.8 → 17.4 | 22.9 → 23.6 |
+| no fire base (all French advance firing) | FR 0 / DE 20 | FR 2 / DE 18 | 32.0 → 34.0 | 1.1 → 9.0 |
+
+**Vaux-sur-Semois, 22 August 1914 (Encounter)**
+
+| Variant | main (f3ef498) | branch | French casualties | German casualties |
+| --- | --- | --- | ---: | ---: |
+| as authored (Column -> SkirmishLine, Low initiative) | FR 10 / DE 9 / draw 1 | FR 8 / DE 10 / draw 2 ⚑ | 34.5 → 35.8 | 43.0 → 38.9 |
+| Loose Skirmish control (High initiative, no inertia) | FR 3 / DE 3 / draw 14 | FR 1 / DE 5 / draw 14 | 9.1 → 9.6 | 13.9 → 13.2 |
+| French Loose vs German 1914 Column/Volley | FR 0 / DE 20 | FR 0 / DE 20 | 22.6 → 26.1 | 10.2 → 10.2 |
+| both sides Synchronized Volley | FR 13 / DE 7 | FR 11 / DE 8 / draw 1 | 28.1 → 32.0 | 39.3 → 38.8 |
+| map mirrored north-south (flank balance check, BAL-3) | FR 8 / DE 11 / draw 1 | FR 9 / DE 11 | 34.7 → 36.2 | 40.9 → 40.8 |
+
+**La Ferté Ridge, September 1914**
+
+| Variant | main (f3ef498) | branch | French casualties | German casualties |
+| --- | --- | --- | ---: | ---: |
+| as authored (two MG 08 vs Skirmish Line + St-Étienne support) | FR 0 / DE 20 | FR 1 / DE 19 | 48.9 → 46.6 | 4.5 → 13.1 |
+| no MG 08 (German riflemen and crews only) | FR 20 / DE 0 | FR 15 / DE 5 | 7.0 → 35.2 | 46.0 → 40.0 |
+| no St-Étienne support | FR 0 / DE 20 | FR 0 / DE 20 | 44.8 → 42.3 | 2.2 → 5.8 |
+| French Close Order assault (Line + Volley) | FR 2 / DE 18 | FR 3 / DE 17 | 55.7 → 55.4 | 13.2 → 23.2 |
+| 1re escouade flanks through the sunken lane; the others hold the crest | FR 0 / DE 20 | FR 0 / DE 20 | 17.2 → 17.1 | 1.6 → 1.3 |
+| French 3:1 (rifle escouades copied; as authored) | FR 7 / DE 13 | FR 17 / DE 3 ⚑ | 110.0 → 76.3 | 25.9 → 40.9 |
+| French 3:1, all reinforcements join the sunken-lane flank; the St-Étienne covers the charge | FR 0 / DE 20 | FR 0 / DE 20 | 51.4 → 53.8 | 7.7 → 8.9 |
+
+**Château-Bois Counterattack, September 1914**
+
+| Variant | main (f3ef498) | branch | French casualties | German casualties |
+| --- | --- | --- | ---: | ---: |
+| as authored (standing plans with Plan B / Plan C) | FR 0 / DE 20 | FR 0 / DE 20 | 39.9 → 41.5 | 5.7 → 10.2 |
+| Plan A only (no contingencies) | FR 0 / DE 20 | FR 1 / DE 19 | 43.4 → 50.0 | 5.7 → 12.7 |
+| no standing plans (doctrine only) | FR 5 / DE 15 | FR 1 / DE 19 | 47.7 → 50.5 | 18.6 → 15.7 |
+| no MG 08 in the park | FR 0 / DE 20 | FR 0 / DE 20 | 39.8 → 40.4 | 5.2 → 10.0 |
+| French 3:1 (escouades copied with their standing plans) | FR 4 / DE 16 | FR 13 / DE 7 ⚑ | 70.2 → 57.9 | 13.5 → 16.8 |
+| fire and manoeuvre (base of fire and assault escouades swap on a timed bound) | FR 0 / DE 20 | FR 0 / DE 20 | 39.3 → 40.0 | 5.2 → 7.8 |
+| French 3:1, fire and manoeuvre (copies keep their escouade's role) | FR 0 / DE 20 | FR 2 / DE 18 | 73.8 → 72.3 | 8.4 → 10.7 |
+| fire and manoeuvre on arrival (each bound waits for word the other element is in place) | FR 0 / DE 20 | FR 0 / DE 20 | 37.6 → 39.9 | 5.2 → 8.3 |
+| French 3:1, fire and manoeuvre on arrival (copies keep their escouade's role) | FR 0 / DE 20 | FR 3 / DE 17 | 79.3 → 78.2 | 8.8 → 13.1 |
+
+**Doctrine vs national specs (Bois-le-Comte attack, ADR 0032)**
+
+| Variant | main (f3ef498) | branch | French casualties | German casualties |
+| --- | --- | --- | ---: | ---: |
+| FR specs, 1906 German Drill | FR 1 / DE 19 | FR 17 / DE 3 ⚑ | 39.9 → 25.7 | 11.2 → 22.4 |
+| FR specs, 1914 French Drill | FR 1 / DE 19 | FR 16 / DE 4 ⚑ | 38.1 → 24.9 | 9.7 → 21.9 |
+| FR specs, 1914 Close Order | FR 0 / DE 20 | FR 3 / DE 17 | 44.4 → 42.0 | 10.9 → 14.6 |
+| DE specs, 1906 German Drill | FR 1 / DE 19 | FR 17 / DE 3 ⚑ | 37.5 → 23.7 | 9.2 → 23.4 |
+| DE specs, 1914 French Drill | FR 0 / DE 20 | FR 19 / DE 1 ⚑ | 39.9 → 23.1 | 10.0 → 23.5 |
+| DE specs, 1914 Close Order | FR 0 / DE 20 | FR 3 / DE 17 | 43.5 → 42.9 | 10.8 → 16.1 |
+
+Reading:
+
+- The 20-seed results agree with the 8-seed tables above; no winner moves against them.
+- The aim hold decides *Bois-le-Comte*: the French fire base now wins 15 of 20 as authored (was 1), at lower French and higher German losses. Under the 1914 Close Order doctrine (the ADR 0032 national-spec variants) the Germans still win 17 of 20, with either side's specs.
+- The halt carries both 3:1 variants: *Château-Bois* 4 → 13 French wins, *La Ferté* 7 → 17.
+- *Château-Bois* with no standing plans goes 5 → 1 French wins, the one notable regression. German losses rise in every other *Château-Bois* variant.
+- *La Ferté* without the MG 08s: French wins 20 → 15 at much higher French losses (7.0 → 35.2), because German riflemen now hold their aim.
+- Charges (tracked only on this branch): 0 contact in every variant. The scripted fire-and-manoeuvre variants still lose 17–20 of 20.
+
+Open, for the owner:
+
+- (m) section fire and movement: not yet. In a 3:1 fight one or two escouades should pin the enemy while one bounds, by leapfrogging or by taking and holding points short of contact. Today this exists only as scripted standing plans in the *Château-Bois* bench variants, and `reinforce_three_to_one` copies each escouade with its own plan, so the extra escouades double existing roles rather than add a base of fire. An engine-level section leader who assigns fire and bound roles would need its own ADR and owner decisions on bound length, role choice and when to assault. The reverted covering-fire prototype (item (l)) may be useful to a halted base of fire then.
 
 
 ---
