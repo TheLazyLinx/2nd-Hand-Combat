@@ -11,9 +11,13 @@
 pub(crate) mod hold_fire;
 mod round;
 mod safety;
+mod select;
 pub(crate) mod timing;
 
 pub(crate) use round::FireContext;
+#[cfg(test)]
+pub(crate) use select::select_fire;
+pub(crate) use select::select_fire_with_compliance;
 
 #[cfg(test)]
 mod tests;
@@ -29,14 +33,13 @@ pub(crate) use safety::{
 
 use crate::{
     ballistics::{self, ShotParams},
-    definitions::{WeaponSpec, REVEAL_TICKS, STEP, TUNING},
-    dispersion, map, morale,
+    definitions::{WeaponSpec, REVEAL_TICKS, STEP},
+    dispersion, morale,
     perception::Sighting,
     spatial::SpatialGrid,
     terrain::Terrain,
     types::*,
     unit::Unit,
-    world::WorldView,
 };
 use std::f64::consts::PI;
 
@@ -94,252 +97,6 @@ pub(crate) struct FireRequest {
     pub degraded_self_defense: bool,
     /// Seconds aimed (ADR 0026 §1); `None` for an unaimed shot (legacy soldiers, point-blank).
     pub aim_seconds: Option<f64>,
-}
-
-/// Chooses a fire target for a weapon-ready soldier: explicit beaten-zone order first, then
-/// direct observed enemy (when `can_attack_direct`), then opportunistic suspected-contact fire.
-pub(crate) fn select_fire(
-    ctx: &AimContext<'_>,
-    weapon: &'static WeaponSpec,
-    moving_multiplier: f64,
-    can_attack_direct: bool,
-    degraded_self_defense: bool,
-) -> Option<AimTarget> {
-    select_fire_with_compliance(
-        ctx,
-        weapon,
-        moving_multiplier,
-        can_attack_direct,
-        degraded_self_defense,
-    )
-    .0
-}
-
-pub(crate) fn select_fire_with_compliance(
-    ctx: &AimContext<'_>,
-    weapon: &'static WeaponSpec,
-    moving_multiplier: f64,
-    can_attack_direct: bool,
-    degraded_self_defense: bool,
-) -> (Option<AimTarget>, Option<(WithholdReason, AimTarget)>) {
-    if !degraded_self_defense {
-        if let Some((center, raw_radius)) = ctx.unit.combat.beaten_zone_order {
-            let dist = ctx.unit.nav.position.distance(center);
-            if dist <= map::EPS || dist > weapon.range {
-                return (None, None);
-            }
-            let target = AimTarget::BeatenZone {
-                center,
-                radius: raw_radius.clamp(MIN_BEATEN_RADIUS_M, MAX_BEATEN_RADIUS_M),
-                source: BeatenZoneSource::Order,
-            };
-            return match check_beaten_zone(ctx, weapon, moving_multiplier, target) {
-                FireCompliance::Allow => (Some(target), None),
-                FireCompliance::Withhold(reason) => (None, Some((reason, target))),
-            };
-        }
-    }
-    if !can_attack_direct {
-        return (None, None);
-    }
-    let range_cap = if degraded_self_defense {
-        weapon
-            .range
-            .min(crate::formations::LOW_INIT_SELF_DEFENSE_RANGE_M)
-    } else {
-        weapon.range
-    };
-    if let Some(direct) = select_direct_target(ctx, range_cap) {
-        return (Some(direct), None);
-    }
-    if !degraded_self_defense && ctx.unit.doctrine.fire_at_suspected {
-        return (
-            select_suspected_target(ctx, weapon, moving_multiplier),
-            None,
-        );
-    }
-    (None, None)
-}
-
-/// Direct-fire target selection across `ctx.observed` with `maxShootersPerTarget` spread.
-fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Option<AimTarget> {
-    let u = ctx.unit;
-    let limit = u.doctrine.max_shooters_per_target;
-    // A soldier already lining up or aiming on a unit stays on it while he can still shoot it
-    // (ADR 0026 §1), rather than restarting as friends' fire shifts the spread. Men who saw the
-    // enemy on the same tick all chose the nearest man, so while still lining up he gives way to
-    // friends ahead of him (lower ID) who already fill `maxShootersPerTarget` on it.
-    if let Some(timing::AimKey::Unit(id)) = u.combat.aim.target {
-        if let Some((s, kept)) = ctx
-            .observed
-            .iter()
-            .find(|s| ctx.units[s.index].placement.id == id)
-            .and_then(|&s| Some((s, direct_candidate(ctx, s, max_range)?)))
-        {
-            let lining_up = ctx.tick < u.combat.aim.aim_from_tick;
-            if !lining_up || limit == 0 || friends_on(ctx, s.index, Ahead::Only) < limit {
-                return Some(kept);
-            }
-        }
-    }
-    let mut saturated: Option<AimTarget> = None;
-    for &s in ctx.observed {
-        let j = s.index;
-        if u.nav.position.distance(s.position) > max_range {
-            // `ctx.observed` is sorted by ascending observed distance (then unit ID).
-            break;
-        }
-        if let Some(candidate) = direct_candidate(ctx, s, max_range) {
-            if limit == 0 || friends_on(ctx, j, Ahead::Any) < limit {
-                return Some(candidate);
-            }
-            saturated.get_or_insert(candidate);
-        }
-    }
-    saturated
-}
-
-/// `s` as a direct target if the shooter can shoot it now.
-fn direct_candidate(ctx: &AimContext<'_>, s: Sighting, max_range: f64) -> Option<AimTarget> {
-    let u = ctx.unit;
-    let target = &ctx.units[s.index];
-    if u.nav.position.distance(s.position) > max_range {
-        return None;
-    }
-    let revealed = ctx.tick < target.combat.revealed_until;
-    // A stale sighting must also be in range live. Its live detectability is checked below:
-    // `shot_aim_t` applies exactly `detectable_t` (range, sight line, spotting cost).
-    if !s.fresh && u.nav.position.distance(target.nav.position) > max_range {
-        return None;
-    }
-    let (aim_height, exposed) = map::shot_aim_t(
-        ctx.terrain,
-        u.nav.position,
-        target.nav.position,
-        u.body(),
-        target.body(),
-        revealed,
-    )?;
-    Some(AimTarget::Unit {
-        target_idx: s.index,
-        aim_height,
-        exposed,
-    })
-}
-
-/// Which friends `friends_on` counts: all of them, or only those ahead of the shooter (lower ID).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Ahead {
-    Any,
-    Only,
-}
-
-/// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, or who
-/// are lining up or aiming at it now (ADR 0026: a man commits to his target seconds before he
-/// fires, so counting only shots let a whole squad pick the same man). Read from friendly state
-/// before this tick's fire (simultaneous resolution is kept).
-fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
-    let u = ctx.unit;
-    let target_id = ctx.units[j].placement.id;
-    let window = (TUNING.fire_target_memory_seconds / STEP).round() as u32;
-    let (pos, faction, radius) = (u.nav.position, u.placement.faction, u.def.voice_range);
-    let mut n = 0;
-    ctx.spatial
-        .query_ally_radius(pos, radius, faction, |entry| {
-            let friend = &ctx.units[entry.index()];
-            if entry.faction == faction
-                && friend.placement.id != u.placement.id
-                && (ahead == Ahead::Any || friend.placement.id < u.placement.id)
-                && entry.position.distance(pos)
-                    <= morale::noise::effective_voice_range(u, friend) + 1e-9
-                && friend.can_act()
-                && (friend.combat.aim.target == Some(timing::AimKey::Unit(target_id))
-                    || friend.combat.fire_target.is_some_and(|(id, t)| {
-                        id == target_id && ctx.tick.saturating_sub(t) <= window
-                    }))
-            {
-                n += 1;
-            }
-        });
-    n
-}
-
-/// Opportunistic beaten-zone target from the shooter's own primary `ThreatMemory` (ADR 0019 §3).
-fn select_suspected_target(
-    ctx: &AimContext<'_>,
-    weapon: &'static WeaponSpec,
-    moving_multiplier: f64,
-) -> Option<AimTarget> {
-    let u = ctx.unit;
-    if crate::magazine::rounds_available(u) <= SUSPECTED_AMMO_RESERVE {
-        return None;
-    }
-    let mem = u.perception.primary()?;
-    let age_ticks = ctx.tick.saturating_sub(mem.tick);
-    if age_ticks > TUNING.memory_expiry_ticks
-        || age_ticks as f64 * STEP > SUSPECTED_FIRE_MAX_AGE_SECONDS + 1e-9
-    {
-        return None;
-    }
-    let dist = u.nav.position.distance(mem.position);
-    let max_dist = u.effective_engagement_distance();
-    if dist <= map::EPS || dist > max_dist {
-        return None;
-    }
-    let radius = SUSPECTED_BASE_RADIUS_M
-        .max(mem.error_radius)
-        .clamp(MIN_BEATEN_RADIUS_M, MAX_BEATEN_RADIUS_M);
-    let target = AimTarget::BeatenZone {
-        center: mem.position,
-        radius,
-        source: BeatenZoneSource::SuspectedContact,
-    };
-    match check_beaten_zone(ctx, weapon, moving_multiplier, target) {
-        FireCompliance::Allow => Some(target),
-        FireCompliance::Withhold(_) => None,
-    }
-}
-
-fn check_beaten_zone(
-    ctx: &AimContext<'_>,
-    weapon: &'static WeaponSpec,
-    moving_multiplier: f64,
-    target: AimTarget,
-) -> FireCompliance {
-    let AimTarget::BeatenZone { center, radius, .. } = target else {
-        return FireCompliance::Allow;
-    };
-    let muzzle_ok = muzzle_clear(ctx.terrain, ctx.unit.nav.position, ctx.unit.body(), center);
-    if !muzzle_ok {
-        return evaluate_fire_compliance(ctx.unit, target, false, FriendlySafety::Clear);
-    }
-    // An aim-skilled soldier gives a beaten zone the short zone aim (ADR 0026 §1).
-    let shooter_moa = ctx
-        .unit
-        .def
-        .aim
-        .map_or(ctx.unit.def.marksmanship_moa, |skill| {
-            timing::shooter_moa(skill, weapon, timing::RAPID_AIM_SECONDS)
-        });
-    let sigma_rad = dispersion::total_sigma_rad(
-        weapon.dispersion_moa,
-        shooter_moa,
-        morale::shooter_modifiers(ctx.unit, moving_multiplier, ctx.tick),
-    );
-    let safety = assess_friendly_safety(
-        ctx.unit,
-        ctx.unit_idx,
-        WorldView {
-            units: ctx.units,
-            spatial: ctx.spatial,
-            terrain: ctx.terrain,
-            tick: ctx.tick,
-        },
-        center,
-        radius,
-        sigma_rad,
-    );
-    evaluate_fire_compliance(ctx.unit, target, true, safety)
 }
 
 /// Uniform deterministic point inside `(center, clamped_radius)`, clamped inside map bounds.

@@ -135,7 +135,9 @@ fn chateau_bois_starts_in_fog_and_squads_carry_out_their_standing_plans() {
             .map(|g| g.formation)
     };
     let (mut assault_deployed, mut support_deployed) = (false, false);
-    for _ in 0..4000 {
+    // 300 s: a support escouade under fire short of the avenue goes down and fires before going
+    // on (ADR 0018, a leader stays with his men; owner-approved 17 December 2026).
+    for _ in 0..6000 {
         battle.step();
         assault_deployed |= formation_of(&battle, 2) == Some(Formation::SkirmishLine);
         support_deployed |= formation_of(&battle, 3) == Some(Formation::Line);

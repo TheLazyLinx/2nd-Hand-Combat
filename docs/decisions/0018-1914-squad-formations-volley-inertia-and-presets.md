@@ -166,3 +166,22 @@ Initial curated presets (all provisional):
 
 - Whether a `Column` marching under Vanilla Doctrine (`Patrol`) should automatically trigger a one-shot deployment into `SkirmishLine` or `Line` upon first enemy contact (with full `Column → Line` inertia), or hold `Column` unless switched by an Officer Mode order / Sprint F Plan B conditional. Proposed Phase 22 default: auto-deploy `Column → SkirmishLine` on direct sighting within engagement distance when under autonomous `Patrol` (paying full `5.0 s` inertia), while Officer Mode orders control formation explicitly.
 - **Resolved (Phase 22):** Native 3D `trace_shot` testing showed that a two-rank `Line` (`> 8` followers) produced rear-into-front friendly-fire hits even with checkerboard half-step lateral staggering due to oblique target bearings and 20 MOA dispersion. Per the fallback above, `Line` defaults to a single firing rank (`1.5 m` lateral spacing).
+
+## Amendment: a leader stays with his men under fire (17 December 2026, rule approved by the owner; numbers provisional)
+
+**Context.** BAL-1 (`docs/plans/HISTORICAL_1914_REALISM.md`) found the *Château-Bois* fire-base escouades walking their last 17 m to an ordered fire position at about 0.2 m/s, 110 m from the Germans, for about 80 s. The leader was in view but not under fire himself, so he moved crouched, slowed further by the pacing of §2. His men followed their slots and could not fire (`fireWhileMoving: false`), and lost half their number before arriving. A 1914 firing line that could not advance further without firing went down and opened fire. The owner's direction: the officer is not the fighter; he should stay with his men, above all when they are pinned.
+
+**Decision.** `formations/halt.rs`. A group's combat-effective leader in any formation but Loose holds the squad where it is while either is true:
+
+- a member of the group fell or broke within the last `HALT_AFTER_LOSS_SECONDS` = 10 s;
+- at least `HALT_PINNED_SHARE` = one third of his combat-effective followers are pinned.
+
+A decision that would move him on (Advancing, Searching, Investigating with a goal) becomes a hold: Engaging with an enemy in sight within his engagement distance, else Defending. His followers then stop on their slots and fire under the usual rules. Once neither condition holds he moves on, and an order step he was carrying out resumes where it was. Not affected: withdrawal, charges, routing, melee, the player moving the commander himself, and Close Order squads (`formationOverCover`), which march through their losses as that drill taught. A change asks the whole squad to decide at once. The rule reads only the state of the leader's own squad.
+
+**Tests.** `formations/halt_tests.rs`. Each fails without its rule:
+
+- a leader halts his squad when one of his men falls, stays put while the loss is fresh, and moves on after;
+- a Close Order leader presses on when a man falls;
+- a leader halts while a third of his men are pinned, and moves on once they recover.
+
+**Consequences.** The 15 standard doctrine fingerprints are unchanged: the reference scenarios do not move in formation under fire. See BAL-1 for `report1914` before and after. The *Château-Bois* fire base now goes down and fires short of its avenue: it reaches its Line base at 221.6 s instead of before 200 s, and German casualties rise (as authored 6.4 → 10.2; French 3:1 DE 8 → FR 5, DE 3). No charge reaches contact yet.

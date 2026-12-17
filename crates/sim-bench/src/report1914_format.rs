@@ -6,6 +6,7 @@
 //! index before formatting, so the report does not depend on thread scheduling.
 
 use crate::report1914::{run, RunStats};
+use crate::report1914_charges::charge_line;
 use crate::report1914_variants::{preset_scenario, sections, ReportTarget, Variant};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -150,6 +151,10 @@ fn format_section(
                 mean(&|r| *r.in_melee.get(&faction).unwrap_or(&0) as f64),
                 states.join(", ")
             );
+            let charge_runs: Vec<_> = runs.iter().map(|r| &r.charges).collect();
+            if let Some(line) = charge_line(faction_name(faction), &charge_runs, faction) {
+                let _ = writeln!(out, "{line}");
+            }
         }
         let mut keys: Vec<&String> = runs.iter().flat_map(|r| r.mg_rounds.keys()).collect();
         keys.sort();
