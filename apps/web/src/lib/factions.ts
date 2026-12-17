@@ -1,8 +1,10 @@
 /**
  * Faction presentation helpers, unit definition lookup, the nations of the catalog and of a
- * faction (deploy palette filter), and Rust-resolved analysis accessors.
+ * faction (deploy palette filter), and Rust-resolved analysis accessors (a cell's analysis and
+ * its one-line readout for the map header).
  */
 
+import { formatFixed } from './format';
 import type {
   Behavior,
   Catalog,
@@ -144,6 +146,22 @@ export function analysisCell(
   const { width, height } = scenario.map;
   if (x < 0 || y < 0 || x >= width || y >= height) return null;
   return analysis.cells[y * width + x] ?? null;
+}
+
+/**
+ * The map header's readout of cell (`x`, `y`): `x,y · SURFACE · 2.4 M · ×0.70`, with ` · BLOCKED`
+ * where nobody can walk; empty without the cell's analysis.
+ */
+export function cellReadout(
+  catalog: Catalog | null,
+  cell: TerrainCellInfo | null,
+  x: number,
+  y: number,
+): string {
+  if (!cell || !catalog) return '';
+  const name = catalog.surfaces.find((s) => s.id === cell.surface)?.name ?? '';
+  const pass = cell.traversable ? '' : ' · BLOCKED';
+  return `${x},${y} · ${name.toUpperCase()} · ${formatFixed(cell.elevation, 1)} M · ×${formatFixed(cell.movementMultiplier, 2)}${pass}`;
 }
 
 /** The nations the catalog's units, squads and guns belong to, sorted. */

@@ -39,6 +39,8 @@ mod squads;
 #[cfg(test)]
 mod squads_formation_tests;
 #[cfg(test)]
+mod squads_platoon_tests;
+#[cfg(test)]
 mod squads_tests;
 #[cfg(test)]
 mod test_specs;

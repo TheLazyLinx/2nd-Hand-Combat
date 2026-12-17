@@ -1,11 +1,13 @@
 <script lang="ts">
   /**
    * Officer Mode battlefield frame: the control strip (camera buttons, viewer, map Layers
-   * popover), then the map frame with POV label, behind-real-time badge, battle clock, the
-   * Symbol Key button, the PixiJS host element filling the stage (bound out to `OfficerMode`,
-   * which owns the `Battlefield`), faction legend and map hint. Presentation only.
+   * popover), then the map frame with POV label, behind-real-time badge, the terrain under the
+   * cursor, battle clock, the Symbol Key and "?" shortcut-sheet buttons, the PixiJS host element
+   * filling the stage (bound out to `OfficerMode`, which owns the `Battlefield`), the hover card
+   * beside the pointer (U5), faction legend and map hint. Presentation only.
    */
   import { factionColorHex } from '../../lib/factions';
+  import type { HoverCard } from '../../lib/hover-card';
   import Icon from '../Icon.svelte';
   import LayersPopover from '../LayersPopover.svelte';
   import SymbolKey from '../SymbolKey.svelte';
@@ -24,6 +26,11 @@
     viewerMode: ViewerMode;
     allowAllSeeing: boolean;
     hint: string;
+    /** Short readout of the terrain under the cursor. */
+    terrainReadout?: string;
+    /** What is under the pointer, shown beside it. */
+    hoverCard?: HoverCard | null;
+    onShortcuts?: () => void;
     host?: HTMLElement;
     onFit: () => void;
     onZoom: (factor: number) => void;
@@ -40,6 +47,9 @@
     viewerMode,
     allowAllSeeing,
     hint,
+    terrainReadout = '',
+    hoverCard = null,
+    onShortcuts,
     host = $bindable(),
     onFit,
     onZoom,
@@ -52,6 +62,15 @@
       ? `${formatDuration(elapsed ?? 0)} / ${scenario.timeLimit === null ? 'NO LIMIT' : formatDuration(scenario.timeLimit)}`
       : formatDuration(elapsed ?? 0),
   );
+
+  /** The pointer over the map, in client coordinates (`null` once it leaves). */
+  let pointer = $state.raw<{ x: number; y: number } | null>(null);
+  /** The card sits below-right of the pointer, flipped left near the window's right edge. */
+  const cardStyle = $derived.by(() => {
+    if (!pointer) return '';
+    const left = pointer.x > window.innerWidth - 280 ? pointer.x - 256 : pointer.x + 16;
+    return `left:${left}px;top:${pointer.y + 16}px`;
+  });
 </script>
 
 <div class="terrain-controls mission-strip">
@@ -94,16 +113,40 @@
         {playbackSpeed > 1 ? `Behind ${playbackSpeed}× target` : 'Simulation behind real time'}
       </span>
     {/if}
+    <span class="map-readout" data-testid="officer-terrain-readout">{terrainReadout}</span>
     <span data-testid="officer-clock">{clock}</span>
     <SymbolKey />
+    {#if onShortcuts}<button
+        class="shortcut-button"
+        aria-label="Shortcuts"
+        title="Shortcuts (?)"
+        data-testid="open-shortcuts"
+        onclick={onShortcuts}
+      >
+        ?
+      </button>{/if}
   </div>
   <div
     class="battlefield"
+    role="application"
+    aria-label="Tactical map"
     data-testid="battlefield"
     data-map-width={scenario?.map.width ?? 128}
     data-map-height={scenario?.map.height ?? 80}
     bind:this={host}
+    onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
+    onpointerleave={() => (pointer = null)}
   ></div>
+  {#if hoverCard && pointer}<div
+      class={`hover-card ${hoverCard.kind}`}
+      style={cardStyle}
+      role="tooltip"
+      data-testid="hover-card"
+    >
+      <strong>{hoverCard.title}</strong>{#each hoverCard.lines as line, i (i)}<span>
+          {line}
+        </span>{/each}
+    </div>{/if}
   <div class="map-bottom">
     {#each scenario?.factions ?? [] as f (f.id)}
       <span>

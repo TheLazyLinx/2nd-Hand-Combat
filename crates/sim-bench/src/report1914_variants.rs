@@ -107,11 +107,31 @@ fn french_rifle_squads(s: &Scenario) -> Vec<u32> {
         .collect()
 }
 
+/// How much farther back each round of 3:1 reinforcements forms up, room permitting.
+const ROUND_SPACING_M: f64 = 8.0;
+
 /// Reinforces the French attacker to at least three soldiers per defender by copying whole
 /// escouades from `sources` in turn: members, leader, doctrine, and standing plan. Each copy
-/// round forms up 8 m farther back in the assembly wood, so copies start out of sight too.
+/// round forms up farther back (west) in the assembly wood, so copies start out of sight too:
+/// 8 m a round, closed up to fit when the rounds a full-strength defence calls for (H6) would
+/// otherwise run off the map's western edge.
 pub(crate) fn reinforce_three_to_one(s: &mut Scenario, sources: &[u32]) {
     let defenders = s.units.iter().filter(|u| u.faction != 0).count();
+    let members_of = |g: u32| s.units.iter().filter(|u| u.group == Some(g)).count();
+    let (mut attackers, mut planned) = (s.units.iter().filter(|u| u.faction == 0).count(), 0);
+    while attackers < 3 * defenders {
+        attackers += members_of(sources[planned % sources.len()]);
+        planned += 1;
+    }
+    let rounds = planned.div_ceil(sources.len()).max(1) as f64;
+    let rearmost = s
+        .units
+        .iter()
+        .filter(|u| u.group.is_some_and(|g| sources.contains(&g)))
+        .map(|u| u.position.x)
+        .fold(f64::INFINITY, f64::min);
+    // Keep the last round a metre inside the map.
+    let spacing = ROUND_SPACING_M.min((rearmost - 1.0) / rounds);
     let mut next_group = s.groups.iter().map(|g| g.id).max().unwrap_or(0) + 1;
     let mut next_unit = s.units.iter().map(|u| u.id).max().unwrap_or(0) + 1;
     let mut copies = 0usize;
@@ -144,7 +164,7 @@ pub(crate) fn reinforce_three_to_one(s: &mut Scenario, sources: &[u32]) {
             }
             unit.id = next_unit;
             unit.group = Some(group.id);
-            unit.position.x -= 8.0 * f64::from(round);
+            unit.position.x -= spacing * f64::from(round);
             next_unit += 1;
             s.units.push(unit);
         }

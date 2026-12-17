@@ -29,17 +29,17 @@ fn every_scenario_preset_validates_and_can_start() {
 }
 
 #[test]
-fn bois_le_comte_fields_a_french_section_against_a_german_zug() {
+fn bois_le_comte_fields_a_french_section_against_a_german_halbzug() {
     let s = preset().scenario;
     let count = |faction: u32| s.units.iter().filter(|u| u.faction == faction).count();
     assert_eq!(
         (count(0), count(1)),
-        (49, 33),
-        "lieutenant + 48 v leader + 32"
+        (61, 28),
+        "lieutenant + 4 escouades of 15 v leader + 3 Gruppen of 9 (H6 paper strength)"
     );
     assert_eq!((s.map.width, s.map.height), (384, 256));
     assert_eq!(s.time_limit, Some(1800.0));
-    for (faction, root, sections, per) in [(0, 1, 4, 12), (1, 100, 4, 8)] {
+    for (faction, root, sections, per) in [(0, 1, 4, 15), (1, 100, 3, 9)] {
         let roots: Vec<_> = s
             .groups
             .iter()
@@ -65,7 +65,7 @@ fn bois_le_comte_doctrine_and_sidearm_resolve_as_authored() {
         let k = s.units.iter().position(|u| u.id == id).unwrap();
         analysis.unit_doctrines[k].effective.clone()
     };
-    // Unit 5 is in the 1re escouade (fire base); unit 30 is in the 3e escouade (assault).
+    // Unit 5 is in the 1re escouade (fire base); unit 35 is in the 3e escouade (assault).
     let base = doctrine(5);
     assert_eq!(base.mission, Mission::Hold);
     assert_eq!(
@@ -75,7 +75,7 @@ fn bois_le_comte_doctrine_and_sidearm_resolve_as_authored() {
     assert_eq!(base.formation, Formation::Line);
     assert_eq!(base.fire_discipline, FireDiscipline::AtWill);
     assert_eq!(base.max_shooters_per_target, 3);
-    let assault = doctrine(30);
+    let assault = doctrine(35);
     assert_eq!(assault.mission, Mission::Patrol);
     assert_eq!(
         (assault.engagement_distance, assault.charge_distance),
@@ -139,7 +139,11 @@ fn encounter_1914_starts_in_fog_and_columns_deploy_to_contest_bridge() {
         .expect("encounter-1914 preset");
     let s = preset.scenario;
     let count = |faction: u32| s.units.iter().filter(|u| u.faction == faction).count();
-    assert_eq!((count(0), count(1)), (31, 31));
+    assert_eq!(
+        (count(0), count(1)),
+        (61, 73),
+        "a French section v a German Zug (H6)"
+    );
     assert_eq!((s.map.width, s.map.height), (384, 256));
     assert_eq!(s.objective_zones.len(), 1);
     assert_eq!(s.objective_zones[0].initial_owner, None);

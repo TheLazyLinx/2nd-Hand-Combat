@@ -1,10 +1,11 @@
 //! Built-in *Château-Bois Counterattack, September 1914* preset (`chateau-bois-1914`, Sprint F
 //! Phase 32): a fictional 384 × 256 m estate fight testing pre-authored command plans.
 //!
-//! A German Zug holds a walled château (north) and its home farm (south), with an emplaced MG 08
-//! in the park wood between them. A French section counterattacks from the west under fog of war:
-//! each escouade carries a standing plan (march, deploy, close and assault) with Plan B / Plan C
-//! contingencies for pinning, casualties, a captured objective, or low ammunition.
+//! A German Halbzug holds a walled château (north) and its home farm (south), with an emplaced
+//! MG 08 in the park wood between them. A French section counterattacks from the west under fog
+//! of war: each escouade carries a standing plan (march, deploy, close and assault, or a fire
+//! base) with Plan B / Plan C contingencies for pinning, casualties, a captured objective, or low
+//! ammunition.
 
 use super::{
     mg_teams1914::{emplaced, mg_team},
@@ -123,13 +124,13 @@ fn assault_plan(hedge_y: f64, objective: Point) -> OrderPlan {
     }
 }
 
-/// The support escouade's plan: a fire base in Line on the avenue firing at will (ADR 0032 §4)
-/// into the park wood (the MG 08), then Plan B reinforces the farm once the château falls; Plan C
-/// holds when low on ammunition.
-fn support_plan(mg: Point) -> OrderPlan {
+/// A support escouade's plan: a fire base in Line astride the avenue at `base_y`, firing at will
+/// (ADR 0032 §4) into the park wood (the MG 08), then Plan B reinforces the farm once the château
+/// falls; Plan C holds when low on ammunition.
+fn support_plan(base_y: f64, mg: Point) -> OrderPlan {
     OrderPlan {
         steps: vec![
-            advance(190.5, 128.5, 8.0),
+            advance(190.5, base_y, 8.0),
             step(
                 OrderPayload::SetFormation {
                     formation: Formation::Line,
@@ -210,10 +211,12 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         },
     ];
 
-    // France: lieutenant + 3 escouades of 10 in the assembly wood.
-    let fr_files: Vec<Vec<Point>> = [80.5, 128.5, 176.5]
+    // France: a full section at paper strength (H6): lieutenant + 4 escouades of 15 in the
+    // assembly wood. The 1re and 3e escouades assault the château and the farm; the 2e and 4e
+    // form the fire base on the avenue, north and south of the road.
+    let fr_files: Vec<Vec<Point>> = [70.5, 108.5, 186.5, 148.5]
         .iter()
-        .map(|&y| deployed_line(24.5, 30.5, y, 9, 2.5))
+        .map(|&y| deployed_line(24.5, 30.5, y, 14, 2.5))
         .collect();
     let (mut groups, mut units) = command(
         0,
@@ -221,7 +224,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         1,
         "2e section, 5e compagnie",
         ("fr-officer-1914", Point { x: 18.5, y: 128.5 }, None),
-        &["1re escouade", "2e escouade", "3e escouade"],
+        &["1re escouade", "2e escouade", "3e escouade", "4e escouade"],
         "fr-infantry-1914",
         &fr_files,
     );
@@ -229,25 +232,33 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
     for g in groups.iter_mut() {
         g.standing_plan = match g.id {
             2 => Some(assault_plan(80.5, CHATEAU_AT)),
-            3 => Some(support_plan(mg_at)),
+            3 => Some(support_plan(110.5, mg_at)),
             4 => Some(assault_plan(176.5, FARM_AT)),
+            5 => Some(support_plan(146.5, mg_at)),
             _ => None,
         };
     }
 
-    // Germany: Zugführer + 3 Gruppen of 6 (château, farm, park reserve) and an MG 08 team.
+    // Germany: a Halbzug at paper strength (H6): Zugführer + 4 Gruppen of 9 (château, farm, and
+    // two in the park wood either side of the MG 08) and an MG 08 team.
     let de_files = vec![
-        deployed_line(292.5, 287.5, 62.5, 5, 3.0),
-        deployed_line(292.5, 287.5, 188.5, 5, 3.0),
-        deployed_line(304.5, 300.5, 116.5, 5, 2.0),
+        deployed_line(292.5, 287.5, 62.5, 8, 2.5),
+        deployed_line(292.5, 287.5, 188.5, 8, 2.5),
+        deployed_line(304.5, 300.5, 116.5, 8, 2.0),
+        deployed_line(304.5, 300.5, 140.5, 8, 2.0),
     ];
     let (de_groups, de_units) = command(
         1,
         100,
         200,
-        "1. Zug, 3. Kompanie",
+        "1. Halbzug, 1. Zug, 3. Kompanie",
         ("de-officer-1914", Point { x: 340.5, y: 128.5 }, None),
-        &["Schloss-Gruppe", "Hof-Gruppe", "Park-Reserve"],
+        &[
+            "Schloss-Gruppe",
+            "Hof-Gruppe",
+            "Park-Reserve",
+            "Park-Gruppe",
+        ],
         "de-infantry-1914",
         &de_files,
     );
@@ -255,7 +266,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
     units.extend(de_units);
     let (mg_group, mg_units) = mg_team(
         1,
-        104,
+        105,
         100,
         240,
         "MG-Trupp Park",
@@ -280,11 +291,11 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
     ScenarioPreset {
         id: "chateau-bois-1914".into(),
         name: "Château-Bois Counterattack, September 1914".into(),
-        description: "A French section counterattacks a German Zug holding a walled château and \
-                      its home farm, with an MG 08 in the park wood between them. Each escouade \
-                      follows a pre-authored plan (march, deploy, close, assault) with Plan B and \
-                      Plan C contingencies, under fog of war. Fictional; playable in Skirmish or \
-                      Officer Mode."
+        description: "A French section counterattacks a German Halbzug holding a walled château \
+                      and its home farm, with an MG 08 in the park wood between them. Each \
+                      escouade follows a pre-authored plan (march, deploy, close and assault, or a \
+                      fire base) with Plan B and Plan C contingencies, under fog of war. Fictional; \
+                      playable in Skirmish or Officer Mode."
             .into(),
         scenario: Scenario {
             map,
@@ -303,7 +314,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
                 mg_at,
                 std::f64::consts::PI,
                 1,
-                104,
+                105,
                 1500,
             )],
             officer_mode: None,

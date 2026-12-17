@@ -4,8 +4,10 @@
    * starting commander and experience, All-seeing opt-in) and the battle screen. The battle
    * lifecycle lives in the shared `LiveBattle` (`live-battle.svelte.ts`) and order drafting in
    * `officer/officer-orders.svelte.ts`; this component owns the briefing choices and the
-   * map-first layout: orders (or the briefing) dock left, the map fills the centre, and
-   * `OfficerReportsDock` (plan builder, event log, inspected soldier) docks right.
+   * map-first layout: orders (or the briefing) dock left, with the squad strip (U5), the map
+   * fills the centre with its hover card and terrain readout (`officer/officer-map-view.svelte.ts`),
+   * and `OfficerReportsDock` (Plan, Events and Inspect tabs) docks right. Keys: camera and playback
+   * (U4) and the order tools, Esc and "?" (`officer/officer-shortcuts.ts`).
    */
   import { onMount } from 'svelte';
   import { attachBattleKeyboard } from './battle-keyboard';
@@ -25,8 +27,11 @@
   import OfficerCommandPanel from './officer/OfficerCommandPanel.svelte';
   import OfficerMapFrame from './officer/OfficerMapFrame.svelte';
   import OfficerReportsDock from './officer/OfficerReportsDock.svelte';
+  import { OfficerMapView } from './officer/officer-map-view.svelte';
   import { OfficerOrders } from './officer/officer-orders.svelte';
+  import { officerShortcuts, officerShortcutSections } from './officer/officer-shortcuts';
   import ResultsModal from './ResultsModal.svelte';
+  import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
 
   interface Props {
@@ -54,12 +59,15 @@
   const battle = new LiveBattle({
     onReady: chooseDefaultScenario,
     onMapClick: (x, y, modifiers) => orders.mapClick(x, y, modifiers),
+    onHover: (x, y) => view.hover(x, y),
+    onPointer: (point) => (view.pointer = point),
     liveErrorsAsOrderErrors: true,
     exactEnemyHp: () => exactEnemyHp,
   });
   battle.changeSpeed(preferences.value.defaultSpeed);
   battle.togglePauseOnContact(preferences.value.pauseOnContact);
   const orders = new OfficerOrders(battle, () => scenario);
+  const view: OfficerMapView = new OfficerMapView(battle, () => scenario);
   /** Names of the squads Shift-clicked besides the recipient. */
   const alsoOrdering = $derived(
     orders.extraGroups.map((id) => scenario?.groups.find((g) => g.id === id)?.name ?? `#${id}`),
@@ -200,11 +208,17 @@
   const open = () => void battle.open(() => host);
 
   onMount(() => {
-    // Camera and playback keys (U4); the order tools' keys come in U5.
+    // Camera and playback keys (U4), then the order tools, Esc and "?" (U5).
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battle.battlefield,
       playback: battle,
-      blocked: () => battle.reportOpen,
+      onAction: officerShortcuts({
+        orders,
+        canOrder: () => battle.live && !ordersDisabled,
+        sheetOpen: () => view.sheetOpen,
+        setSheetOpen: (open) => (view.sheetOpen = open),
+      }),
+      blocked: () => view.sheetOpen || battle.reportOpen,
     });
     open();
     return () => {
@@ -280,6 +294,10 @@
           armedTool={orders.armedTool}
           selectedTarget={orders.selectedTarget}
           {alsoOrdering}
+          stripRows={view.stripRows}
+          extraGroups={orders.extraGroups}
+          onToggleSquad={(id) => orders.toggleSquad(id)}
+          onCenterSquad={(id) => view.centerOnSquad(id)}
           moveRoute={orders.moveRoute}
           beatenRadius={orders.beatenRadius}
           followGroupId={orders.followGroupId}
@@ -319,6 +337,9 @@
         {viewerMode}
         allowAllSeeing={!!officer?.allowAllSeeingViewer}
         hint={mapHint}
+        terrainReadout={view.terrainReadout}
+        hoverCard={view.card}
+        onShortcuts={() => (view.sheetOpen = true)}
         bind:host
         onFit={() => battle.battlefield?.fit()}
         onZoom={(f) => battle.battlefield?.zoomBy(f)}
@@ -363,29 +384,8 @@
       onClose={() => (battle.reportOpen = false)}
       onReset={reset}
     />{/if}
+  {#if view.sheetOpen}<ShortcutSheet
+      sections={officerShortcutSections}
+      onClose={() => (view.sheetOpen = false)}
+    />{/if}
 </main>
-
-<style>
-  .stage-title {
-    flex: 1;
-    text-align: center;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.11em;
-    color: #7d8172;
-  }
-  .handover-banner {
-    background: #6b3b24;
-    color: #f6e3ad;
-    border: 1px solid #c56d42;
-    padding: 8px 12px;
-    font-size: 12px;
-    font-weight: 700;
-  }
-  .order-notice {
-    margin: 0;
-    font-size: 12px;
-    color: #36573a;
-    font-weight: 600;
-  }
-</style>

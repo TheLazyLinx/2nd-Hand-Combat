@@ -1,25 +1,30 @@
 <script lang="ts">
   /**
-   * The Skirmish shortcut sheet: a modal listing the mouse and keyboard controls from
-   * `shortcutSections`. Position keys (camera, digits) show the labels on the player's own
+   * The shortcut sheet: a modal listing the mouse and keyboard controls from `sections` (the
+   * Skirmish list, `shortcutSections`, unless a screen passes its own, as Officer Mode does).
+   * Position keys (camera, digits) show the labels on the player's own
    * keyboard, US labels until the layout is read or where it cannot be. Opened with "?" or the
    * map's "?" button; closed with Esc, "?", the Close button or a click outside it.
    */
   import { onMount } from 'svelte';
   import { keyLabeller, usKeyLabel } from '../../lib/keyboard';
-  import { shortcutSections } from './skirmish-shortcuts';
+  import { shortcutSections, type Shortcut } from './skirmish-shortcuts';
 
   interface Props {
     onClose: () => void;
+    /** The sheet's sections for a key labeller. */
+    sections?: (key: (code: string) => string) => { title: string; items: Shortcut[] }[];
   }
 
-  let { onClose }: Props = $props();
+  let { onClose, sections: sectionsFor = shortcutSections }: Props = $props();
 
-  let sections = $state.raw(shortcutSections(usKeyLabel));
+  /** Names key positions as printed on the player's keyboard, US labels until it is read. */
+  let labeller = $state.raw<(code: string) => string>(usKeyLabel);
+  const sections = $derived(sectionsFor(labeller));
   onMount(() => {
     let live = true;
     void keyLabeller().then((label) => {
-      if (live) sections = shortcutSections(label);
+      if (live) labeller = label;
     });
     return () => {
       live = false;

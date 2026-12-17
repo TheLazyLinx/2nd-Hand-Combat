@@ -84,16 +84,16 @@ fn encounter_map() -> ArenaMap {
     m
 }
 
-/// Two-file march column along the road, starting with the section leader at the leading edge
-/// (`head_x`) and extending backward by `dir_x` (`-1.0` for eastward march, `+1.0` for westward).
-fn road_column(head_x: f64, dir_x: f64, pairs: u32) -> Vec<Point> {
-    let mut pts = Vec::with_capacity((pairs * 2) as usize);
-    for rank in 0..pairs {
-        let x = head_x + dir_x * (rank as f64 * 2.0);
-        pts.push(Point { x, y: 127.25 });
-        pts.push(Point { x, y: 129.25 });
-    }
-    pts
+/// Two-file march column of `men` along the road, starting with the squad leader at the leading
+/// edge (`head_x`) and extending backward by `dir_x` (`-1.0` for eastward march, `+1.0` for
+/// westward), ranks 2 m apart.
+fn road_column(head_x: f64, dir_x: f64, men: u32) -> Vec<Point> {
+    (0..men)
+        .map(|k| Point {
+            x: head_x + dir_x * f64::from(k / 2) * 2.0,
+            y: if k % 2 == 0 { 127.25 } else { 129.25 },
+        })
+        .collect()
 }
 
 fn vanguard_doctrine() -> DoctrineOverrides {
@@ -135,19 +135,19 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         },
     ];
 
-    // France: lieutenant + 3 escouades of 10 marching east in road columns.
-    let fr_cols = vec![
-        road_column(92.5, -1.0, 5),
-        road_column(64.5, -1.0, 5),
-        road_column(46.5, -1.0, 5),
-    ];
+    // France: a full section at paper strength (H6): lieutenant + 4 escouades of 15 marching east
+    // in road columns, each 14 m long, the lieutenant behind the leading escouade.
+    let fr_cols: Vec<Vec<Point>> = [100.5, 80.5, 62.5, 44.5]
+        .iter()
+        .map(|&head| road_column(head, -1.0, 15))
+        .collect();
     let (mut groups, mut units) = command(
         0,
         1,
         1,
         "Avant-garde, 1re section",
-        ("fr-officer-1914", Point { x: 68.5, y: 128.5 }, None),
-        &["1re escouade", "2e escouade", "3e escouade"],
+        ("fr-officer-1914", Point { x: 83.5, y: 128.5 }, None),
+        &["1re escouade", "2e escouade", "3e escouade", "4e escouade"],
         "fr-infantry-1914",
         &fr_cols,
     );
@@ -157,19 +157,29 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         lt.doctrine.engagement_distance = Some(25.0);
     }
 
-    // Germany: officer + 3 Gruppen of 10 marching west in road columns.
-    let de_cols = vec![
-        road_column(291.5, 1.0, 5),
-        road_column(319.5, 1.0, 5),
-        road_column(337.5, 1.0, 5),
-    ];
+    // Germany: a full Zug at paper strength (H6): officer + 8 Gruppen of 9 marching west in road
+    // columns, each 8 m long, the officer behind the leading Gruppe. Its head starts as far from
+    // the bridge as the French head (91.5 m).
+    let de_cols: Vec<Vec<Point>> = [283.5, 296.5, 307.5, 318.5, 329.5, 340.5, 351.5, 362.5]
+        .iter()
+        .map(|&head| road_column(head, 1.0, 9))
+        .collect();
     let (de_groups, mut de_units) = command(
         1,
         100,
         200,
         "Vorhut, 1. Zug",
-        ("de-officer-1914", Point { x: 315.5, y: 128.5 }, None),
-        &["1. Gruppe", "2. Gruppe", "3. Gruppe"],
+        ("de-officer-1914", Point { x: 293.5, y: 128.5 }, None),
+        &[
+            "1. Gruppe",
+            "2. Gruppe",
+            "3. Gruppe",
+            "4. Gruppe",
+            "5. Gruppe",
+            "6. Gruppe",
+            "7. Gruppe",
+            "8. Gruppe",
+        ],
         "de-infantry-1914",
         &de_cols,
     );
