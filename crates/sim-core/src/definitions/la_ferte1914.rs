@@ -2,7 +2,7 @@
 //! fictional 384 × 256 m Marne-period assault on a terraced ridge.
 //!
 //! Two German MG 08 teams on the upper terrace cross their beaten zones over the open wheat slope,
-//! with a Zug of riflemen behind the lower terrace wall. A French section of four escouades
+//! with a Halbzug of riflemen on the terrace walls. A French section of four escouades
 //! advances in Skirmish Line from a wood hidden behind the western crest, supported by a
 //! St-Étienne Mle 1907 section on a knoll atop that crest. A sunken lane on the northern flank
 //! offers dead ground for turning the guns. Tests grazing lanes, jam friction, flanking capture
@@ -188,10 +188,11 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         },
     ];
 
-    // France: lieutenant + 4 escouades of 10 in skirmish ranks inside the western wood.
-    let fr_files: Vec<Vec<Point>> = [72.5, 108.5, 148.5, 184.5]
+    // France: a full section at paper strength (H6): lieutenant + 4 escouades of 15 in skirmish
+    // ranks inside the western wood.
+    let fr_files: Vec<Vec<Point>> = [76.5, 110.5, 146.5, 180.5]
         .iter()
-        .map(|&y| deployed_line(28.5, 32.5, y, 9, 3.0))
+        .map(|&y| deployed_line(28.5, 32.5, y, 14, 2.5))
         .collect();
     let (mut groups, mut units) = command(
         0,
@@ -211,7 +212,7 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         0,
         6,
         1,
-        50,
+        70,
         "Section de mitrailleuses",
         &super::ww1::FR_MG_TEAM,
         st_etienne_at,
@@ -261,18 +262,20 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         ST_ETIENNE_AMMO_ROUNDS,
     );
 
-    // Germany: Zugführer + 2 Gruppen of 6 behind the lower terrace wall.
-    let de_files: Vec<Vec<Point>> = [92.5, 164.5]
+    // Germany: a Halbzug at paper strength (H6): Zugführer + 4 Gruppen of 9, three behind the
+    // lower terrace wall's three stretches and the 4. Gruppe in reserve behind the upper wall.
+    let mut de_files: Vec<Vec<Point>> = [84.5, 128.5, 172.5]
         .iter()
-        .map(|&y| deployed_line(256.5, 250.5, y, 5, 3.0))
+        .map(|&y| deployed_line(256.5, 250.5, y, 8, 2.5))
         .collect();
+    de_files.push(deployed_line(304.5, 298.5, 128.5, 8, 2.5));
     let (de_groups, de_units) = command(
         1,
         100,
         200,
-        "2. Zug, 7. Kompanie",
+        "1. Halbzug, 2. Zug, 7. Kompanie",
         ("de-officer-1914", Point { x: 270.5, y: 128.5 }, None),
-        &["1. Gruppe", "2. Gruppe"],
+        &["1. Gruppe", "2. Gruppe", "3. Gruppe", "4. Gruppe"],
         "de-infantry-1914",
         &de_files,
     );
@@ -284,8 +287,8 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
     let south_mg = Point { x: 300.5, y: 160.5 };
     let cross = (54.0_f64).atan2(-100.0);
     for (gid, first, name, at) in [
-        (103, 240, "MG-Trupp Nord", north_mg),
-        (104, 250, "MG-Trupp Süd", south_mg),
+        (105, 240, "MG-Trupp Nord", north_mg),
+        (106, 250, "MG-Trupp Süd", south_mg),
     ] {
         let (g, u) = mg_team(1, gid, 100, first, name, &super::ww1::DE_MG_TEAM, at, 1.5);
         groups.push(g);
@@ -296,7 +299,7 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         id: "la-ferte-1914".into(),
         name: "La Ferté Ridge, September 1914".into(),
         description: "A French section, backed by a St-Étienne machine-gun section on a crest, \
-                      assaults a terraced ridge held by a German Zug with two MG 08 whose beaten \
+                      assaults a terraced ridge held by a German Halbzug with two MG 08 whose beaten \
                       zones cross over the open slope. A sunken lane on the northern flank offers \
                       a covered approach for turning the guns. Fictional; playable in Skirmish \
                       or Officer Mode."
@@ -319,8 +322,8 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
                 initial_owner: Some(1),
             }],
             emplaced_weapons: vec![
-                emplaced(1, "mg-08", north_mg, cross, 1, 103, MG_AMMO_ROUNDS),
-                emplaced(2, "mg-08", south_mg, -cross, 1, 104, MG_AMMO_ROUNDS),
+                emplaced(1, "mg-08", north_mg, cross, 1, 105, MG_AMMO_ROUNDS),
+                emplaced(2, "mg-08", south_mg, -cross, 1, 106, MG_AMMO_ROUNDS),
                 st_etienne,
             ],
             officer_mode: None,

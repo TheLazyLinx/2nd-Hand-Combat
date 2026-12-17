@@ -13,7 +13,9 @@ use crate::{definitions::surface_definition, terrain::Terrain, types::*, unit::B
 mod exposure;
 mod geometry;
 mod movement;
+mod ray_walk;
 mod rays;
+mod spans;
 mod spotting;
 pub(crate) use exposure::*;
 pub(crate) use geometry::*;
@@ -98,6 +100,8 @@ pub(crate) fn ground_height(m: &ArenaMap, p: Point) -> f64 {
     }
 }
 
+#[cfg(test)]
+mod far_end_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

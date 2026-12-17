@@ -1,5 +1,6 @@
 //! Squad template wire types: catalog recipes the deployment screens (Skirmish, Map Maker) use to
-//! place a whole squad, an officer's headquarters or a heavy MG team with its gun in one action.
+//! place a whole squad, an officer's headquarters, a heavy MG team with its gun, or a full section
+//! or Zug (its officer's group with the squads under it) in one action.
 //!
 //! Invariant: a template is placement data only. It describes who stands where at the start; the
 //! placed soldiers, group and gun are ordinary scenario entries that Rust validates like any other.
@@ -53,6 +54,25 @@ pub struct SquadTemplate {
     /// Layouts for placing the squad in a drill formation, which the placed squad then keeps
     /// (its doctrine's `formation`). Empty for teams that do not drill in formation (HQs, MG
     /// teams); the `members` offsets are the open-order (`Loose`) layout.
+    pub formations: Vec<SquadFormationLayout>,
+    /// Squads placed with this one as its subordinate groups, in order (a section's escouades, a
+    /// Zug's Gruppen); `members` are then its commander's group. Empty for a single squad.
+    pub subsquads: Vec<SubSquad>,
+}
+
+/// One squad of a section or Zug template, placed as a subgroup of the commander's group. Its
+/// offsets, open-order and per formation, are already in the parent template's frame.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct SubSquad {
+    /// The squad template it copies, e.g. "fr-escouade-1914".
+    pub template_id: String,
+    /// Name given to the placed group, numbered per faction (e.g. "Escouade 3").
+    pub group_name: String,
+    pub members: Vec<SquadMember>,
+    pub doctrine: DoctrineOverrides,
+    /// Layouts for the parent's drill formations, one offset per member in `members` order.
     pub formations: Vec<SquadFormationLayout>,
 }
 

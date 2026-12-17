@@ -1,8 +1,11 @@
 /**
  * Officer Mode order drafting controller (Svelte 5 runes, ADR 0021 Part B / ADR 0024 §2–§3):
  * the armed map tool, order recipients (one squad or the voice; Shift-click adds more squads),
- * route and beaten-zone options, follow settings, and the stacked-plan draft with its recording
- * slot. A click on a friendly soldier selects his squad and inspects him; other map clicks become
+ * route and beaten-zone options, follow settings, the stacked-plan draft with its recording
+ * slot, and the right dock's open tab (U5: Plan, Events or Inspect; a map click that picks a
+ * soldier or heavy MG opens Inspect). Keys `1`–`7` arm the tools in `TOOL_KEYS` order, and Esc
+ * stops recording or returns to Move HQ. A click on a friendly soldier selects his squad and
+ * inspects him; other map clicks become
  * a commander move, a soldier inspection, a plan step (while recording) or an immediate squad /
  * voice order, sent once to each selected squad. Dispatch goes through `LiveBattle.issueOrder`;
  * Rust re-validates every order and plan, and `checkPlan` shows Rust's refusal for the draft
@@ -28,6 +31,20 @@ import type { LiveBattle } from '../live-battle.svelte';
 /** Click radius (metres) for picking a visible soldier to inspect. */
 const INSPECT_PICK_RADIUS_M = 1.2;
 
+/** The map tools keys `1`–`7` arm, in order (U5). */
+export const TOOL_KEYS: readonly ArmedOrderTool[] = [
+  'commanderMove',
+  'inspect',
+  'moveAdvance',
+  'holdAtPoint',
+  'assaultCharge',
+  'fallBackRally',
+  'beatenZone',
+];
+
+/** The tabs of the Officer Mode right dock. */
+export type DockTab = 'plan' | 'events' | 'inspect';
+
 export class OfficerOrders {
   armedTool = $state<ArmedOrderTool>('commanderMove');
   /** `nearby` (voice range) or `group:<id>`. */
@@ -49,6 +66,8 @@ export class OfficerOrders {
   selectedGunId = $state<number | null>(null);
   /** Squads Shift-clicked on the map besides the recipient; orders go to each of them too. */
   extraGroups = $state.raw<number[]>([]);
+  /** The right dock's open tab. */
+  dockTab = $state<DockTab>('plan');
 
   readonly planGroupId = $derived(
     this.selectedTarget.startsWith('group:')
@@ -82,7 +101,34 @@ export class OfficerOrders {
     this.selectedUnitId = null;
     this.selectedGunId = null;
     this.armedTool = 'commanderMove';
+    this.dockTab = 'plan';
     this.resetPlan();
+  }
+
+  /** Key `digit` (1–7) arms its tool; `false` for other digits. */
+  armByKey(digit: number): boolean {
+    const tool = TOOL_KEYS[digit - 1];
+    if (!tool) return false;
+    this.armedTool = tool;
+    return true;
+  }
+
+  /** Esc: stop recording a plan, else go back to Move HQ; `false` when there was nothing to do. */
+  escape(): boolean {
+    if (this.planRecording !== null) {
+      this.planRecording = null;
+      return true;
+    }
+    if (this.armedTool === 'commanderMove') return false;
+    this.armedTool = 'commanderMove';
+    return true;
+  }
+
+  /** Shows soldier `unitId` (or gun `gunId`) in the Inspect tab. */
+  private inspectOnMap(unitId: number | null, gunId: number | null) {
+    this.selectedUnitId = unitId;
+    this.selectedGunId = gunId;
+    if (unitId !== null || gunId !== null) this.dockTab = 'inspect';
   }
 
   selectTarget(target: string) {
@@ -155,8 +201,7 @@ export class OfficerOrders {
     const radius = this.armedTool === 'inspect' ? INSPECT_PICK_RADIUS_M : PICK_RADIUS_M;
     const pick = livePick(battle.snapshot, x, y, radius);
     if (pick?.kind === 'gun' && inspecting && !modifiers.additive && this.planRecording === null) {
-      this.selectedGunId = pick.id;
-      this.selectedUnitId = null;
+      this.inspectOnMap(null, pick.id);
       return;
     }
     const friend = this.friendlyAt(x, y);
@@ -164,13 +209,11 @@ export class OfficerOrders {
     if (friend && friend.group !== undefined && selecting && this.planRecording === null) {
       if (modifiers.additive) this.toggleSquad(friend.group);
       else this.selectTarget(`group:${friend.group}`);
-      this.selectedUnitId = friend.id;
-      this.selectedGunId = null;
+      this.inspectOnMap(friend.id, null);
       return;
     }
     if (this.armedTool === 'inspect') {
-      this.selectedUnitId = pick?.kind === 'soldier' ? pick.id : null;
-      this.selectedGunId = null;
+      this.inspectOnMap(pick?.kind === 'soldier' ? pick.id : null, null);
       return;
     }
     const pt = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };

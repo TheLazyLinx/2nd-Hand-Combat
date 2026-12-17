@@ -1,15 +1,23 @@
 /**
  * Squad deployment and organisation helpers shared by Skirmish and Map Maker: a squad template's
  * footprint (soldier and gun positions for an anchor and facing, in open order or a drill
- * formation), the default facing toward the enemy, placing a template as a group with its leader and emplaced gun, and forming, joining and
- * disbanding squads from selected soldiers.
+ * formation), the default facing toward the enemy, placing a template as a group with its leader
+ * and emplaced gun (a section or Zug as its officer's group with each squad a subgroup, H6), and
+ * forming, joining and disbanding squads from selected soldiers.
  *
  * Invariant: pure. Each helper returns a new scenario (or edits a copy the caller owns) and never
  * decides validity; Rust validates every placement before a screen keeps it.
  */
 import { copy } from './editor';
 import { deleteGroup } from './editor-entities';
-import type { Formation, Point, Scenario, SquadFormationLayout, SquadTemplate } from './types';
+import type {
+  Formation,
+  Point,
+  Scenario,
+  SquadFormationLayout,
+  SquadMember,
+  SquadTemplate,
+} from './types';
 
 /** Names of the placement formations: drill formations, and `null` for open order. */
 export function formationLabel(formation: Formation | null): string {
@@ -54,9 +62,29 @@ export function formationLayout(
   return template.formations.find((l) => l.formation === formation) ?? null;
 }
 
+/** Each of `members` at its offset in `layout`, else its open-order offset. */
+function laidOut(members: readonly SquadMember[], layout: SquadFormationLayout | undefined) {
+  return members.map((m, k) => ({ member: m, offset: layout?.offsets[k] ?? m.offset }));
+}
+
+/**
+ * `template`'s soldiers in placement order, its own members first and then each subsquad's, at
+ * their offsets for drill `formation` when the template offers it, else in open order.
+ */
+function placedMembers(template: SquadTemplate, formation: Formation | null) {
+  const drill = formationLayout(template, formation)?.formation;
+  const pick = (layouts: readonly SquadFormationLayout[]) =>
+    drill ? layouts.find((l) => l.formation === drill) : undefined;
+  return [
+    ...laidOut(template.members, pick(template.formations)),
+    ...template.subsquads.flatMap((s) => laidOut(s.members, pick(s.formations))),
+  ];
+}
+
 /**
  * Where `template` stands anchored at `anchor` and turned to `facingRad`: in `formation`'s layout
- * when the template offers it, else in its open-order layout.
+ * when the template offers it, else in its open-order layout. A section's or Zug's soldiers are
+ * its officer followed by each squad's.
  */
 export function squadFootprint(
   template: SquadTemplate,
@@ -64,12 +92,11 @@ export function squadFootprint(
   facingRad: number,
   formation: Formation | null = null,
 ): SquadFootprint {
-  const layout = formationLayout(template, formation);
   return {
-    members: template.members.map((m, k) => ({
-      definitionId: m.definitionId,
-      position: local(anchor, facingRad, layout?.offsets[k] ?? m.offset),
-      leader: m.leader,
+    members: placedMembers(template, formation).map(({ member, offset }) => ({
+      definitionId: member.definitionId,
+      position: local(anchor, facingRad, offset),
+      leader: member.leader,
     })),
     gun: template.gun
       ? {
@@ -110,9 +137,11 @@ function nextGroupName(scenario: Scenario, faction: number, base: string): strin
 
 /**
  * `scenario` plus `template` as a new group of `faction` (its leader designated, its doctrine
- * copied) and, for a heavy MG team, its gun emplaced, held and assigned to the team. Placed in a
- * drill `formation` the template offers, the squad stands in that formation's slots and its
+ * copied) and, for a heavy MG team, its gun emplaced, held and assigned to the team. A section or
+ * Zug adds its officer's group with each of its squads as a subgroup, led by its NCO. Placed in a
+ * drill `formation` the template offers, each squad stands in that formation's slots and its
  * doctrine keeps the formation; otherwise it deploys in open order with the template's doctrine.
+ * `groupId` is the top group placed.
  */
 export function withSquad(
   scenario: Scenario,
@@ -125,31 +154,51 @@ export function withSquad(
   const next = copy(scenario);
   const footprint = squadFootprint(template, anchor, facingRad, formation);
   const drill = formationLayout(template, formation)?.formation;
-  const [groupId] = freeIds(
+  const [groupId, ...squadIds] = freeIds(
     next.groups.map((g) => g.id),
-    1,
+    1 + template.subsquads.length,
   );
   const unitIds = freeIds(
     next.units.map((u) => u.id),
     footprint.members.length,
   );
-  footprint.members.forEach((m, k) => {
-    next.units.push({
-      id: unitIds[k],
-      faction,
-      definitionId: m.definitionId,
-      position: m.position,
-      doctrine: {},
-      group: groupId,
+  // Each group placed with the slice of `footprint.members` that belongs to it, in order.
+  const parts = [
+    { id: groupId, size: template.members.length, groupName: template.groupName, parent: null },
+    ...template.subsquads.map((s, k) => ({
+      id: squadIds[k],
+      size: s.members.length,
+      groupName: s.groupName,
+      parent: groupId,
+    })),
+  ];
+  const doctrines = [template.doctrine, ...template.subsquads.map((s) => s.doctrine)];
+  // A section's or Zug's drill formation is its squads'; its officer's own group keeps its doctrine.
+  const drills = template.subsquads.length > 0;
+  let first = 0;
+  parts.forEach((part, p) => {
+    const members = footprint.members.slice(first, first + part.size);
+    members.forEach((m, k) => {
+      next.units.push({
+        id: unitIds[first + k],
+        faction,
+        definitionId: m.definitionId,
+        position: m.position,
+        doctrine: {},
+        group: part.id,
+      });
     });
-  });
-  const leaderIndex = footprint.members.findIndex((m) => m.leader);
-  next.groups.push({
-    id: groupId,
-    name: nextGroupName(next, faction, template.groupName),
-    faction,
-    ...(leaderIndex >= 0 ? { leader: unitIds[leaderIndex] } : {}),
-    doctrine: drill ? { ...copy(template.doctrine), formation: drill } : copy(template.doctrine),
+    const leaderIndex = members.findIndex((m) => m.leader);
+    const doctrine = copy(doctrines[p]);
+    next.groups.push({
+      id: part.id,
+      name: nextGroupName(next, faction, part.groupName),
+      faction,
+      ...(part.parent !== null ? { parent: part.parent } : {}),
+      ...(leaderIndex >= 0 ? { leader: unitIds[first + leaderIndex] } : {}),
+      doctrine: drill && (!drills || p > 0) ? { ...doctrine, formation: drill } : doctrine,
+    });
+    first += part.size;
   });
   if (footprint.gun) {
     const mounts = next.emplacedWeapons ?? [];

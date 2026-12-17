@@ -1,5 +1,6 @@
 /* Officer Mode command cards and the plan builder (also used by the Map Maker standing plan). */
-/* Officer Mode command cards (components/officer/): shared rows, buttons, lists. */
+/* Officer Mode command cards (components/officer/): shared rows, buttons, lists; the screen's
+   stage title, handover banner and order notice; the U5 squad strip and right-dock tabs. */
 .officer-card {
   border-bottom: 1px solid var(--surface-sunken);
 }
@@ -201,4 +202,99 @@
   padding-left: 16px;
   font-size: 11px;
   color: #9e3d28;
+}
+/* Officer Mode screen (OfficerMode.svelte). */
+.stage-title {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: var(--ink-muted);
+}
+.handover-banner {
+  background: #6b3b24;
+  color: #f6e3ad;
+  border: 1px solid var(--accent-focus);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.order-notice {
+  margin: 0;
+  font-size: 12px;
+  color: #36573a;
+  font-weight: 600;
+}
+
+/* Squad strip (OfficerSquadStrip.svelte, U5): one button per squad, the order recipient marked. */
+.squad-strip ul {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.strip-row {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  background: var(--surface-card);
+  color: var(--ink);
+}
+.strip-row.chosen {
+  border-left-color: var(--accent);
+  background: var(--surface-sunken);
+}
+.strip-row.extra {
+  border-left-color: var(--accent);
+  border-left-style: dashed;
+}
+.strip-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.strip-order {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* Right-dock tabs (OfficerReportsDock.svelte, U5). */
+.dock-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.dock-tabs [role='tab'] {
+  flex: 1;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  padding: 8px 6px;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.dock-tabs [role='tab'].active {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+.unread-badge {
+  display: inline-block;
+  margin-left: 5px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+}
+.dock-tab-panel > .officer-empty {
+  padding: var(--space-3);
 }

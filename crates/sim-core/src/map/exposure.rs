@@ -58,6 +58,32 @@ pub(crate) fn exposed_t(
     target: Body,
     revealed: bool,
 ) -> bool {
+    exposed_walk(t, a, b, shooter, target, revealed, false)
+}
+
+/// `exposed_t`, testing the cover nearest `b` first: the same verdict, found sooner when what
+/// hides `b` lies close to it, as when a wide search asks from thousands of cells whether an enemy
+/// gone to ground behind his own crest can be seen (H6 performance gate).
+pub(crate) fn exposed_far_end_first_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    shooter: Body,
+    target: Body,
+    revealed: bool,
+) -> bool {
+    exposed_walk(t, a, b, shooter, target, revealed, true)
+}
+
+fn exposed_walk(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    shooter: Body,
+    target: Body,
+    revealed: bool,
+    far_end_first: bool,
+) -> bool {
     let distance = a.distance(b);
     let spotting_range = shooter.spotting_range() * target.conspicuity();
     if distance > spotting_range {
@@ -70,14 +96,13 @@ pub(crate) fn exposed_t(
         .iter()
         .copied()
         .fold(f64::NEG_INFINITY, f64::max);
-    let open = eval_rays_chunked_t(
-        t,
-        a,
-        b,
-        [ga + shooter.eye_height(), ga + shooter.muzzle_height()],
-        [gb + target.eye_height(), gb + top],
-        RayExit::FirstOrRestBlocked,
-    );
+    let ray_a = [ga + shooter.eye_height(), ga + shooter.muzzle_height()];
+    let ray_b = [gb + target.eye_height(), gb + top];
+    let open = if far_end_first {
+        eval_rays_far_end_first_t(t, a, b, ray_a, ray_b, RayExit::FirstOrRestBlocked)
+    } else {
+        eval_rays_chunked_t(t, a, b, ray_a, ray_b, RayExit::FirstOrRestBlocked)
+    };
     if !(open[0] && open[1]) {
         return false;
     }

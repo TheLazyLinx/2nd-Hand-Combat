@@ -42,8 +42,8 @@ test(
         }),
       );
 
-    // Bois-le-Comte has 82 total soldiers (49 French + 33 German); at tick 0 under Commander POV
-    // only the 49 French soldiers are visible (zero unseen German units leak on start).
+    // Bois-le-Comte has 89 total soldiers (61 French + 28 German); at tick 0 under Commander POV
+    // only the 61 French soldiers are visible (zero unseen German units leak on start).
     const firstSnap = await page.evaluate(() => {
       const msgs = window.observedWorkers.at(-1)?.received ?? [];
       const snap = msgs.find((m) => m.type === 'compactSnapshot');
@@ -51,7 +51,7 @@ test(
         ? { tick: snap.tick, unitCount: snap.unitCount }
         : null;
     });
-    expect(firstSnap).toEqual({ tick: 0, unitCount: 49 });
+    expect(firstSnap).toEqual({ tick: 0, unitCount: 61 });
 
     // Default armed tool is Commander Move (zero delay): click map east of French HQ.
     await clickMap(page, 52, 128);
@@ -111,7 +111,7 @@ test('Officer Mode exposes All-seeing viewer toggle only when explicitly opted i
         return snap?.type === 'compactSnapshot' ? snap.unitCount : 0;
       }),
     )
-    .toBe(82);
+    .toBe(89);
 
   await page.getByTestId('officer-viewer-select').selectOption('commander');
   await expect
@@ -122,7 +122,7 @@ test('Officer Mode exposes All-seeing viewer toggle only when explicitly opted i
         return snap?.type === 'compactSnapshot' ? snap.unitCount : 0;
       }),
     )
-    .toBeLessThan(82);
+    .toBeLessThan(89);
 });
 
 test('1914 Encounter Battle (Vaux-sur-Semois) runs in Officer Mode with fog of war and bridge objective', async ({
@@ -139,7 +139,7 @@ test('1914 Encounter Battle (Vaux-sur-Semois) runs in Officer Mode with fog of w
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('officer-battle-status')).toHaveText('RUNNING');
 
-  // 31 French vs 31 German separated by twin crests: tick 0 Commander POV sees only the 31 French.
+  // 61 French vs 73 German separated by twin crests: tick 0 Commander POV sees only the 61 French.
   await expect
     .poll(async () =>
       page.evaluate(() => {
@@ -150,7 +150,7 @@ test('1914 Encounter Battle (Vaux-sur-Semois) runs in Officer Mode with fog of w
           : null;
       }),
     )
-    .toEqual({ tick: 0, unitCount: 31 });
+    .toEqual({ tick: 0, unitCount: 61 });
 
   await expect
     .poll(async () =>
@@ -181,6 +181,8 @@ test('Officer Mode event log reports a squad refusing beaten-zone fire onto its 
   await page.getByTestId('open-officer-mode').click();
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('officer-battle-status')).toHaveText('RUNNING');
+  // U5: the event log lives on the right dock's Events tab.
+  await page.getByTestId('dock-tab-events').click();
   await expect(page.getByTestId('officer-event-log')).toContainText(
     'No disobedience or plan changes reported.',
   );

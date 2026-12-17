@@ -255,14 +255,14 @@ fn bois_le_comte() -> ScenarioPreset {
             },
         },
     ];
-    // France: a lieutenant and four escouades of 12 (leader centered behind 11 riflemen) west of
-    // the fields. Fire-base escouades (1re, 2e) align to 2.5 m Line spacing; assault escouades
-    // (3e, 4e) straddle the sunken lane ready to advance.
+    // France: a lieutenant and four escouades at paper strength (a caporal centered behind 14
+    // soldats, 61 men, H6) west of the fields. Fire-base escouades (1re, 2e) align to 2.5 m Line
+    // spacing; assault escouades (3e, 4e) straddle the sunken lane ready to advance.
     let fr_files: Vec<Vec<Point>> = vec![
-        deployed_line(38.0, 40.5, 75.0, 11, 2.5),
-        deployed_line(38.0, 40.5, 112.5, 11, 2.5),
-        deployed_line(36.5, 40.5, 152.5, 11, 3.5),
-        deployed_line(36.5, 40.5, 202.5, 11, 3.5),
+        deployed_line(38.0, 40.5, 75.0, 14, 2.5),
+        deployed_line(38.0, 40.5, 112.5, 14, 2.5),
+        deployed_line(36.5, 40.5, 152.5, 14, 3.0),
+        deployed_line(36.5, 40.5, 202.5, 14, 3.0),
     ];
     let (mut groups, mut units) = command(
         0,
@@ -297,20 +297,21 @@ fn bois_le_comte() -> ScenarioPreset {
     if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
         lt.doctrine.engagement_distance = Some(25.0);
     }
-    // Germany: a leader and four Gruppen of 8 (NCO centered behind 7 riflemen lining the 1.15 m
-    // stone walls at x = 304.5, matching Line's 2.5 m forward rank offset).
-    let de_files: Vec<Vec<Point>> = [83.0, 114.0, 144.0, 174.0]
+    // Germany: a defending Halbzug at paper strength (H6): a leader and three Gruppen of 9 (NCO
+    // centered behind 8 riflemen lining the 1.15 m stone walls at x = 304.5, matching Line's
+    // 2.5 m forward rank offset), holding the walls astride the objective and the sunken lane.
+    let de_files: Vec<Vec<Point>> = [114.0, 144.0, 174.0]
         .iter()
-        .map(|&mid_y| deployed_line(307.0, 304.5, mid_y, 7, 2.5))
+        .map(|&mid_y| deployed_line(307.0, 304.5, mid_y, 8, 2.5))
         .collect();
     let (de_groups, mut de_units) = command(
         1,
         100,
         200,
-        "1. Zug",
+        "1. Halbzug",
         // The officer's default kit: Pistole 08 and field binoculars (ADR 0028).
         ("de-officer-1914", Point { x: 312.5, y: 128.5 }, None),
-        &["1. Gruppe", "2. Gruppe", "3. Gruppe", "4. Gruppe"],
+        &["1. Gruppe", "2. Gruppe", "3. Gruppe"],
         "de-infantry-1914",
         &de_files,
     );
@@ -323,7 +324,7 @@ fn bois_le_comte() -> ScenarioPreset {
         id: "bois-le-comte-1914".into(),
         name: "Bois-le-Comte, 22 August 1914".into(),
         description: "A French section attacks east across open fields, hedgerows, and a sunken \
-                      lane to seize the Bois-le-Comte village wall from a German Zug: two \
+                      lane to seize the Bois-le-Comte village wall from a German Halbzug: two \
                       escouades give aimed Lebel fire at will from the start line while two \
                       assault in skirmish lines. Fictional; playable in Skirmish or Officer Mode."
             .into(),

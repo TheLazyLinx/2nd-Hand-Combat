@@ -10,8 +10,7 @@
    */
   import { onMount } from 'svelte';
   import { presetDocument } from '../lib/editor';
-  import { analysisCell, factionName, unitDefinition } from '../lib/factions';
-  import { formatFixed } from '../lib/format';
+  import { analysisCell, cellReadout, factionName, unitDefinition } from '../lib/factions';
   import { squadDoctrineMarks } from '../lib/doctrine-marks';
   import { gunsOf } from '../lib/guns';
   import { hoverCard } from '../lib/hover-card';
@@ -95,12 +94,9 @@
     return errors[0]?.message ?? '';
   });
   const inspected = $derived(analysisCell(scenario, analysis, setup.inspectX, setup.inspectY));
-  const terrainReadout = $derived.by(() => {
-    if (!inspected || !catalog) return '';
-    const name = catalog.surfaces.find((s) => s.id === inspected.surface)?.name ?? '';
-    const pass = inspected.traversable ? '' : ' · BLOCKED';
-    return `${setup.inspectX},${setup.inspectY} · ${name.toUpperCase()} · ${formatFixed(inspected.elevation, 1)} M · ×${formatFixed(inspected.movementMultiplier, 2)}${pass}`;
-  });
+  const terrainReadout = $derived(
+    cellReadout(catalog ?? null, inspected, setup.inspectX, setup.inspectY),
+  );
   /** The selected squad's doctrine rings and summary, in setup. */
   const doctrineMarks = $derived(
     scenario && catalog && phase === 'setup'

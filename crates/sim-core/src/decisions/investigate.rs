@@ -145,6 +145,8 @@ pub(crate) fn propose(
     if !claim_search(ctx, search) {
         return InvestigateOutcome::None;
     }
+    // Cover hiding the remembered spot usually lies near it, so each candidate's sight line is
+    // tested from that end first; the verdict is the same (H6 performance gate).
     if let Some(goal) = scratch.run_dijkstra_first_matching_radius(
         ctx.terrain,
         &params,
@@ -154,7 +156,7 @@ pub(crate) fn propose(
             p.distance(target_pos) <= spotting_range * target_body.conspicuity()
                 && p.distance(start_pos) <= max_radius
                 && within_hold(p)
-                && map::exposed_t(
+                && map::exposed_far_end_first_t(
                     ctx.terrain,
                     p,
                     target_pos,

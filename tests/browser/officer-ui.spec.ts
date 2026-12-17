@@ -1,0 +1,248 @@
+// UI_IMPROVEMENTS U5 over the real Worker/WASM path, on the default Bois-le-Comte scenario: the
+// clickable squad strip (click = recipient kept in step with the Recipient select, Shift-click =
+// one order per chosen squad, double-click = centre the map), the tabbed right dock (WAI-ARIA tabs
+// with arrow keys, Inspect opening on a map pick, the Events unread badge), keys 1–7 / Esc / `?`,
+// the fog-respecting hover card and the terrain readout.
+import { expect, test, type Page } from '@playwright/test';
+import { clickMap, latestFrame, mapPosition, observeWorkers } from './helpers';
+import type { OrderInput, Scenario } from '../../apps/web/src/lib/types';
+
+test.beforeEach(async ({ page }) => observeWorkers(page));
+
+/** Opens Officer Mode, starts Bois-le-Comte, pauses, and waits for the squad strip. */
+async function startPaused(page: Page) {
+  await page.goto('/');
+  await page.getByTestId('open-officer-mode').click();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('officer-battle-status')).toHaveText('RUNNING');
+  await page.getByTestId('pause-battle').click();
+  await expect(page.locator('[data-testid^="squad-strip-state-"]').first()).toBeVisible();
+}
+
+/** The squad group ids in the strip, in strip order. */
+async function stripGroups(page: Page): Promise<number[]> {
+  const ids = await page
+    .locator('[data-testid^="squad-strip-order-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
+  return ids.map((id) => Number(id.replace('squad-strip-order-', '')));
+}
+
+/** The scenario the page started, as sent to the Worker. */
+async function startedScenario(page: Page): Promise<Scenario> {
+  const scenario = await page.evaluate(() => {
+    const sent = window.observedWorkers.at(-1)?.sent ?? [];
+    const start = sent.findLast((m) => m.type === 'start');
+    return start?.type === 'start' ? start.scenario : null;
+  });
+  if (!scenario) throw new Error('no start message sent to the Worker');
+  return scenario;
+}
+
+/** Every order the page has sent the Worker. */
+async function sentOrders(page: Page): Promise<OrderInput[]> {
+  return page.evaluate(() =>
+    (window.observedWorkers.at(-1)?.sent ?? []).flatMap((m) =>
+      m.type === 'issueOrder' ? [m.order] : [],
+    ),
+  );
+}
+
+async function blur(page: Page) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+test('the squad strip picks recipients in step with the select and orders several squads', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await startPaused(page);
+  const [first, second] = await stripGroups(page);
+  expect(second).toBeDefined();
+  const select = page.getByTestId('officer-target-select');
+
+  // Every squad shows fit/total with a word beside its colour, and an order line.
+  await expect(page.getByTestId(`squad-strip-state-${first}`)).toHaveText(
+    /^\d+\/\d+ · (Steady|Shaken|Pinned|Broken)$/,
+  );
+  await expect(page.getByTestId(`squad-strip-order-${first}`)).not.toBeEmpty();
+
+  // Strip click → select; select → strip.
+  await page.getByTestId(`squad-strip-${first}`).click();
+  await expect(select).toHaveValue(`group:${first}`);
+  await expect(page.getByTestId(`squad-strip-${first}`)).toHaveAttribute('aria-pressed', 'true');
+  await select.selectOption(`group:${second}`);
+  await expect(page.getByTestId(`squad-strip-${second}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId(`squad-strip-${first}`)).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('squad-strip-nearby').click();
+  await expect(select).toHaveValue('nearby');
+
+  // Click one squad, Shift-click another: one Move order reaches each.
+  await page.getByTestId(`squad-strip-${first}`).click();
+  await page.getByTestId(`squad-strip-${second}`).click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId(`squad-strip-${second}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId(`squad-strip-${first}`)).toHaveAttribute('aria-pressed', 'true');
+  const before = (await sentOrders(page)).length;
+  await page.getByTestId('order-move-advance').click();
+  await clickMap(page, 140, 128);
+  await expect.poll(async () => (await sentOrders(page)).length).toBe(before + 2);
+  const orders = (await sentOrders(page)).slice(before);
+  expect(orders.map((o) => (o.target.kind === 'group' ? o.target.groupId : null))).toEqual([
+    first,
+    second,
+  ]);
+  expect(orders.every((o) => o.payload.kind === 'moveAdvance')).toBe(true);
+  // The order line follows the officer snapshot, so the battle must run a step.
+  await page.getByTestId('resume-battle').click();
+  await expect(page.getByTestId(`squad-strip-order-${second}`)).toContainText('Order on its way');
+
+  // A double-click centres the map on the squad, zoomed in.
+  const camera = async () => page.getByTestId('battlefield').getAttribute('data-camera');
+  const was = await camera();
+  await page.getByTestId(`squad-strip-${second}`).dblclick();
+  await expect.poll(camera).not.toBe(was);
+  await expect.poll(async () => Number((await camera())?.split(',')[2])).toBeGreaterThanOrEqual(2);
+});
+
+test('the right dock is a keyboard tablist and a map pick opens Inspect', async ({ page }) => {
+  test.setTimeout(90_000);
+  await startPaused(page);
+  const tab = (id: string) => page.getByTestId(`dock-tab-${id}`);
+
+  await expect(page.getByRole('tablist', { name: 'Plans and reports' })).toBeVisible();
+  await expect(tab('plan')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('officer-plan-builder')).toBeVisible();
+
+  await tab('plan').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('events')).toBeFocused();
+  await expect(tab('events')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab('events')).toHaveAttribute('tabindex', '0');
+  await expect(tab('plan')).toHaveAttribute('tabindex', '-1');
+  await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'officer-tab-events');
+  await expect(page.getByTestId('officer-event-log')).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(tab('inspect')).toBeFocused();
+  await expect(page.getByTestId('inspect-empty')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('plan')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(tab('inspect')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(tab('plan')).toHaveAttribute('aria-selected', 'true');
+
+  // Clicking one of your soldiers on the map opens his live status on the Inspect tab.
+  const frame = await latestFrame(page);
+  const officerId = frame?.officer?.activeCommanderId;
+  const scenario = await startedScenario(page);
+  const soldier = scenario.units.find(
+    (u) => u.faction === 0 && u.id !== officerId && u.group !== undefined,
+  );
+  const at = frame?.units.find((u) => u.id === soldier?.id)?.position;
+  if (!at) throw new Error('no French rifleman in the live frame');
+  await clickMap(page, at.x, at.y);
+  await expect(tab('inspect')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('unit-terrain-status')).toBeVisible();
+});
+
+test('keys 1–7 arm the order tools, Esc returns to Move HQ and ? opens the sheet', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await startPaused(page);
+  await blur(page);
+  const armed = (id: string) => expect(page.getByTestId(id)).toHaveClass(/active-tool/);
+  const tools = [
+    ['1', 'tool-commander-move'],
+    ['2', 'tool-inspect-unit'],
+    ['3', 'order-move-advance'],
+    ['4', 'order-hold-point'],
+    ['5', 'order-assault-charge'],
+    ['6', 'order-fallback-rally'],
+    ['7', 'order-beaten-zone'],
+  ] as const;
+  for (const [key, id] of tools) {
+    await page.keyboard.press(key);
+    await armed(id);
+  }
+  await page.keyboard.press('Escape');
+  await armed('tool-commander-move');
+  await expect(page.getByTestId('order-beaten-zone')).not.toHaveClass(/active-tool/);
+
+  // `?` opens the Officer Mode sheet; while it is open digits arm nothing; Esc closes it.
+  await page.keyboard.press('Shift+Slash');
+  const sheet = page.getByTestId('shortcut-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('Arm Fire Beaten Zone');
+  await page.keyboard.press('3');
+  await armed('tool-commander-move');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await page.getByTestId('open-shortcuts').click();
+  await expect(sheet).toBeVisible();
+});
+
+test('the hover card respects Commander fog and the top bar reads the terrain', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await startPaused(page);
+  const card = page.getByTestId('hover-card');
+  const readout = page.getByTestId('officer-terrain-readout');
+  const frame = await latestFrame(page);
+  const scenario = await startedScenario(page);
+  const visible = new Set(frame?.units.map((u) => u.id));
+
+  const hover = async (x: number, y: number) => {
+    const { page: pt } = await mapPosition(page, x, y);
+    await page.mouse.move(pt.x, pt.y);
+  };
+
+  // A German soldier the commander cannot see: no card, though the readout names his ground.
+  const hidden = scenario.units.find((u) => u.faction === 1 && !visible.has(u.id));
+  if (!hidden) throw new Error('every German is visible at the start of Bois-le-Comte');
+  await hover(hidden.position.x, hidden.position.y);
+  await expect(readout).toContainText(/\d/);
+  await expect(card).toHaveCount(0);
+
+  // One of his own soldiers: the card shows.
+  const own = frame?.units.find((u) => u.id === frame.officer?.activeCommanderId);
+  if (!own) throw new Error('commander missing from the live frame');
+  await hover(own.position.x, own.position.y);
+  await expect(card).toBeVisible();
+  const ownReadout = await readout.textContent();
+  await hover(own.position.x + 60, own.position.y);
+  await expect(readout).not.toHaveText(ownReadout ?? '');
+});
+
+test('a report arriving off the Events tab shows an unread badge until the tab is opened', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.goto('/');
+  await page.getByTestId('open-officer-mode').click();
+  await page.getByTestId('start-battle').click();
+  await expect(page.getByTestId('officer-battle-status')).toHaveText('RUNNING');
+  await expect(page.getByTestId('dock-tab-plan')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('events-unread')).toHaveCount(0);
+
+  // A beaten zone on the officer's own HQ: calm riflemen refuse it (ADR 0024 §4), a report.
+  const readHq = async () => {
+    const frame = await latestFrame(page);
+    return frame?.units.find((u) => u.id === frame.officer?.activeCommanderId)?.position ?? null;
+  };
+  await expect.poll(readHq).not.toBeNull();
+  const hq = (await readHq())!;
+  await expect(page.locator('[data-testid^="squad-strip-state-"]').first()).toBeVisible();
+  const [, squad] = await stripGroups(page);
+  await page.getByTestId(`squad-strip-${squad}`).click();
+  await page.getByTestId('order-beaten-zone').click();
+  await clickMap(page, hq.x, hq.y);
+  await expect(page.getByTestId('officer-order-notice')).toContainText('dispatched');
+
+  const badge = page.getByTestId('events-unread');
+  await expect(badge).toHaveText(/^\s*[1-9]\d*\s*$/, { timeout: 120_000 });
+  await expect(page.getByTestId('dock-tab-plan')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('dock-tab-events').click();
+  await expect(badge).toHaveCount(0);
+  await expect(page.getByTestId('officer-event-line').first()).toContainText('refused to fire');
+});

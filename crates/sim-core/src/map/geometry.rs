@@ -121,6 +121,16 @@ impl Lines {
     pub(super) fn bump(&mut self) {
         self.next += self.step;
     }
+
+    /// The lines not yet taken, walked the other way: the same crossings, in reverse order.
+    pub(super) fn reversed(self) -> Self {
+        Self {
+            next: self.last,
+            last: self.next,
+            step: -self.step,
+            ..self
+        }
+    }
 }
 
 // Split at every grid line and diagonal: ground and surface are linear/constant in each interval.

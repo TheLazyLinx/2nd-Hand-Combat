@@ -677,6 +677,11 @@ export type SquadTemplate = {
    * teams); the `members` offsets are the open-order (`Loose`) layout.
    */
   formations: Array<SquadFormationLayout>;
+  /**
+   * Squads placed with this one as its subordinate groups, in order (a section's escouades, a
+   * Zug's Gruppen); `members` are then its commander's group. Empty for a single squad.
+   */
+  subsquads: Array<SubSquad>;
 };
 export type Stance = 'standing' | 'prone' | 'kneeling';
 export type StepCompletion =
@@ -686,6 +691,22 @@ export type StepCompletion =
   | { kind: 'afterSeconds'; seconds: number }
   | { kind: 'onObjectiveCaptured'; objectiveId: number }
   | { kind: 'onGroupStepCompleted'; groupId: number; stepIndex: number };
+export type SubSquad = {
+  /**
+   * The squad template it copies, e.g. "fr-escouade-1914".
+   */
+  templateId: string;
+  /**
+   * Name given to the placed group, numbered per faction (e.g. "Escouade 3").
+   */
+  groupName: string;
+  members: Array<SquadMember>;
+  doctrine: DoctrineOverrides;
+  /**
+   * Layouts for the parent's drill formations, one offset per member in `members` order.
+   */
+  formations: Array<SquadFormationLayout>;
+};
 export type Surface = 'open' | 'road' | 'mud' | 'brush' | 'woodland';
 export type SurfaceDefinition = {
   id: Surface;

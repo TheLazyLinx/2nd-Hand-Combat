@@ -1,13 +1,16 @@
 <script lang="ts">
   /**
    * Officer Mode live command panel (ADR 0021 Part B): composes the HQ card
-   * (`OfficerHqCard`), squad & nearby-voice order buttons with standing formation /
-   * fire-discipline controls, and the in-transit / active order readout (`OfficerOrderStatus`).
+   * (`OfficerHqCard`), the clickable squad strip (`OfficerSquadStrip`, U5), squad & nearby-voice
+   * order buttons with standing formation / fire-discipline controls, and the in-transit / active
+   * order readout (`OfficerOrderStatus`).
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import { formatDecimal } from '../../lib/format';
+  import type { StripRow } from '../../lib/officer-strip';
   import type { ArmedOrderTool } from '../../lib/order-plan';
   import OfficerHqCard from './OfficerHqCard.svelte';
+  import OfficerSquadStrip from './OfficerSquadStrip.svelte';
   import OfficerOrderStatus from './OfficerOrderStatus.svelte';
   import type {
     Catalog,
@@ -30,6 +33,11 @@
     selectedTarget: string;
     /** Names of further squads each squad order also goes to (Shift-clicked on the map). */
     alsoOrdering?: string[];
+    /** The squad strip's rows, and the squads Shift-clicked besides the recipient. */
+    stripRows: StripRow[];
+    extraGroups: readonly number[];
+    onToggleSquad: (groupId: number) => void;
+    onCenterSquad: (groupId: number) => void;
     moveRoute: RoutePreference | 'doctrine';
     beatenRadius: number;
     followGroupId: number | null;
@@ -53,6 +61,10 @@
     armedTool,
     selectedTarget,
     alsoOrdering = [],
+    stripRows,
+    extraGroups,
+    onToggleSquad,
+    onCenterSquad,
     moveRoute,
     beatenRadius,
     followGroupId,
@@ -110,6 +122,16 @@
   {onFollowGroupChange}
   {onFollowDistanceChange}
   {onIssueOrder}
+/>
+
+<OfficerSquadStrip
+  rows={stripRows}
+  {selectedTarget}
+  {extraGroups}
+  {disabled}
+  onSelect={onSelectTarget}
+  onToggle={onToggleSquad}
+  onCenter={onCenterSquad}
 />
 
 <section class="editor officer-card" data-testid="officer-orders-panel">

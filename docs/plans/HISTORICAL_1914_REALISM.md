@@ -273,6 +273,48 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
 - **Checkpoint 3** approval with full per-phase and cumulative `report` + `report1914 --seeds 30` summaries before refreshing `crates/sim-bench/fingerprints.json`.
 - Full verification gate: `npm run verify` + `npm run bench:rust:check`.
 
+### Outcome (17 December 2026)
+
+- **Strengths as built** (owner decision of 16 December 2026: 37 Germans in 4 *Gruppen* where the plan allowed 28–37):
+
+  | Scenario | France | Germany |
+  | --- | --- | --- |
+  | *Bois-le-Comte* | 61 (officer + 4 × 15) | 28 (*Halbzug*: officer + 3 × 9) |
+  | *Vaux-sur-Semois* (Encounter) | 61 | 73 (*Zug*: officer + 8 × 9) |
+  | *La Ferté Ridge* | 66 (61 + St-Étienne team) | 47 (37 + two MG 08 teams) |
+  | *Château-Bois* | 61, 4 standing plans | 42 (37 + one MG 08 team) |
+
+  Only positions, squad sizes and the IDs that moved changed; the plans, objectives and doctrine are as in H5. The fourth *escouade* at *Château-Bois* takes a second support plan.
+- **Templates:** *French section (61)* and *German Zug (73)* deploy whole as command trees: an officer's group over one numbered child group per squad. The catalog carries each squad as a non-recursive `SubSquad` (a recursive `SquadTemplate` overflowed `ts-rs`). Squads stand in rows at most 160 m wide (6 m gaps, at most 4 per row), each row behind the last, with the officer behind them. Each drill formation lays out every squad in it.
+- **Performance gate:** at 134 men, `1914-vaux-loose` first failed its 50 ms worst-step exception (77.4 ms). The spikes were one wide investigation search (PERF-1) that ran to exhaustion: an enemy gone to ground behind his own crest cannot be seen from any of the ~20,000 cells within 60 s, and each cell's sight line walked about 150 m before reaching the crest in front of the enemy. That check now walks each sight line from the enemy's end (`map/ray_walk.rs`, `map/spans.rs`), over the very same chunk spans and sample points, so it finds exactly the same lines blocked (tested on every 1914 map, through chunk corners). The worst step fell to 43.0 ms (p99 31.7, mean 12.8 ms; before H6, at 62 men: 45.1 / 37.6). Doctrine fingerprints are unchanged.
+- **`BAL-1` diagnostics** (`report1914 --seeds 30`, per scenario, 16 threads; against the pre-H6 run at the old strengths). Measured only: no scenario data was changed to move a result. The report harness's 3:1 copies now close up when 8 m rounds would leave the map (they did against 47 Germans); where 8 m fits, the copies are placed as before.
+
+  | 3:1 attack (French wins of 30) | Before H6 | H6 |
+  | --- | --- | --- |
+  | *La Ferté*, escouades copied, as authored | 22 (76 v 23) | **10** (141 v 47) |
+  | *La Ferté*, all reinforcements flank through the sunken lane | 0 | **0** |
+  | *Château-Bois*, escouades copied with their plans | 0 (81 v 24) | **5** (136 v 42) |
+  | *Château-Bois*, fire and manoeuvre (timed) | 0 | **0** |
+  | *Château-Bois*, fire and manoeuvre on arrival | 1 | **0** |
+
+  Other rows: *Bois-le-Comte* (61 v 28) 1/30 French (was 0/30 at 49 v 33); *Vaux* 14 French / 14 German / 2 draws (was 16 / 10 / 4); *La Ferté* as authored 1/30, now routed in a mean 129 s (was 559 s); *Château-Bois* as authored 0/30. Without the MG 08s *La Ferté* goes 30/30 to the French (1/30 with them): the infantry-only assault against interlocking MG 08s fails as it historically did without artillery (Checkpoint 5).
+
+  Findings, for the engine follow-up:
+  1. **No charge ever reaches contact.** Melee strikes are 0.0 in every variant, before H6 as well as after. In the *La Ferté* 3:1 flank, 79 Frenchmen charge per battle on average, none reach melee, and 44 flee. Every competent-tactics variant (flank, fire and manoeuvre) ends in that charge, so these variants do worse than copying the escouades frontally. That is the core of `BAL-1`. From the code: a charge runs at the *remembered* position of the nearest known enemy (`decisions/charge.rs`) and is dropped beyond `charge_lose_target_factor`. Only Steady men start one. Which of these ends the charges (casualties, morale shock on the way in, a stale or lost target) is not yet measured.
+  2. **Fire bases barely suppress.** Defenders stay Steady for 92% (*Bois-le-Comte*), 98% (*La Ferté*) and 99.9% (*Château-Bois*) of their soldier-seconds, and spend under 0.5% Pinned, even under a 61-man fire base. Meanwhile the attackers break.
+  3. **Fire spreading is a large, unexplained lever.** Turning it off on both sides at *Bois-le-Comte* moves the French from 1/30 to 22/30. Measured on both sides only, so which side carries the swing is unknown.
+  4. **WIA:KIA falls with battle length.** It is 1.2–2.3 in battles under about 250 s, but 0.5–0.7 in battles of 450–1800 s (*Château-Bois* as authored 0.50, *Vaux* 0.62), against ADR 0031's 2–3.6 at first hit. The incapacitated men who fail self-aid bleed to zero (`wounds/fitness.rs`), and nobody recovers them while the fight goes on. Defenders behind cover also show mostly head (*Bois-le-Comte* Germans 0.51).
+  5. **Not measured:** `report1914` does not count reload cycles.
+
+  Proposed follow-up (each changes outcomes and fingerprints, so each needs Checkpoint 3; none is implemented):
+  - (a) record how each charge ends and fix the cause;
+  - (b) review how near misses suppress men behind cover;
+  - (c) run one-sided fire-spreading variants;
+  - (d) owner decision on recovering wounded during long fights (buddy aid or collection), or accept the bleed-out as H4's trade-off;
+  - (e) add a reload-cycle count to `report1914`.
+
+  Step timings in these runs were taken on 16 threads and read high (worst steps of 82–1034 ms; the pre-H6 run showed 120–906 ms). The budget is judged by `npm run bench:rust:check`, which runs alone.
+
 ---
 
 ## Synergy with `docs/plans/UI_IMPROVEMENTS.md`
