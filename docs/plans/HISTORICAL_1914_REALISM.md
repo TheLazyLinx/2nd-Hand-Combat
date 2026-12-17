@@ -315,6 +315,121 @@ Unlike H1–H3, the numeric settings in H4 are **deliberate verisimilitude-vs-ob
 
   Step timings in these runs were taken on 16 threads and read high (worst steps of 82–1034 ms; the pre-H6 run showed 120–906 ms). The budget is judged by `npm run bench:rust:check`, which runs alone.
 
+### `BAL-1` follow-up: the aim hold (17 December 2026, branch `feature/bal1-charge-contact`; Checkpoint 3 approved the same day)
+
+Proposal (a) is now measured. `report1914` prints how each side's charges ended (`report1914_charges`): contact, hit, broke, pinned, or dropped, with how far from the enemy they started, how close they came, and where dropped charges stopped.
+
+- **Charges.** No charge reaches contact. In the *La Ferté* 3:1 flank, about 100 men charge per battle (8 seeds). Roughly 29 are hit, 28 break and 30 are pinned before contact, and 14 drop the charge. They start about 43 m from the nearest enemy and get no closer than about 35 m. A temporary probe followed them: they launch from the bottom of the 3 m sunken lane, climb the hedged bank at about 0.55 m/s, and come over the lip 34 m from the Germans. There they are suppressed from 0 to 99, pinned, and shot.
+- **Charge mechanics are not the limit.** These four experiments, all reverted, each left contact at 0:
+  - no attacker shock test;
+  - a rate-limited shock test without the walk while fixing bayonets;
+  - doctrine charges only without an order;
+  - all of these together, with a stricter start rule.
+
+  The charge fails because the defender is never suppressed. The owner chose to fix the suppression first and then re-measure.
+- **Why the defender is not suppressed.** A probe of French fire (4 seeds per scenario, 600 s cap) showed the fire base hardly firing. The wall rule for impacts withholds little. The cause is aim churn: a defender ducks behind his cover between shots (ADR 0027), and an attacker whose man ducked started a new line-up on another. In *Bois-le-Comte* the French changed target 1,723 times because the old one had ducked, and fired 377 rounds.
+- **Fix: holding the aim.** See ADR 0026, *Amendment: holding the aim*. With the hold off and on (same probe), French rounds a man a minute:
+  - *Bois-le-Comte*: 1.36 → 2.74, with target changes after a duck falling from 1,723 to 302 and shots rising from 377 to 757;
+  - *La Ferté*: 0.46 → 1.08;
+  - *Château-Bois*: 0.08 → 0.06. There the French spend 58% of their time with an enemy in sight digging.
+- **What the fix does not yet do.** German defenders are still barely suppressed: at most 1.5% of their time is Pinned in any of the three, before or after. With the churn gone, the remaining limit is calibration. A mean aim-to-shot of about 7 s and cover decay of 12 a second (ADR 0014) leave a defender only a few rounds a minute, far too few to pin him. Changing those numbers is an owner decision.
+
+`report1914 --seeds 8`, hold off (equal to before) → hold on:
+
+| Scenario, variant | Outcome | FR / DE casualties | Charges: n, contact, hit, broke, pinned |
+| --- | --- | --- | --- |
+| *Bois-le-Comte* as authored | DE 7, FR 1 → **FR 7**, DE 1 | 38.6 / 12.9 → 28.0 / 22.6 | none |
+| *Bois-le-Comte* Loose Skirmish | DE 6, FR 2 → **FR 7**, DE 1 | 40.9 / 16.6 → 30.4 / 22.8 | none |
+| *Bois-le-Comte* no fire base | DE 8 → DE 8 | 31.2 / 1.5 → 32.6 / 2.4 | none |
+| *Bois-le-Comte* FR / DE specs, 1914 Close Order | DE 8 / DE 8 → DE 6 / DE 7 | | none |
+| *Vaux* as authored | DE 5, FR 2, draw 1 → DE 3, FR 5 | 38.9 / 41.6 → 34.0 / 41.0 | DE 11.0, 0, 0.6, 0, 7.6 → DE 0.1, 0, … |
+| *Vaux* both sides Volley | FR 6, DE 2 → DE 4, FR 4 | 23.9 / 36.9 → 34.4 / 43.4 | DE 57.1, 0, 3.4, 0, 30.5 → DE 8.8, 0, 0.2, 0, 5.5 |
+| *La Ferté* as authored | DE 8 → DE 7, FR 1 | 48.4 / 4.9 → 47.1 / 12.1 | none |
+| *La Ferté* no MG 08 | FR 8 → FR 7, DE 1 | 8.0 / 45.6 → 30.5 / 40.9 | none |
+| *La Ferté* flank | DE 8 → DE 8 | 17.6 / 1.8 → 17.6 / 1.5 | FR 17.0, 0, 6.0, 2.2, 4.5 → FR 16.5, 0, 6.1, 2.2, 5.0 |
+| *La Ferté* 3:1 as authored | FR 4, DE 4 → FR 5, DE 3 | 111.9 / 31.9 → 83.0 / 35.8 | none |
+| *La Ferté* 3:1 flank | DE 8 → DE 8 | 51.6 / 7.8 → 52.6 / 9.1 | FR 100.2, 0, 28.8, 27.6, 30.1 → FR 108.8, 0, 29.2, 38.9, 27.0 |
+| *Château-Bois* as authored | DE 8 → DE 8 | 40.1 / 4.8 → 41.2 / 6.4 | none |
+| *Château-Bois* doctrine only | DE 6, FR 2 → DE 8 | 48.1 / 16.8 → 49.1 / 13.2 | none |
+| *Château-Bois* 3:1 | DE 5, FR 3 → DE 8 | 65.6 / 13.8 → 78.0 / 10.0 | FR 4.2, 0, 0, 0.8, 0 → none |
+
+Reading:
+
+- Aimed fire at will now decides *Bois-le-Comte*: the French fire base beats the Halbzug. Doctrine still matters: with no fire base, or in 1914 Close Order, the Germans still win.
+- German riflemen also hold their aim. In *Vaux* they now outshoot the French rather than charge (German charges per battle 11 → 0.1 as authored, 57 → 9 in Volley), and in *La Ferté* without the MG 08s the French win at a higher cost.
+- The charge result is unchanged: 0 contact. The flank still comes over the lip 30–40 m from Germans who are not suppressed.
+- Two standard doctrine fingerprints change, `position_cover` and `position_balanced`, the fights by a low wall. The man in cover takes more damage: 69.8 → 85.9 taken, and his win rate falls from 80% to 60%. The other 13 are unchanged, and every doctrine-suite behaviour test still passes.
+
+Open, for the owner:
+
+- (f) ~~accept the aim hold and refresh the two fingerprints~~ approved by the owner on 17 December 2026; `position_cover` and `position_balanced` refreshed;
+- (g) the remaining suppression gap is calibration (rate of aimed fire, suppression per near miss, decay in cover), not a bug: decide whether to revisit ADR 0014 or ADR 0026 numbers;
+- (h) ~~the *Château-Bois* French dig rather than fire~~ a misreading: digging only fills ticks with no action, mostly while the man works his bolt, so it never costs a shot (see the next section);
+- (i) a rifleman's aim is not cleared when his man is gone and he has no other target. Friends then count him as still aiming at that man for fire spreading. This was already so before the hold.
+
+### `BAL-1` follow-up: why attackers have no shot, and a covering-fire prototype (17 December 2026)
+
+**Why the French have no shot.** A temporary probe (4 seeds, 600 s cap, since removed) recorded, for every French soldier with an enemy in his own sight, why his fire proposal did or did not shoot:
+
+| Share of time with an enemy in sight | *Bois-le-Comte* | *La Ferté* | *Château-Bois* | Valid reason? |
+| --- | --- | --- | --- | --- |
+| Lining up, aiming, holding, or firing | 52% | 36% | 6% | — |
+| Working the bolt or reloading | 18% | 8% | 7% | Yes |
+| Moving, under `fireWhileMoving: false` | 17% | 41% | 72% | Mostly; see below |
+| Broken | 11% | 2% | 5% | Yes |
+| Enemy seen but no line to hit him | 0% | 11% | 1% | Partly: a 1914 line fired at the enemy's cover |
+
+- *Bois-le-Comte*: the fire base (groups 2 and 3) is lining up, aiming or firing 73% of that time, and working the bolt for nearly all the rest. The movers are the assault escouades walking up in Skirmish Line. That is sound.
+- Most moving time is men following their leader's formation slot while the leader moves (*Bois-le-Comte* 81%, *La Ferté* 47%, *Château-Bois* 80%). In *La Ferté* 36% is men moving to cover within 8 m of their slot.
+- *Château-Bois* is not sound. The fire-base escouades walk up for 150 s without seeing anyone, spot the Germans about 110 m off, then cover their last 17 m to the ordered fire position at about 0.2 m/s. The leader is in view but not under fire himself, so he moves crouched, slowed further by his lagging men. His men cannot fire while they follow him, and they are shot apart before they arrive. A 1914 line under effective fire went down and opened fire where it was. The leader's way of moving reacts only to his own suppression, not to his men falling around him.
+- Digging advances on any tick with no action, mostly while the man works his bolt. It never costs a shot, but scrapes are dug while the man also fires.
+- German riflemen see the French beyond the G98's 400 m `range` 11–12% of their time and do not fire. 1914 German doctrine opened fire well beyond that against visible targets: a calibration question.
+
+**Covering-fire prototype (reverted).** `fireAtSuspected` already fires at an enemy's remembered position, but only at the shooter's primary contact, at most 6 s old. Two `report1914 --seeds 8` experiments:
+
+1. Turning the existing rule on for the French (a bench variant, engine unchanged) changes nothing: *Bois-le-Comte* FR 7, DE 1; *La Ferté* DE 7, FR 1; *La Ferté* 3:1 flank 104 charges, 0 contact; *Château-Bois* DE 8.
+2. Widening the rule into covering fire: any unexpired remembered enemy, own sighting or a friend's report, nearest first and spread by `maxShootersPerTarget`. With the French using it, their fire rate does not move: 2.74 → 2.75 rounds a man a minute in *Bois-le-Comte*, 0.31 → 0.33 in *La Ferté*, 0.12 → 0.11 in *Château-Bois*. German defenders are never pinned more than 1% of the time. The *La Ferté* 3:1 flank still makes 0 contact (92 charges: 29 hit, 28 broke, 27 pinned). The German defenders, who already use `fireAtSuspected` in *La Ferté* and *Château-Bois*, gain from it instead. As authored, *La Ferté* goes DE 7, FR 1 → DE 8; German casualties fall from 12.1 to 8.5; French fire drops from 1.08 to 0.31 rounds a man a minute.
+
+Reading: covering fire helps a side that is halted and has nothing to shoot at. The French are mostly moving, or already firing at men they can see, so it gives them almost nothing. The attacker's limit is movement and calibration, not target choice. Why French covering fire did not rise in *La Ferté*, where 11% of their time had no line to hit, was not checked; friendly-fire withholding over the French advancing in front is a likely cause. The patch was reverted, leaving the tree at the accepted aim hold.
+
+Open, for the owner:
+
+- (j) ~~a fire base under effective fire short of its ordered position keeps walking to it without firing~~ the owner approved the rule: a leader stays with his men (see the next section);
+- (k) ~~German riflemen hold fire beyond the 400 m `range`~~ kept, after a light spot check: a British wartime musketry manual (*Musketry (.303 and .22 cartridges)*) notes that "the Germans consider it unnecessary to teach men to fire at distances beyond 400 metres". Holding fire at long range is the doctrine, which saves ammunition, not a calibration error;
+- (l) covering fire as prototyped is not worth adopting for the attackers; for defenders it makes `fireAtSuspected` much stronger.
+
+### `BAL-1` follow-up: a leader stays with his men under fire (17 December 2026)
+
+See ADR 0018, *Amendment: a leader stays with his men under fire*. A squad leader in formation holds the squad where it is for 10 s after one of his men falls or breaks, and while a third of his men are pinned. His men then stop and fire. Close Order squads press on. All 15 standard doctrine fingerprints are unchanged.
+
+`report1914 --seeds 8`, aim hold (before) → with the halt:
+
+| Scenario, variant | Outcome | FR / DE casualties |
+| --- | --- | --- |
+| *Bois-le-Comte* as authored | FR 7, DE 1 → FR 5, DE 3 | 28.0 / 22.6 → 26.5 / 20.0 |
+| *Bois-le-Comte* no fire spreading | FR 8 → FR 8 | 21.2 / 23.8 → 16.5 / 23.8 |
+| *Bois-le-Comte* no fire base | DE 8 → DE 8 | 32.6 / 2.4 → 34.4 / 7.4 |
+| *Bois-le-Comte* Loose Skirmish, French Close Order | unchanged (FR 7, DE 1) | unchanged |
+| *Vaux* as authored | FR 5, DE 3 → DE 5, FR 3 | 34.0 / 41.0 → 36.9 / 35.5 |
+| *Vaux* both sides Volley | FR 4, DE 4 → FR 5, DE 2, draw 1 | 34.4 / 43.4 → 31.1 / 40.9 |
+| *La Ferté* as authored | DE 7, FR 1 → DE 8 | 47.1 / 12.1 → 47.0 / 10.9 |
+| *La Ferté* 3:1 as authored | FR 5, DE 3 → FR 6, DE 2 | 83.0 / 35.8 → 77.4 / 39.2 |
+| *La Ferté* 3:1 flank | DE 8 → DE 8; 108.8 → 107.5 charges, 0 contact | 52.6 / 9.1 → 54.0 / 8.2 |
+| *Château-Bois* as authored | DE 8 → DE 8 | 41.2 / 6.4 → 42.0 / 10.2 |
+| *Château-Bois* Plan A only | DE 8 → DE 8 | 44.8 / 6.9 → 50.2 / 12.6 |
+| *Château-Bois* 3:1 | DE 8 → **FR 5**, DE 3 | 78.0 / 10.0 → 56.0 / 16.6 |
+| *Château-Bois* 3:1, fire and manoeuvre on arrival | DE 8 → FR 1, DE 7 | 79.4 / 7.9 → 80.0 / 12.4 |
+| *Bois-le-Comte* FR specs, 1914 French Drill | FR 7, DE 1 → FR 5, DE 3 | 28.6 / 23.1 → 26.5 / 20.1 |
+| *Bois-le-Comte* DE specs, 1906 German Drill | FR 7, DE 1 → FR 6, DE 2 | 30.5 / 21.6 → 24.2 / 22.1 |
+
+Reading:
+
+- *Château-Bois*, the case the rule was made for: the fire base goes down and fires short of the avenue and reaches its Line base about 20–30 s later (221.6 s, seed 1). German losses rise by half to nearly double in every variant. The French at 3:1 now win 5 of 8.
+- Elsewhere the changes are within a few of 8 seeds. In *Bois-le-Comte* and *Vaux* as authored the French do somewhat worse: their assault escouades now halt when they take losses.
+- Charges still never reach contact.
+- `definitions::scenarios_sprint_f_tests::chateau_bois_starts_in_fog_and_squads_carry_out_their_standing_plans` required the 3e escouade to form its Line base within 200 s; it now does so at 221.6 s. The owner approved raising the bound to 300 s (ADR 0007, 17 December 2026).
+
+
 ---
 
 ## Synergy with `docs/plans/UI_IMPROVEMENTS.md`

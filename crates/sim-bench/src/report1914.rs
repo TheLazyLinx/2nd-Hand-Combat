@@ -1,13 +1,14 @@
 //! Sprint D–F 1914 scenario report: runs the built-in 1914 presets (*Bois-le-Comte*,
 //! *Vaux-sur-Semois Encounter*, *La Ferté Ridge*, *Château-Bois Counterattack*) over multiple
 //! seeds and the variants in `report1914_variants`, reporting outcomes (including territorial
-//! `Objective` victories), casualties, time per morale state, charges, melee, heavy-MG fire and
+//! `Objective` victories), casualties, time per morale state, charges and how they ended, melee, heavy-MG fire and
 //! captures, Plan B / Plan C activations, and native step timings. Separate from the standard doctrine suite so legacy
 //! fingerprints never include them.
 //!
 //! This module runs one battle and collects its `RunStats`; the parallel seed runner and the
 //! report tables live in `report1914_format.rs`.
 
+use crate::report1914_charges::{ChargeEnds, ChargeTracker};
 use sim_core::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -31,6 +32,8 @@ pub struct RunStats {
     /// Per faction: soldiers seen charging / in melee at least once.
     pub chargers: BTreeMap<u32, usize>,
     pub in_melee: BTreeMap<u32, usize>,
+    /// Per faction: how each charge ended (`report1914_charges`).
+    pub charges: BTreeMap<u32, ChargeEnds>,
     pub melee_strikes: usize,
     pub worst_step_ms: f64,
     pub mean_step_ms: f64,
@@ -68,6 +71,7 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
     let mut stats = RunStats::default();
     let mut charged: BTreeMap<u32, (u32, bool, bool)> = BTreeMap::new();
     let mut compact_buf: Vec<u8> = Vec::new();
+    let mut charge_tracker = ChargeTracker::default();
     let behavior_fled = encode_behavior(&Behavior::Fled);
     let behavior_incap = encode_behavior(&Behavior::Incapacitated);
     let behavior_charging = encode_behavior(&Behavior::Charging);
@@ -94,6 +98,7 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
             .filter(|e| e.source == ImpactSource::Melee)
             .count();
         battle.write_compact_units(&mut compact_buf);
+        charge_tracker.observe(&compact_buf);
         let count = compact_buf.len() / COMPACT_UNIT_BYTES;
         for i in 0..count {
             let rec = &compact_buf[i * COMPACT_UNIT_BYTES..(i + 1) * COMPACT_UNIT_BYTES];
@@ -159,6 +164,7 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
             ),
         );
     }
+    stats.charges = charge_tracker.finish();
     for (faction, c, m) in charged.values() {
         *stats.chargers.entry(*faction).or_default() += *c as usize;
         *stats.in_melee.entry(*faction).or_default() += *m as usize;

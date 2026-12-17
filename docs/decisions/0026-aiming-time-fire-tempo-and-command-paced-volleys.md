@@ -244,3 +244,32 @@ Set during §8 calibration and recorded in `IMPROVEMENT_PLAN.md`:
 - All 15 standard doctrine fingerprints changed and were refreshed with approval; the before and after reports are in `IMPROVEMENT_PLAN.md` (PR 4a). Every doctrine pair still differs as before.
 - Two suite fixtures were retuned so they still show their doctrine (owner decision). `medical_*`: the lines stand 58 m apart instead of 48 m, because at 48 m aimed fire often killed both medics before either could treat a wound. `route_*`: F0 engages at 20 m instead of 12 m, because aimed riflemen hold fire on a man behind the parapet, and at 12 m neither side ever fired.
 - The legacy fire model (`aim: None`) remains only in test-only specs. Mechanical tests that need a shot on the first combat step use `test-instant-infantry`, the generic infantry without the skill.
+
+## Amendment: holding the aim (17 December 2026, accepted by the owner the same day)
+
+**Context.** BAL-1 (H6 outcome, `docs/plans/HISTORICAL_1914_REALISM.md`) found that 1914 attackers never suppress the defenders they fire on. Charges are cut down short of the enemy because the defender is never pinned. A temporary probe of the French fire base (*Bois-le-Comte*, *La Ferté*, *Château-Bois*, 4 seeds each) showed the cause. Under §1 a target change restarts the line-up, and a defender ducks behind his cover between shots (ADR 0027). Whenever his man ducked, the rifleman lined up on another, who ducked in turn, so he rarely finished an aim. In *Bois-le-Comte* the French changed target because the old one had ducked 1,723 times and fired 377 rounds, about 1.4 rounds a man a minute against the Germans' 4.9. Their time with an enemy in sight went mostly on lining up (52%) and aiming (35%).
+
+**Decision.** A rifleman with an aiming skill keeps his aim on a man he can no longer shoot (ducked below his cover, or gone out of sight), instead of starting a new line-up on someone else behind cover. When the man shows again, his aim carries on where it was. The hold ends when any of these happens:
+
+- his threat memory of the man is older than `AIM_HOLD_SECONDS` = 5 s (provisional: a 3.5 s bolt, a 0.4 s rise, and a second to spare). A friend's report that replaced his own sighting counts, since his aim began on a man he saw himself;
+- the man falls, which he sees;
+- where he last knew the man is out of range;
+- he has waited `AIM_HOLD_SECONDS` with his aim complete. This ends the hold on a man who stays in view behind cover that stops the shot, such as a head over a parapet.
+
+A holding man still takes a man in the open, one showing at least `HOLD_YIELDS_TO_EXPOSED` = 90% of his body (provisional). That man will not be gone before the new line-up is done.
+
+While holding he keeps the fire slot (`Action::Aim(None)`). He does not dig or start another action, and a volley member still counts as having a target. The rule reads only his own aim, his threat memory, and the man's fall, never a hidden man's live position. Soldiers without an aiming skill never reach it.
+
+**Tests.** `aim/hold_tests.rs`:
+
+- he holds on a man who ducks out of sight and fires on him when he shows (fails without the hold);
+- a friend's report does not end the hold (fails if the hold needs his own sighting);
+- a man gone longer than the hold is given up;
+- a man in view behind a parapet is given up after the wait (fails without the wait bound);
+- a holding man takes a man in the open (fails without the yield).
+
+**Consequences.** See BAL-1 in `docs/plans/HISTORICAL_1914_REALISM.md` for the before and after reports.
+
+- French fire roughly doubles: *Bois-le-Comte* 1.36 → 2.74 rounds a man a minute, *La Ferté* 0.46 → 1.08.
+- The German defenders are still barely suppressed: pinned at most 1.5% of the time either way.
+- Two standard doctrine fingerprints change, `position_cover` and `position_balanced`. In both, soldiers fight from behind a low wall. The owner approved the change and the refresh of both (ADR 0007, checkpoint 3, 17 December 2026).

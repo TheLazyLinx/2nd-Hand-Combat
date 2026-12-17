@@ -2,7 +2,7 @@
 //! fire, friendly-fire reticence, overhead clearance, and muzzle obstruction (ADR 0019).
 
 use super::{safety::*, *};
-use crate::{catalog, combat, perception, terrain::TerrainCache, world::WorldView};
+use crate::{catalog, combat, map, perception, terrain::TerrainCache, world::WorldView};
 
 fn infantry(id: u32, faction: u32, pos: Point) -> Unit {
     let mut u = Unit::new(UnitPlacement {

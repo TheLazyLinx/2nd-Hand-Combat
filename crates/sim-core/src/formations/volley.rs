@@ -121,7 +121,8 @@ fn member_ready(u: &Unit, tick: u32) -> bool {
             || (u.combat.aim.target.is_some() && tick >= u.combat.aim.aim_from_tick))
 }
 
-/// Whether the member has something to fire at, regardless of his weapon's readiness.
+/// Whether the member has something to fire at, regardless of his weapon's readiness. A man holding
+/// his aim on someone who has just gone out of sight still has (ADR 0026 §1).
 fn member_has_target(
     idx: usize,
     units: &[Unit],
@@ -151,7 +152,7 @@ fn member_has_target(
             | Behavior::Investigating
             | Behavior::Pinned
     );
-    aim::select_fire(
+    let choice = aim::select_fire_with_compliance(
         &AimContext {
             unit_idx: idx,
             unit: u,
@@ -165,8 +166,8 @@ fn member_has_target(
         moving_mult,
         can_direct,
         false,
-    )
-    .is_some()
+    );
+    choice.target.is_some() || choice.holding
 }
 
 /// The leader's command time: slower under suppression and when the din drowns his voice.

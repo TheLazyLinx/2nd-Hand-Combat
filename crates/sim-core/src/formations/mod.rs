@@ -10,6 +10,7 @@
 //! - Zero RNG is consumed by formation geometry or volley cadence.
 
 mod corridor;
+mod halt;
 mod slots;
 mod view;
 mod volley;
@@ -74,6 +75,7 @@ struct GroupFormationState {
     succession_until_tick: u32,
     auto_deployed: bool,
     volley: VolleyState,
+    halt: halt::HaltState,
 }
 
 impl GroupFormationState {
@@ -164,6 +166,7 @@ impl FormationSystem {
                     succession_until_tick: 0,
                     auto_deployed: false,
                     volley: VolleyState::default(),
+                    halt: halt::HaltState::default(),
                 }
             })
             .collect();
@@ -330,6 +333,7 @@ impl FormationSystem {
             let Some(lidx) = leader_idx else {
                 continue;
             };
+            halt::update(g, units, lidx, tick);
 
             // One-shot autonomous `Column -> SkirmishLine` deployment on direct contact (ADR 0018).
             if g.active_formation == Formation::Column

@@ -128,15 +128,16 @@ pub(super) fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         observed: ctx.observed,
     };
     let degraded = ctx.fire_permission == FirePermission::DegradedSelfDefense;
-    let (target, withheld) =
+    let choice =
         aim::select_fire_with_compliance(&aim_ctx, weapon, moving_multiplier, can_direct, degraded);
-    let (target, danger_close) = match (target, withheld) {
+    let (target, danger_close) = match (choice.target, choice.withheld) {
         (Some(target), _) => (target, false),
         (
             None,
             Some((WithholdReason::FriendlyInZone | WithholdReason::FriendlyInCorridor, target)),
         ) => (target, true),
-        _ => return None,
+        // Holding his aim on a man who has just gone out of sight (ADR 0026 §1).
+        _ => return choice.holding.then(|| aiming(None)),
     };
     let aim_seconds = match u.def.aim {
         None => None,

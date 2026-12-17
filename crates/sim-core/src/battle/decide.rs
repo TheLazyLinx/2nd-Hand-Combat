@@ -172,6 +172,10 @@ impl Battle {
         self.gather_fallback_allies(i);
         let unit = &self.units[i];
         let terrain = self.terrain.view(&self.scenario.map);
+        let order = self
+            .orders
+            .directive(i, &self.units, &self.scenario, terrain);
+        let commander_self = order.as_ref().is_some_and(|o| o.is_commander_self);
         let outcome = decisions::decide_with_compliance(
             &decisions::DecisionInput {
                 unit,
@@ -182,9 +186,7 @@ impl Battle {
                 tick: self.tick,
                 allies: &self.scratch.allies,
                 formation: self.formations.directive(i, &self.units, self.tick),
-                order: self
-                    .orders
-                    .directive(i, &self.units, &self.scenario, terrain),
+                order,
                 mount: self.mounts.directive(i, &self.units, terrain),
                 investigation_search_allowed: self.scratch.investigation.allows(i),
             },
@@ -199,11 +201,23 @@ impl Battle {
         self.scratch.investigation.record(i, outcome.investigation);
         // Morale decides whether this soldier complies (ADR 0014 §10), unless a pinned soldier
         // settled to obey his order (ADR 0024 §4).
-        Some(if outcome.pin_overridden {
+        let decision = if outcome.pin_overridden {
             outcome.decision
         } else {
             morale::gate(outcome.decision, unit)
-        })
+        };
+        // A squad leader stays with his men while they are falling or pinned, unless the player
+        // moves him himself (`formations::halt`).
+        if commander_self {
+            return Some(decision);
+        }
+        let enemy_in_range = visible_enemy.is_some_and(|e| {
+            unit.nav.position.distance(e.position) <= unit.effective_engagement_distance()
+        });
+        Some(
+            self.formations
+                .halt_under_fire(i, &self.units, decision, enemy_in_range),
+        )
     }
 
     /// A broken soldier's routing decision: a full protected plan when `granted` a search this
