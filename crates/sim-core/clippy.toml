@@ -1,6 +1,6 @@
-# Lints for the simulation core only. Outcomes depend on the fixed step and the seeded RNG, never
-# on wall-clock time (AGENTS.md critical rule 5).
+# Lints for the simulation core only: outcomes depend on the fixed step and the seeded RNG, never
+# on wall-clock time.
 disallowed-methods = [
-  { path = "std::time::Instant::now", reason = "simulation outcomes must not depend on wall-clock time (AGENTS.md critical rule 5)" },
-  { path = "std::time::SystemTime::now", reason = "simulation outcomes must not depend on wall-clock time (AGENTS.md critical rule 5)" },
+  { path = "std::time::Instant::now", reason = "simulation outcomes must not depend on wall-clock time" },
+  { path = "std::time::SystemTime::now", reason = "simulation outcomes must not depend on wall-clock time" },
 ]
