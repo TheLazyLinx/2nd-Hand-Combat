@@ -38,7 +38,6 @@ Changing the meaning of a doctrine or loosening a test tolerance needs explicit 
 
 ## CODE HYGIENE & VERIFICATION
 
-- Keep source files under ~400 lines where practical (~500 lines for Rust `mod.rs` module roots), with a short module-header comment stating ownership and key invariants.
 - Run `npm run verify:fast` on every change and `npm run verify` before merging.
 
 ## TEST RULES

@@ -12,7 +12,7 @@ import { ESLint } from 'eslint';
 import { compile } from 'svelte/compiler';
 import svelteConfig from '../apps/web/svelte.config.js';
 import { inspectMarkdown, inspectSource, pathIndex } from '../scripts/check-doc-links.mjs';
-import { inspectFile, isTestFile, lineLimit } from '../scripts/check-file-shape.mjs';
+import { inspectFile, isTestFile, lineLimit, lowerBaseline } from '../scripts/check-file-shape.mjs';
 import { inspectSimFile } from '../scripts/check-sim-invariants.mjs';
 import { root, toolEnvironment } from '../scripts/tooling.mjs';
 
@@ -49,8 +49,10 @@ test('line limits are 400, 500 for mod.rs roots and 800 for test files', () => {
 test('a source file over its limit is reported with ADR 0007', () => {
   assert.deepEqual(inspectFile('crates/sim-core/src/a.rs', lines(400), {}), []);
   const [finding] = inspectFile('crates/sim-core/src/a.rs', lines(401), {});
-  assert.match(finding, /a\.rs: 401 lines, over the 400-line limit \(ADR 0007\)/);
-  assert.doesNotMatch(finding, /new focused file/);
+  assert.equal(
+    finding,
+    'crates/sim-core/src/a.rs is 401 lines, over the 400-line limit (ADR 0007).',
+  );
 });
 
 test('a test file over 800 lines is told to put new tests in a new focused file', () => {
@@ -60,11 +62,46 @@ test('a test file over 800 lines is told to put new tests in a new focused file'
   assert.match(finding, /halt_tests\.rs/);
 });
 
-test('a baselined file may keep its recorded size but not grow past it', () => {
+test('a baselined file may grow 10 lines past its recorded count, and no further', () => {
   const baseline = { 'crates/sim-core/src/sharing.rs': 525 };
-  assert.deepEqual(inspectFile('crates/sim-core/src/sharing.rs', lines(525), baseline), []);
-  const [finding] = inspectFile('crates/sim-core/src/sharing.rs', lines(526), baseline);
-  assert.match(finding, /more than the 525 recorded for it in scripts\/file-shape-baseline\.json/);
+  assert.deepEqual(inspectFile('crates/sim-core/src/sharing.rs', lines(535), baseline), []);
+  assert.deepEqual(inspectFile('crates/sim-core/src/sharing.rs', lines(536), baseline), [
+    'crates/sim-core/src/sharing.rs is 536 lines, over its limit with no headroom left (baseline 525 + 10). New code belongs in a new module; splitting this file is a separate task.',
+  ]);
+  const tests = { 'crates/sim-core/src/orders/tests.rs': 1011 };
+  const [finding] = inspectFile('crates/sim-core/src/orders/tests.rs', lines(1022), tests);
+  assert.match(
+    finding,
+    /baseline 1011 \+ 10\)\. New tests belong in a new focused file next to the module/,
+  );
+});
+
+test('the baseline only goes down: shrunk files lower it, files within the limit leave it', () => {
+  const baseline = {
+    'crates/sim-core/src/sharing.rs': 525,
+    'crates/sim-core/src/perception.rs': 511,
+    'crates/sim-core/src/spatial.rs': 481,
+    'crates/sim-core/src/gone.rs': 450,
+  };
+  const counts = {
+    'crates/sim-core/src/sharing.rs': 530,
+    'crates/sim-core/src/perception.rs': 505,
+    'crates/sim-core/src/spatial.rs': 400,
+    'crates/sim-core/src/gone.rs': null,
+  };
+  const lowered = lowerBaseline(baseline, (path) => counts[path]);
+  assert.deepEqual(lowered.baseline, {
+    'crates/sim-core/src/sharing.rs': 525,
+    'crates/sim-core/src/perception.rs': 505,
+  });
+  assert.deepEqual(
+    lowered.changes.map(({ path, to }) => [path.split('/').at(-1), to]),
+    [
+      ['perception.rs', 505],
+      ['spatial.rs', null],
+      ['gone.rs', null],
+    ],
+  );
 });
 
 test('a source file without a module header is reported', () => {
