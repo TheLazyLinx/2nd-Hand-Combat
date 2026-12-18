@@ -1,5 +1,6 @@
 // Tests for the repository checks run by `npm run check:repo` and for the compiler-enforced rules
-// (the sim-core wall-clock lint, Svelte runes mode): each fails on a seeded violation.
+// (the sim-core wall-clock lint, Svelte runes mode, the browser-test sleep lint): each fails on a
+// seeded violation.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -7,6 +8,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
+import { ESLint } from 'eslint';
 import { compile } from 'svelte/compiler';
 import svelteConfig from '../apps/web/svelte.config.js';
 import { inspectMarkdown, inspectSource, pathIndex } from '../scripts/check-doc-links.mjs';
@@ -196,4 +198,22 @@ test('sim-core clippy configuration rejects wall-clock time', () => {
   } finally {
     removeFixture(crate);
   }
+});
+
+test('browser tests may not sleep for a fixed time without a stated reason', async () => {
+  const eslint = new ESLint({ cwd: root });
+  const lint = async (code) => {
+    const filePath = join(root, 'tests/browser/seeded.spec.ts');
+    const [result] = await eslint.lintText(code, { filePath });
+    return result.messages.map((m) => m.ruleId ?? m.message);
+  };
+  const sleep = 'export async function f(page: { waitForTimeout(ms: number): Promise<void> }) {\n';
+  assert.deepEqual(await lint(`${sleep}  await page.waitForTimeout(250);\n}\n`), [
+    'no-restricted-properties',
+  ]);
+  const disable = '  // eslint-disable-next-line no-restricted-properties -- proving an absence\n';
+  assert.deepEqual(await lint(`${sleep}${disable}  await page.waitForTimeout(250);\n}\n`), []);
+  const unused = await lint(`${sleep}${disable}  void page;\n}\n`);
+  assert.equal(unused.length, 1);
+  assert.match(unused[0], /Unused eslint-disable directive/);
 });

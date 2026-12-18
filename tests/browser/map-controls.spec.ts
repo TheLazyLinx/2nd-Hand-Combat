@@ -68,6 +68,9 @@ test('held WASD and arrow keys pan the map, AZERTY Z pans by position, 0 fits it
   await page.keyboard.up('d');
   // Released, the camera stays put.
   const stopped = await camera(page);
+  // Nothing signals that a pan has stopped: re-sample after a window in which a pan still running
+  // at 720 px/s would have moved the camera.
+  // eslint-disable-next-line no-restricted-properties -- proving an absence of movement
   await page.waitForTimeout(250);
   expect(await camera(page)).toEqual(stopped);
 
@@ -90,6 +93,7 @@ test('no shortcut fires while typing in a field', async ({ page }) => {
   const start = await camera(page);
   await page.getByTestId('time-limit-minutes').focus();
   await page.keyboard.down('d');
+  // eslint-disable-next-line no-restricted-properties -- holds D down for as long as a player would
   await page.waitForTimeout(300);
   await page.keyboard.up('d');
   await page.keyboard.press('0');
@@ -103,6 +107,8 @@ test('Space pauses and resumes a live battle but never starts one', async ({ pag
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await blur(page);
   await page.keyboard.press('Space');
+  // A battle wrongly started by Space would publish a frame within this window.
+  // eslint-disable-next-line no-restricted-properties -- proving that nothing starts
   await page.waitForTimeout(300);
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
   expect(await latestFrame(page)).toBeNull();
@@ -165,6 +171,9 @@ async function cameraTrail(page: Page, action: () => Promise<void>): Promise<str
     });
   });
   await action();
+  // Covers the whole 320 ms glide (GLIDE_MS in camera-motion.ts), and under reduced motion the
+  // window in which a stray glide would add camera values.
+  // eslint-disable-next-line no-restricted-properties -- records a time-based animation
   await page.waitForTimeout(700);
   const trail = await page.evaluate(
     () => (window as unknown as { cameraTrail: string[] }).cameraTrail,

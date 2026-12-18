@@ -52,7 +52,7 @@ test(
       const started = Date.now();
       const samples: { wallMs: number; tick: number }[] = [];
       for (let second = 0; second < 8; second++) {
-        // Wall-clock throughput sampling (ticks per real second), not a wait for a condition.
+        // eslint-disable-next-line no-restricted-properties -- wall-clock throughput sample (ticks per real second)
         await page.waitForTimeout(1000);
         const snap = await latestFrame(page);
         samples.push({

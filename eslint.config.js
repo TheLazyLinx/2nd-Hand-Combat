@@ -31,6 +31,7 @@ export default tseslint.config(
       'node_modules/',
     ],
   },
+  { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...svelte.configs.recommended,
@@ -173,6 +174,15 @@ export default tseslint.config(
         ...globals.browser,
         ...globals.node,
       },
+    },
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          property: 'waitForTimeout',
+          message: 'page.waitForTimeout is a fixed sleep in a browser test.',
+        },
+      ],
     },
   },
 );

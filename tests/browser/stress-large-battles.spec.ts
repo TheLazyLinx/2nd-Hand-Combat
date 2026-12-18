@@ -219,7 +219,7 @@ for (const { id, name } of WASM_BATTLES) {
       const samples: { wallMs: number; tick: number }[] = [];
       const started = Date.now();
       for (let second = 0; second < 12; second++) {
-        // Wall-clock throughput sampling (ticks per real second), not a wait for a condition.
+        // eslint-disable-next-line no-restricted-properties -- wall-clock throughput sample (ticks per real second)
         await page.waitForTimeout(1000);
         const progress = await page.evaluate(() => {
           const worker = window.observedWorkers.at(-1)!;
