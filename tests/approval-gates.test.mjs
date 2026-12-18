@@ -1,0 +1,151 @@
+// Tests for `npm run check:gates`: each human-approval checkpoint of ADR 0007 is reported from a
+// seeded change in a throwaway git repository, an `approved:cp<N>` label passes only its own
+// checkpoint in CI mode, and changes outside the checkpoints pass.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { after, before, test } from 'node:test';
+import {
+  cargoDependencies,
+  checkGates,
+  lockPackages,
+  npmDependencies,
+} from '../scripts/check-approval-gates.mjs';
+
+const LIB = '//! C.\n#[test]\nfn one() {}\n#[test]\nfn two() {}\n';
+const BASE_FILES = {
+  'Cargo.toml': '[workspace]\nmembers = ["core"]\n\n[workspace.dependencies]\nserde = "1"\n',
+  'Cargo.lock': '[[package]]\nname = "serde"\nversion = "1.0.0"\n',
+  'package.json': JSON.stringify({ scripts: { a: 'x' }, dependencies: { svelte: '5.0.0' } }),
+  'apps/web/src/lib/types.ts': '// T.\nexport interface D {\n  schemaVersion: 9;\n}\n',
+  'apps/web/src/lib/scenario-document.ts': '// S.\nexport const SCENARIO_SCHEMA_VERSION = 9;\n',
+  'crates/sim-bench/fingerprints.json': '{"a": 1}\n',
+  'crates/core/src/lib.rs': LIB,
+  'tests/a.test.mjs': "// A.\ntest('one', () => {});\ntest('two', () => {});\n",
+  'SCOPE.md': '# Scope\n',
+  'assets/sprites/a.png': 'png',
+};
+/** One change that reaches every checkpoint. */
+const EVERY_CHECKPOINT = {
+  'Cargo.toml': BASE_FILES['Cargo.toml'] + 'rand = "0.9"\n',
+  'apps/web/src/lib/types.ts': '// T.\nexport interface D {\n  schemaVersion: 10;\n}\n',
+  'crates/sim-bench/fingerprints.json': '{"a": 2}\n',
+  'crates/core/src/lib.rs': '//! C.\n#[test]\n#[ignore]\nfn one() {}\n',
+  'SCOPE.md': '# Scope\nMore.\n',
+  'assets/audio/shot.ogg': 'ogg',
+};
+let repo;
+const commits = {};
+
+function git(...args) {
+  const run = spawnSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true });
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout.trim();
+}
+
+function write(files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  }
+}
+
+function commitOnBranch(branch, change) {
+  git('switch', '-q', '-c', branch, 'main');
+  change();
+  git('add', '-A');
+  git('commit', '-q', '-m', branch);
+  return git('rev-parse', 'HEAD');
+}
+
+function ci(head, labels = []) {
+  const env = { CHECKPOINT_BASE: commits.main, CHECKPOINT_HEAD: head };
+  return checkGates(repo, { ...env, CHECKPOINT_LABELS: JSON.stringify(labels) });
+}
+
+before(() => {
+  repo = mkdtempSync(join(tmpdir(), 'combat-gates-'));
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('config', 'core.autocrlf', 'false');
+  write(BASE_FILES);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+  commits.main = git('rev-parse', 'HEAD');
+  commits.neutral = commitOnBranch('neutral', () =>
+    write({
+      'package.json': JSON.stringify({ scripts: { b: 'y' }, dependencies: { svelte: '5.0.0' } }),
+      'crates/core/src/lib.rs': LIB + '#[test]\nfn three() {}\n',
+      'README.md': '# Readme\n',
+    }),
+  );
+  commits.every = commitOnBranch('every', () => {
+    write(EVERY_CHECKPOINT);
+    rmSync(join(repo, 'tests/a.test.mjs'));
+  });
+});
+
+after(() => {
+  const target = resolve(repo);
+  assert.equal(dirname(target), resolve(tmpdir()));
+  assert.match(basename(target), /^combat-gates-/);
+  rmSync(target, { recursive: true, force: true });
+});
+
+test('a change outside the checkpoints reports nothing', () => {
+  assert.deepEqual(ci(commits.neutral), []);
+});
+
+test('each checkpoint is reported from its seeded change', () => {
+  assert.deepEqual(
+    ci(commits.every).map(({ checkpoint, detail }) => [checkpoint, detail]),
+    [
+      [1, 'Cargo.toml dependency entries changed: +workspace.dependencies rand = "0.9"'],
+      [2, 'apps/web/src/lib/types.ts schema version 9 -> 10'],
+      [3, 'crates/sim-bench/fingerprints.json changed'],
+      [4, 'Rust #[test] count in the changed files fell from 2 to 1'],
+      [4, 'JS/TS test count in the changed files fell from 2 to 0'],
+      [4, 'ignored or skipped tests in the changed files rose from 0 to 1'],
+      [5, 'SCOPE.md changed'],
+      [6, 'new asset assets/audio/shot.ogg'],
+    ],
+  );
+});
+
+test('in CI an approved:cp<N> label passes only its own checkpoint', () => {
+  const results = ci(commits.every, ['approved:cp5', 'approved:cp3', 'ui']);
+  const approved = results.filter((result) => result.approved).map((r) => r.checkpoint);
+  assert.deepEqual(approved, [3, 5]);
+  assert.equal(results.filter((result) => !result.approved).length, 6);
+});
+
+test('locally the working tree is compared, untracked files included', () => {
+  git('switch', '-q', 'main');
+  write({ 'assets/new.png': 'png', 'SCOPE.md': '# Changed\n' });
+  try {
+    const results = checkGates(repo, {});
+    assert.deepEqual(results.map((r) => [r.checkpoint, r.approved]).sort(), [
+      [5, false],
+      [6, false],
+    ]);
+  } finally {
+    git('checkout', '-q', '--', 'SCOPE.md');
+    rmSync(join(repo, 'assets/new.png'));
+  }
+});
+
+test('only dependency entries count: script edits and features are not checkpoint 1', () => {
+  const manifest = '[package]\nname = "a"\n[dependencies]\nserde = "1"\n[features]\nx = []\n';
+  assert.deepEqual([...cargoDependencies(manifest)], ['dependencies serde = "1"']);
+  const target = '[target.\'cfg(unix)\'.dev-dependencies]\nlibc = "0.2"\n';
+  assert.equal(cargoDependencies(target).size, 1);
+  const npm = (scripts) =>
+    npmDependencies(JSON.stringify({ scripts, devDependencies: { a: '1' } }));
+  assert.deepEqual([...npm({ x: '1' })], [...npm({ y: '2' })]);
+  const lock = JSON.stringify({ packages: { '': {}, 'node_modules/a': { version: '1.0.0' } } });
+  assert.deepEqual([...lockPackages('package-lock.json', lock)], ['node_modules/a@1.0.0']);
+});

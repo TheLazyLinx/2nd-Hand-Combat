@@ -64,6 +64,10 @@ pub(crate) struct RealTimer {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "benchmark stage timing only; the readings never feed back into the simulation"
+)]
 impl RealTimer {
     pub(crate) fn new() -> Self {
         Self {

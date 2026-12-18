@@ -1,8 +1,9 @@
 // Local tiered verification (ADR 0006). `--fast` runs on every change; the full run, before
 // merging, adds `deny:rust` and the whole Playwright suite including @stress. CI runs the same npm
 // scripts split across parallel jobs in .github/workflows/verify.yml, with the wall-clock checks
-// (`bench:rust:check`, @stress) in performance.yml. The `bench:rust` sweep only reports, so it is
-// not a verification step.
+// (`bench:rust:check`, @stress) in performance.yml and the approval checkpoints (`check:gates`,
+// last here) in checkpoints.yml. The `bench:rust` sweep only reports, so it is not a verification
+// step.
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { root } from './tooling.mjs';
@@ -20,9 +21,12 @@ const steps = fast
       'test:boundaries',
       'check:privacy',
       'test:privacy',
+      'check:repo',
+      'test:checks',
       'build',
       'check',
       'test:browser:smoke',
+      'check:gates',
     ]
   : [
       'fmt:check',
@@ -35,9 +39,12 @@ const steps = fast
       'test:boundaries',
       'check:privacy',
       'test:privacy',
+      'check:repo',
+      'test:checks',
       'build',
       'check',
       'test:browser',
+      'check:gates',
     ];
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';

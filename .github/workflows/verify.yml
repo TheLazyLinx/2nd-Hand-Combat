@@ -45,6 +45,8 @@ jobs:
 
       - run: npm run fmt:check
       - run: npm run lint:rust
+      # The check tests compile a seeded crate against sim-core's clippy configuration.
+      - run: npm run test:checks
       - run: npm run test:rust
       - run: npm run deny:rust
       - run: npm run check:types-sync
@@ -71,6 +73,7 @@ jobs:
       - run: npm run test:boundaries
       - run: npm run check:privacy
       - run: npm run test:privacy
+      - run: npm run check:repo
 
   build:
     name: WASM and Vite build, and type check
