@@ -1,3 +1,7 @@
+//! Wire types for a scenario and its checks: factions, groups, unit placements, objective zones,
+//! presets, validation and analysis results, and the startup `Catalog`; plus `is_hostile`, the
+//! one friend-or-foe test.
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

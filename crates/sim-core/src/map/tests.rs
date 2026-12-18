@@ -1,3 +1,6 @@
+//! Unit tests for terrain queries: physical sight over ground and obstacles, directional cover,
+//! vegetation cost, slope and surface movement, and exact detection limits.
+
 use super::*;
 use crate::terrain::TerrainCache;
 fn p(x: f64, y: f64) -> Point {

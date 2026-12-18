@@ -1,3 +1,7 @@
+//! Unit tests for scenario validation: the structural gate on malformed or oversized input,
+//! obstacle bounds, doctrine and loadout ranges, faction count, names and colours, and the
+//! Skirmish per-faction cap.
+
 use super::*;
 
 pub(super) fn scenario() -> Scenario {

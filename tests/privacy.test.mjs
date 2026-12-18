@@ -1,3 +1,6 @@
+// Tests for the privacy check and the Gitleaks report formatter: what is detected, what is
+// allowed, and that output never contains the matched values.
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

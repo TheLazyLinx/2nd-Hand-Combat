@@ -1,3 +1,6 @@
+// Officer Mode over the real Worker/WASM path: the locked Commander POV and the All-seeing
+// opt-in, delayed squad orders, fog of war, the event log, and v2 plans with a Plan B.
+
 import { expect, test } from '@playwright/test';
 import { clickMap, latestFrame, observeWorkers } from './helpers';
 

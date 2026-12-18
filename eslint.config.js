@@ -1,3 +1,7 @@
+// ESLint configuration, including the web module boundaries: WASM only in `worker.ts`, Worker
+// construction only in `BattleClient`, and a Worker and renderer free of UI code (regression
+// tests in `tests/boundaries.test.mjs`).
+
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import svelte from 'eslint-plugin-svelte';

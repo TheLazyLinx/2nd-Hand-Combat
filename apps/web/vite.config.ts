@@ -1,3 +1,6 @@
+// Vite build for the web app: the Svelte plugin, ES-module Workers, output to `dist/`, and the
+// base path from `VITE_BASE_PATH` (set for GitHub Pages; relative otherwise).
+
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';

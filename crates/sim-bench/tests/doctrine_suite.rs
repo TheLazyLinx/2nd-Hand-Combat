@@ -1,3 +1,6 @@
+//! Multi-seed doctrine suite: each doctrine setting must change measured behaviour across seeds,
+//! and the standard scenarios' outcome fingerprints must match `fingerprints.json`.
+
 use sim_bench::doctrine_suite::{
     fingerprints_from_reports, load_fingerprints, run_scenario, run_standard_suite,
     standard_scenarios, DEFAULT_SEEDS,

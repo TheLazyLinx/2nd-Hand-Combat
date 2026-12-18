@@ -1,3 +1,6 @@
+//! The serde wire types shared with the browser, re-exported from one place, and
+//! `export_typescript_types`, which renders them and the wire constants as TypeScript.
+
 mod doctrine;
 mod doctrine_options;
 mod doctrine_provenance;

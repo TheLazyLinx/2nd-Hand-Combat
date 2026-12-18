@@ -1,3 +1,6 @@
+// Shared Playwright steps for the browser specs: Worker message observation, opening Skirmish,
+// map coordinates, clicks and drags, placing soldiers, and reading frames and inspected state.
+
 import { expect, type Page } from '@playwright/test';
 import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
 import type {

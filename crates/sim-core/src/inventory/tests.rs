@@ -1,3 +1,6 @@
+//! Unit tests for `Inventory`: capacity and hand bookkeeping, atomic item use with rollback,
+//! load factors, and building an inventory from a loadout.
+
 use super::*;
 
 fn entry(id: u32, item: &str, quantity: u32) -> Entry {

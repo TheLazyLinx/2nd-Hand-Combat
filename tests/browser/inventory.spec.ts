@@ -1,3 +1,6 @@
+// Soldier inventory over the real Worker/WASM path: ammunition use, pause and reset, and grenade
+// doctrine through a custom Map Maker loadout.
+
 import { test, expect } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,

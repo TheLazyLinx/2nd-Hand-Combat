@@ -1,3 +1,6 @@
+//! Wire types for the battle map: points, surfaces and their definitions, obstacles, the
+//! `ArenaMap` grid, map presets, terrain cell readouts, and the editor's size limits.
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]

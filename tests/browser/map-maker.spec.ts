@@ -1,4 +1,8 @@
-﻿import { test, expect } from '@playwright/test';
+﻿// Map Maker over the real Worker/WASM path: resizing, coordinate placement and test battles,
+// contours, factions, group trees with doctrine provenance, presets, objective zones, and
+// Officer Mode defaults.
+
+import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { observeWorkers, openDoctrineSection } from './helpers';
 

@@ -1,3 +1,5 @@
+// The Officer Mode viewer lock, checked in the real Worker and WASM battle.
+
 import { expect, test } from '@playwright/test';
 import { observeWorkers } from './helpers';
 

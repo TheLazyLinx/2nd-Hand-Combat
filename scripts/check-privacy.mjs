@@ -1,3 +1,7 @@
+// `npm run check:privacy`: scans the files git lists (tracked and new, not ignored) for personal
+// emails, home-directory paths, private chat links and sensitive filenames, and reports their
+// locations without the matched values.
+
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';

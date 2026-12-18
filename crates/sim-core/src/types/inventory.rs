@@ -1,3 +1,6 @@
+//! Wire types for soldiers' equipment: catalog unit, weapon, aim-skill and item definitions,
+//! scenario loadouts, and live inventory, item-use and sustainment snapshots.
+
 use serde::{Deserialize, Serialize};
 
 use super::WeaponProficiency;

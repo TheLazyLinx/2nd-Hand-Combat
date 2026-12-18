@@ -1,3 +1,7 @@
+//! Browser-independent simulation core: declares the modules and re-exports the public API
+//! (`Battle`, the catalog, scenario validation and analysis, group doctrine resolution, the wire
+//! types and the engine limits). The WebAssembly bindings live in `sim-wasm`, not here.
+
 mod aim;
 mod ballistics;
 mod battle;

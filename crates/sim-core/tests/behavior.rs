@@ -1,3 +1,7 @@
+//! End-to-end native battle tests through the public API: sight and cover, firing positions,
+//! fallback and withdrawal, patrol routing, validation failures, loadouts, time limits, and
+//! same-seed repeatability.
+
 mod common;
 
 use sim_core::*;

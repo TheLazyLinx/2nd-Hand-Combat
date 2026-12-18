@@ -1,3 +1,6 @@
+//! Unit tests for the benchmark budget evaluator: pass, fail, accepted exceptions, and the
+//! *Vaux* Loose Skirmish row's gate and variant.
+
 use super::*;
 
 fn sample(name: &str, mean_ms: f64, p99_ms: f64, worst_ms: f64, over_50ms: usize) -> BenchResult {

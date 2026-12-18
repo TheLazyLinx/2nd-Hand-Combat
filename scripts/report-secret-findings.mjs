@@ -1,3 +1,6 @@
+// Prints a Gitleaks report for the privacy workflow as file, line and rule only, never the
+// matched secret or author metadata.
+
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
