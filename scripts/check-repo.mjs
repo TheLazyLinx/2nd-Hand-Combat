@@ -40,21 +40,42 @@ function describeChange({ path, from, to, count }) {
   return `${path} is ${count} lines, so its recorded ${from} is lowered to ${to}`;
 }
 
+/**
+ * The baseline as the files in `directory` stand. When `writeBaseline`, a shrunk file lowers it
+ * and the change is a note (the caller saves `baseline`); otherwise the recorded counts stay and
+ * each one above its file's size is a finding.
+ */
+export function reconcileBaseline(directory, recorded, writeBaseline) {
+  const lowered = lowerBaseline(recorded, (path) => countFileLines(directory, path));
+  const facts = lowered.changes.map(
+    (change) => `scripts/file-shape-baseline.json: ${describeChange(change)}`,
+  );
+  if (writeBaseline)
+    return {
+      baseline: lowered.baseline,
+      changed: facts.length > 0,
+      notes: facts.map((fact) => `${fact}.`),
+      findings: [],
+    };
+  return {
+    baseline: recorded,
+    changed: false,
+    notes: [],
+    findings: facts.map((fact) => `${fact}; the recorded counts only go down.`),
+  };
+}
+
 /** `{ findings, notes }`; `writeBaseline` saves a lowered baseline instead of reporting it. */
 export function checkRepo(directory, { writeBaseline = !process.env.CI } = {}) {
   const paths = listFiles(directory);
-  const recorded = loadBaseline();
-  const lowered = lowerBaseline(recorded, (path) => countFileLines(directory, path));
-  const findings = [];
-  const notes = [];
-  for (const change of lowered.changes) {
-    const fact = `scripts/file-shape-baseline.json: ${describeChange(change)}`;
-    if (writeBaseline) notes.push(`${fact}.`);
-    else findings.push(`${fact}; the recorded counts only go down.`);
-  }
-  if (writeBaseline && lowered.changes.length > 0) saveBaseline(lowered.baseline);
+  const { baseline, changed, notes, findings } = reconcileBaseline(
+    directory,
+    loadBaseline(),
+    writeBaseline,
+  );
+  if (changed) saveBaseline(baseline);
   findings.push(
-    ...checkFileShape(directory, paths, writeBaseline ? lowered.baseline : recorded),
+    ...checkFileShape(directory, paths, baseline),
     ...checkSimInvariants(directory, paths),
     ...checkDocLinks(directory, paths),
   );

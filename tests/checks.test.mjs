@@ -14,6 +14,7 @@ import svelteConfig from '../apps/web/svelte.config.js';
 import { inspectMarkdown, inspectSource, pathIndex } from '../scripts/check-doc-links.mjs';
 import { inspectFile, isTestFile, lineLimit, lowerBaseline } from '../scripts/check-file-shape.mjs';
 import { inspectSimFile } from '../scripts/check-sim-invariants.mjs';
+import { reconcileBaseline } from '../scripts/check-repo.mjs';
 import { root, toolEnvironment } from '../scripts/tooling.mjs';
 
 const rustHeader = '//! Owns the thing.\n';
@@ -123,6 +124,30 @@ test('a source file without a module header is reported', () => {
     ['apps/web/src/B.svelte', '<!-- Owns B. -->\n<div></div>\n'],
   ];
   for (const [path, body] of headed) assert.deepEqual(inspectFile(path, body, {}), [], path);
+});
+
+test('in CI a recorded count above its file fails; locally it is lowered instead', () => {
+  const directory = fixture();
+  try {
+    const path = 'crates/sim-core/src/sharing.rs';
+    mkdirSync(join(directory, 'crates/sim-core/src'), { recursive: true });
+    writeFileSync(join(directory, path), lines(500));
+    const recorded = { [path]: 525 };
+    const ci = reconcileBaseline(directory, recorded, false);
+    assert.deepEqual(ci.findings, [
+      `scripts/file-shape-baseline.json: ${path} is 500 lines, so its recorded 525 is lowered to 500; the recorded counts only go down.`,
+    ]);
+    assert.deepEqual(ci.baseline, recorded);
+    assert.equal(ci.changed, false);
+    const local = reconcileBaseline(directory, recorded, true);
+    assert.deepEqual(local.findings, []);
+    assert.deepEqual(local.baseline, { [path]: 500 });
+    assert.equal(local.changed, true);
+    assert.equal(local.notes.length, 1);
+    assert.deepEqual(reconcileBaseline(directory, { [path]: 500 }, false).findings, []);
+  } finally {
+    removeFixture(directory);
+  }
 });
 
 test('production sim-core code may not branch on cfg(test)', () => {
