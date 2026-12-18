@@ -1,4 +1,4 @@
-//! Native morale behaviour tests (ADR 0014, Sprint D Phase 14) using the `#[cfg(test)]`
+//! Native morale behaviour tests (ADR 0014) using the `#[cfg(test)]`
 //! `test-rifleman` spec. These live in-crate because test-only specs are not visible to the
 //! `tests/` integration crates; viewer invariance and the no-leak invariant are covered here.
 //!

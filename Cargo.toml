@@ -9,7 +9,7 @@ rust-version = "1.99.1"
 publish = false
 
 [workspace.lints.clippy]
-# Every lint allowance states why on the attribute itself (code review 2026-12-09).
+# Every lint allowance states why on the attribute itself.
 allow_attributes_without_reason = "warn"
 
 [workspace.dependencies]

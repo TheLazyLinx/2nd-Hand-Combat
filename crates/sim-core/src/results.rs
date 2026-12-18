@@ -4,14 +4,14 @@
 //! no two factions with living units remain hostile (`elimination`), when no two factions with
 //! combat-effective units remain hostile (`rout`, ADR 0014), when one faction secures territorial
 //! objectives (`objective`, ADR 0020; `objective_held` when a time-limit winner only kept zones
-//! it owned from the start, BAL-4), when `time_limit` is met (`timeout`), or when ended
+//! it owned from the start), when `time_limit` is met (`timeout`), or when ended
 //! explicitly by the player (`stopped`).
 //!
 //! Survivors are alive, present, and not surrendered; casualties are killed plus surrendered;
 //! fled units are counted separately. Without morale every survivor is combat-effective, so
 //! `rout` can never fire for legacy units.
 //!
-//! Shot telemetry (UI_IMPROVEMENTS U3) is read-only: `shots_fired` sums each soldier's fired
+//! Shot telemetry is read-only: `shots_fired` sums each soldier's fired
 //! rounds, and `ShotTally` counts shot hits from each tick's impact events once, before the
 //! impact log is trimmed. Neither draws randomness nor feeds back into the battle.
 

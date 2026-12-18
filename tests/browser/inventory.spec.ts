@@ -106,7 +106,7 @@ test(
 test('grenade doctrine and cluster threshold change the first real Worker attack via custom Map Maker loadout', async ({
   page,
 }) => {
-  // Generic infantry carries no grenades by default (Sprint E Phase 21a, decision E9); verify
+  // Generic infantry carries no grenades by default; verify
   // grenade doctrine remains fully usable through Map Maker custom loadouts and real Worker runs.
   await page.goto('/');
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();

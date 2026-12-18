@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A collapsible Doctrine Editor section (UI plan U6). Its header counts the fields the edited
+   * A collapsible Doctrine Editor section. Its header counts the fields the edited
    * level overrides, so they stand out while it is closed, and offers `Reset all` to clear them in
    * one edit. Only its initial open state comes from the section definition; the player's own
    * opening and closing is kept while the editor stays mounted.

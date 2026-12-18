@@ -1,5 +1,5 @@
 /**
- * Doctrine Editor overhaul (UI plan U6): the preset picker previews a preset's description before
+ * Doctrine Editor overhaul: the preset picker previews a preset's description before
  * it is applied; each collapsible section counts its local overrides, marks overridden fields and
  * resets them all in one edit; and Skirmish setup edits a faction's doctrine, which its squads
  * inherit in Rust analysis and which the battle starts with.

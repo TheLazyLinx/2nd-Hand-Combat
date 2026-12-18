@@ -1,5 +1,5 @@
 /**
- * The simulation Worker's wall-clock pacing (review ARCH-1): how many fixed 50 ms steps a pump
+ * The simulation Worker's wall-clock pacing: how many fixed 50 ms steps a pump
  * may run, when a frame is published, the behind-real-time indicator, and the step timing a
  * publish reports.
  *

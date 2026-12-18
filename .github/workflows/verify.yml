@@ -102,8 +102,7 @@ jobs:
     name: Browser tests (shard ${{ matrix.shard }} of 3)
     runs-on: ubuntu-24.04
     # Each shard builds its own copy so shards start without waiting for the build job. One
-    # Playwright worker per runner: two workers on one runner contend for WebGL (code review, 9
-    # December 2026).
+    # Playwright worker per runner: two workers on one runner contend for WebGL.
     timeout-minutes: 25
     strategy:
       fail-fast: false

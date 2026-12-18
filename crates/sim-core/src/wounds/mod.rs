@@ -7,7 +7,7 @@
 //!
 //! Invariants:
 //! - Units with `UnitSpec::wounds == None` (legacy test dummies) skip every wound hook and
-//!   resolve flat HP damage identically to pre-Phase 28 behavior.
+//!   resolve flat HP damage identically to the legacy behavior.
 //! - For wound-enabled units, `Unit::vitals.hp` IS Layer 1 `condition` (`0.0..=100.0`), so
 //!   health bars, `fallback_hp`, and melee wound scaling stay in lockstep with zero desync.
 

@@ -1,4 +1,4 @@
-//! The combat stage's shared fire context and the landing of one traced round (review SMELL-1).
+//! The combat stage's shared fire context and the landing of one traced round.
 //! Rifle fire (`aim::execute_fire`), grenades, melee strikes, and heavy-MG bursts all resolve
 //! through one `FireContext`.
 //!

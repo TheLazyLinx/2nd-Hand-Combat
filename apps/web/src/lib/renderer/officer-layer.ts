@@ -1,5 +1,5 @@
 /**
- * Officer Mode presentation overlay (ADR 0021 Part B, Sprint E Phase 25):
+ * Officer Mode presentation overlay (ADR 0021 Part B):
  * renders the active commander halo, attenuated voice/whistle radii, commander move waypoint,
  * active squad maneuver & beaten-zone markers, in-transit voice/whistle/messenger order
  * arrows with delivery progress, and Officer Mode v2 route chains (ADR 0024 §2): the remaining

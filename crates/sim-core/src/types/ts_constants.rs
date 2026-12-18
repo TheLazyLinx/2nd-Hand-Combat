@@ -1,4 +1,4 @@
-//! Wire constants emitted to TypeScript by `gen:types` (review ARCH-4): the compact unit record
+//! Wire constants emitted to TypeScript by `gen:types`: the compact unit record
 //! layout, the Officer Mode plan limits, the group depth limit, and the objective capture floor. The browser imports these instead of copying them,
 //! and `check:types-sync` fails when they drift from the Rust values.
 //!

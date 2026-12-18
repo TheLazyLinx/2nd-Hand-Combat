@@ -1,4 +1,4 @@
-// Player preferences (UI_IMPROVEMENTS U1): parsing with per-field fallback, persistence across a
+// Player preferences: parsing with per-field fallback, persistence across a
 // reload, the preferences a battle screen opens with, remembered docks, malformed and blocked
 // storage, and the Home screen's featured 1914 scenario and roadmap line.
 import { expect, test, type Page } from '@playwright/test';

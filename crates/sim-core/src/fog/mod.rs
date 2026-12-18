@@ -1,4 +1,4 @@
-//! Presentation-only fog-of-war snapshot filtering (ADR 0011, Phase 12); viewer contact
+//! Presentation-only fog-of-war snapshot filtering (ADR 0011); viewer contact
 //! deduplication lives in `contacts.rs`.
 //!
 //! Invariant:
@@ -17,7 +17,7 @@ mod contacts;
 use crate::{map, perception::Sighting, terrain::Terrain, types::*, unit::Unit};
 
 /// Confirms whether a held sighting is currently physically detectable before exposing live
-/// enemy state to a non-omniscient viewer (H1). Fresh sightings already passed `detectable_t`
+/// enemy state to a non-omniscient viewer. Fresh sightings already passed `detectable_t`
 /// this tick; held far sightings are verified against current geometry on snapshot publish so
 /// an enemy that stepped behind solid cover falls back to its last-known contact instead.
 #[inline]

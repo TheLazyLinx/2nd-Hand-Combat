@@ -45,7 +45,7 @@ test('unsupported and malformed imports leave the current draft intact', async (
   await expect(page.getByRole('alert')).toContainText(/version.*not supported/i);
   await expect(page.getByRole('alert')).toContainText('a newer version of the game');
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(originalName);
-  // Before beta, files from older versions are not upgraded (remediation PR 4b).
+  // Before beta, files from older versions are not upgraded.
   await page.locator('input[type=file]').setInputFiles({
     name: 'older.json',
     mimeType: 'application/json',

@@ -1,4 +1,4 @@
-//! BAL-4: a time-limit objective victory is reported as held when the winner kept only zones it
+//! A time-limit objective victory is reported as held when the winner kept only zones it
 //! owned from the start, and as captured when it took any of them; the winner rule is unchanged.
 
 use super::*;

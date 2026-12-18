@@ -1,5 +1,5 @@
 /**
- * Procedural unit role texture cache (Sprint E Phase 25):
+ * Procedural unit role texture cache:
  * bakes distinct silhouettes for riflemen, squad leaders (NCO chevron), and physical
  * commanders/officers (double gold command rim + 4-point command star) without art assets.
  *

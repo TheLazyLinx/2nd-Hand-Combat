@@ -3,7 +3,7 @@
 //! Invariants:
 //! - Zero unseen-enemy leaks: `BeatenZoneSource::SuspectedContact` reads only the shooter's own
 //!   `PerceptionMemory` (`ThreatMemory`), never live positions of unseen enemies.
-//! - Direct `AimTarget::Unit` fire keeps the exact Phase 21a target-selection order, RNG draws,
+//! - Direct `AimTarget::Unit` fire keeps the exact legacy target-selection order, RNG draws,
 //!   and cooldown math so reference doctrine fingerprints stay bit-identical.
 //! - Friendly-fire safety and muzzle obstruction live in `safety.rs` and run before beaten-zone
 //!   fire commits.

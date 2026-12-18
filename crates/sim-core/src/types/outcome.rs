@@ -55,7 +55,7 @@ pub enum ResultReason {
     // least one of them from another side (ADR 0020).
     Objective,
     // At the time limit, one faction owned more zones, all of them its own from the start and
-    // never lost (BAL-4: held rather than captured; the winner rule is ADR 0020's).
+    // never lost (held rather than captured; the winner rule is ADR 0020's).
     ObjectiveHeld,
 }
 

@@ -113,7 +113,7 @@ const ROUND_SPACING_M: f64 = 8.0;
 /// Reinforces the French attacker to at least three soldiers per defender by copying whole
 /// escouades from `sources` in turn: members, leader, doctrine, and standing plan. Each copy
 /// round forms up farther back (west) in the assembly wood, so copies start out of sight too:
-/// 8 m a round, closed up to fit when the rounds a full-strength defence calls for (H6) would
+/// 8 m a round, closed up to fit when the rounds a full-strength defence calls for would
 /// otherwise run off the map's western edge.
 pub(crate) fn reinforce_three_to_one(s: &mut Scenario, sources: &[u32]) {
     let defenders = s.units.iter().filter(|u| u.faction != 0).count();

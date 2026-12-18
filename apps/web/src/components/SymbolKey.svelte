@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Symbol Key (UI_IMPROVEMENTS U4): the map header's legend button and the dialog it opens,
+   * Symbol Key: the map header's legend button and the dialog it opens,
    * explaining the map's marks: soldier silhouettes, postures, status rings, heavy MG states and
    * fog-of-war contact markers. Every entry pairs its colour with a shape and a text label. The
    * dialog (`aria-modal`, labelled by its heading) keeps Tab inside, closes on Esc, Close or a

@@ -153,7 +153,7 @@ pub(super) fn presets() -> Vec<MapPreset> {
 pub fn editor_rules() -> EditorRules {
     EditorRules {
         min_dimension: 1,
-        // 384 m × 256 m for the 1914 scale (ADR 0016 §6); gated on the Phase 16 benchmarks.
+        // 384 m × 256 m for the 1914 scale (ADR 0016 §6); gated on the scale benchmarks.
         max_width: 384,
         max_height: 256,
         min_elevation: -100.0,

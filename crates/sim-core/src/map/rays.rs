@@ -15,7 +15,7 @@ pub(super) enum RayExit {
     FirstOrRestBlocked,
 }
 
-/// Coarse-chunk-accelerated ground + obstacle ray evaluator (ADR 0012 §4, M4).
+/// Coarse-chunk-accelerated ground + obstacle ray evaluator (ADR 0012 §4).
 /// Walks 8×8 terrain chunks in increasing parametric `t` order, skipping empty/low chunks in O(1)
 /// and exiting immediately once `exit` is met. Matches `oracles.rs` bit-for-bit on flat, hilly,
 /// and corner-grazing geometry without pre-building full `breaks()`.
@@ -30,7 +30,7 @@ pub(super) fn eval_rays_chunked_t<const N: usize>(
     ray_walk::walk_rays(t, a, b, ray_a, ray_b, exit, false)
 }
 
-/// `eval_rays_chunked_t` testing the chunk spans nearest `b` first (H6 performance gate): the
+/// `eval_rays_chunked_t` testing the chunk spans nearest `b` first: the
 /// forward walk's own spans and sample points, taken from the far end, so a ray blocked by cover
 /// just in front of a distant `b` stops there instead of crossing the whole field first. Whether
 /// each ray is blocked somewhere is the same in either order (a skipped span could block no open

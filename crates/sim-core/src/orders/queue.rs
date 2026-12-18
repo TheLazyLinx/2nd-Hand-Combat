@@ -106,7 +106,7 @@ impl GroupPlanRuntime {
 /// Applies one squad `OrderPayload` to all combat-effective members in `subtree` and updates
 /// `plan`'s active maneuver / beaten-zone state.
 /// The soldiers and the formation and gun systems an order acts on at `tick` as it is delivered,
-/// installed, or advanced (review SMELL-1). Per-unit order overrides stay with `OrderSystem` and
+/// installed, or advanced, borrowed together so the order paths take one argument. Per-unit order overrides stay with `OrderSystem` and
 /// travel beside it.
 pub(crate) struct OrderSubjects<'a> {
     pub units: &'a mut [Unit],

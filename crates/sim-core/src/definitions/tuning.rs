@@ -1,7 +1,7 @@
 //! Centralized simulation tuning constants (`TUNING`).
 
 /// Wide investigation searches (A* or the bounded Dijkstra) allowed per tick, granted round-robin
-/// to soldiers who were deferred (PERF-1). One wide search costs about 30 ms at 1914 scale.
+/// to soldiers who were deferred. One wide search costs about 30 ms at 1914 scale.
 pub(crate) const INVESTIGATION_SEARCHES_PER_TICK: u32 = 1;
 
 /// Centralized simulation tuning constants for decision cadence, tactical radii, sustainment,
@@ -68,7 +68,8 @@ pub(crate) struct DecisionSearch {
     pub investigate_protected_max_cost: f64,
     pub investigate_protected_max_radius_m: f64,
     /// A contact report within this distance (m) of a spot an investigation already found
-    /// unreachable does not re-arm the investigation (PERF-1).
+    /// unreachable does not re-arm the investigation, so repeated reports
+    /// of an unreachable contact cannot start a new wide search each time.
     pub unreachable_rearm_m: f64,
 }
 

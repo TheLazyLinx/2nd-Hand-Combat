@@ -1,4 +1,4 @@
-// Full-strength platoon templates (H6): on a cleared 384 × 256 Bois-le-Comte map, one click deploys
+// Full-strength platoon templates: on a cleared 384 × 256 Bois-le-Comte map, one click deploys
 // a French section (61) as its lieutenant's group with four escouades under it, and one a German
 // Zug (73) in Skirmish Line with eight Gruppen under its Leutnant; the real Worker validates the
 // setup and starts the battle. Results are read from the scenarios the page sends the Worker.

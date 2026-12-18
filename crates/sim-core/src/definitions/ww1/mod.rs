@@ -7,7 +7,7 @@
 //! Invariants:
 //! - Physical dimensions and masses follow the sourced table in ADR 0017 §8; ballistic, timing,
 //!   morale, and contest values are provisional gameplay calibration (`// Provisional`).
-//! - New entries only: legacy `infantry` / `rifle` keep their compressed values (decision D2).
+//! - New entries only: legacy `infantry` / `rifle` keep their compressed values.
 
 use super::{
     melee::STANDARD_BUTT_STROKE,

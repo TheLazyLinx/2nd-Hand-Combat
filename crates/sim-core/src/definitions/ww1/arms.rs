@@ -65,7 +65,7 @@ pub(crate) const LEBEL: WeaponSpec = WeaponSpec {
         },
     }),
     // Quicker to line up (ADR 0026 §2, provisional). Both rifles' sights allow the training
-    // floor: a tighter G98 floor gave it 84–98% of rifle duels at 200 m and beyond (Phase 42).
+    // floor: a tighter G98 floor gave it 84–98% of rifle duels at 200 m and beyond.
     line_up_factor: 0.85,
     sight_floor_moa: 10.0,
     // Balle D at 700 m/s (the period table's muzzle figure).

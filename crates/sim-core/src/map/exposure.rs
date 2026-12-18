@@ -63,7 +63,7 @@ pub(crate) fn exposed_t(
 
 /// `exposed_t`, testing the cover nearest `b` first: the same verdict, found sooner when what
 /// hides `b` lies close to it, as when a wide search asks from thousands of cells whether an enemy
-/// gone to ground behind his own crest can be seen (H6 performance gate).
+/// gone to ground behind his own crest can be seen.
 pub(crate) fn exposed_far_end_first_t(
     t: Terrain<'_>,
     a: Point,

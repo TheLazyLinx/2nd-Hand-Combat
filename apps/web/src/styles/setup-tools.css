@@ -115,7 +115,7 @@
   outline-offset: 3px;
 }
 
-/* Doctrine Editor sections (UI plan U6): override badge, Reset all, and overridden-field accent. */
+/* Doctrine Editor sections: override badge, Reset all, and overridden-field accent. */
 .editor .doctrine-section > summary {
   display: flex;
   align-items: center;

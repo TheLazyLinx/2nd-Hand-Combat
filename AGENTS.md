@@ -6,18 +6,14 @@ PRIORITIES: Correct behavior, readable code, clear module boundaries, smooth bro
 
 PROJECT DOCUMENTS:
 - `ARCHITECTURE.md` — technical decisions, module ownership, and boundaries.
-- `IMPROVEMENT_PLAN.md` — active engineering phases, baselines, and checklists.
 - `docs/decisions/` — numbered Architecture Decision Records (ADRs) for approved choices.
 - `crates/sim-core/AGENTS.md` — Rust simulation area guide, invariants, and checklists.
 - `apps/web/AGENTS.md` — Svelte/TypeScript/PixiJS area guide, boundaries, and UI checklists.
-- `MVP.md` — what to build first and what to exclude.
 - `TERRAIN.md`, `INVENTORY.md`, `MAP_MAKER.md` — gameplay rules and portable scenario contracts.
-- `SCOPE.md` — gameplay direction and modes.
-- `SCALE.md` — future performance goals, not proven capacity.
-- `DREAM_GOALS.md` — ideas, not tasks.
+- `SCOPE.md` — gameplay direction, modes, and the long-term North Star.
 - `README.md` — overview, local commands, and licensing status.
 
-Read `ARCHITECTURE.md`, `MVP.md`, and the relevant area guide before implementing changes. Check the repository before assuming files, directories, commands, or tests exist. Where a document marks a choice as proposed or undecided, do not treat it as settled.
+Read `ARCHITECTURE.md` and the relevant area guide before implementing changes. Check the repository before assuming files, directories, commands, or tests exist. Where a document marks a choice as proposed or undecided, do not treat it as settled.
 
 ## HUMAN APPROVAL REQUIRED
 
@@ -27,7 +23,7 @@ Pause and obtain explicit human approval before proceeding with any of the follo
 2. **Bumping scenario `schemaVersion`**.
 3. **Changing doctrine meaning or updating outcome fingerprints**.
 4. **Loosening test tolerances or deleting tests**.
-5. **Editing scope documents** (`SCOPE.md`, `MVP.md`, `SCALE.md`, `DREAM_GOALS.md`).
+5. **Editing scope documents** (`SCOPE.md`).
 6. **Adding art or audio assets** — any approved asset must also be logged in an asset provenance and licence register recording its source and usage rights before inclusion.
 
 ## CRITICAL RULES
@@ -39,12 +35,12 @@ Pause and obtain explicit human approval before proceeding with any of the follo
 5. **Use fixed simulation steps and seeded randomness.** Rendering frequency must not affect outcomes. Repeatability within one test environment matters; cross-platform determinism is not yet guaranteed.
 6. **Keep world and screen coordinates separate.** Use entity IDs and data-driven definitions for units, weapons, and doctrine. Avoid unnecessary inheritance and one-off hardcoding.
 7. **Use one simulation Worker initially.** Pass commands and snapshots in batches. Do not make per-unit WASM calls every frame or add threads, shared memory, or a backend without a measured need.
-8. **The MVP is complete; work is now towards production.** The infantry Sandbox MVP (`MVP.md`) is done. Current work builds the game towards a production release. Active scope and the roadmap live in `docs/sprints/ROADMAP.md`.
+8. **The MVP is complete; work is now towards production.** The infantry Sandbox MVP is done. Current work builds the game towards a production release. Active scope and direction live in `SCOPE.md`; open work is tracked in GitHub issues.
 9. **Do not implement future features by default.** No campaign economy, puzzles, vehicles, multiplayer, map importers, LLM controllers, advanced doctrine editors, or division-scale systems unless explicitly requested.
 10. **The core gameplay test is doctrine.** With the same scenario and seed, changing doctrine must produce an observable, understandable difference in unit behavior.
 11. **Keep code modular.** Do not put unrelated logic in entry points, UI components, render loops, or large catch-all files. Reuse existing code before creating new abstractions.
 12. **Fix root causes.** Do not hide bugs with empty catches, ignored errors, misleading defaults, or disabled checks. Handle expected failures explicitly and surface unexpected ones.
-13. **Optimize where it matters.** Avoid wasteful work in simulation loops and unnecessary allocations or boundary crossings. Profile before adding complex scaling systems; `SCALE.md` is not a performance guarantee.
+13. **Optimize where it matters.** Avoid wasteful work in simulation loops and unnecessary allocations or boundary crossings. Profile before adding complex scaling systems.
 14. **Inspect before editing.** Follow existing patterns and make the smallest coherent change. Do not overwrite unrelated work, refactor unrelated modules, or add dependencies without a reason.
 15. **Do not invent tooling.** Use commands and scripts supported by the actual repository. Do not add throwaway scripts, generated files, or scaffolding without a task-specific need.
 16. **Keep the game safe to distribute.** Do not hardcode secrets or add assets with unclear usage rights. No license has been selected; do not add or declare one without approval.

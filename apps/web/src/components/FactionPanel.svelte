@@ -11,7 +11,7 @@
    * faction larger than `AUTO_COLLAPSE_UNIT_THRESHOLD` starts a live battle collapsed, except a
    * squad holding the inspected soldier; selecting a single soldier (e.g. on the map) opens his
    * squad. A double-click on a soldier, squad header or gun asks the screen to centre the camera.
-   * While editable, the header's Doctrine button opens the faction's doctrine (UI plan U6).
+   * While editable, the header's Doctrine button opens the faction's doctrine.
    */
   import { untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';

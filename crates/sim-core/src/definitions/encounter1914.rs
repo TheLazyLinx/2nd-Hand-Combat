@@ -1,4 +1,4 @@
-//! Built-in 1914 Encounter Battle preset (*Vaux-sur-Semois, 22 August 1914*, Sprint E Phase 26):
+//! Built-in 1914 Encounter Battle preset (*Vaux-sur-Semois, 22 August 1914*):
 //! a fictional 384 × 256 m August 1914 meeting engagement inspired by Ardennes vanguard clashes.
 //!
 //! French and German columns advance from opposite sides of twin low hill crests in fog of war,
@@ -135,7 +135,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         },
     ];
 
-    // France: a full section at paper strength (H6): lieutenant + 4 escouades of 15 marching east
+    // France: a full section at paper strength: lieutenant + 4 escouades of 15 marching east
     // in road columns, each 14 m long, the lieutenant behind the leading escouade.
     let fr_cols: Vec<Vec<Point>> = [100.5, 80.5, 62.5, 44.5]
         .iter()
@@ -157,7 +157,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         lt.doctrine.engagement_distance = Some(25.0);
     }
 
-    // Germany: a full Zug at paper strength (H6): officer + 8 Gruppen of 9 marching west in road
+    // Germany: a full Zug at paper strength: officer + 8 Gruppen of 9 marching west in road
     // columns, each 8 m long, the officer behind the leading Gruppe. Its head starts as far from
     // the bridge as the French head (91.5 m).
     let de_cols: Vec<Vec<Point>> = [283.5, 296.5, 307.5, 318.5, 329.5, 340.5, 351.5, 362.5]

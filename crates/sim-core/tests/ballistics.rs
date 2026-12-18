@@ -1,7 +1,7 @@
-//! End-to-end native simulation tests for Phase 9 two-term angular dispersion,
+//! End-to-end native simulation tests for two-term angular dispersion,
 //! 3D traced shots, dispersed grenades, and bounded impact events (ADR 0009). The hit-rate trials
 //! for a fixed-dispersion shooter run on the instant-fire test soldier in
-//! `src/instant_fire_tests/ballistics_trials.rs` (remediation PR 4a).
+//! `src/instant_fire_tests/ballistics_trials.rs`.
 
 mod common;
 

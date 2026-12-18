@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live soldier inspector (UI_IMPROVEMENTS U2): a header strip (name, id, squad, behaviour and
+   * Live soldier inspector: a header strip (name, id, squad, behaviour and
    * injury badges with bleeding and wound tags), meters for condition, morale, suppression and
    * exertion, chips for posture, the ready weapon, field dressing or rifle-pit work and the
    * ground he stands on, then his known contacts and inventory. What fog of war withholds

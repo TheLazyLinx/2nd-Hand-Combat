@@ -263,7 +263,7 @@ export async function dragOnMap(page: Page, from: [number, number], to: [number,
   await page.mouse.up();
 }
 
-/** Opens Doctrine Editor section `id` (UI plan U6) of the editor with test-id `prefix`, if closed. */
+/** Opens Doctrine Editor section `id` of the editor with test-id `prefix`, if closed. */
 export async function openDoctrineSection(
   page: Page,
   id: 'engagement' | 'fire' | 'formation' | 'supplies',

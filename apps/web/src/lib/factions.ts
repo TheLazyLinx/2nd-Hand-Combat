@@ -96,7 +96,7 @@ export function unitDefinition(catalog: Catalog, definitionId: string): UnitDefi
 }
 
 /**
- * Looks up the Rust-resolved starting inventory for `unitId` from `ScenarioAnalysis` (M5).
+ * Looks up the Rust-resolved starting inventory for `unitId` from `ScenarioAnalysis`.
  * Returns `{ ready: false, inventory: null }` while analysis is pending or stale, and
  * `{ ready: true, inventory: null }` when Rust rejected the unit's definition or loadout.
  */
@@ -110,7 +110,7 @@ export function resolvedUnitInventory(
   return { ready: true, inventory: entry.inventory };
 }
 
-/** Looks up the Rust-resolved held-weapon range for `unitId` from `ScenarioAnalysis` (M5). */
+/** Looks up the Rust-resolved held-weapon range for `unitId` from `ScenarioAnalysis`. */
 export function resolvedHeldWeaponRange(
   analysis: ScenarioAnalysis | null,
   unitId: number,

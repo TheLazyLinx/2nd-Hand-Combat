@@ -2,7 +2,7 @@
  * Officer Mode order drafting controller (Svelte 5 runes, ADR 0021 Part B / ADR 0024 §2–§3):
  * the armed map tool, order recipients (one squad or the voice; Shift-click adds more squads),
  * route and beaten-zone options, follow settings, the stacked-plan draft with its recording
- * slot, and the right dock's open tab (U5: Plan, Events or Inspect; a map click that picks a
+ * slot, and the right dock's open tab (Plan, Events or Inspect; a map click that picks a
  * soldier or heavy MG opens Inspect). Keys `1`–`7` arm the tools in `TOOL_KEYS` order, and Esc
  * stops recording or returns to Move HQ. A click on a friendly soldier selects his squad and
  * inspects him; other map clicks become
@@ -31,7 +31,7 @@ import type { LiveBattle } from '../live-battle.svelte';
 /** Click radius (metres) for picking a visible soldier to inspect. */
 const INSPECT_PICK_RADIUS_M = 1.2;
 
-/** The map tools keys `1`–`7` arm, in order (U5). */
+/** The map tools keys `1`–`7` arm, in order. */
 export const TOOL_KEYS: readonly ArmedOrderTool[] = [
   'commanderMove',
   'inspect',

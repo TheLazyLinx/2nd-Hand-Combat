@@ -1,6 +1,6 @@
 //! Every `report1914` variant builds a scenario that starts, so a long report run cannot fail
-//! halfway on a variant that no longer fits its preset (as the 3:1 copies did when H6 brought
-//! the defenders to paper strength), and the 3:1 variants reach three attackers per defender.
+//! halfway on a variant that no longer fits its preset (as the 3:1 copies did when the defenders
+//! were brought to paper strength), and the 3:1 variants reach three attackers per defender.
 
 use crate::report1914::preset_scenario;
 use crate::report1914_variants::sections;

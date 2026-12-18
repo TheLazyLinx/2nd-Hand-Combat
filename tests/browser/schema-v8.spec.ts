@@ -1,8 +1,8 @@
 /**
- * Schema v8 (ADR 0026 §7, Sprint G Phase 41) browser coverage: doctrine `fireTempo` and
+ * Schema v8 (ADR 0026 §7) browser coverage: doctrine `fireTempo` and
  * `tempoLatitude` and the heavy MG "ranged in" flag authored in Map Maker, through export, the
  * IndexedDB library and the real Worker start command; a stored pre-v8 save, which is listed as
- * unsupported rather than upgraded (remediation PR 4b); and the plan builder's "another squad's
+ * unsupported rather than upgraded; and the plan builder's "another squad's
  * step" condition (ADR 0024 §2a). Documents now export as the current schema (v9, ADR 0032).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -115,7 +115,7 @@ test('a stored pre-v8 save is listed as unsupported and can be deleted, without 
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   const current = await exported(page, info.outputPath('current.json'));
 
-  // Before beta, saves from older versions are not upgraded (remediation PR 4b).
+  // Before beta, saves from older versions are not upgraded.
   const v7 = { ...structuredClone(current), schemaVersion: 7, name: 'Old v7 scenario' };
   await storeRecord(page, 'legacy-v7-record', v7, '2026-12-06T00:00:00.000Z');
   await page.reload();

@@ -20,7 +20,7 @@ use crate::{
     unit::Unit,
 };
 
-// Provisional constants (ADR 0026 §3, §5), calibrated in Sprint G Phase 42.
+// Provisional constants (ADR 0026 §3, §5).
 /// `rapid` tempo aim, and the aim on a beaten zone, which has no point to hold the sights on.
 pub(crate) const RAPID_AIM_SECONDS: f64 = 0.3;
 /// Cap on the `aimed` tempo's aim.

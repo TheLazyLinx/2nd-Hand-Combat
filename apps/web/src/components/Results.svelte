@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * After-action report content (UI_IMPROVEMENTS U3): winner or draw, why the battle ended, its
+   * After-action report content: winner or draw, why the battle ended, its
    * mm:ss duration, each side's final composition as a stacked bar with a labelled count per part,
    * its rounds fired and shot hit rate, and who held each objective at the end. Every figure is
    * Rust's (`BattleResult`, final frame); colour is never the only signal, since each bar segment

@@ -186,7 +186,7 @@ pub fn run(mut scenario: Scenario, seed: u32, variant: &Variant) -> RunStats {
 }
 
 /// Report wording for a result reason; objective wins say whether the winner captured its zones
-/// or held the ones it started with (BAL-4).
+/// or held the ones it started with.
 fn reason_label(reason: sim_core::ResultReason) -> &'static str {
     use sim_core::ResultReason::*;
     match reason {

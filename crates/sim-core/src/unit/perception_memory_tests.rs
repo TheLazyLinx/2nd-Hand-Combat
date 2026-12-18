@@ -1,5 +1,5 @@
 //! Unit tests for contact memory investigation marks: an unreachable contact is not re-armed by
-//! reports near the spot it was judged from (PERF-1), and new information still re-arms it.
+//! reports near the spot it was judged from, and new information still re-arms it.
 
 use super::*;
 use crate::definitions::default_unit_spec;

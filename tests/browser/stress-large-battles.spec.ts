@@ -187,7 +187,7 @@ test(
 );
 
 // The two largest built-in 1914 battles: *Bois-le-Comte* (82 soldiers) and *La Ferté*
-// (63 soldiers and three crewed heavy MGs, Sprint G Phase 43).
+// (63 soldiers and three crewed heavy MGs).
 const WASM_BATTLES = [
   { id: 'bois-le-comte-1914', name: 'Bois-le-Comte' },
   { id: 'la-ferte-1914', name: 'La Ferté' },

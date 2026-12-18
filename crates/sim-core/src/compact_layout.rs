@@ -11,7 +11,7 @@
 //!
 //! The record holds what the renderer and roster need every frame. What only the inspector
 //! panel shows (terrain, protection, sustainment, mobility) travels in the inspected unit's
-//! `UnitContactsUpdate` instead (review 2026-12-09 C4 and N5, remediation PR 3).
+//! `UnitContactsUpdate` instead, so it is computed for one unit rather than every unit every frame.
 //!
 //! Invariant: this file is the only definition of the layout. `gen:types` emits it to TypeScript
 //! as `COMPACT_LAYOUT`, so `check:types-sync` catches drift. Changing it changes the wire format.

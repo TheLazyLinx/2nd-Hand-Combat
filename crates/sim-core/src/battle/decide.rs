@@ -1,6 +1,6 @@
-//! The decision stage of the fixed-step pipeline (review ARCH-2): staggered tactical decisions
-//! behind the morale gate (ADR 0014), the protected routing-search budget (M7), the wide
-//! investigation-search budget (PERF-1), and the application of each decision to its soldier.
+//! The decision stage of the fixed-step pipeline: staggered tactical decisions
+//! behind the morale gate (ADR 0014), the protected routing-search budget, the wide
+//! investigation-search budget, and the application of each decision to its soldier.
 //!
 //! Invariants: soldiers decide in unit-index order, and routing searches and deferred
 //! investigation turns are granted round-robin from cursors that persist across ticks, so the
@@ -15,7 +15,7 @@ use crate::{
     unit::{ThreatInfo, Unit},
 };
 
-/// The wide investigation-search budget (PERF-1): at most `INVESTIGATION_SEARCHES_PER_TICK` per
+/// The wide investigation-search budget: at most `INVESTIGATION_SEARCHES_PER_TICK` per
 /// tick. A soldier refused one waits, carrying on meanwhile; waiting soldiers take turns
 /// round-robin from a persistent cursor, and the one whose turn it is decides that tick, so none
 /// waits forever and nobody re-decides early just to ask again.
@@ -98,7 +98,7 @@ impl Battle {
     }
 
     /// Protected routing searches left this tick (option I), granted with fair round-robin
-    /// service across ticks (M7).
+    /// service across ticks.
     fn grant_routing_searches(&mut self) {
         let n_units = self.units.len();
         self.scratch.routing.granted.clear();
@@ -149,7 +149,7 @@ impl Battle {
         };
         let cadence_due = schedule::due(unit.placement.id, self.tick, interval);
         // A broken soldier without a current route (a stage reached, or stale) asks at once, and
-        // a soldier whose wide-investigation turn has come decides now (PERF-1).
+        // a soldier whose wide-investigation turn has come decides now.
         let routing_due = unit.is_broken() && !morale::keeps_routing_route(unit, self.tick);
         let investigation_turn = self.scratch.investigation.is_turn(i);
         if !unit.can_act()
@@ -221,7 +221,7 @@ impl Battle {
     }
 
     /// A broken soldier's routing decision: a full protected plan when `granted` a search this
-    /// tick, otherwise an interim fastest retreat or a hold pending a budgeted turn (M7).
+    /// tick, otherwise an interim fastest retreat or a hold pending a budgeted turn.
     fn decide_routing(&mut self, i: usize, granted: bool) -> Option<Decision> {
         let terrain = self.terrain.view(&self.scenario.map);
         let unit = &self.units[i];
@@ -232,7 +232,7 @@ impl Battle {
         if !granted {
             // Wait for a budgeted search: keep any route still being followed, else run straight
             // back on a fastest route; if straight-back is blocked, hold pending a budgeted turn
-            // without falling through into an uncapped search (M7).
+            // without falling through into an uncapped search.
             if unit.combat.behavior == Behavior::Routing
                 && unit
                     .nav

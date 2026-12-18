@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Formation & Initiative doctrine (UI plan U6, ADR 0018): squad formation, its spacing and
+   * Formation & Initiative doctrine (ADR 0018): squad formation, its spacing and
    * whether it holds over cover (shown only for a drill formation), initiative, and deployment
    * inertia.
    */

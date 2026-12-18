@@ -29,7 +29,7 @@ pub(crate) struct UnitSpec {
     /// Drill (0–1, ADR 0026 §5–6): how little suppression slows the bolt, and how surely a man
     /// who misses a volley command holds for the next.
     pub drill: f64,
-    /// Shooter-term dispersion multiplier applied while moving (still 1.0 in Phase 9).
+    /// Shooter-term dispersion multiplier applied while moving (still 1.0).
     pub moving_fire_multiplier: f64,
     pub max_weight_grams: u32,
     pub max_stowed_volume_ml: u32,
@@ -42,7 +42,7 @@ pub(crate) struct UnitSpec {
     pub charge_speed_multiplier: f64,
     /// Close-combat skill factor in the melee contest (ADR 0015 §4).
     pub melee_skill: f64,
-    /// Scale-dependent tactical radii (ADR 0016 §2, Sprint D decision D3).
+    /// Scale-dependent tactical radii (ADR 0016 §2).
     pub tactics: &'static TacticsSpec,
     /// Body geometry for melee reach (ADR 0017 §8): shoulder offset from the body centre and
     /// shoulder-to-grip arm length (metres, provisional).
@@ -135,7 +135,7 @@ pub(crate) const STANDARD_TACTICS: TacticsSpec = TacticsSpec {
     investigate_within_hold_radius: true,
 };
 
-/// Stripped-down generic infantry default loadout (Sprint E Phase 21a, decision E9): rifle,
+/// Stripped-down generic infantry default loadout: rifle,
 /// 60 rounds, bayonet, entrenching tool, medical supplies, rations, and water — no grenades.
 pub(super) const INFANTRY_DEFAULT_LOADOUT: &[(ItemId, u32)] = &[
     (ITEM_RIFLE, 1),
@@ -162,7 +162,7 @@ pub(super) const INFANTRY_BASE: UnitSpec = UnitSpec {
     report_delay_seconds: 2.0,
     marksmanship_moa: 20.0,
     // The same aiming skill as 1914 line infantry, so every production rifleman fires through
-    // one pipeline (review 2026-12-09 finding 2, remediation PR 4a).
+    // one pipeline.
     aim: Some(&LINE_INFANTRY_AIM),
     drill: 0.85,
     moving_fire_multiplier: 1.0,

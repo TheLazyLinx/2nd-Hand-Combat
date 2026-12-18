@@ -1,5 +1,5 @@
 //! Portable scenario schema compatibility (MAP_MAKER.md): older documents deserialize with
-//! defaults that keep their behaviour, and the schema v7 Sprint F, v8 (ADR 0026), and v9
+//! defaults that keep their behaviour, and the schema v7, v8 (ADR 0026), and v9
 //! (ADR 0032) fields round-trip and validate.
 
 use super::*;

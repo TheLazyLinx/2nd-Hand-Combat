@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live heavy-MG inspector (UI_IMPROVEMENTS U2), shared by Skirmish and Officer Mode: the gun and
+   * Live heavy-MG inspector, shared by Skirmish and Officer Mode: the gun and
    * its mount, who holds it and which squad crews it, its state and trouble (jammed, clearing,
    * overheated, reloading), bearing and traverse, rounds and heat, rounds fired, and its crew with
    * gunner and loader marked (a click inspects the crewman). Reads only the frame's

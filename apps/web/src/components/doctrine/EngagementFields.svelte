@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Engagement & Movement doctrine (UI plan U6): mission, engagement and charge distances, what
+   * Engagement & Movement doctrine: mission, engagement and charge distances, what
    * the charge waits for (ADR 0032 §1), when to fall back, and position and route preferences.
    * Bounds come from `catalog.doctrineRules`; Rust validates the values.
    */

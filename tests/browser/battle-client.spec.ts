@@ -1,4 +1,4 @@
-// BattleClient request bookkeeping across battle restarts (review 2026-12-09 N3). Runs in Node
+// BattleClient request bookkeeping across battle restarts. Runs in Node
 // against a stand-in Worker so the race is deterministic: the real Worker drops commands for a
 // replaced battle without replying, which the stand-in models by never answering. The real
 // Worker path is covered by the Skirmish and Officer Mode specs.

@@ -104,7 +104,7 @@ impl ViewerFrame<'_> {
     }
 
     /// Bounded recent impact events newer than `after_tick`, omitting `origin` when the shooter
-    /// is unseen by the viewer (ADR 0011, Phase 12).
+    /// is unseen by the viewer (ADR 0011).
     pub fn impacts_since(&self, after_tick: u32) -> Vec<ImpactEvent> {
         let filtered: Vec<ImpactEvent> = self
             .battle
@@ -172,7 +172,7 @@ impl ViewerFrame<'_> {
         )
     }
 
-    /// Presentation-only filtered snapshot (ADR 0011, Phase 12): omits unseen enemies, clears
+    /// Presentation-only filtered snapshot (ADR 0011): omits unseen enemies, clears
     /// hostile units' private contact memories, and omits `origin` on unseen shooters' impacts.
     pub fn snapshot(&self) -> Snapshot {
         let b = self.battle;

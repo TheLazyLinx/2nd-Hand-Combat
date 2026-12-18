@@ -2,7 +2,7 @@
  * Squad deployment and organisation helpers shared by Skirmish and Map Maker: a squad template's
  * footprint (soldier and gun positions for an anchor and facing, in open order or a drill
  * formation), the default facing toward the enemy, placing a template as a group with its leader
- * and emplaced gun (a section or Zug as its officer's group with each squad a subgroup, H6), and
+ * and emplaced gun (a section or Zug as its officer's group with each squad a subgroup), and
  * forming, joining and disbanding squads from selected soldiers.
  *
  * Invariant: pure. Each helper returns a new scenario (or edits a copy the caller owns) and never

@@ -1,6 +1,6 @@
 /* Officer Mode command cards and the plan builder (also used by the Map Maker standing plan). */
 /* Officer Mode command cards (components/officer/): shared rows, buttons, lists; the screen's
-   stage title, handover banner and order notice; the U5 squad strip and right-dock tabs. */
+   stage title, handover banner and order notice; the squad strip and right-dock tabs. */
 .officer-card {
   border-bottom: 1px solid var(--surface-sunken);
 }
@@ -227,7 +227,7 @@
   font-weight: 600;
 }
 
-/* Squad strip (OfficerSquadStrip.svelte, U5): one button per squad, the order recipient marked. */
+/* Squad strip (OfficerSquadStrip.svelte): one button per squad, the order recipient marked. */
 .squad-strip ul {
   list-style: none;
   margin: var(--space-1) 0 0;
@@ -265,7 +265,7 @@
   color: var(--ink-muted);
 }
 
-/* Right-dock tabs (OfficerReportsDock.svelte, U5). */
+/* Right-dock tabs (OfficerReportsDock.svelte). */
 .dock-tabs {
   display: flex;
   border-bottom: 1px solid var(--line);

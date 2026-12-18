@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Faction doctrine in Skirmish setup (UI plan U6): the `DoctrineEditor` for one faction's
+   * Faction doctrine in Skirmish setup: the `DoctrineEditor` for one faction's
    * overrides, which every squad and soldier of the faction inherits unless it sets its own. The
    * effective values are resolved locally from the catalog default; Rust resolves the full chain
    * in analysis and in the battle.

@@ -1,4 +1,4 @@
-// UI_IMPROVEMENTS U4 over the real Worker/WASM path: keyboard camera panning (by key position,
+// Map controls over the real Worker/WASM path: keyboard camera panning (by key position,
 // so ZQSD on AZERTY), fit, Space pause/resume (never a start), Shift+1–4 speeds, letter-matched
 // undo on AZERTY in Map Maker, quiet shortcuts while typing, the reduced-motion jump of a roster
 // double-click, the Layers popover's toggles (dataset counters) and the Symbol Key dialog.
@@ -131,7 +131,7 @@ test('Shift+1–4 set the speed by digit position; AZERTY 1 alone does not', asy
   }
 
   await page.keyboard.press('Shift+Digit4');
-  // AZERTY's unshifted digit row types `&`: a tool key (Officer Mode, U5), not a speed.
+  // AZERTY's unshifted digit row types `&`: a tool key (Officer Mode), not a speed.
   await dispatchKey(page, { code: 'Digit1', key: '&' });
   await expect(page.getByTestId('speed-4')).toHaveAttribute('aria-pressed', 'true');
   // AZERTY's Shift+& types `1`: still the 0.5× speed.

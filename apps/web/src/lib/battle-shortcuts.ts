@@ -1,5 +1,5 @@
 /**
- * The one keyboard shortcut matcher (UI_IMPROVEMENTS U4). Screens and the battle keyboard
+ * The one keyboard shortcut matcher. Screens and the battle keyboard
  * controller ask `matchShortcut` what a key event means instead of reading `event.key` or
  * `event.code` themselves. Pure: no app state, no DOM changes.
  *
@@ -32,7 +32,7 @@ export type ShortcutAction =
   | { kind: 'togglePause' }
   | { kind: 'speed'; speed: PlaybackSpeed }
   | { kind: 'fit' }
-  /** Unmodified `1`–`7`, kept free for Officer Mode order tools (U5). */
+  /** Unmodified `1`–`7`, kept free for Officer Mode order tools. */
   | { kind: 'digit'; digit: number }
   | { kind: 'undo' }
   | { kind: 'redo' }

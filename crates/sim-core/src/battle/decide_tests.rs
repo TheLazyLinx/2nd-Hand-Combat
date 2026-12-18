@@ -1,4 +1,4 @@
-//! Unit tests for the wide investigation-search budget (PERF-1): one search per tick, and
+//! Unit tests for the wide investigation-search budget: one search per tick, and
 //! deferred soldiers take turns round-robin.
 
 use super::*;

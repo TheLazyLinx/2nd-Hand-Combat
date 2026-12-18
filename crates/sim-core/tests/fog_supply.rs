@@ -1,4 +1,4 @@
-//! Native integration tests for fog-of-war redaction of a visible enemy (review 2026-12-09 §6):
+//! Native integration tests for fog-of-war redaction of a visible enemy:
 //! a viewer sees its position, HP, and behavior, but not its inventory, sustainment, or mobility,
 //! in the JSON snapshot, the compact record, or the inventory query. With the player's "Exact
 //! enemy health" option off, its HP is withheld too. Units of the viewer's own faction, sibling

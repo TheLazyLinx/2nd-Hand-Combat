@@ -1,4 +1,4 @@
-//! Native melee, bayonet, charge, and shock-check tests (ADR 0015, Sprint D Phase 15) using the
+//! Native melee, bayonet, charge, and shock-check tests (ADR 0015) using the
 //! `#[cfg(test)]` `test-rifleman` (test bayonet rifle + test bayonet). In-crate because test-only
 //! specs are invisible to `tests/` integration crates.
 

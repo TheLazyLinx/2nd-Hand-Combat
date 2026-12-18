@@ -1,6 +1,6 @@
 /**
  * Parses the parts of one Rust compact publish (`WasmBattle.publish_frame` / `inspect_unit`) in
- * the simulation Worker (review ARCH-1).
+ * the simulation Worker.
  *
  * Invariants:
  * - The shapes below are structural, so this module never imports the generated WASM bindings

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Officer Mode live command panel (ADR 0021 Part B): composes the HQ card
-   * (`OfficerHqCard`), the clickable squad strip (`OfficerSquadStrip`, U5), squad & nearby-voice
+   * (`OfficerHqCard`), the clickable squad strip (`OfficerSquadStrip`), squad & nearby-voice
    * order buttons with standing formation / fire-discipline controls, and the in-transit / active
    * order readout (`OfficerOrderStatus`).
    */

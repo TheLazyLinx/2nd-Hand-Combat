@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Supplies, Medical & Fieldworks doctrine (UI plan U6): grenade and medical policies with their
+   * Supplies, Medical & Fieldworks doctrine: grenade and medical policies with their
    * thresholds, what to do once the rifle is empty, and whether to dig in on halting (ADR 0032
    * §2). Shows effective values with per-field provenance and Inherit buttons; bounds come from
    * `catalog.doctrineRules`, and Rust validates the values.

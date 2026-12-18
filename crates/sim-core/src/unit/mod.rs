@@ -242,7 +242,7 @@ impl Unit {
                 && self.doctrine.out_of_ammo_behavior == OutOfAmmoBehavior::Withdraw)
     }
 
-    /// Live weapon, magazine, reload, bayonet, and blade readout for snapshots (Phase 18).
+    /// Live weapon, magazine, reload, bayonet, and blade readout for snapshots.
     pub(crate) fn weapon_status_snapshot(&self, tick: u32) -> Option<WeaponStatusSnapshot> {
         let held = self.inventory.held_weapon_entry();
         let active_sheathe = self

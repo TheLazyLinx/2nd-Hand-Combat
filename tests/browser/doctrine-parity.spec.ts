@@ -1,5 +1,5 @@
 // The browser's optimistic doctrine resolution (`lib/doctrine.ts`, shown while Worker analysis is
-// in flight) must match Rust's authoritative analysis (review 2026-12-09 N4). Runs in Node
+// in flight) must match Rust's authoritative analysis. Runs in Node
 // against the real generated WASM bindings: `analyze_scenario_json` is the same call the Worker
 // makes for an `analyze` command.
 import { readFileSync } from 'node:fs';

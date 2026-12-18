@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Fire & Discipline doctrine (UI plan U6): fire discipline, tempo and latitude (ADR 0026 §3),
+   * Fire & Discipline doctrine: fire discipline, tempo and latitude (ADR 0026 §3),
    * fire posture and fire between rushes (ADR 0025), fire on the move, fire spreading,
    * suspected-contact fire (ADR 0019), and the bayonet (ADR 0015).
    */

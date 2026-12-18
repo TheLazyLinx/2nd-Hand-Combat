@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Map Layers popover (UI_IMPROVEMENTS U4) for the Skirmish and Officer Mode map strips: a
+   * Map Layers popover for the Skirmish and Officer Mode map strips: a
    * `Layers` button opening a small panel of presentation toggles: terrain grid and contours,
    * squad cues, heavy MG arcs, fog contact markers and health bars. Each toggle saves at once in
    * the preference store (health bars are the Options screen's own `showHp`). Closes on Esc, a

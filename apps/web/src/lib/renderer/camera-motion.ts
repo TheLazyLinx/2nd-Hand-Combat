@@ -1,5 +1,5 @@
 /**
- * Camera motion for `MapView` (UI_IMPROVEMENTS U4): the keyboard pan loop, which moves the
+ * Camera motion for `MapView`: the keyboard pan loop, which moves the
  * camera while pan keys are held, and the glide that `centerOn` uses to look at a point.
  *
  * Invariants:

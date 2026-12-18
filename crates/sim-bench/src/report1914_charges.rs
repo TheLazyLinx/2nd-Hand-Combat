@@ -1,4 +1,4 @@
-//! Charge outcomes for the 1914 report (`BAL-1`): follows every soldier's charge from the step he
+//! Charge outcomes for the 1914 report: follows every soldier's charge from the step he
 //! starts `Charging` to the step he stops, and records how it ended and how close he came.
 //!
 //! Harness-side measurement only: it reads the compact unit records the report already decodes and

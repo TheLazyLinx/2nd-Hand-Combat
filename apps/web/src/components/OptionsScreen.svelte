@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Options screen (UI_IMPROVEMENTS U1, U4): fullscreen, and every saved preference (health
+   * Options screen: fullscreen, and every saved preference (health
    * display, the speed and pause-on-contact a battle starts with, the keyboard pan speed, the map
    * layers, the battle screens' docks), with a reset to defaults. Edits go straight to the
    * preference store, which saves them.

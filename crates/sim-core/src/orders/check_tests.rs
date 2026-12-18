@@ -1,4 +1,4 @@
-//! `Battle::check_order` (review SMELL-2): the browser's dry run of `queue_order`. It must refuse
+//! `Battle::check_order`: the browser's dry run of `queue_order`. It must refuse
 //! exactly what `queue_order` refuses, with the same message, and never queue or log anything.
 
 use super::*;

@@ -1,7 +1,7 @@
 //! Firearm magazine and reload specifications (ADR 0016 §3, ADR 0017 §4).
 //!
 //! Invariant: weapons with `magazine: None` (the legacy `rifle` and test weapons) draw each shot
-//! straight from carried ammunition exactly as before Sprint D, so legacy outcomes are unchanged.
+//! straight from carried ammunition exactly as the legacy path did, so legacy outcomes are unchanged.
 
 /// How a magazine is refilled.
 #[derive(Debug, Clone, Copy, PartialEq)]

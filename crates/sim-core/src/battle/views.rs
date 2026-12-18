@@ -27,7 +27,7 @@ impl Battle {
         self.impacts_since_for_viewer(&Viewer::AllSeeing, after_tick)
     }
     /// Returns bounded recent impact events newer than `after_tick`, omitting `origin` when the
-    /// shooter is unseen by `viewer` (ADR 0011, Phase 12).
+    /// shooter is unseen by `viewer` (ADR 0011).
     pub fn impacts_since_for_viewer(&self, viewer: &Viewer, after_tick: u32) -> Vec<ImpactEvent> {
         self.viewer_frame(viewer).impacts_since(after_tick)
     }
@@ -109,7 +109,7 @@ impl Battle {
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot_for_viewer(&Viewer::AllSeeing)
     }
-    /// Presentation-only filtered snapshot for `viewer` (ADR 0011, Phase 12).
+    /// Presentation-only filtered snapshot for `viewer` (ADR 0011).
     /// Omits unseen enemies, clears hostile units' private contact memories, computes deduplicated
     /// `viewer_contacts`, and omits `origin` on impacts whose shooter is unseen.
     pub fn snapshot_for_viewer(&self, viewer: &Viewer) -> Snapshot {

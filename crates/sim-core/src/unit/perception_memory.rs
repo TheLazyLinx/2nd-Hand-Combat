@@ -40,7 +40,7 @@ pub(crate) struct ThreatMemory {
     pub error_radius: f64,
     pub investigated: bool,
     /// Where an investigation found this contact unreachable. A later report within
-    /// `TUNING.search.unreachable_rearm_m` of it keeps the memory investigated (PERF-1).
+    /// `TUNING.search.unreachable_rearm_m` of it keeps the memory investigated.
     pub unreachable_at: Option<Point>,
 }
 
@@ -67,7 +67,7 @@ impl PerceptionMemory {
     /// Updates remembered threats from current-tick observations, expires stale entries,
     /// and updates `target`, `primary_id`, and `last_contact`.
     /// Each contact carries its own `observed_tick`: held far-tier observations preserve their
-    /// original sampled tick/position instead of refreshing memory with unseen movement (H1).
+    /// original sampled tick/position instead of refreshing memory with unseen movement.
     /// Returns `true` when the primary visible target changed.
     pub(crate) fn update_observations(
         &mut self,
@@ -141,7 +141,7 @@ impl PerceptionMemory {
     }
 
     /// Marks the primary contact investigated because no search could reach a spot observing it,
-    /// remembering where it was so near-identical reports do not re-arm it (PERF-1).
+    /// remembering where it was so near-identical reports do not re-arm it.
     pub(crate) fn mark_primary_unreachable(&mut self) {
         if let Some(memory) = self.primary_mut() {
             memory.investigated = true;

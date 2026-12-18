@@ -89,7 +89,7 @@ Guides: [Map Maker guide](MAP_MAKER.md) · [Terrain and sightlines](TERRAIN.md) 
 - **Svelte 5 & PixiJS frontend (`apps/web`)** — Svelte 5 runes interface paired with a WebGL PixiJS battlefield renderer (cached faction textures, viewport culling, shot tracers, and fog-of-war contact/ghost overlays). Rendering interpolates snapshots and never modifies game state.
 - **Automated verification** — Native Rust unit/oracle/statistical doctrine tests, outcome fingerprints, native release benchmarks, `cargo-deny`, ESLint and Rust module-boundary tests, privacy scans, and real-Worker Playwright E2E tests.
 
-Project documentation: [Architecture](ARCHITECTURE.md) · [Playable scope](MVP.md) · [Decision records (ADRs)](docs/decisions/README.md) · [Product direction](SCOPE.md)
+Project documentation: [Architecture](ARCHITECTURE.md) · [Decision records (ADRs)](docs/decisions/README.md) · [Product direction](SCOPE.md)
 
 *Current status: **Skirmish**, **Officer Mode v1**, and **Map Maker** are playable now; **Campaign**, **Soldier Mode**, and **Puzzles** are planned future modes.*
 

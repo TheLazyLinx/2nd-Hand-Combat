@@ -157,7 +157,7 @@ fn validation_accepts_three_factions_and_rejects_single_or_duplicate_factions() 
     assert!(!validate_scenario(&s, false).valid);
 }
 
-/// The browser importer checks only that these fields are text and numbers (review SMELL-2), so
+/// The browser importer checks only that these fields are text and numbers, so
 /// Rust is the one place that rejects their values.
 #[test]
 fn validation_rejects_faction_names_and_colours_out_of_range() {

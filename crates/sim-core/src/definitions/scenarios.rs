@@ -1,4 +1,4 @@
-//! Built-in scenario presets (ADR 0016 §8, Sprint D Phase 17): complete scenarios with map,
+//! Built-in scenario presets (ADR 0016 §8): complete scenarios with map,
 //! factions, groups, loadouts, soldiers, and doctrine, listed in `catalog().scenarios`.
 //!
 //! *Bois-le-Comte, 22 August 1914* is a fictional village inspired by the Ardennes fighting:
@@ -6,8 +6,8 @@
 //! (hedgerows, a sunken lane, a woodland edge on the north flank) against a German Zug holding
 //! the village edge (stone walls, houses, an orchard). One cell is one metre.
 //!
-//! Invariant: every preset validates and can start (tested in `scenarios_tests`; the Sprint F
-//! presets also in `scenarios_sprint_f_tests`).
+//! Invariant: every preset validates and can start (tested in `scenarios_tests`; *La Ferté*
+//! and *Château-Bois* also in `scenarios_sprint_f_tests`).
 
 use super::FULL_OBSTACLE_HEIGHT;
 use crate::types::*;
@@ -256,7 +256,7 @@ fn bois_le_comte() -> ScenarioPreset {
         },
     ];
     // France: a lieutenant and four escouades at paper strength (a caporal centered behind 14
-    // soldats, 61 men, H6) west of the fields. Fire-base escouades (1re, 2e) align to 2.5 m Line
+    // soldats, 61 men) west of the fields. Fire-base escouades (1re, 2e) align to 2.5 m Line
     // spacing; assault escouades (3e, 4e) straddle the sunken lane ready to advance.
     let fr_files: Vec<Vec<Point>> = vec![
         deployed_line(38.0, 40.5, 75.0, 14, 2.5),
@@ -297,7 +297,7 @@ fn bois_le_comte() -> ScenarioPreset {
     if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
         lt.doctrine.engagement_distance = Some(25.0);
     }
-    // Germany: a defending Halbzug at paper strength (H6): a leader and three Gruppen of 9 (NCO
+    // Germany: a defending Halbzug at paper strength: a leader and three Gruppen of 9 (NCO
     // centered behind 8 riflemen lining the 1.15 m stone walls at x = 304.5, matching Line's
     // 2.5 m forward rank offset), holding the walls astride the objective and the sunken lane.
     let de_files: Vec<Vec<Point>> = [114.0, 144.0, 174.0]

@@ -34,13 +34,13 @@ pub(crate) fn combine_quadrature(a: f64, b: f64) -> f64 {
 
 /// Situational multipliers applied to a soldier's baseline `marksmanship_moa` shooter term.
 ///
-/// Only `moving` is active in Phase 9 (still `1.0` during calibration); `stance`, `fatigue`,
+/// Only `moving` is active (still `1.0` during calibration); `stance`, `fatigue`,
 /// `suppression`, and `morale` are reserved slots for later sprints and plug into this same
 /// product without changing the dispersion model.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ShooterModifiers {
     pub moving: f64,
-    // Reserved slots for future phases (all 1.0 in Phase 9):
+    // Reserved slots for future phases (all 1.0):
     pub stance: f64,
     pub fatigue: f64,
     pub suppression: f64,

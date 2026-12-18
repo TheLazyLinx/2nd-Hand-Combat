@@ -4,10 +4,10 @@
    * starting commander and experience, All-seeing opt-in) and the battle screen. The battle
    * lifecycle lives in the shared `LiveBattle` (`live-battle.svelte.ts`) and order drafting in
    * `officer/officer-orders.svelte.ts`; this component owns the briefing choices and the
-   * map-first layout: orders (or the briefing) dock left, with the squad strip (U5), the map
+   * map-first layout: orders (or the briefing) dock left, with the squad strip, the map
    * fills the centre with its hover card and terrain readout (`officer/officer-map-view.svelte.ts`),
    * and `OfficerReportsDock` (Plan, Events and Inspect tabs) docks right. Keys: camera and playback
-   * (U4) and the order tools, Esc and "?" (`officer/officer-shortcuts.ts`).
+   * and the order tools, Esc and "?" (`officer/officer-shortcuts.ts`).
    */
   import { onMount } from 'svelte';
   import { attachBattleKeyboard } from './battle-keyboard';
@@ -51,7 +51,7 @@
   let allowAllSeeingViewer = $state(false);
   let commanderExperience = $state<OfficerExperience | null>(null);
   let viewerMode = $state<'commander' | 'allSeeing'>('commander');
-  // Start from the saved preferences (U1); docks the player changes are remembered.
+  // Start from the saved preferences; docks the player changes are remembered.
   let leftOpen = $state(preferences.value.docks.left);
   let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();
@@ -208,7 +208,7 @@
   const open = () => void battle.open(() => host);
 
   onMount(() => {
-    // Camera and playback keys (U4), then the order tools, Esc and "?" (U5).
+    // Camera and playback keys, then the order tools, Esc and "?".
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battle.battlefield,
       playback: battle,

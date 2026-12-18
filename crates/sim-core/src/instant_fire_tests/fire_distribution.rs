@@ -1,5 +1,5 @@
-//! `maxShootersPerTarget` spreading the opening volley across targets (schema v5, Sprint D
-//! Phase 17). Moved from `tests/fire_distribution.rs` in remediation PR 4a.
+//! `maxShootersPerTarget` spreading the opening volley across targets (schema v5).
+//! Moved from `tests/fire_distribution.rs`.
 
 use crate::*;
 

@@ -1,7 +1,7 @@
 /**
  * Skirmish setup controller (Svelte 5 runes): the setup scenario and its source (built-in map,
  * built-in scenario, saved record or Map Maker document), the soldier selection (one or many),
- * the selected heavy MG, or the faction whose doctrine is open (UI plan U6), validated scenario
+ * the selected heavy MG, or the faction whose doctrine is open, validated scenario
  * changes (`apply`), per-soldier, squad and faction doctrine edits,
  * undo/redo of every kept change (`setup-history.svelte.ts`), clearing the deployment, time
  * limit, fog-of-war viewer, and terrain inspection coordinates. Starts and resets battles through

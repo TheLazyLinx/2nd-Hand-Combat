@@ -1,4 +1,4 @@
-//! Section and Zug template tests (H6): the French section fields 61 men and the German Zug 73,
+//! Section and Zug template tests: the French section fields 61 men and the German Zug 73,
 //! each squad under its officer keeps its NCO, every soldier stands clear of the others in open
 //! order and in every drill formation, and the whole platoon, placed as the web screens place it
 //! (the officer's group with the squads as its subgroups), validates and starts a battle.

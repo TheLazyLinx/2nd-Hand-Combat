@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /**
-   * Inline SVG icon set (UI_IMPROVEMENTS U1): 16-unit stroke icons drawn in `currentColor`, so
+   * Inline SVG icon set: 16-unit stroke icons drawn in `currentColor`, so
    * they take the surrounding text tone. No icon library or external asset. Icons are decorative
    * (`aria-hidden`): the button or label around one carries its accessible name.
    */

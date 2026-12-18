@@ -90,4 +90,4 @@ Map Maker edits portable scenario documents independently from live simulation s
 
 Do not implement campaign services, map importers, multiplayer, LLM integration, terrain deformation, or large-scale simulation machinery merely to preserve the possibility of adding them.
 
-Related: [scope](SCOPE.md), [scale](SCALE.md), [MVP](MVP.md), [dream goals](DREAM_GOALS.md), [improvement plan](IMPROVEMENT_PLAN.md), [ADRs](docs/decisions/README.md).
+Related: [scope](SCOPE.md), [ADRs](docs/decisions/README.md).

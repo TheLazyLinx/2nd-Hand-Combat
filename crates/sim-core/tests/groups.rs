@@ -136,7 +136,7 @@ fn structural_validation_rejects_non_finite_overrides() {
 
 #[test]
 fn structural_validation_rejects_duplicate_group_faction_and_unit_ids() {
-    // Duplicate group ID is structurally rejected before terrain analysis (M2).
+    // Duplicate group ID is structurally rejected before terrain analysis.
     let mut s = base_scenario();
     s.groups = vec![
         group(1, "First", 0, None, Some(1)),

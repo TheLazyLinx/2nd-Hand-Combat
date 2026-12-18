@@ -181,7 +181,7 @@ test('Officer Mode event log reports a squad refusing beaten-zone fire onto its 
   await page.getByTestId('open-officer-mode').click();
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('officer-battle-status')).toHaveText('RUNNING');
-  // U5: the event log lives on the right dock's Events tab.
+  // The event log lives on the right dock's Events tab.
   await page.getByTestId('dock-tab-events').click();
   await expect(page.getByTestId('officer-event-log')).toContainText(
     'No disobedience or plan changes reported.',

@@ -28,7 +28,7 @@ use crate::{
 /// For near pairs (within `sight_near_radius`), fresh sample ticks, and muzzle-flash reveals,
 /// `fresh == true` and `(position, body, observed_tick)` reflect the current tick. For held far
 /// pairs between sample ticks, `fresh == false` and `(position, body, observed_tick)` remain
-/// frozen at the last confirmed sample so unseen movement behind cover never leaks (H1).
+/// frozen at the last confirmed sample so unseen movement behind cover never leaks.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Sighting {
     pub index: usize,

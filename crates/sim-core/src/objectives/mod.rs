@@ -44,7 +44,7 @@ struct ObjectiveZoneRuntime {
     capturing_faction: Option<u32>,
     progress: f64,
     contested: bool,
-    /// The zone has had an owner other than its initial one at some point (BAL-4).
+    /// The zone has had an owner other than its initial one at some point.
     changed_hands: bool,
     /// Last owner observed by each faction `(faction_id, known_owner)` for fog-of-war privacy.
     known_owner_by_faction: Vec<(u32, Option<u32>)>,
@@ -253,7 +253,7 @@ impl ObjectiveSystem {
     }
 
     /// Whether every zone `winner` owns was its own from the start and never changed hands, so a
-    /// time-limit win is reported as held rather than captured (BAL-4).
+    /// time-limit win is reported as held rather than captured.
     pub(crate) fn held_from_start(&self, winner: u32) -> bool {
         self.zones
             .iter()

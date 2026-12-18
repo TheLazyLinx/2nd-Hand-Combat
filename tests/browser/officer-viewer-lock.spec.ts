@@ -4,7 +4,7 @@ import { observeWorkers } from './helpers';
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
 /**
- * ARCH-3: an Officer Mode battle locked to Commander POV refuses, in the real Worker and WASM
+ * An Officer Mode battle locked to Commander POV refuses, in the real Worker and WASM
  * battle, a Commander viewer naming any unit but the active commander. Before the policy moved
  * into `sim-core`, any `Commander` viewer passed, so an enemy soldier's eyes could be borrowed.
  */
