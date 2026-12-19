@@ -3,11 +3,14 @@ name: Checkpoints
 # The human-approval checkpoints of ADR 0007 (`scripts/check-approval-gates.mjs`): a pull request
 # that adds dependencies, bumps the scenario schemaVersion, changes outcome fingerprints, removes
 # or skips tests, edits SCOPE.md or adds assets fails until the owner applies the matching
-# `approved:cp<N>` label. Label events rerun the job. The full history is fetched to diff the
-# head against its merge base with the target branch.
+# `approved:cp<N>` label; declaring a licence and adding prose files need `approved:licence` and
+# `approved:docs`. An existing test file the PR changes must be listed under "Test edits" in the
+# PR description, which reaches the script as an environment variable, never as shell text. Label
+# and description edits rerun the job. The full history is fetched to diff the head against its
+# merge base with the target branch.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -37,3 +40,4 @@ jobs:
           CHECKPOINT_BASE: ${{ github.event.pull_request.base.sha }}
           CHECKPOINT_HEAD: ${{ github.event.pull_request.head.sha }}
           CHECKPOINT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CHECKPOINT_BODY: ${{ github.event.pull_request.body }}

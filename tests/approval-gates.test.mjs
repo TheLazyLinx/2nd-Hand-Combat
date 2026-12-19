@@ -1,7 +1,8 @@
 // Tests for `npm run check:gates`: each human-approval checkpoint of ADR 0007 is reported from a
 // seeded change in a throwaway git repository, an `approved:cp<N>` label passes only its own
 // checkpoint in CI mode, and changes outside the checkpoints pass. The licence and new-prose gates
-// are seeded the same way, each with its own approval label.
+// are seeded the same way, each with its own approval label, and so is an existing test file
+// changed without being listed under "Test edits" in the PR description.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -14,6 +15,7 @@ import {
   checkGates,
   lockPackages,
   npmDependencies,
+  testEditMessage,
 } from '../scripts/check-approval-gates.mjs';
 
 const LIB = '//! C.\n#[test]\nfn one() {}\n#[test]\nfn two() {}\n';
@@ -26,6 +28,7 @@ const BASE_FILES = {
   'crates/sim-bench/fingerprints.json': '{"a": 1}\n',
   'crates/core/src/lib.rs': LIB,
   'tests/a.test.mjs': "// A.\ntest('one', () => {});\ntest('two', () => {});\n",
+  'crates/core/src/geo_tests.rs': '//! Geometry tests.\nfn geometry_fixture() -> u32 {\n    7\n}\n',
   'SCOPE.md': '# Scope\n',
   'assets/sprites/a.png': 'png',
 };
@@ -62,8 +65,9 @@ function commitOnBranch(branch, change) {
   return git('rev-parse', 'HEAD');
 }
 
-function ci(head, labels = []) {
+function ci(head, labels = [], body) {
   const env = { CHECKPOINT_BASE: commits.main, CHECKPOINT_HEAD: head };
+  if (body !== undefined) env.CHECKPOINT_BODY = body;
   return checkGates(repo, { ...env, CHECKPOINT_LABELS: JSON.stringify(labels) });
 }
 
@@ -116,6 +120,14 @@ before(() => {
       '.github/ISSUE_TEMPLATE/bug.md': '# Bug\n',
     }),
   );
+  commits.testEdits = commitOnBranch('test-edits', () => {
+    write({
+      'tests/a.test.mjs': BASE_FILES['tests/a.test.mjs'] + '// Both cases share a fixture.\n',
+      'crates/core/src/shape_tests.rs': BASE_FILES['crates/core/src/geo_tests.rs'],
+      'tests/b.test.mjs': "// B.\ntest('new', () => {});\n",
+    });
+    rmSync(join(repo, 'crates/core/src/geo_tests.rs'));
+  });
 });
 
 after(() => {
@@ -177,6 +189,36 @@ test('a new Markdown file outside the allowed docs fails unless the PR has appro
   );
   assert.ok(ci(commits.docs, ['approved:docs']).every((result) => result.approved));
   assert.ok(ci(commits.docs, ['approved:licence']).every((result) => !result.approved));
+});
+
+test('a changed existing test file must be listed under Test edits in the PR description', () => {
+  const unlisted = (body, labels) =>
+    ci(commits.testEdits, labels, body)
+      .filter((result) => result.checkpoint === 'test-edits')
+      .map((result) => [result.detail, result.approved]);
+  const both = [
+    ['crates/core/src/geo_tests.rs', false],
+    ['tests/a.test.mjs', false],
+  ];
+  // The modified file and the renamed one fail; the new tests/b.test.mjs is exempt.
+  assert.deepEqual(unlisted('## Changed\nTidied the tests.\n'), both);
+  // Listed under another heading only still fails, and no label passes it.
+  const elsewhere =
+    '## Changed\n- tests/a.test.mjs\n- crates/core/src/geo_tests.rs\n## Test edits\nNone.\n';
+  assert.deepEqual(unlisted(elsewhere, ['approved:test-edits', 'approved:cp4']), both);
+  // Listed under Test edits passes; a rename may be listed under its new path.
+  const listed =
+    '## Test edits\n- `tests/a.test.mjs`: comment.\n- `crates/core/src/shape_tests.rs`: renamed.\n## Remaining\n';
+  assert.deepEqual(unlisted(listed), []);
+  // Without a PR description (local runs), the rule does not apply.
+  assert.deepEqual(
+    ci(commits.testEdits).filter((r) => r.checkpoint === 'test-edits'),
+    [],
+  );
+  assert.equal(
+    testEditMessage('tests/a.test.mjs'),
+    'tests/a.test.mjs is an existing test file changed by this PR but not listed under Test edits in the PR description.',
+  );
 });
 
 test('locally the working tree is compared, untracked files included', () => {

@@ -4,7 +4,9 @@
 // compares the pull request head and passes a checkpoint the PR carries the label `approved:cp<N>`
 // for. Two owner gates outside ADR 0007 work the same way with their own labels: declaring a
 // licence (`approved:licence`) and adding a Markdown file outside the allowed docs
-// (`approved:docs`). CHECKPOINT_BASE and CHECKPOINT_HEAD select CI mode; CHECKPOINT_LABELS (a JSON
+// (`approved:docs`). With CHECKPOINT_BODY (the PR description, set in CI), an existing test file
+// the PR modifies or renames must be listed under the description's "Test edits" heading; no label
+// passes that one. CHECKPOINT_BASE and CHECKPOINT_HEAD select CI mode; CHECKPOINT_LABELS (a JSON
 // array) holds the PR's labels in either mode.
 // Only changed files are read, so test counts are compared as a change over those files.
 
@@ -23,6 +25,7 @@ export const CHECKPOINTS = {
   6: 'art or audio assets',
   licence: 'project licence',
   docs: 'new prose files',
+  'test-edits': 'test edits listed in the PR description',
 };
 /** Failure text for the owner gates that are not numbered checkpoints. */
 export const GATE_MESSAGES = {
@@ -35,6 +38,8 @@ const LICENCE_IGNORED =
   /(?:^|\/)(?:node_modules|target)\/|(?:^|\/)(?:Cargo\.lock|deny\.toml|ASSETS\.md)$/;
 const LICENCE_FILE = /(?:^|\/)(?:LICEN[SC]E|COPYING)[^/]*$/i;
 const CARGO_LICENCE = /^\s*license(?:-file)?\s*=.*$/gm;
+/** Test files by name: a changed one must be listed under "Test edits" in the PR description. */
+const TEST_FILE = /(?:^|\/)(?:[^/]+_tests\.rs|tests\.rs)$|(?:^|\/)tests\/|\.spec\.ts$|\.test\.mjs$/;
 /** Markdown files a branch may add without `approved:docs`. */
 const ALLOWED_DOCS =
   /^(?:README\.md|ASSETS\.md|(?:.*\/)?(?:AGENTS|CLAUDE)\.md|docs\/(?:decisions|sprints)\/[^/]+\.md|\.github\/.+\.md)$/;
@@ -147,6 +152,37 @@ function setDiff(before, after) {
   return [...added, ...removed];
 }
 
+export function testEditMessage(path) {
+  return `${path} is an existing test file changed by this PR but not listed under Test edits in the PR description.`;
+}
+
+/** The text under the PR description's "Test edits" heading, up to the next heading. */
+export function testEditsSection(body) {
+  const lines = (body ?? '').split(/\r?\n/);
+  const start = lines.findIndex((line) => /^#{1,6}\s*Test edits\b/i.test(line));
+  if (start < 0) return '';
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,6}\s/.test(line));
+  return (end < 0 ? rest : rest.slice(0, end)).join('\n');
+}
+
+/**
+ * Existing test files modified (`M`) or renamed (`{ from, to }`) but not named in the "Test edits"
+ * section of `body`; a rename counts as listed under either path. New test files are exempt.
+ */
+export function unlistedTestEdits(changes, renames, body) {
+  const section = testEditsSection(body);
+  const modified = changes
+    .filter(({ status, path }) => status === 'M' && TEST_FILE.test(path))
+    .filter(({ path }) => !section.includes(path))
+    .map(({ path }) => path);
+  const renamed = renames
+    .filter(({ from }) => TEST_FILE.test(from))
+    .filter(({ from, to }) => !section.includes(from) && !section.includes(to))
+    .map(({ from }) => from);
+  return [...modified, ...renamed].sort();
+}
+
 function packageLicence(text) {
   if (!text) return undefined;
   return JSON.parse(text).license;
@@ -243,6 +279,26 @@ export function changesSince(directory, base, head) {
   return changes;
 }
 
+/** Renamed files `{ from, to }` between `base` and `head` (or the working tree). */
+export function renamesSince(directory, base, head) {
+  const fields = git(
+    ['diff', '--name-status', '-M', '-z', base, ...(head ? [head] : [])],
+    directory,
+  )
+    .toString()
+    .split('\0')
+    .filter(Boolean);
+  const renames = [];
+  for (let index = 0; index < fields.length;) {
+    const status = fields[index];
+    if (status.startsWith('R') || status.startsWith('C')) {
+      if (status.startsWith('R')) renames.push({ from: fields[index + 1], to: fields[index + 2] });
+      index += 3;
+    } else index += 2;
+  }
+  return renames;
+}
+
 function mergeBase(directory, head, target) {
   const candidates = target ? [target] : ['origin/main', 'main'];
   for (const candidate of candidates) {
@@ -265,10 +321,18 @@ export function checkGates(directory, env = process.env) {
     .filter((path) => MANIFESTS.test(path) || CODE.test(path) || path in SCHEMA_FILES);
   const before = readAt(directory, base, wanted);
   const after = head ? readAt(directory, head, wanted) : readWorkingTree(directory, wanted);
-  return gateFindings(changes, before, after).map((finding) => ({
+  const findings = gateFindings(changes, before, after).map((finding) => ({
     ...finding,
     approved: labels.has(approvalLabel(finding.checkpoint)),
   }));
+  if (env.CHECKPOINT_BODY !== undefined)
+    for (const path of unlistedTestEdits(
+      changes,
+      renamesSince(directory, base, head),
+      env.CHECKPOINT_BODY,
+    ))
+      findings.push({ checkpoint: 'test-edits', detail: path, approved: false });
+  return findings;
 }
 
 /** The PR label that approves a gate: `approved:cp<N>` for ADR 0007 checkpoints. */
@@ -279,6 +343,10 @@ export function approvalLabel(gate) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const results = checkGates(root);
   for (const { checkpoint, detail, approved } of results) {
+    if (checkpoint === 'test-edits') {
+      console.error(testEditMessage(detail));
+      continue;
+    }
     const label = approvalLabel(checkpoint);
     const line =
       typeof checkpoint === 'number'
