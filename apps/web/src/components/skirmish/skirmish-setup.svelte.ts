@@ -27,7 +27,22 @@ import { SetupHistory, type SetupEntry } from './setup-history.svelte';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class SkirmishSetup {
-  scenario = $state.raw<Scenario | null>(null);
+  #scenario = $state.raw<Scenario | null>(null);
+
+  get scenario() {
+    return this.#scenario;
+  }
+
+  private set scenario(next: Scenario | null) {
+    this.#scenario = next;
+    const viewer = this.viewer;
+    if (
+      (viewer.kind === 'group' && !next?.groups.some((g) => g.id === viewer.groupId)) ||
+      (viewer.kind === 'faction' && !next?.factions.some((f) => f.id === viewer.factionId))
+    ) {
+      this.viewer = { kind: 'allSeeing' };
+    }
+  }
   description = $state('');
   /** The selected heavy MG, when no soldier is selected. */
   selectedGun = $state<number | null>(null);
@@ -199,7 +214,14 @@ export class SkirmishSetup {
   /** The setup as it stands, for the history. */
   private entry(): SetupEntry | null {
     const scenario = this.scenario;
-    return scenario && { scenario, selection: this.selection, gun: this.selectedGun };
+    return (
+      scenario && {
+        scenario,
+        lastNumericTimeLimit: this.lastNumericTimeLimit,
+        selection: this.selection,
+        gun: this.selectedGun,
+      }
+    );
   }
 
   /** Records the current setup before a change replaces it. */
@@ -212,6 +234,7 @@ export class SkirmishSetup {
     if (!entry) return;
     this.battle.error = '';
     this.scenario = entry.scenario;
+    this.lastNumericTimeLimit = entry.lastNumericTimeLimit;
     this.#selection = entry.selection;
     this.selectedGun = entry.gun;
   }
@@ -234,6 +257,8 @@ export class SkirmishSetup {
       return;
     }
     this.battle.error = '';
+    if (seconds === scenario.timeLimit) return;
+    this.remember();
     this.lastNumericTimeLimit = seconds;
     this.scenario = { ...scenario, timeLimit: seconds };
   }
@@ -243,6 +268,8 @@ export class SkirmishSetup {
     const catalog = this.battle.catalog;
     if (!scenario || !catalog || !this.editable) return;
     this.battle.error = '';
+    if (unlimited === (scenario.timeLimit === null)) return;
+    this.remember();
     if (unlimited && scenario.timeLimit !== null) this.lastNumericTimeLimit = scenario.timeLimit;
     const limit = unlimited ? null : this.lastNumericTimeLimit || catalog.defaultTimeLimit;
     this.scenario = { ...scenario, timeLimit: limit };
@@ -270,7 +297,7 @@ export class SkirmishSetup {
     } else return;
     this.scenario = next;
     this.history.clear();
-    if (!preset) this.lastNumericTimeLimit = next.timeLimit ?? catalog.defaultTimeLimit;
+    this.lastNumericTimeLimit = next.timeLimit ?? catalog.defaultTimeLimit;
     this.mapId = id;
     this.viewer = { kind: 'allSeeing' };
     this.selectGun(null);

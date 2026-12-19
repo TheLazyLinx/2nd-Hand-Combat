@@ -158,11 +158,27 @@ export async function listScenarios(): Promise<ScenarioLibrary> {
 /** Caller must obtain structural approval from Rust before saving this editable document. */
 export async function saveScenario(
   document: ScenarioDocument,
-  id: string = crypto.randomUUID(),
+  baseline?: { id: string; snapshot: string | null },
 ): Promise<SavedScenario> {
   const safe = parseScenarioDocument(JSON.stringify(document));
-  const entry: SavedScenario = { id, updatedAt: new Date().toISOString(), document: safe };
-  await transaction('readwrite', (store) => store.put(entry));
+  if (baseline) {
+    // The editor fingerprints the draft before storage normalizes optional fields.
+    const expected = baseline.snapshot && JSON.stringify(parseScenarioDocument(baseline.snapshot));
+    return updateScenario(baseline.id, (current) => {
+      if (JSON.stringify(current) !== expected) {
+        throw new Error(
+          'This scenario changed in another tab. Save as copy to keep your draft, or open the latest library entry.',
+        );
+      }
+      return safe;
+    });
+  }
+  const entry: SavedScenario = {
+    id: crypto.randomUUID(),
+    updatedAt: new Date().toISOString(),
+    document: safe,
+  };
+  await transaction('readwrite', (store) => store.add(entry));
   return structuredClone(entry);
 }
 
@@ -173,6 +189,13 @@ export async function saveScenario(
  */
 export async function renameScenario(id: string, name: string): Promise<SavedScenario> {
   text(name, 'Scenario name', 100, true);
+  return updateScenario(id, (document) => ({ ...document, name }));
+}
+
+async function updateScenario(
+  id: string,
+  change: (document: ScenarioDocument) => ScenarioDocument,
+): Promise<SavedScenario> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     let tx: IDBTransaction;
@@ -208,7 +231,7 @@ export async function renameScenario(id: string, name: string): Promise<SavedSce
         if (raw === undefined) {
           abortWith(
             new Error(
-              'This saved scenario no longer exists (it may have been deleted in another tab).',
+              'This saved scenario no longer exists (it may have been deleted in another tab). Use Save as copy to keep your draft.',
             ),
           );
           return;
@@ -217,8 +240,7 @@ export async function renameScenario(id: string, name: string): Promise<SavedSce
         text(entry.id, 'Saved scenario ID', 100, true);
         text(entry.updatedAt, 'Modification time', 100, true);
         const document = parseScenarioDocument(JSON.stringify(entry.document));
-        document.name = name;
-        const safe = parseScenarioDocument(JSON.stringify(document));
+        const safe = parseScenarioDocument(JSON.stringify(change(document)));
         updated = { id: entry.id, updatedAt: new Date().toISOString(), document: safe };
         store.put(updated);
       } catch (err) {
@@ -230,7 +252,7 @@ export async function renameScenario(id: string, name: string): Promise<SavedSce
       settled = true;
       db.close();
       if (updated) resolve(structuredClone(updated));
-      else reject(new Error('Scenario rename completed without an updated record.'));
+      else reject(new Error('Scenario update completed without an updated record.'));
     };
     const fail = () => {
       finishError(

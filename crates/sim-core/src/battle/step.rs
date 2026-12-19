@@ -204,7 +204,7 @@ impl Battle {
     fn conclude(&mut self) {
         let terrain = self.terrain.view(&self.scenario.map);
         self.objectives
-            .step(&self.units, terrain, &self.post_observations);
+            .step(&self.units, terrain, &self.post_observations, self.tick);
         self.result = crate::results::evaluate(
             &self.scenario,
             &self.units,

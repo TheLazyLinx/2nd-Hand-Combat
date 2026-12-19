@@ -2,7 +2,7 @@
   /**
    * After-action report content: winner or draw, why the battle ended, its
    * mm:ss duration, each side's final composition as a stacked bar with a labelled count per part,
-   * its rounds fired and shot hit rate, and who held each objective at the end. Every figure is
+   * its rounds fired and shot hit rate, and objective control visible to this viewer. Every figure is
    * Rust's (`BattleResult`, final frame); colour is never the only signal, since each bar segment
    * has a labelled count beside it. Rendered inside `ResultsModal`.
    */
@@ -21,12 +21,13 @@
     factions: FactionDefinition[];
     /** The scenario's objective zones and their final state; no section without zones. */
     zones?: readonly ObjectiveZoneDefinition[];
+    lastKnown: boolean;
     zoneState?: readonly ObjectiveZoneSnapshot[];
     /** Id of the headline, for the dialog's `aria-labelledby`. */
     headingId?: string;
   }
 
-  let { result, factions, zones = [], zoneState = [], headingId }: Props = $props();
+  let { result, factions, lastKnown, zones = [], zoneState = [], headingId }: Props = $props();
 
   const holders = $derived(objectiveHolders(zones, zoneState));
 </script>
@@ -78,11 +79,18 @@
     {/each}
   </div>
   {#if holders.length > 0}
-    <h3>Objectives held</h3>
+    <h3>{lastKnown ? 'Last known objective control' : 'Objectives held'}</h3>
     <ul class="objectives" data-testid="aar-objectives">
       {#each holders as zone (zone.id)}
         <li>
-          {zone.name}: <b>{zone.owner === null ? 'Unheld' : factionName(factions, zone.owner)}</b>
+          {zone.name}:
+          <b>
+            {zone.owner === null
+              ? lastKnown
+                ? 'No confirmed holder'
+                : 'Unheld'
+              : factionName(factions, zone.owner)}
+          </b>
         </li>
       {/each}
     </ul>

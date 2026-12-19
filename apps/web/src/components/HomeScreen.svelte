@@ -55,7 +55,7 @@
       <h2 id="featured-title">Bois-le-Comte, 22 August 1914</h2>
       <p>
         A French section attacks across open fields and a sunken lane to take a village wall held by
-        a German Zug.
+        a German Halbzug.
       </p>
       <div class="featured-actions">
         <button data-testid="featured-skirmish" onclick={() => onFeatured('skirmish')}>

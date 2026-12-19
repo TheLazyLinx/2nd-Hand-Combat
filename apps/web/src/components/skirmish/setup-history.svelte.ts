@@ -10,6 +10,7 @@ import type { Scenario } from '../../lib/types';
 
 export interface SetupEntry {
   scenario: Scenario;
+  lastNumericTimeLimit: number;
   selection: number[];
   gun: number | null;
 }

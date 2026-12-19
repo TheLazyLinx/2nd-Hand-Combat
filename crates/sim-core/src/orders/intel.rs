@@ -10,7 +10,11 @@
 
 use super::{compliance::DelayedEventQueue, transport};
 use crate::{
-    definitions::STEP, morale::noise, objectives::ObjectiveSystem, terrain::Terrain, types::*,
+    definitions::STEP,
+    morale::noise,
+    objectives::{ObjectiveSight, ObjectiveSystem},
+    terrain::Terrain,
+    types::*,
     unit::Unit,
 };
 use std::collections::BTreeMap;
@@ -41,10 +45,14 @@ struct DeliveredContactReport {
     error_radius: f64,
 }
 
+#[cfg(test)]
+#[path = "objective_report_tests.rs"]
+mod objective_report_tests;
+
 #[derive(Clone, Copy, Debug)]
 struct PendingObjectiveReport {
     zone_id: u32,
-    owner: Option<u32>,
+    sight: ObjectiveSight,
     deliver_tick: u32,
 }
 
@@ -63,7 +71,7 @@ pub(crate) struct CommanderIntel {
     pending_contacts: Vec<PendingContactReport>,
     delivered_contacts: BTreeMap<u32, DeliveredContactReport>,
     pending_objectives: Vec<PendingObjectiveReport>,
-    delivered_objective_owners: Vec<(u32, Option<u32>)>,
+    delivered_objective_owners: Vec<(u32, ObjectiveSight)>,
     contingencies: DelayedEventQueue<ContingencyEvent>,
     compliance: DelayedEventQueue<ComplianceEvent>,
 }
@@ -92,7 +100,15 @@ impl CommanderIntel {
         let delivered_objective_owners = scenario
             .objective_zones
             .iter()
-            .map(|z| (z.id, z.initial_owner))
+            .map(|z| {
+                (
+                    z.id,
+                    ObjectiveSight {
+                        owner: z.initial_owner,
+                        capture_tick: 0,
+                    },
+                )
+            })
             .collect();
         Self {
             trackers,
@@ -153,24 +169,7 @@ impl CommanderIntel {
         }
         self.pending_contacts.truncate(keep);
 
-        // Deliver matured objective owner reports.
-        let mut keep_obj = 0usize;
-        for i in 0..self.pending_objectives.len() {
-            let item = self.pending_objectives[i];
-            if item.deliver_tick <= tick {
-                if let Some((_, owner)) = self
-                    .delivered_objective_owners
-                    .iter_mut()
-                    .find(|(zid, _)| *zid == item.zone_id)
-                {
-                    *owner = item.owner;
-                }
-            } else {
-                self.pending_objectives[keep_obj] = item;
-                keep_obj += 1;
-            }
-        }
-        self.pending_objectives.truncate(keep_obj);
+        self.deliver_objectives(tick);
         self.contingencies.flush(tick);
         self.compliance.flush(tick);
 
@@ -213,20 +212,16 @@ impl CommanderIntel {
                 .last_report_tick
                 .is_none_or(|t0| tick.saturating_sub(t0) >= interval_ticks);
             let has_fresher = has_threats && freshest > tracker.last_freshest_observed;
-            let obj_changes: Vec<(u32, Option<u32>)> = objectives
-                .group_known_owners(tracker.group_id)
-                .into_iter()
-                .filter(|&(zone_id, known_owner)| {
-                    let current_known = self
-                        .delivered_objective_owners
-                        .iter()
-                        .find(|(zid, _)| *zid == zone_id)
-                        .and_then(|&(_, o)| o);
-                    let already_pending = self
-                        .pending_objectives
-                        .iter()
-                        .any(|p| p.zone_id == zone_id && p.owner == known_owner);
-                    known_owner != current_known && !already_pending
+            let obj_changes: Vec<_> = objectives
+                .group_sights(tracker.group_id)
+                .filter(|&(zone_id, sight)| {
+                    sight.capture_tick > 0
+                        && self.delivered_objective_owners.iter().any(|&(id, known)| {
+                            id == zone_id && sight.capture_tick > known.capture_tick
+                        })
+                        && !self.pending_objectives.iter().any(|p| {
+                            p.zone_id == zone_id && p.sight.capture_tick >= sight.capture_tick
+                        })
                 })
                 .collect();
             let has_obj_update = !obj_changes.is_empty();
@@ -265,10 +260,10 @@ impl CommanderIntel {
                 });
             }
 
-            for (zone_id, known_owner) in obj_changes {
+            for (zone_id, sight) in obj_changes {
                 self.pending_objectives.push(PendingObjectiveReport {
                     zone_id,
-                    owner: known_owner,
+                    sight,
                     deliver_tick,
                 });
             }
@@ -293,22 +288,46 @@ impl CommanderIntel {
             .collect()
     }
 
+    fn deliver_objectives(&mut self, tick: u32) {
+        // Deliver matured objective owner reports.
+        let mut keep_obj = 0usize;
+        for i in 0..self.pending_objectives.len() {
+            let item = self.pending_objectives[i];
+            if item.deliver_tick <= tick {
+                self.confirm_objective(item.zone_id, item.sight);
+            } else {
+                self.pending_objectives[keep_obj] = item;
+                keep_obj += 1;
+            }
+        }
+        self.pending_objectives.truncate(keep_obj);
+    }
+
     /// Last delivered owner for objective zone `zone_id` under Commander POV.
     pub(crate) fn known_objective_owner(&self, zone_id: u32) -> Option<Option<u32>> {
         self.delivered_objective_owners
             .iter()
             .find(|(zid, _)| *zid == zone_id)
-            .map(|&(_, owner)| owner)
+            .map(|&(_, sight)| sight.owner)
     }
 
-    /// Directly records an objective owner observed by the commander themselves.
-    pub(crate) fn record_commander_objective_sight(&mut self, zone_id: u32, owner: Option<u32>) {
+    pub(crate) fn confirmed_capture_tick(&self, zone_id: u32) -> u32 {
+        self.delivered_objective_owners
+            .iter()
+            .find(|(id, _)| *id == zone_id)
+            .map_or(0, |(_, s)| s.capture_tick)
+    }
+
+    /// Direct sight and arriving runners share one freshness check.
+    pub(crate) fn confirm_objective(&mut self, zone_id: u32, sight: ObjectiveSight) {
         if let Some((_, known)) = self
             .delivered_objective_owners
             .iter_mut()
             .find(|(zid, _)| *zid == zone_id)
         {
-            *known = owner;
+            if sight.capture_tick > known.capture_tick {
+                *known = sight;
+            }
         }
     }
 

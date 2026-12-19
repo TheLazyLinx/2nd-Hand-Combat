@@ -381,6 +381,7 @@
       factions={scenario?.factions ?? []}
       zones={scenario?.objectiveZones}
       zoneState={battle.snapshot?.objectives}
+      lastKnown={!battle.viewerIsAllSeeing}
       onClose={() => (battle.reportOpen = false)}
       onReset={reset}
     />{/if}

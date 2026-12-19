@@ -24,12 +24,13 @@
     result: BattleResult;
     factions: FactionDefinition[];
     zones?: readonly ObjectiveZoneDefinition[];
+    lastKnown: boolean;
     zoneState?: readonly ObjectiveZoneSnapshot[];
     onClose: () => void;
     onReset: () => void;
   }
 
-  let { result, factions, zones, zoneState, onClose, onReset }: Props = $props();
+  let { result, factions, lastKnown, zones, zoneState, onClose, onReset }: Props = $props();
 
   let dialog = $state<HTMLDivElement>();
   let inspect = $state<HTMLButtonElement>();
@@ -82,7 +83,7 @@
     tabindex="-1"
     onkeydown={keydown}
   >
-    <Results {result} {factions} {zones} {zoneState} headingId="aar-heading" />
+    <Results {lastKnown} {result} {factions} {zones} {zoneState} headingId="aar-heading" />
     <div class="aar-actions">
       <button bind:this={inspect} data-testid="aar-inspect" onclick={close}>
         Inspect battlefield

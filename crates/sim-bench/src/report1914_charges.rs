@@ -27,10 +27,13 @@ pub struct ChargeEnds {
     pub unfinished: u32,
     /// Sums over ended and unfinished charges, for means.
     pub start_m: f64,
+    pub start_samples: u32,
     pub closest_m: f64,
+    pub closest_samples: u32,
     pub seconds: f64,
     /// Sum of the distances to the nearest enemy at which `dropped` charges stopped.
     pub dropped_at_m: f64,
+    pub dropped_samples: u32,
 }
 
 impl ChargeEnds {
@@ -41,12 +44,24 @@ impl ChargeEnds {
     pub fn dropped_total(&self) -> u32 {
         self.dropped.values().sum()
     }
+
+    fn record_charge(&mut self, open: Open) {
+        if let Some(distance) = open.start_m {
+            self.start_m += distance;
+            self.start_samples += 1;
+        }
+        if let Some(distance) = open.closest_m {
+            self.closest_m += distance;
+            self.closest_samples += 1;
+        }
+        self.seconds += f64::from(open.steps) * STEP_SECONDS;
+    }
 }
 
 struct Open {
     faction: u32,
-    start_m: f64,
-    closest_m: f64,
+    start_m: Option<f64>,
+    closest_m: Option<f64>,
     steps: u32,
 }
 
@@ -86,7 +101,8 @@ impl ChargeTracker {
                 .iter()
                 .filter(|(f, _, _)| *f != r.faction)
                 .map(|(_, x, y)| (x - r.x).hypot(y - r.y))
-                .fold(f64::INFINITY, f64::min)
+                .filter(|d| d.is_finite())
+                .reduce(f64::min)
         };
         for r in &recs {
             let charging = r.hp > 0.0 && r.behavior == Behavior::Charging;
@@ -98,13 +114,13 @@ impl ChargeTracker {
                     closest_m: d,
                     steps: 0,
                 });
-                open.closest_m = open.closest_m.min(d);
+                if let Some(distance) = d {
+                    open.closest_m = Some(open.closest_m.map_or(distance, |m| m.min(distance)));
+                }
                 open.steps += 1;
             } else if let Some(open) = self.open.remove(&r.id) {
                 let ends = self.ends.entry(open.faction).or_default();
-                ends.start_m += open.start_m;
-                ends.closest_m += open.closest_m;
-                ends.seconds += f64::from(open.steps) * STEP_SECONDS;
+                ends.record_charge(open);
                 let morale = r.morale;
                 if r.behavior == Behavior::Melee {
                     ends.contact += 1;
@@ -128,7 +144,10 @@ impl ChargeTracker {
                     ends.pinned += 1;
                 } else {
                     *ends.dropped.entry(format!("{:?}", r.behavior)).or_default() += 1;
-                    ends.dropped_at_m += nearest_enemy(r);
+                    if let Some(distance) = nearest_enemy(r) {
+                        ends.dropped_at_m += distance;
+                        ends.dropped_samples += 1;
+                    }
                 }
             }
         }
@@ -139,9 +158,7 @@ impl ChargeTracker {
         for open in std::mem::take(&mut self.open).into_values() {
             let ends = self.ends.entry(open.faction).or_default();
             ends.unfinished += 1;
-            ends.start_m += open.start_m;
-            ends.closest_m += open.closest_m;
-            ends.seconds += f64::from(open.steps) * STEP_SECONDS;
+            ends.record_charge(open);
         }
         self.ends
     }
@@ -198,11 +215,28 @@ pub fn charge_line(
         .iter()
         .map(|(k, v)| format!("{k} {:.1}", per(*v)))
         .collect();
-    let mean_m = |f: &dyn Fn(&ChargeEnds) -> f64, count: u32| {
-        all.iter().map(|e| f(e)).sum::<f64>() / f64::from(count.max(1))
+    let distance = |metres: fn(&ChargeEnds) -> f64, samples: fn(&ChargeEnds) -> u32, count: u32| {
+        let observed = sum(&samples);
+        if observed == 0 {
+            return "unavailable".to_owned();
+        }
+        let mean = all.iter().map(|e| metres(e)).sum::<f64>() / f64::from(observed);
+        if observed == count {
+            format!("{mean:.0} m")
+        } else {
+            format!("{mean:.0} m ({observed}/{count} measured)")
+        }
     };
+    let start = distance(|e| e.start_m, |e| e.start_samples, total);
+    let closest = distance(|e| e.closest_m, |e| e.closest_samples, total);
+    let seconds = all.iter().map(|e| e.seconds).sum::<f64>() / f64::from(total);
+    let mut distances = format!("Mean duration {seconds:.1} s. Mean distance to nearest enemy at start {start}, closest {closest}");
+    if dropped_n > 0 {
+        let stop = distance(|e| e.dropped_at_m, |e| e.dropped_samples, dropped_n);
+        distances.push_str(&format!(", at drop {stop}"));
+    }
     Some(format!(
-        "- {name} charges (mean per battle): {:.1}; contact {:.1}, hit {:.1}, broke {:.1}, pinned {:.1}, dropped {:.1}{}, unfinished {:.1}. Started {:.0} m from the nearest enemy and lasted {:.1} s, came within {:.0} m; dropped charges stopped {:.0} m short.",
+        "- {name} charges (mean per battle): {:.1}. Contact {:.1}, hit {:.1}, broke {:.1}, pinned {:.1}, dropped {:.1}{}, unfinished {:.1}. {distances}.",
         per(total),
         per(sum(&|e| e.contact)),
         per(sum(&|e| e.hit)),
@@ -215,9 +249,5 @@ pub fn charge_line(
             format!(" ({})", dropped_list.join(", "))
         },
         per(sum(&|e| e.unfinished)),
-        mean_m(&|e| e.start_m, total),
-        mean_m(&|e| e.seconds, total),
-        mean_m(&|e| e.closest_m, total),
-        mean_m(&|e| e.dropped_at_m, dropped_n),
     ))
 }

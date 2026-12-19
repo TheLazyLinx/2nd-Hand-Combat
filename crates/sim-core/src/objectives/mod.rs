@@ -34,6 +34,15 @@ pub(crate) const OBJECTIVE_DECAY_FACTOR: f64 = 0.5;
 pub(crate) const MIN_CONSOLIDATION_SECONDS: f64 = 45.0;
 const PROGRESS_EPS: f64 = 1e-9;
 
+/// A sighting is ordered by the capture it confirms. This internal timestamp is never
+/// published. Two sightings of the same tenure agree, even if their runners cross.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ObjectiveSight {
+    pub owner: Option<u32>,
+    /// Zero is the briefing, never a squad report.
+    pub capture_tick: u32,
+}
+
 #[derive(Clone, Debug)]
 struct ObjectiveZoneRuntime {
     id: u32,
@@ -41,15 +50,14 @@ struct ObjectiveZoneRuntime {
     hold_seconds: f64,
     initial_owner: Option<u32>,
     owner: Option<u32>,
+    capture_tick: u32,
     capturing_faction: Option<u32>,
     progress: f64,
     contested: bool,
-    /// The zone has had an owner other than its initial one at some point.
-    changed_hands: bool,
     /// Last owner observed by each faction `(faction_id, known_owner)` for fog-of-war privacy.
     known_owner_by_faction: Vec<(u32, Option<u32>)>,
     /// Last owner observed by each group subtree `(group_id, known_owner)`.
-    known_owner_by_group: Vec<(u32, Option<u32>)>,
+    known_owner_by_group: Vec<(u32, ObjectiveSight)>,
 }
 
 pub(crate) struct ObjectiveSystem {
@@ -89,7 +97,7 @@ impl ObjectiveSystem {
                 capturing_faction: None,
                 progress: 0.0,
                 contested: false,
-                changed_hands: false,
+                capture_tick: 0,
                 known_owner_by_faction: scenario
                     .factions
                     .iter()
@@ -98,7 +106,15 @@ impl ObjectiveSystem {
                 known_owner_by_group: scenario
                     .groups
                     .iter()
-                    .map(|g| (g.id, def.initial_owner))
+                    .map(|g| {
+                        (
+                            g.id,
+                            ObjectiveSight {
+                                owner: def.initial_owner,
+                                capture_tick: 0,
+                            },
+                        )
+                    })
                     .collect(),
             })
             .collect();
@@ -115,6 +131,7 @@ impl ObjectiveSystem {
         units: &[Unit],
         terrain: Terrain<'_>,
         post_observations: &[Vec<Sighting>],
+        tick: u32,
     ) {
         if self.zones.is_empty() {
             return;
@@ -163,7 +180,7 @@ impl ObjectiveSystem {
                     z.progress = (z.progress + rate).min(1.0);
                     if z.progress >= 1.0 - PROGRESS_EPS {
                         z.owner = Some(f);
-                        z.changed_hands = true;
+                        z.capture_tick = tick;
                         z.progress = 0.0;
                         z.capturing_faction = None;
                     }
@@ -196,7 +213,7 @@ impl ObjectiveSystem {
                 .iter_mut()
                 .zip(self.group_subtrees.iter())
             {
-                if *known == z.owner {
+                if known.capture_tick == z.capture_tick {
                     continue;
                 }
                 let observed = units.iter().enumerate().any(|(idx, u)| {
@@ -210,7 +227,10 @@ impl ObjectiveSystem {
                         )
                 });
                 if observed {
-                    *known = z.owner;
+                    *known = ObjectiveSight {
+                        owner: z.owner,
+                        capture_tick: z.capture_tick,
+                    };
                 }
             }
         }
@@ -258,23 +278,26 @@ impl ObjectiveSystem {
         self.zones
             .iter()
             .filter(|z| z.owner == Some(winner))
-            .all(|z| z.initial_owner == Some(winner) && !z.changed_hands)
+            .all(|z| z.initial_owner == Some(winner) && z.capture_tick == 0)
     }
 
     /// Last-observed objective owners for `group_id` (used by Officer Mode squad report pipeline).
     pub(crate) fn group_known_owners(&self, group_id: u32) -> Vec<(u32, Option<u32>)> {
-        if self.zones.is_empty() {
-            return Vec::new();
-        }
-        self.zones
-            .iter()
-            .filter_map(|z| {
-                z.known_owner_by_group
-                    .iter()
-                    .find(|(gid, _)| *gid == group_id)
-                    .map(|&(_, owner)| (z.id, owner))
-            })
+        self.group_sights(group_id)
+            .map(|(id, sight)| (id, sight.owner))
             .collect()
+    }
+
+    pub(crate) fn group_sights(
+        &self,
+        group_id: u32,
+    ) -> impl Iterator<Item = (u32, ObjectiveSight)> + '_ {
+        self.zones.iter().filter_map(move |z| {
+            z.known_owner_by_group
+                .iter()
+                .find(|(gid, _)| *gid == group_id)
+                .map(|&(_, owner)| (z.id, owner))
+        })
     }
 
     /// Updates `CommanderIntel` directly when the active commander personally observes an
@@ -291,11 +314,17 @@ impl ObjectiveSystem {
             return;
         }
         for z in &self.zones {
-            if intel.known_objective_owner(z.id) == Some(z.owner) {
+            if intel.confirmed_capture_tick(z.id) >= z.capture_tick {
                 continue;
             }
             if unit_observes_zone_or_occupant(commander, z.shape, terrain, units, sightings) {
-                intel.record_commander_objective_sight(z.id, z.owner);
+                intel.confirm_objective(
+                    z.id,
+                    ObjectiveSight {
+                        owner: z.owner,
+                        capture_tick: z.capture_tick,
+                    },
+                );
             }
         }
     }
@@ -351,7 +380,7 @@ impl ObjectiveSystem {
                             .known_owner_by_group
                             .iter()
                             .find(|(gid, _)| gid == group_id)
-                            .map_or(z.initial_owner, |&(_, owner)| owner),
+                            .map_or(z.initial_owner, |&(_, sight)| sight.owner),
                         Viewer::Commander { .. } => commander_intel
                             .and_then(|ci| ci.known_objective_owner(z.id))
                             .unwrap_or(z.initial_owner),

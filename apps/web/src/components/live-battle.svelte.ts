@@ -57,6 +57,7 @@ export class LiveBattle {
   analysis = $state.raw<ScenarioAnalysis | null>(null);
   /** The validated scenario of the current battle, restored by `reset`. */
   starting = $state.raw<Scenario | null>(null);
+  viewerIsAllSeeing = $state(false);
   snapshot = $state.raw<CompactSnapshotView | null>(null);
   inspectedInventory = $state.raw<{ unitId: number; inventory: InventorySnapshot } | null>(null);
   inspectedContacts = $state.raw<UnitContactsUpdate | null>(null);
@@ -187,8 +188,9 @@ export class LiveBattle {
   }
 
   private finish(result: BattleResult) {
+    // Switching viewers republishes the final frame while the player inspects the field.
+    if (!this.result) this.reportOpen = true;
     this.result = result;
-    this.reportOpen = true;
     this.behindRealTime = false;
     this.autoPausedReason = null;
     this.phase = 'finished';
@@ -217,6 +219,7 @@ export class LiveBattle {
       }
       case 'compactSnapshot': {
         const frame = compactFrameFromMessage(reply);
+        this.viewerIsAllSeeing = reply.viewerIsAllSeeing;
         this.snapshot = frame;
         this.options.onFrame?.(frame);
         if (reply.inspectedInventory) {
