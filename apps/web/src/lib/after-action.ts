@@ -61,7 +61,7 @@ export function reasonLabel(result: BattleResult): string {
   }
 }
 
-/** Each objective zone and the side holding it in the final frame (`null`: nobody). */
+/** Each objective zone and its reported owner. Under fog, null can mean unknown. */
 export function objectiveHolders(
   zones: readonly ObjectiveZoneDefinition[],
   state: readonly ObjectiveZoneSnapshot[],

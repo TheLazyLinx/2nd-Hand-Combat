@@ -74,12 +74,15 @@ export class MakerLibrary {
       m.error = 'Wait for validation and fix structural errors before saving.';
       return false;
     }
+    const generation = m.documentGeneration;
     try {
-      const generation = m.documentGeneration;
+      m.error = '';
       const candidate = copy(m.session.document);
       const result = await saveScenario(
         candidate,
-        asNew ? undefined : (m.session.savedId ?? undefined),
+        asNew || !m.session.savedId
+          ? undefined
+          : { id: m.session.savedId, snapshot: m.session.savedSnapshot },
       );
       if (m.disposed || generation !== m.documentGeneration || !m.session) {
         await this.refresh();
@@ -89,7 +92,10 @@ export class MakerLibrary {
       await this.refresh();
       return true;
     } catch (e) {
-      m.error = message(e);
+      if (!m.disposed && generation === m.documentGeneration) {
+        m.error = message(e);
+        await this.refresh();
+      }
       return false;
     }
   }

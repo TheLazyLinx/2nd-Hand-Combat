@@ -199,6 +199,13 @@ pub fn bois_le_comte_variants() -> Vec<Variant> {
                 for f in &mut s.factions {
                     f.doctrine.max_shooters_per_target = Some(0);
                 }
+                // Let every soldier inherit the comparison value, including the fire base.
+                for group in &mut s.groups {
+                    group.doctrine.max_shooters_per_target = None;
+                }
+                for unit in &mut s.units {
+                    unit.doctrine.max_shooters_per_target = None;
+                }
             },
         },
         Variant {
@@ -224,7 +231,7 @@ pub fn encounter_variants() -> Vec<Variant> {
             apply: set_loose_skirmish,
         },
         Variant {
-            name: "French Loose vs German 1914 Column/Volley",
+            name: "French Loose vs German 1914 Column (both At Will)",
             apply: |s| {
                 let fr = french(s);
                 fr.formation = Some(Formation::Loose);

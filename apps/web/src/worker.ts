@@ -122,6 +122,7 @@ function publish() {
   const timing = stepTiming.consume();
   const reply: WorkerReply = {
     type: 'compactSnapshot',
+    viewerIsAllSeeing,
     battleId,
     tick,
     elapsed,

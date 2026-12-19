@@ -1,7 +1,7 @@
 //! The charge tracker (`report1914_charges`) sorts each charge by how it ended and measures it
 //! against the true nearest enemy, from compact unit records written step by step.
 
-use crate::report1914_charges::{ChargeEnds, ChargeTracker};
+use crate::report1914_charges::{charge_line, ChargeEnds, ChargeTracker};
 use sim_core::*;
 
 const FRANCE: u32 = 0;
@@ -168,4 +168,75 @@ fn soldiers_who_never_charge_record_nothing() {
     t.observe(&step(std::slice::from_ref(&walker)));
     t.observe(&step(&[walker]));
     assert!(t.finish().is_empty());
+}
+
+fn stopped(x: f64, behavior: Behavior) -> Vec<u8> {
+    rec(1, FRANCE, x, 100.0, behavior, MoraleStateKind::Steady)
+}
+
+#[test]
+fn contact_only_has_no_dropped_distance() {
+    let mut t = ChargeTracker::default();
+    t.observe(&step(&[charger(1, 3.0)]));
+    t.observe(&step(&[stopped(1.0, Behavior::Melee)]));
+    let run = t.finish();
+    let line = charge_line("France", &[&run], FRANCE).unwrap();
+    assert_eq!(run[&FRANCE].contact, 1);
+    assert!(!line.contains("at drop"), "{line}");
+    assert!(!line.contains("stopped"), "{line}");
+}
+
+#[test]
+fn missing_opponent_preserves_outcomes_without_inventing_distances() {
+    let mut t = ChargeTracker::default();
+    t.observe(&charger(1, 8.0));
+    t.observe(&stopped(7.0, Behavior::Engaging));
+    t.observe(&charger(1, 6.0));
+    let run = t.finish();
+    let ends = &run[&FRANCE];
+    assert_eq!((ends.dropped_total(), ends.unfinished), (1, 1));
+    assert_eq!(
+        (
+            ends.start_samples,
+            ends.closest_samples,
+            ends.dropped_samples
+        ),
+        (0, 0, 0)
+    );
+    let line = charge_line("France", &[&run], FRANCE).unwrap();
+    assert!(
+        line.contains("at start unavailable, closest unavailable, at drop unavailable"),
+        "{line}"
+    );
+}
+
+#[test]
+fn each_distance_uses_only_its_own_finite_observations_across_runs() {
+    let mut a = ChargeTracker::default();
+    a.observe(&step(&[charger(1, 20.0)]));
+    a.observe(&step(&[stopped(12.0, Behavior::Engaging)]));
+    let mut b = ChargeTracker::default();
+    b.observe(&charger(1, 10.0));
+    b.observe(&step(&[charger(1, 8.0)]));
+    b.observe(&stopped(6.0, Behavior::Engaging));
+    let line = charge_line("France", &[&a.finish(), &b.finish()], FRANCE).unwrap();
+    assert!(
+        line.contains("at start 20 m (1/2 measured), closest 14 m, at drop 12 m (1/2 measured)"),
+        "{line}"
+    );
+}
+
+#[test]
+fn zero_distance_is_a_measurement_and_does_not_imply_contact() {
+    let mut t = ChargeTracker::default();
+    t.observe(&step(&[charger(1, 0.0)]));
+    t.observe(&step(&[stopped(0.0, Behavior::Engaging)]));
+    let run = t.finish();
+    let ends = &run[&FRANCE];
+    assert_eq!((ends.contact, ends.dropped_total()), (0, 1));
+    let line = charge_line("France", &[&run], FRANCE).unwrap();
+    assert!(
+        line.contains("at start 0 m, closest 0 m, at drop 0 m"),
+        "{line}"
+    );
 }

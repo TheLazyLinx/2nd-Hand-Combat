@@ -68,6 +68,7 @@ export type WorkerReply =
   | { type: 'validation'; requestId: number; validation: Validation }
   | {
       type: 'compactSnapshot';
+      viewerIsAllSeeing: boolean;
       battleId: number;
       tick: number;
       elapsed: number;
