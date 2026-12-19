@@ -1,6 +1,7 @@
 // Tests for `npm run check:gates`: each human-approval checkpoint of ADR 0007 is reported from a
 // seeded change in a throwaway git repository, an `approved:cp<N>` label passes only its own
-// checkpoint in CI mode, and changes outside the checkpoints pass.
+// checkpoint in CI mode, and changes outside the checkpoints pass. The licence and new-prose gates
+// are seeded the same way, each with its own approval label.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -87,6 +88,34 @@ before(() => {
     write(EVERY_CHECKPOINT);
     rmSync(join(repo, 'tests/a.test.mjs'));
   });
+  commits.licence = commitOnBranch('licence', () =>
+    write({
+      'LICENSE-MIT': 'MIT License\n',
+      'crates/core/Cargo.toml': '[package]\nname = "core"\nlicense = "MIT"\n',
+      'package.json': JSON.stringify({
+        license: 'MIT',
+        scripts: { a: 'x' },
+        dependencies: { svelte: '5.0.0' },
+      }),
+      // Third-party and asset licences are not the project declaring one.
+      'node_modules/dep/LICENSE': 'third party\n',
+      'target/release/COPYING': 'third party\n',
+      'deny.toml': '[licenses]\nallow = ["MIT"]\n',
+      'ASSETS.md': '# Assets\nsprite.png: CC-BY 4.0\n',
+    }),
+  );
+  commits.docs = commitOnBranch('docs', () =>
+    write({
+      'notes/review.md': '# Review\n',
+      'docs/reviews/r1.md': '# R1\n',
+      'crates/core/README.md': '# Core\n',
+      'docs/decisions/0099-new.md': '# ADR\n',
+      'docs/sprints/SPRINT_Z.md': '# Plan\n',
+      'apps/web/AGENTS.md': '# Web\n',
+      'CLAUDE.md': '# Claude\n',
+      '.github/ISSUE_TEMPLATE/bug.md': '# Bug\n',
+    }),
+  );
 });
 
 after(() => {
@@ -121,6 +150,33 @@ test('in CI an approved:cp<N> label passes only its own checkpoint', () => {
   const approved = results.filter((result) => result.approved).map((r) => r.checkpoint);
   assert.deepEqual(approved, [3, 5]);
   assert.equal(results.filter((result) => !result.approved).length, 6);
+});
+
+test('declaring a licence fails unless the PR has approved:licence', () => {
+  const results = ci(commits.licence);
+  assert.deepEqual(
+    results.map(({ checkpoint, detail, approved }) => [checkpoint, detail, approved]),
+    [
+      ['licence', 'new licence file LICENSE-MIT', false],
+      ['licence', 'crates/core/Cargo.toml declares license = "MIT"', false],
+      ['licence', 'package.json declares "license": "MIT"', false],
+    ],
+  );
+  assert.ok(ci(commits.licence, ['approved:licence']).every((result) => result.approved));
+  assert.ok(ci(commits.licence, ['approved:docs', 'approved:cp1']).every((r) => !r.approved));
+});
+
+test('a new Markdown file outside the allowed docs fails unless the PR has approved:docs', () => {
+  assert.deepEqual(
+    ci(commits.docs).map(({ checkpoint, detail, approved }) => [checkpoint, detail, approved]),
+    [
+      ['docs', 'new Markdown file crates/core/README.md', false],
+      ['docs', 'new Markdown file docs/reviews/r1.md', false],
+      ['docs', 'new Markdown file notes/review.md', false],
+    ],
+  );
+  assert.ok(ci(commits.docs, ['approved:docs']).every((result) => result.approved));
+  assert.ok(ci(commits.docs, ['approved:licence']).every((result) => !result.approved));
 });
 
 test('locally the working tree is compared, untracked files included', () => {

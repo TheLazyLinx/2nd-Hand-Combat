@@ -2,7 +2,10 @@
 // merge base with `main`. Locally it compares the working tree, so any checkpoint a branch touches
 // fails `verify:fast`; in CI (`.github/workflows/checkpoints.yml`, job "Checkpoint guard") it
 // compares the pull request head and passes a checkpoint the PR carries the label `approved:cp<N>`
-// for. CHECKPOINT_BASE, CHECKPOINT_HEAD and CHECKPOINT_LABELS (a JSON array) select CI mode.
+// for. Two owner gates outside ADR 0007 work the same way with their own labels: declaring a
+// licence (`approved:licence`) and adding a Markdown file outside the allowed docs
+// (`approved:docs`). CHECKPOINT_BASE and CHECKPOINT_HEAD select CI mode; CHECKPOINT_LABELS (a JSON
+// array) holds the PR's labels in either mode.
 // Only changed files are read, so test counts are compared as a change over those files.
 
 import { spawnSync } from 'node:child_process';
@@ -18,7 +21,23 @@ export const CHECKPOINTS = {
   4: 'loosening or deleting tests',
   5: 'scope documents',
   6: 'art or audio assets',
+  licence: 'project licence',
+  docs: 'new prose files',
 };
+/** Failure text for the owner gates that are not numbered checkpoints. */
+export const GATE_MESSAGES = {
+  licence:
+    'No licence has been chosen for this project (see README, Licensing status); adding or declaring one needs owner approval.',
+  docs: 'New markdown file outside the allowed docs list; review findings and notes go to a fix, a check, an ADR or an issue, not a new file in the repo.',
+};
+/** Where third-party and asset licences live: they are not the project declaring one. */
+const LICENCE_IGNORED =
+  /(?:^|\/)(?:node_modules|target)\/|(?:^|\/)(?:Cargo\.lock|deny\.toml|ASSETS\.md)$/;
+const LICENCE_FILE = /(?:^|\/)(?:LICEN[SC]E|COPYING)[^/]*$/i;
+const CARGO_LICENCE = /^\s*license(?:-file)?\s*=.*$/gm;
+/** Markdown files a branch may add without `approved:docs`. */
+const ALLOWED_DOCS =
+  /^(?:README\.md|ASSETS\.md|(?:.*\/)?(?:AGENTS|CLAUDE)\.md|docs\/(?:decisions|sprints)\/[^/]+\.md|\.github\/.+\.md)$/;
 const FINGERPRINTS = 'crates/sim-bench/fingerprints.json';
 const SCHEMA_FILES = {
   'apps/web/src/lib/scenario-document.ts': /SCENARIO_SCHEMA_VERSION\b[^=]*=\s*(\d+)/,
@@ -128,6 +147,11 @@ function setDiff(before, after) {
   return [...added, ...removed];
 }
 
+function packageLicence(text) {
+  if (!text) return undefined;
+  return JSON.parse(text).license;
+}
+
 function count(text, pattern) {
   return (text ?? '').match(pattern)?.length ?? 0;
 }
@@ -177,6 +201,25 @@ export function gateFindings(changes, before, after) {
   for (const { status, path } of changes)
     if (status === 'A' && path.startsWith('assets/')) add(6, `new asset ${path}`);
 
+  for (const { status, path } of changes) {
+    if (LICENCE_IGNORED.test(path)) continue;
+    if (status === 'A' && LICENCE_FILE.test(path)) add('licence', `new licence file ${path}`);
+    if (path.endsWith('Cargo.toml')) {
+      const was = new Set(before.get(path)?.match(CARGO_LICENCE) ?? []);
+      for (const line of after.get(path)?.match(CARGO_LICENCE) ?? [])
+        if (!was.has(line)) add('licence', `${path} declares ${line.trim()}`);
+    }
+    if (/(?:^|\/)package\.json$/.test(path)) {
+      const now = packageLicence(after.get(path));
+      if (now !== undefined && now !== packageLicence(before.get(path)))
+        add('licence', `${path} declares "license": ${JSON.stringify(now)}`);
+    }
+  }
+
+  for (const { status, path } of changes)
+    if (status === 'A' && path.endsWith('.md') && !ALLOWED_DOCS.test(path))
+      add('docs', `new Markdown file ${path}`);
+
   return findings;
 }
 
@@ -224,19 +267,27 @@ export function checkGates(directory, env = process.env) {
   const after = head ? readAt(directory, head, wanted) : readWorkingTree(directory, wanted);
   return gateFindings(changes, before, after).map((finding) => ({
     ...finding,
-    approved: labels.has(`approved:cp${finding.checkpoint}`),
+    approved: labels.has(approvalLabel(finding.checkpoint)),
   }));
+}
+
+/** The PR label that approves a gate: `approved:cp<N>` for ADR 0007 checkpoints. */
+export function approvalLabel(gate) {
+  return typeof gate === 'number' ? `approved:cp${gate}` : `approved:${gate}`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const results = checkGates(root);
   for (const { checkpoint, detail, approved } of results) {
-    const line = `Checkpoint ${checkpoint} (${CHECKPOINTS[checkpoint]}, ADR 0007): ${detail}.`;
-    if (approved) console.log(`${line} Approved by label approved:cp${checkpoint}.`);
-    else
-      console.error(
-        `${line} Needs owner approval; CI accepts it with the PR label approved:cp${checkpoint}.`,
-      );
+    const label = approvalLabel(checkpoint);
+    const line =
+      typeof checkpoint === 'number'
+        ? `Checkpoint ${checkpoint} (${CHECKPOINTS[checkpoint]}, ADR 0007): ${detail}.`
+        : `${GATE_MESSAGES[checkpoint]} (${detail})`;
+    if (approved) console.log(`${line} Approved by label ${label}.`);
+    else if (typeof checkpoint === 'number')
+      console.error(`${line} Needs owner approval; CI accepts it with the PR label ${label}.`);
+    else console.error(`${line} CI accepts it with the PR label ${label}.`);
   }
   if (results.some((result) => !result.approved)) process.exit(1);
   console.log('check:gates passed.');
