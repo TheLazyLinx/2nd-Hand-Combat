@@ -1,10 +1,28 @@
 // Skirmish Worker transport and rendering: compact binary frames, the behind-real-time indicator, and sprite batching and culling.
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
 import { CompactSnapshotView } from '../../apps/web/src/lib/compact-snapshot';
 import { observeWorkers, openSkirmish, place } from './helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
+
+/**
+ * Runs the battle until `spotted` (a German the French have identified) is in the roster, then
+ * pauses on a frame that still shows him. A far man takes a few seconds to identify
+ * (`recognition.rs`), and may drop from view again, so resume and retry until the paused frame
+ * holds him.
+ */
+async function pauseWithSpottedGerman(page: Page, spotted: Locator) {
+  await expect(async () => {
+    if ((await page.getByTestId('battle-status').textContent())?.includes('PAUSED')) {
+      await page.getByTestId('resume-battle').click();
+    }
+    await expect(spotted).toBeAttached({ timeout: 30_000 });
+    await page.getByTestId('pause-battle').click();
+    await expect(page.getByTestId('battle-status')).toContainText('PAUSED');
+    await expect(spotted).toBeAttached();
+  }).toPass({ timeout: 75_000 });
+}
 
 test('compact binary snapshot transport streams transferable buffers and on-demand unit inventory for large battles', async ({
   page,
@@ -192,6 +210,7 @@ test('renderer shares faction sprite textures and culls off-screen units when zo
 test('compact-snapshot 1914 battle displays live morale, weapon status, and hides private state under fog', async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await openSkirmish(page);
   await page.getByTestId('map-preset').selectOption('scenario:bois-le-comte-1914');
   await expect(page.getByTestId('start-battle')).toBeEnabled();
@@ -225,7 +244,8 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
     .getByTestId('faction-1')
     .locator('.roster-unit:not([disabled])')
     .first();
-  await expect(spottedGerman).toBeVisible({ timeout: 10_000 });
+  await pauseWithSpottedGerman(page, spottedGerman);
+  await expect(spottedGerman).toBeVisible();
   await spottedGerman.click();
   await expect(page.getByTestId('unit-terrain-status')).toBeVisible();
   await expect(page.getByTestId('unit-morale')).toHaveCount(0);
@@ -248,6 +268,7 @@ test('compact-snapshot 1914 battle displays live morale, weapon status, and hide
 test('turning off exact enemy health hides a spotted enemy HP readout under fog but not in All-seeing', async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await page.goto('/');
   await page.getByRole('button', { name: /Options/ }).click();
   await page.getByRole('checkbox', { name: 'Exact enemy health' }).uncheck();
@@ -270,7 +291,7 @@ test('turning off exact enemy health hides a spotted enemy HP readout under fog 
     .getByTestId('faction-1')
     .locator('.roster-unit:not([disabled]) .unit-hp')
     .first();
-  await expect(spottedGermanHp).toBeAttached({ timeout: 10_000 });
+  await pauseWithSpottedGerman(page, spottedGermanHp);
   await expect(spottedGermanHp).toHaveText('');
   await expect(ownHp).toHaveText(/^\d+(\.\d+)? HP$/);
 
