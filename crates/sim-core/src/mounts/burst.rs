@@ -304,7 +304,20 @@ fn fire_round(mount: &mut MountRuntime, ctx: &mut FireContext<'_>, b: &Burst) {
         ctx.rng,
         ctx.near_misses,
     );
-    ctx.land_round(g_idx, &trace, mount.spec.damage);
+    let intent = crate::shot_log::ShotIntent {
+        weapon_id: mount.spec.id,
+        mounted: true,
+        aim: match b.target {
+            BurstTarget::Unit { .. } => crate::shot_log::ShotAim::Direct,
+            BurstTarget::BeatenZone { .. } => crate::shot_log::ShotAim::OrderedArea,
+        },
+        target_idx: match b.target {
+            BurstTarget::Unit { target_idx, .. } => Some(target_idx),
+            BurstTarget::BeatenZone { .. } => None,
+        },
+        aim_point: aim_pos,
+    };
+    ctx.land_round(g_idx, &trace, mount.spec.damage, intent);
     mount.loaded_rounds -= 1;
     mount.shots_fired += 1;
     mount.heat = (mount.heat

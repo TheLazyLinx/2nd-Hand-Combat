@@ -38,6 +38,8 @@ pub struct Battle {
     /// Per unit: moved this tick; morale reads it on the next tick.
     moved: Vec<bool>,
     recent_impacts: Vec<ImpactEvent>,
+    /// Opt-in omniscient per-round log for the bench (`shot_log`); `None` unless enabled.
+    shot_log: Option<Vec<crate::shot_log::ShotRecord>>,
     /// Shot hits per side (`results::tally_shots`), counted as each tick's impacts land.
     shot_tally: Vec<crate::results::ShotTally>,
     sharing: SharingState,
@@ -109,6 +111,7 @@ impl Battle {
             sight_marks: perception::SightMarks::default(),
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
+            shot_log: None,
             shot_tally: vec![Default::default(); faction_count],
             sharing,
             morale,
@@ -122,6 +125,19 @@ impl Battle {
             tick: 0,
             result: None,
         })
+    }
+    /// Starts or stops the omniscient per-round shot log (`shot_log`, bench only). Recording
+    /// never changes how the battle plays out. Drain it with `take_shot_records`; it is
+    /// unbounded otherwise.
+    pub fn record_shots(&mut self, on: bool) {
+        self.shot_log = on.then(Vec::new);
+    }
+    /// Takes every shot recorded since the last call (empty when recording is off).
+    pub fn take_shot_records(&mut self) -> Vec<crate::shot_log::ShotRecord> {
+        self.shot_log
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
     pub fn is_finished(&self) -> bool {
         self.result.is_some()

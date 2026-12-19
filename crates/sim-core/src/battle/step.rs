@@ -169,6 +169,7 @@ impl Battle {
                 observations: &mut self.post_observations,
                 sight_marks: &mut self.sight_marks,
                 impacts: &mut self.recent_impacts,
+                shot_log: self.shot_log.as_mut(),
                 pads,
                 melee_radius: self.melee_radius,
                 morale: Some(&mut self.morale),

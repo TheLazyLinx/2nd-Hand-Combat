@@ -193,6 +193,26 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
             BEATEN_ZONE_AIM_HEIGHT_M,
         ),
     };
+    let intent = crate::shot_log::ShotIntent {
+        weapon_id: req.weapon.id,
+        mounted: false,
+        aim: match req.target {
+            AimTarget::Unit { .. } => crate::shot_log::ShotAim::Direct,
+            AimTarget::BeatenZone {
+                source: BeatenZoneSource::Order,
+                ..
+            } => crate::shot_log::ShotAim::OrderedArea,
+            AimTarget::BeatenZone {
+                source: BeatenZoneSource::SuspectedContact,
+                ..
+            } => crate::shot_log::ShotAim::SuspectedArea,
+        },
+        target_idx: match req.target {
+            AimTarget::Unit { target_idx, .. } => Some(target_idx),
+            AimTarget::BeatenZone { .. } => None,
+        },
+        aim_point: aim_pos,
+    };
     let trace = ballistics::trace_shot(
         ctx.units,
         ctx.spatial,
@@ -209,5 +229,5 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
         ctx.rng,
         ctx.near_misses,
     );
-    ctx.land_round(i, &trace, req.weapon.damage);
+    ctx.land_round(i, &trace, req.weapon.damage, intent);
 }

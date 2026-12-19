@@ -2,6 +2,10 @@
 
 pub mod bench;
 pub mod doctrine_suite;
+pub mod fire1914;
+pub mod fire1914_format;
+#[cfg(test)]
+mod fire1914_tests;
 pub mod metrics;
 pub mod report1914;
 pub mod report1914_charges;

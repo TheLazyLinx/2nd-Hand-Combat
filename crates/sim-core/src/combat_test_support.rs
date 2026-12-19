@@ -37,6 +37,7 @@ pub(crate) fn execute_recording(
             observations: &mut post,
             sight_marks: &mut perception::SightMarks::default(),
             impacts,
+            shot_log: None,
             pads,
             melee_radius,
             morale: None,

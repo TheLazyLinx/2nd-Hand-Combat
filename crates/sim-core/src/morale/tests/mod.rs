@@ -161,6 +161,7 @@ fn single_shot(
             suppression_scratch: &mut Vec::new(),
             hits: &mut Vec::new(),
             impacts: &mut Vec::new(),
+            shot_log: None,
         },
         0,
         &trace,

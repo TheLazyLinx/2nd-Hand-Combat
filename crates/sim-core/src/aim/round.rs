@@ -9,6 +9,7 @@
 use crate::{
     ballistics::{NearMiss, ShotTrace},
     morale::{self, events::SuppressionPads},
+    shot_log::{ShotIntent, ShotRecord},
     spatial::SpatialGrid,
     terrain::Terrain,
     types::*,
@@ -28,6 +29,8 @@ pub(crate) struct FireContext<'a> {
     pub suppression_scratch: &'a mut Vec<(usize, f64)>,
     pub hits: &'a mut Vec<crate::wounds::IncomingHit>,
     pub impacts: &'a mut Vec<ImpactEvent>,
+    /// Opt-in bench shot log (`shot_log`); `None` in play.
+    pub shot_log: Option<&'a mut Vec<ShotRecord>>,
 }
 
 impl FireContext<'_> {
@@ -41,8 +44,15 @@ impl FireContext<'_> {
         }
     }
 
-    /// Lands one traced round fired by `shooter_idx` that deals `damage` on a hit.
-    pub(crate) fn land_round(&mut self, shooter_idx: usize, trace: &ShotTrace, damage: f64) {
+    /// Lands one traced round fired by `shooter_idx` that deals `damage` on a hit; `intent` is
+    /// read only by the opt-in shot log.
+    pub(crate) fn land_round(
+        &mut self,
+        shooter_idx: usize,
+        trace: &ShotTrace,
+        damage: f64,
+        intent: ShotIntent,
+    ) {
         let shooter_pos = self.units[shooter_idx].nav.position;
         if self.pads.shot > 0.0 {
             morale::events::record_shot(self, shooter_idx, trace);
@@ -82,5 +92,21 @@ impl FireContext<'_> {
             hit_unit_id,
             friendly_fire,
         });
+        if let Some(log) = self.shot_log.as_deref_mut() {
+            log.push(ShotRecord {
+                tick: self.tick,
+                shooter_id: self.units[shooter_idx].placement.id,
+                weapon_id: intent.weapon_id,
+                mounted: intent.mounted,
+                aim: intent.aim,
+                intended_target_id: intent.target_idx.map(|t| self.units[t].placement.id),
+                origin: shooter_pos,
+                aim_point: intent.aim_point,
+                impact: trace.impact,
+                impact_kind: trace.kind,
+                hit_unit_id,
+                friendly_fire,
+            });
+        }
     }
 }

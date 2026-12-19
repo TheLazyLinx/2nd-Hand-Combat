@@ -38,6 +38,7 @@ mod perception;
 mod results;
 mod schedule;
 mod sharing;
+mod shot_log;
 mod snapshot;
 mod spatial;
 mod sustainment;
@@ -58,6 +59,7 @@ pub use groups::{
     resolve_group_doctrine, resolve_unit_doctrine, ENGINE_MAX_GROUPS, ENGINE_MAX_GROUP_DEPTH,
 };
 pub use objectives::ENGINE_MAX_OBJECTIVE_ZONES;
+pub use shot_log::{ShotAim, ShotRecord};
 pub use types::*;
 pub use validation::{
     analyze_scenario, analyze_scenario_with_rules, analyze_skirmish_scenario, validate_scenario,
