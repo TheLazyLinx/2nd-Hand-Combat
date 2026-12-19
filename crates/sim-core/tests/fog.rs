@@ -468,12 +468,12 @@ fn holding_ww1_unit(id: u32, faction: u32, def: &str, x: f64, y: f64) -> UnitPla
     u
 }
 
-fn hidden_enemy_battle(hidden_x: u32) -> Battle {
-    // A 200 m exchange: aimed fire misses often enough to suppress before anyone falls.
+fn hidden_enemy_battle(hidden_x: u32, seed: u32) -> Battle {
+    // A 200 m exchange: on some seeds aimed fire misses often enough to suppress before anyone falls.
     let mut map = ArenaMap::flat(260, 30);
     box_around(&mut map, hidden_x, 26);
     Battle::new(Scenario {
-        seed: 23,
+        seed,
         ..common::builders::scenario(
             map,
             vec![
@@ -488,30 +488,38 @@ fn hidden_enemy_battle(hidden_x: u32) -> Battle {
 
 #[test]
 fn morale_never_reads_an_unseen_1914_enemy_position() {
-    let mut a = hidden_enemy_battle(40);
-    let mut b = hidden_enemy_battle(240);
+    // Several seeds: whether the observer is suppressed before he falls is a matter of chance.
     let mut peak: f64 = 0.0;
-    for _ in 0..800 {
-        a.step();
-        b.step();
-        let ma = a
-            .snapshot()
-            .units
-            .into_iter()
-            .find(|u| u.id == 1)
-            .unwrap()
-            .morale;
-        let mb = b
-            .snapshot()
-            .units
-            .into_iter()
-            .find(|u| u.id == 1)
-            .unwrap()
-            .morale;
-        assert_eq!(ma, mb, "observer morale diverged at tick {}", a.tick());
-        peak = peak.max(ma.map_or(0.0, |m| m.suppression));
-        if a.is_finished() {
-            break;
+    for seed in 1..=8 {
+        let mut a = hidden_enemy_battle(40, seed);
+        let mut b = hidden_enemy_battle(240, seed);
+        for _ in 0..800 {
+            a.step();
+            b.step();
+            let ma = a
+                .snapshot()
+                .units
+                .into_iter()
+                .find(|u| u.id == 1)
+                .unwrap()
+                .morale;
+            let mb = b
+                .snapshot()
+                .units
+                .into_iter()
+                .find(|u| u.id == 1)
+                .unwrap()
+                .morale;
+            assert_eq!(
+                ma,
+                mb,
+                "observer morale diverged at tick {} (seed {seed})",
+                a.tick()
+            );
+            peak = peak.max(ma.map_or(0.0, |m| m.suppression));
+            if a.is_finished() {
+                break;
+            }
         }
     }
     assert!(peak > 0.0, "the observer was under live fire");

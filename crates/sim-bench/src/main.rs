@@ -1,4 +1,4 @@
-//! CLI entry point for `sim-bench` (`bench`, `report`, and `report1914` subcommands).
+//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, `fire1914`, `range1914`, `advance1914`, and `hitchman1951` subcommands).
 
 use sim_bench::{
     bench::{
@@ -87,44 +87,80 @@ fn main() {
             }
         }
         "report1914" => {
-            let seed_count = args
-                .windows(2)
-                .find(|w| w[0] == "--seeds")
-                .and_then(|w| w[1].parse::<u32>().ok())
-                .filter(|&n| n > 0)
-                .unwrap_or(10);
-            let seeds: Vec<u32> = (1..=seed_count).collect();
-            // `--threads 1` runs one battle at a time for unloaded step timings.
-            let threads = args
-                .windows(2)
-                .find(|w| w[0] == "--threads")
-                .and_then(|w| w[1].parse::<usize>().ok())
-                .filter(|&n| n > 0);
-            let target = match args
-                .windows(2)
-                .find(|w| w[0] == "--scenario")
-                .map(|w| w[1].as_str())
-            {
-                Some("bois-le-comte") => sim_bench::report1914::ReportTarget::BoisLeComte,
-                Some("encounter") => sim_bench::report1914::ReportTarget::Encounter,
-                Some("la-ferte") => sim_bench::report1914::ReportTarget::LaFerte,
-                Some("chateau-bois") => sim_bench::report1914::ReportTarget::ChateauBois,
-                _ => sim_bench::report1914::ReportTarget::All,
-            };
-            let variant = args
-                .windows(2)
-                .find(|w| w[0] == "--variant")
-                .map(|w| w[1].as_str());
+            let (seeds, threads, target, variant) = scenario_report_args(&args);
             print!(
                 "{}",
                 sim_bench::report1914::format_report(&seeds, threads, target, variant)
             );
         }
+        "range1914" => {
+            let (seeds, threads, _, _) = scenario_report_args(&args);
+            print!(
+                "{}",
+                sim_bench::range1914_format::format_range_report(&seeds, threads)
+            );
+        }
+        "advance1914" => {
+            let (seeds, threads, _, _) = scenario_report_args(&args);
+            print!(
+                "{}",
+                sim_bench::advance1914::format_advance_report(&seeds, threads)
+            );
+        }
+        "hitchman1951" => {
+            let (seeds, _, _, _) = scenario_report_args(&args);
+            print!("{}", sim_bench::hitchman1951::format_report(&seeds));
+        }
+        "fire1914" => {
+            let (seeds, threads, target, variant) = scenario_report_args(&args);
+            print!(
+                "{}",
+                sim_bench::fire1914_format::format_fire_report(&seeds, threads, target, variant)
+            );
+        }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|all] [--variant TEXT]"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|all] [--variant TEXT]\n  sim-bench fire1914 (same options as report1914)\n  sim-bench range1914 [--seeds N] [--threads N]\n  sim-bench advance1914 [--seeds N] [--threads N]\n  sim-bench hitchman1951 [--seeds N]"
             );
             std::process::exit(2);
         }
     }
+}
+
+/// `report1914` / `fire1914` options: seeds 1..=N (default 10), worker threads (`--threads 1`
+/// runs one battle at a time for unloaded step timings), section and variant filter.
+fn scenario_report_args(
+    args: &[String],
+) -> (
+    Vec<u32>,
+    Option<usize>,
+    sim_bench::report1914::ReportTarget,
+    Option<&str>,
+) {
+    let value = |flag: &str| {
+        args.windows(2)
+            .find(|w| w[0] == flag)
+            .map(|w| w[1].as_str())
+    };
+    let seed_count = value("--seeds")
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or(10);
+    let threads = value("--threads")
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&n| n > 0);
+    use sim_bench::report1914::ReportTarget;
+    let target = match value("--scenario") {
+        Some("bois-le-comte") => ReportTarget::BoisLeComte,
+        Some("encounter") => ReportTarget::Encounter,
+        Some("la-ferte") => ReportTarget::LaFerte,
+        Some("chateau-bois") => ReportTarget::ChateauBois,
+        _ => ReportTarget::All,
+    };
+    (
+        (1..=seed_count).collect(),
+        threads,
+        target,
+        value("--variant"),
+    )
 }

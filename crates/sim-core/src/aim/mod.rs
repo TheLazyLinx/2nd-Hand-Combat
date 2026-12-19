@@ -8,7 +8,9 @@
 //! - Friendly-fire safety and muzzle obstruction live in `safety.rs` and run before beaten-zone
 //!   fire commits.
 
+mod condition;
 pub(crate) mod hold_fire;
+pub(crate) mod laid;
 mod round;
 mod safety;
 mod select;
@@ -18,6 +20,7 @@ pub(crate) use round::FireContext;
 #[cfg(test)]
 pub(crate) use select::select_fire;
 pub(crate) use select::select_fire_with_compliance;
+pub(crate) use select::AIM_HOLD_SECONDS;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +28,10 @@ mod tests;
 #[cfg(test)]
 #[path = "spread_tests.rs"]
 mod spread_tests;
+
+#[cfg(test)]
+#[path = "observed_aim_tests.rs"]
+mod observed_aim_tests;
 
 pub(crate) use safety::{
     assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, muzzle_clear_from,
@@ -61,12 +68,24 @@ pub(crate) enum BeatenZoneSource {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AimTarget {
-    /// Direct aimed fire at a currently observed hostile unit; `exposed` is the open share of its
-    /// body samples (ADR 0026 line-up and aim).
+    /// Direct aimed fire at a hostile unit the shooter observes; `exposed` is the open share of
+    /// its body samples (ADR 0026 line-up and aim). `aim_pos` and `body` are what he observed:
+    /// the man's live position and posture on a fresh sighting, and the sampled ones on a held
+    /// far sighting (`fresh` false), which he aims at without tracking where the man has gone
+    /// since (BAL-1). The round is still traced against the real bodies and terrain.
     Unit {
         target_idx: usize,
+        aim_pos: Point,
+        body: crate::unit::Body,
+        fresh: bool,
         aim_height: f64,
         exposed: f64,
+        /// The shooter's relative error in judging his range (`recognition.rs`): his sights and
+        /// hold are set for `(1 + range_error)` times the true range.
+        range_error: f64,
+        /// Tick since which the shooter has had him in view without a break: a man only just
+        /// shown is a fleeting target (`timing.rs`, the hurried shot).
+        in_view_since: u32,
     },
     /// Area/ground/hedgerow fire swept across a world-space disk.
     BeatenZone {
@@ -184,14 +203,34 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
     );
     let (aim_pos, aim_height) = match req.target {
         AimTarget::Unit {
-            target_idx,
+            aim_pos,
             aim_height,
             ..
-        } => (ctx.units[target_idx].nav.position, aim_height),
+        } => (aim_pos, aim_height),
         AimTarget::BeatenZone { center, radius, .. } => (
             sample_beaten_zone(ctx.terrain.map, center, radius, ctx.rng),
             BEATEN_ZONE_AIM_HEIGHT_M,
         ),
+    };
+    let intent = crate::shot_log::ShotIntent {
+        weapon_id: req.weapon.id,
+        mounted: false,
+        aim: match req.target {
+            AimTarget::Unit { .. } => crate::shot_log::ShotAim::Direct,
+            AimTarget::BeatenZone {
+                source: BeatenZoneSource::Order,
+                ..
+            } => crate::shot_log::ShotAim::OrderedArea,
+            AimTarget::BeatenZone {
+                source: BeatenZoneSource::SuspectedContact,
+                ..
+            } => crate::shot_log::ShotAim::SuspectedArea,
+        },
+        target_idx: match req.target {
+            AimTarget::Unit { target_idx, .. } => Some(target_idx),
+            AimTarget::BeatenZone { .. } => None,
+        },
+        aim_point: aim_pos,
     };
     let trace = ballistics::trace_shot(
         ctx.units,
@@ -205,9 +244,13 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
             sigma_rad,
             suppression_pad: ctx.pads.shot,
             ballistics: req.weapon.ballistics,
+            range_factor: match req.target {
+                AimTarget::Unit { range_error, .. } => 1.0 + range_error,
+                AimTarget::BeatenZone { .. } => 1.0,
+            },
         },
         ctx.rng,
         ctx.near_misses,
     );
-    ctx.land_round(i, &trace, req.weapon.damage);
+    ctx.land_round(i, &trace, req.weapon.damage, intent);
 }

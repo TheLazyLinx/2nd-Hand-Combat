@@ -2,11 +2,12 @@
 //! wall gets down below it while his rifle cycles, is back up whenever he fires, and keeps his
 //! fight (he holds his sightings while down); in the open there is nothing to duck behind.
 
-use super::posture::{duel, low_wall, FRENCH};
+use super::posture::{duel, low_wall, FRENCH, GERMAN};
 use super::*;
 
 /// Steps `seconds`, returning (ticks ducked, shots fired while ducked, shots fired, ticks the
-/// rifleman left `Engaging` once engaged, lowest body height while ducked).
+/// rifleman left `Engaging` once engaged, lowest body height while ducked). The German target is
+/// kept unhurt, so a lucky early hit does not end the duel.
 fn watch(battle: &mut Battle, seconds: f64) -> (u32, u32, u32, u32, f64) {
     let (mut ducked, mut shots_down, mut shots, mut lapses) = (0, 0, 0, 0);
     let mut low = f64::INFINITY;
@@ -14,6 +15,7 @@ fn watch(battle: &mut Battle, seconds: f64) -> (u32, u32, u32, u32, f64) {
     for _ in 0..(seconds / STEP) as usize {
         let before = unit_by_id(battle, FRENCH).combat.shots;
         let was_ducked = unit_by_id(battle, FRENCH).combat.duck.ducked;
+        battle.bench_keep_unhurt(GERMAN, true);
         battle.step();
         let me = unit_by_id(battle, FRENCH);
         let fired = me.combat.shots - before;
@@ -36,7 +38,7 @@ fn watch(battle: &mut Battle, seconds: f64) -> (u32, u32, u32, u32, f64) {
 #[test]
 fn rifleman_behind_a_wall_ducks_while_his_rifle_cycles_and_rises_to_fire() {
     let mut b = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |_| {});
-    let (ducked, shots_down, shots, lapses, low) = watch(&mut b, 20.0);
+    let (ducked, shots_down, shots, lapses, low) = watch(&mut b, 30.0);
     assert!(shots >= 3, "keeps firing over the wall, {shots} shots");
     assert!(ducked >= 40, "ducks between shots, {ducked} ticks down");
     assert_eq!(shots_down, 0, "never fires while down");
@@ -47,7 +49,7 @@ fn rifleman_behind_a_wall_ducks_while_his_rifle_cycles_and_rises_to_fire() {
 #[test]
 fn rifleman_in_the_open_never_ducks() {
     let mut b = duel(140.5, vec![], |_| {});
-    let (ducked, _, shots, _, _) = watch(&mut b, 20.0);
+    let (ducked, _, shots, _, _) = watch(&mut b, 30.0);
     assert!(shots >= 3);
     assert_eq!(
         ducked, 0,

@@ -84,16 +84,17 @@ fn tempo_aim_times_follow_the_adr_rules() {
             .abs()
             < 1e-9
     );
-    // Aimed: until the spread is half the target's angular height.
-    for d in [100.0, 200.0] {
-        let t = tempo_aim_seconds(FireTempo::Aimed, skill, g98, man_at(d));
-        assert!(
-            (shooter_moa(skill, g98, t) - 0.5 * man_at(d)).abs() < 1e-6,
-            "{d} m: {t} s"
-        );
-    }
+    // Aimed: until the spread is half the target's angular height (at 100 m; at 200 m half a man
+    // lies below the 20 MOA field floor, so the cap applies).
+    let t = tempo_aim_seconds(FireTempo::Aimed, skill, g98, man_at(100.0));
+    assert!(
+        (shooter_moa(skill, g98, t) - 0.5 * man_at(100.0)).abs() < 1e-6,
+        "100 m: {t} s"
+    );
     // A target too small for the floor is capped at 4 s; a huge one needs no aim.
-    assert!((tempo_aim_seconds(FireTempo::Aimed, skill, g98, man_at(600.0)) - 4.0).abs() < 1e-9);
+    for d in [200.0, 600.0] {
+        assert!((tempo_aim_seconds(FireTempo::Aimed, skill, g98, man_at(d)) - 4.0).abs() < 1e-9);
+    }
     assert_eq!(tempo_aim_seconds(FireTempo::Aimed, skill, g98, 500.0), 0.0);
     assert!(
         tempo_aim_seconds(FireTempo::Aimed, skill, g98, man_at(100.0))
@@ -121,4 +122,18 @@ fn line_up_grows_with_range_from_half_the_100_m_value_and_follow_ups_are_quick()
     // A half-hidden man in woodland takes longer to find in the sights.
     assert!(line_up_difficulty(1.0, 1.0) == 1.0);
     assert!(line_up_difficulty(1.0 / 3.0, 3.0) > 1.5);
+}
+
+#[test]
+fn a_man_only_just_in_view_gets_the_hurried_shot() {
+    let fleeting = seconds_to_ticks(FLEETING_SECONDS);
+    // Seen for less than the fleeting time: aimed and deliberate aims are cut to the hurried aim.
+    for aim in [4.0, 3.0 * LINE_INFANTRY_AIM.tau_s] {
+        assert_eq!(hurried(aim, 100, 100), HURRIED_AIM_SECONDS);
+        assert_eq!(hurried(aim, 100, 100 + fleeting - 1), HURRIED_AIM_SECONDS);
+        // In view long enough: the full aim.
+        assert_eq!(hurried(aim, 100, 100 + fleeting), aim);
+    }
+    // A shorter aim is never lengthened.
+    assert_eq!(hurried(RAPID_AIM_SECONDS, 100, 100), RAPID_AIM_SECONDS);
 }

@@ -245,6 +245,10 @@ fn intense_gunfire_attenuates_leadership_aura_at_borderline_distance() {
             units,
         ))
         .unwrap();
+        // The enemy riflemen know their targets from the opening, so the suppression they lay down
+        // spans the whole window rather than starting after identification at 185 m
+        // (`recognition.rs`).
+        battle.identify_all_for_test();
         let mut n = 0_u32;
         for u in battle.units_mut_for_test().iter_mut() {
             if u.placement.id >= 10 && u.placement.id < 30 {

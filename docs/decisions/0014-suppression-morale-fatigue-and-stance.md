@@ -54,7 +54,7 @@ sustainment → perception & sharing → morale (new, morale.rs) → decisions �
 | Input | Computation | Leak argument |
 | --- | --- | --- |
 | **Near miss** | `trace_shot` widens its `spatial.query_segment` pad from `0.5 m` to `max(0.5, battle_max_suppression_radius)`, where the battle maximum is precomputed in `Battle::new` and is `0.0` when no unit has morale (pad stays `0.5`, legacy path unchanged). During the existing body query it records candidates (unit index, closest-approach parameter, distance). After the **final** `best_t` is known (including vegetation stops), only candidates whose closest approach lies strictly before the impact parameter count. Distance is the 3D gap between the traced segment and the candidate's vertical body axis, minus `body_radius`. Contribution: `near_miss_suppression × (1 − d / suppression_radius)`. The shooter and the unit actually hit are excluded (a hit is a wound, not also a near miss). Any faction is suppressed, including by friendly rounds. | Uses only the round's physical path. The suppressed unit gains **no** threat memory and no shooter position; firing reveal (`REVEAL_TICKS`) is the existing, separate perception rule. Widening the pad selects more spatial cells but cannot change the hit result: the cylinder test and the lower-ID tie-break are order-independent. |
-| **Nearby impact** | An impact (ground, obstacle, vegetation, or max range inside the map) within `suppression_radius` counts only if the line from the unit's eye to a point `0.05 m` back along the round's path is clear (`clear_t`). So a round that stops in a wall does not suppress soldiers behind the wall. Contribution: `impact_suppression × (1 − d / r)`. | Physical event; impact positions are already public impact events. |
+| **Nearby impact** | An impact (ground, obstacle, vegetation, or max range inside the map) within `suppression_radius` counts only if the line from the unit's eye to a point `0.05 m` back along the round's path is clear (`clear_t`). An impact on an obstacle counts without that sight (amendment of 19 December 2026 below). Contribution: `impact_suppression × (1 − d / r)`. | Physical event; impact positions are already public impact events. |
 | **Blast** | Grenade blasts within `blast_suppression_radius_factor × blast_radius` add suppression when `blast_reaches` (fragment line of sight) is true, falling off with distance. | Physical event; existing fragment line-of-sight rule. |
 | **Own wound** | `morale −= wound_morale_per_hp × damage`. | Own state. |
 | **Friendly casualty** | When an ally is killed, breaks, or surrenders, each morale-enabled unit of the same faction within its `voice_range` of the casualty's position, **or** within spotting range with clear sight of it (`visible_t`), loses `casualty_shock` (killed) or `break_shock` (broke or surrendered). If the casualty was its group's **acting leader**, the shock is doubled for those observers and every living direct member of that group also loses `leader_loss_shock`. | Friendly state only. Candidates come from a spatial radius query; casualties are rare, so the extra line-of-sight checks are bounded. |
@@ -187,6 +187,36 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 | `exertion_walk_per_second` / `exertion_recovery_per_second` | 0.4 / 2.0 | `exertion_walk_ceiling` / `exertion_move_penalty` | 30 / 0.3 |
 | `ProneSpec` eye / muzzle / body height | 0.35 / 0.30 / 0.45 m | `ProneSpec.target_heights` | 0.10 / 0.22 / 0.35 m |
 | `ProneSpec` crawl / shooter / down / up | 0.25 / 0.7 / 1.0 s / 1.5 s | | |
+
+### Amendment: a strike on a man's own cover (19 December 2026, BAL-1 step 3)
+
+- **Before:** a nearby impact counted only if the man could see the point where the round struck. A man behind a wall cannot see its far face, so a round striking the wall he sheltered behind never suppressed him, however close.
+- **Now:** an impact on an obstacle within `suppression_radius` counts whether or not he sees it. He hears and feels it. Ground, vegetation and max-range impacts still need sight.
+- **Still true:** a round stopped by a wall never counts as passing a man behind it (no near miss), so he takes at most `impact_suppression`.
+- **Effect:** in La Ferté (4 seeds) German rifle rounds in the French 3:1 variant fall from 1,021 to 839, and France wins all four seeds rather than three. Other variants move within seed noise. No outcome fingerprint changes.
+- **Owner decision:** adopted by the owner on 19 December 2026. A wider `suppression_radius` was trialled at the same time and rejected for too large an effect: at 6 m, sections broke from suppression alone.
+
+### Amendment: slower to break under casualties (20 December 2026, BAL-1)
+
+- **Before:** `casualty_threshold` was 0.15 (M2). In a six- or eight-man section the second death within a few seconds already surged at 25 morale for each man who noticed it. In the advance fixture (`sim-bench advance1914`) two or three casualties set off a section-wide break.
+- **Now:** `STANDARD_MORALE.casualty_threshold` is 0.35, at the owner's direction. A section absorbs about a third of its strength lost within seconds at the light `casualty_shock`. Losses past that still surge. `casualty_surge_shock`, `break_shock` and the half-life are unchanged. The Phase 14 test spec is unchanged.
+- **Why the threshold:** casualty shock was what broke the sections. With the surge switched off, the defenders in the advance fixture lose 3 trials of 20 rather than 12. Without the outnumbered drain, the result is unchanged.
+- **Sweep**, advance fixture, seeds 1–20, live, support throughout. The values are trials the defenders lose, with the median end in seconds:
+
+  | Threshold | Defenders lose |
+  | ---: | --- |
+  | 0.15 | 12, at 27 s |
+  | 0.25 | 14, at 29 s |
+  | 0.30 | 11, at 31 s |
+  | **0.35** | **9, at 52 s** |
+  | 1.0 (no surge) | 3, at 121 s |
+
+  At 0.35 with the laid-on aim (ADR 0026), the defenders lose 8, at 81 s. With support ending early they lose 3, not 10.
+- **Effect on La Ferté** (`fire1914`, seeds 1–4): fights last longer, and more end with the objective held at the time limit. Some sections now fight on until they are wiped out rather than break. Five of the 28 battles end in elimination, against none before.
+- **Tests:** two existing tests in `morale/tests/casualties.rs` stated the old threshold, and their scenarios were restated for 0.35:
+  - `a_second_tenth_lost_within_seconds_shakes_and_a_quarter_breaks_the_line` is now `a_second_fifth_lost_within_seconds_shakes_and_two_fifths_more_break_the_line`. A fifth, then another fifth within seconds, shakes the line; a fifth, then two fifths, breaks it.
+  - `a_mass_break_spreads_over_the_hesitation_window` now kills 60% at once rather than 40%.
+- **Owner decision:** the owner directed a higher break threshold on 20 December 2026, and approved the test edits and the fingerprint refresh the same day (ADR 0007, checkpoints 3 and 4).
 
 ## Consequences
 

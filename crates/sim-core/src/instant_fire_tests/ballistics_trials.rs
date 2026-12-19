@@ -81,9 +81,10 @@ fn single_shot_outcome(
         ..crate::test_builders::scenario(map, units)
     })
     .unwrap();
-    // Step past the 20-tick first-decision stagger until the first shot or blast resolves.
+    // Step past the 20-tick first-decision stagger and the time to identify a man at up to 240 m
+    // (about 2.4 s, `recognition.rs`) until the first shot or blast resolves.
     let mut impacts = Vec::new();
-    for _ in 0..25 {
+    for _ in 0..100 {
         battle.step();
         impacts = battle.impacts_since(0);
         if !impacts.is_empty() {

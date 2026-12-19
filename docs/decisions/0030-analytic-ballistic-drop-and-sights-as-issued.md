@@ -69,7 +69,7 @@ The table's "trajectory" row is not labelled. It is read here as the highest poi
 
 ### 3. Sights as issued (`Sights`)
 
-- **Rifles and carbines** (`Sights::Graduated`): the firer sets the issued setting nearest the true range, never below the lowest one. There is no range-estimation error yet.
+- **Rifles and carbines** (`Sights::Graduated`): the firer sets the issued setting nearest the range he judges, never below the lowest one. The judged range carries an estimation error; see the amendment below.
   - **Gewehr 98:** the leaf runs from 400 m to 2,000 m in 100 m steps, with nothing below 400 m (Wikipedia, *Gewehr 98*, "Sights").
   - **Lebel and Berthier:** a fixed 250 m battle sight, then the leaf from 400 m. The 100 m steps to 2,000 m are provisional; sources disagree on the 1914 ladder.
   - **Consequence:** under 400 m a Gewehr 98's sight is set beyond the target. With the S-Patrone the round would pass about 0.30 m above the line of sight at 100 m, 0.44 m at 200 m and 0.36 m at 300 m, over a prone man (0.40 m high). The drill in §3a takes this rise off.
@@ -80,7 +80,7 @@ The table's "trajectory" row is not labelled. It is read here as the highest poi
 
 A rifleman whose graduated sight is set beyond the target (the Gewehr 98's lowest 400 m setting, or the Lebel's 250 m battle sight at close range) holds under it. He lowers his point of aim by the round's rise above the line of sight at the target's range (`Ballistics::hold_under`).
 
-- **Where the round lands:** riflemen have no range-estimation error yet, so the round arrives at his intended point of aim: the centre of a standing man, or the body of a prone one.
+- **Where the round lands:** with the range judged exactly, the round arrives at his intended point of aim: the centre of a standing man, or the body of a prone one.
 - **Never holds over:** past his setting the round falls, and he does not compensate.
 - **Who does not hold:** pistols with fixed sights, and heavy MGs (laid on their ranged point).
 - **Implementation:** the trace carries the hold as a downward tilt of the line of sight (`hold / range`), taken off the arc's lift. The aim point and everything that reads it are unchanged.
@@ -114,7 +114,40 @@ The trace shows this directly. A Balle D gun at 380 m, ranged 120 m long, puts t
 - **Effect 1, long-range divergence at 600–800 m:** the code is in place. Verifying it at scenario level waits for the larger-map ADR (amending ADR 0012).
 - **Close-file over-penetration:** omitted.
 - **Soft-cover attenuation** (`ObstacleMaterial`): deferred to the schema v10 plan.
-- **Range-estimation error for riflemen:** not decided. The aim-low drill (§3a) uses the true range until then.
+- **Range-estimation error for riflemen:** decided 19 December 2026; see the amendment below.
+- **Correction from observed strikes:** a rifleman, or his leader, does not yet revise a wrong estimate from where his rounds are seen to land.
+
+### Amendment: range estimate and the leader's call (19 December 2026, BAL-1 step 2)
+
+- **When the estimate is made:** a rifleman judges a man's range once, when he identifies him (ADR 0016, recognition amendment). He keeps that estimate while he still recognises the man. He makes a fresh estimate when he identifies him anew.
+- **Size of the error:** the relative error is triangular over ±25%, centred on zero. Binoculars halve it. Men identified within 50 m are judged exactly.
+- **Determinism:** the error comes from a hash of the battle seed, the observer, the target and the tick. It does not draw on the battle's random stream, so adding it leaves other draws unchanged.
+- **What the error moves:** `ShotParams.range_factor` scales the range used for the sight setting and the aim-low hold (§3, §3a). The round still flies the true distance. A long estimate lands high and a short one low. At 200 m a ±25% error shifts the strike by roughly 5–15 cm, so a standing man is still hit, and a prone or walled one less often.
+- **Memory and reports:**
+  - Memory keeps two points for a man he saw: where he saw him, and where he judges him to be. The judged point lies on the line of sight at the estimated range, clamped to the map.
+  - Suspected-area fire, his reports and the contact display use the judged point. A receiver ranges it from his own position.
+  - Morale (cover, flank, outnumbering) and decisions read where he saw the man, as before.
+  - **Why:** a first version stored only the judged point. Morale then tested cover against phantom points moved up to 25% along the line of sight, into dips or past crests. In La Ferté without the MG 08, German rifle fire fell from 827 to 284 rounds and the French won every seed in about 140 s. With both points kept, German fire is back to 806 rounds.
+- **The leader's call:**
+  - The group's acting leader calls the range of each man he has identified beyond 50 m.
+  - Members of his group within voice range take the called range for that man: their error becomes called range ÷ their own distance − 1.
+  - A section therefore shares its leader's mistake rather than averaging independent ones.
+  - Men out of earshot, and targets the leader has not identified, keep their own estimates.
+- **No correction yet:** an estimate is not revised from observed strikes (§7).
+- **Effect at 200 m** (range fixture, 20 seeds, hits per ten, Lebel / Gewehr):
+  - A standing man in the open, unopposed: unchanged at 6.40 / 6.40.
+  - A man lying in the open, under sustained fire: 4.12 → 3.04 / 3.97 → 2.95.
+  - A man behind a 1.2 m wall, under sustained fire: 4.11 → 3.83 / 4.43 → 3.64.
+  - The first shot comes 1.5–3.5 s later than at step 1 (standing 5.8 → 7.3 s, lying 6.4 → 9.9 s for the Lebel). That delay is identification, not the estimate.
+  - These figures are measured from the BAL-1 step-1 fixture, so they also include observed aim and spotting.
+- **La Ferté** (4 seeds, against the recognition run):
+  - Lebel 862 → 842 rounds, 26.0% → 24.1%.
+  - Gewehr 719 → 1,021 rounds, 33.0% → 29.5%.
+  - France still wins three of four in the French 3:1 variant (seed 4 now goes to Germany after 466 s).
+  - Without the MG 08 the result swings from France three of four to Germany three of four.
+  - The Close Order assault goes from Germany four of four to two each.
+  - With four seeds these swings are within seed-to-seed variation; the 20-seed exit comparison will settle them.
+- **Outcome fingerprints:** four change (`fallback_high`, `position_balanced`, `position_concealment`, `position_cover`); the owner approved them at Checkpoint 3 on 19 December 2026.
 
 ## Consequences
 

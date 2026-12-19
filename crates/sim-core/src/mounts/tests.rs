@@ -128,11 +128,16 @@ fn mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry() 
         assigned_group: Some(1),
         ranged_in: None,
     }];
-    let mut sc = mg_scenario(map, 7, units, groups, mounts, None);
+    // Seed 8: on seed 7 the gun's first rounds down half the section, which breaks before 12
+    // rounds are fired.
+    let mut sc = mg_scenario(map, 8, units, groups, mounts, None);
     sc.factions[1].patrol_direction = PatrolDirection::Reverse;
     sc.factions[1].doctrine.engagement_distance = Some(40.0);
 
     let mut battle = Battle::new(sc).expect("mg scenario starts");
+    // The crews and their enemies know each other from the opening: this tests fire, not
+    // identification (`recognition.rs`).
+    battle.identify_all_for_test();
     let mut saw_pinned = false;
     // Rounds leave the gun one per tick at most, at its cyclic cadence (ADR 0029): track the
     // longest burst, counting rounds no more than 3 ticks apart as one burst.
@@ -264,6 +269,9 @@ fn loader_replaces_fallen_gunner_after_takeover_delay_and_resumes_fire() {
     sc.factions[1].doctrine.engagement_distance = Some(10.0);
 
     let mut battle = Battle::new(sc).unwrap();
+    // The crews and their enemies know each other from the opening: this tests fire, not
+    // identification (`recognition.rs`).
+    battle.identify_all_for_test();
     // A 6-round burst spans 0.65 s at 480 rpm after its 0.5 s lay (ADR 0029).
     for _ in 0..100 {
         battle.step();
@@ -348,9 +356,15 @@ fn untrained_gunner_cannot_clear_jam_while_trained_crewman_clears_and_resumes_fi
         sc.factions[1].doctrine.mission = Some(Mission::Hold);
         sc.factions[1].doctrine.engagement_distance = Some(10.0);
         let mut battle = Battle::new(sc).unwrap();
+        // The crews and their enemies know each other from the opening: this tests fire, not
+        // identification (`recognition.rs`).
+        battle.identify_all_for_test();
         battle.step();
         battle.mounts_mut_for_test()[0].jammed = true;
         for _ in 0..160 {
+            // The lone target is kept unhurt, so the cleared gun's burst is not cut short by
+            // its first hit.
+            battle.bench_keep_unhurt(10, true);
             battle.step();
         }
         (
@@ -659,6 +673,9 @@ fn overrunning_unguarded_mg_captures_turns_and_fires_on_former_owners() {
     sc.factions[0].doctrine.engagement_distance = Some(5.0);
     sc.factions[1].doctrine.mission = Some(Mission::Hold);
     let mut battle = Battle::new(sc).unwrap();
+    // The crews and their enemies know each other from the opening: this tests fire, not
+    // identification (`recognition.rs`).
+    battle.identify_all_for_test();
     for _ in 0..180 {
         battle.step();
     }

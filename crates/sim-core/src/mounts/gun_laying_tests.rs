@@ -96,7 +96,8 @@ fn gunner(battle: &Battle) -> &Unit {
 #[test]
 fn seated_gunner_lays_the_gun_with_his_eye_at_its_sights() {
     let mut battle = mg_08_against(200.5);
-    for _ in 0..80 {
+    // Time to lay the gun, identify the man at 180 m (`recognition.rs`), and fire.
+    for _ in 0..140 {
         step_unhurt(&mut battle);
     }
     let sight = spec::MG_08.muzzle_height + spec::GUN_SIGHT_ABOVE_BORE_M;

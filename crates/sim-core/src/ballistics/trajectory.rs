@@ -24,8 +24,8 @@ const G: f64 = 9.806_65;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Sights {
     /// A rear sight with a leaf graduated from `min_m` to `max_m` every `step_m`, plus an
-    /// optional fixed battle sight. The firer uses the setting nearest the true range, never
-    /// below the lowest one (no range-estimation error yet, ADR 0030 §3).
+    /// optional fixed battle sight. The firer uses the setting nearest the range he judges (or
+    /// his leader calls), never below the lowest one (ADR 0030 §3, range-estimate amendment).
     Graduated {
         battle_m: Option<f64>,
         min_m: f64,

@@ -29,6 +29,8 @@ pub(crate) struct CombatStage<'a> {
     pub observations: &'a mut [Vec<perception::Sighting>],
     pub sight_marks: &'a mut perception::SightMarks,
     pub impacts: &'a mut Vec<ImpactEvent>,
+    /// Opt-in bench shot log (`shot_log`); `None` in play.
+    pub shot_log: Option<&'a mut Vec<crate::shot_log::ShotRecord>>,
     pub pads: SuppressionPads,
     /// Close-combat contact query radius; `0.0` skips melee contact (ADR 0015).
     pub melee_radius: f64,
@@ -72,6 +74,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         observations,
         sight_marks,
         impacts,
+        shot_log,
         pads,
         melee_radius,
         morale,
@@ -111,7 +114,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         sight_marks,
         observations,
     );
-    for (u, seen) in units.iter_mut().zip(observations.iter()) {
+    for (i, (u, seen)) in units.iter_mut().zip(observations.iter()).enumerate() {
+        u.perception.cue = sight_marks.cue(i);
         if let Some(freshest) = seen.iter().map(|s| s.observed_tick).max() {
             u.perception.last_contact = u.perception.last_contact.max(freshest);
         }
@@ -181,6 +185,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         suppression_scratch: suppression,
         hits,
         impacts,
+        shot_log,
     };
     for (i, action) in actions.into_iter().enumerate() {
         let action = resolve_danger_close(action, i, &ctx.units[i], ctx.rng, compliance_out);
@@ -246,11 +251,11 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
                     ctx,
                 );
             }
-            Some(Action::Aim(start)) => {
-                if let Some(start) = start {
-                    unit.combat.aim.begin(start);
-                }
-            }
+            Some(Action::Aim(start)) => match start {
+                Some(start) => unit.combat.aim.begin(start),
+                // Lining up, aiming or holding: his aim is still on its man.
+                None => unit.combat.aim.keep(tick),
+            },
             Some(Action::DrawBlade(blade)) => {
                 crate::melee::start_drawing(unit, blade, tick);
             }

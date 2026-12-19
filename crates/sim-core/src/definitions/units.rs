@@ -77,12 +77,15 @@ pub(crate) struct AimSkill {
 }
 
 /// 1914 line infantry, French and German alike (ADR 0026 §2, owner decision; provisional).
+/// The floor is a field floor, not a range one: 20 MOA, so an ordinary man with ample time hits
+/// the Hitchman (1952) head-and-torso target at 187.5 m about as often as the trial's experts did
+/// in 3 s (ADR 0026, amendment of 19 December 2026).
 pub(crate) const LINE_INFANTRY_AIM: AimSkill = AimSkill {
     line_up_new_s: 1.0,
     line_up_per_100m_s: 1.0,
     line_up_follow_s: 0.2,
     snap_moa: 60.0,
-    floor_moa: 10.0,
+    floor_moa: 20.0,
     tau_s: 1.5,
 };
 

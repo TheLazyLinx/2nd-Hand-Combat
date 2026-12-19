@@ -19,6 +19,7 @@ mod posture;
 mod routing;
 mod states;
 mod suppression;
+mod suppression_audit;
 
 use super::MoraleState;
 use crate::{
@@ -126,6 +127,16 @@ fn single_shot(
     map: &ArenaMap,
     aim: Point,
 ) -> (ballistics::ShotTrace, Vec<NearMiss>) {
+    single_shot_at(units, map, aim, 1.0)
+}
+
+/// `single_shot` aimed `aim_height` metres above the ground at `aim`.
+fn single_shot_at(
+    units: &mut [Unit],
+    map: &ArenaMap,
+    aim: Point,
+    aim_height: f64,
+) -> (ballistics::ShotTrace, Vec<NearMiss>) {
     let cache = TerrainCache::without_neighbors(map);
     let terrain = cache.view(map);
     let mut spatial = SpatialGrid::new(map.width, map.height);
@@ -140,11 +151,12 @@ fn single_shot(
         ShotParams {
             shooter_idx: 0,
             aim_pos: aim,
-            aim_height: 1.0,
+            aim_height,
             max_range: 40.0,
             sigma_rad: 0.0,
             suppression_pad: pads.shot,
             ballistics: None,
+            range_factor: 1.0,
         },
         &mut rng,
         &mut near,
@@ -161,6 +173,7 @@ fn single_shot(
             suppression_scratch: &mut Vec::new(),
             hits: &mut Vec::new(),
             impacts: &mut Vec::new(),
+            shot_log: None,
         },
         0,
         &trace,

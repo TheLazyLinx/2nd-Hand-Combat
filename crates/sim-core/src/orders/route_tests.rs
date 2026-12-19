@@ -53,8 +53,8 @@ fn officer_path(
         )
     })
     .expect("valid scenario");
-    // Let the officer spot the German before moving off.
-    for _ in 0..20 {
+    // Let the officer spot and identify the German, 54 m off (`recognition.rs`), before moving off.
+    for _ in 0..40 {
         battle.step();
     }
     assert!(

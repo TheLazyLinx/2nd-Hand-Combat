@@ -69,10 +69,21 @@ impl Battle {
                 &mut self.pre_observations[i],
             );
         }
+        for (i, u) in self.units.iter_mut().enumerate() {
+            u.perception.cue = self.sight_marks.cue(i);
+        }
+        // Members set their sights for the range their leader calls (ADR 0030 §3).
+        crate::ranging::apply_called_ranges(
+            &self.scenario.groups,
+            &self.units,
+            &mut self.pre_observations,
+            &mut self.scratch.calls,
+        );
         update_contact_memories(
             &mut self.units,
             &self.pre_observations,
             self.tick,
+            &self.scenario.map,
             &mut self.scratch.contacts,
         );
         self.sharing
@@ -169,6 +180,7 @@ impl Battle {
                 observations: &mut self.post_observations,
                 sight_marks: &mut self.sight_marks,
                 impacts: &mut self.recent_impacts,
+                shot_log: self.shot_log.as_mut(),
                 pads,
                 melee_radius: self.melee_radius,
                 morale: Some(&mut self.morale),
@@ -224,13 +236,16 @@ fn update_contact_memories(
     units: &mut [Unit],
     pre_observations: &[Vec<perception::Sighting>],
     tick: u32,
+    map: &crate::types::ArenaMap,
     contacts: &mut Vec<ContactObservation>,
 ) {
+    let (w, h) = (f64::from(map.width), f64::from(map.height));
     for (i, seen) in pre_observations.iter().enumerate() {
         if !units[i].can_act() {
             continue;
         }
         contacts.clear();
+        let me = units[i].nav.position;
         contacts.extend(seen.iter().map(|s| {
             let u = &units[s.index];
             (
@@ -243,6 +258,18 @@ fn update_contact_memories(
         }));
         let had_target = units[i].perception.target.is_some();
         let changed = units[i].perception.update_observations(tick, contacts);
+        // He also notes where he judges each man: along his line of sight at his estimated range
+        // (`recognition.rs`, ADR 0030 §3). His area fire and reports use that point; his morale
+        // and cover read where he saw the man.
+        for s in seen.iter().filter(|s| s.range_error != 0.0) {
+            let k = 1.0 + s.range_error;
+            let judged = crate::types::Point {
+                x: (me.x + (s.position.x - me.x) * k).clamp(0.5, w - 0.5),
+                y: (me.y + (s.position.y - me.y) * k).clamp(0.5, h - 0.5),
+            };
+            let id = units[s.index].placement.id;
+            units[i].perception.judge(id, s.observed_tick, judged);
+        }
         // Option R: tactics may ignore a switch between visible targets (cadence decides).
         let retarget = had_target && !contacts.is_empty();
         if changed && (units[i].def.tactics.decide_on_retarget || !retarget) {

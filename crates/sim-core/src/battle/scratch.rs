@@ -32,6 +32,8 @@ pub(super) struct BattleScratch {
     pub(super) decisions: Vec<Option<Decision>>,
     /// One soldier's sightings in the form contact memory records them.
     pub(super) contacts: Vec<ContactObservation>,
+    /// The leader range calls of one group (`ranging.rs`).
+    pub(super) calls: Vec<crate::ranging::Call>,
     /// The combat stage's buffers.
     pub(super) combat: CombatScratch,
     /// Protected routing searches.
@@ -50,6 +52,7 @@ impl BattleScratch {
             compliance: Vec::new(),
             decisions: Vec::new(),
             contacts: Vec::new(),
+            calls: Vec::new(),
             combat: Default::default(),
             routing: Default::default(),
             investigation: Default::default(),

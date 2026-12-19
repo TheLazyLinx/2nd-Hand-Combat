@@ -207,9 +207,13 @@ fn the_drill_cadence_not_the_rifle_sets_the_volley_interval() {
     let lebel_cycle = weapon_spec(WEAPON_LEBEL).cooldown;
     let g98_cycle = weapon_spec(WEAPON_GEWEHR_98).cooldown;
     assert!(lebel_cycle > g98_cycle);
+    // Each squad has identified the targets from the opening, so no man misses an order for
+    // having made them out a sample later than his mates (`recognition.rs`).
     let mut g98 = squad_battle(&["de-infantry-1914"]);
+    g98.identify_all_for_test();
     let g98_rec = run(&mut g98, 30.0, |_, _| {});
     let mut lebel = squad_battle(&["fr-infantry-1914"]);
+    lebel.identify_all_for_test();
     let lebel_rec = run(&mut lebel, 30.0, |_, _| {});
     let (g98_drill, lebel_drill) = (drill_ticks(&g98, 20), drill_ticks(&lebel, 20));
     assert_eq!(g98_drill, lebel_drill, "same aim on the same target");
@@ -239,7 +243,7 @@ fn the_drill_cadence_not_the_rifle_sets_the_volley_interval() {
 fn switch_target(noisy_leader: bool) -> (Vec<u32>, u32) {
     let mut battle = squad_battle(&["fr-infantry-1914"]);
     let mut killed: Option<u32> = None;
-    let rec = run(&mut battle, 40.0, |b, rec| {
+    let rec = run(&mut battle, 60.0, |b, rec| {
         if killed.is_none() && rec.orders.len() >= 3 {
             let units = b.units_for_test();
             let leader = units[0].nav.position;

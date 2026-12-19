@@ -1,5 +1,5 @@
 //! Thresholded casualty shock (ADR 0014 §4 amendment) with the 1914 French infantry spec: a
-//! few losses in a full line cost little, a second tenth within seconds surges, losses spread
+//! few losses in a full line cost little, a second fifth within seconds surges, losses spread
 //! over time stay light, sight notice stops at `casualty_notice_radius`, and a mass break is
 //! spread over the hesitation window.
 
@@ -60,27 +60,27 @@ fn one_loss_in_a_full_line_costs_little() {
 }
 
 #[test]
-fn a_second_tenth_lost_within_seconds_shakes_and_a_quarter_breaks_the_line() {
-    // Threshold 15%, surge 25: a tenth then another tenth shakes a leaderless line...
+fn a_second_fifth_lost_within_seconds_shakes_and_two_fifths_more_break_the_line() {
+    // Threshold 35%, surge 25: a fifth then another fifth shakes a leaderless line...
     let mut battle = line(20);
-    let first = loss_after_kill(&mut battle, &[10, 11], 5);
+    let first = loss_after_kill(&mut battle, &[10, 11, 12, 13], 5);
     run(&mut battle, 18);
-    let second = loss_after_kill(&mut battle, &[12, 13], 5);
-    assert!(first < 10.0, "the first tenth is absorbed, lost {first}");
+    let second = loss_after_kill(&mut battle, &[14, 15, 16, 17], 5);
+    assert!(first < 10.0, "the first fifth is absorbed, lost {first}");
     assert!(
         second > first,
-        "the second tenth surges: {first} then {second}"
+        "the second fifth surges: {first} then {second}"
     );
     run(&mut battle, 20);
     assert_ne!(morale_of(&battle, 5).kind(), MoraleStateKind::Broken);
-    // ...while a tenth then a quarter within seconds breaks it (after the 1 s hesitation).
+    // ...while a fifth then two fifths within seconds breaks it (after the 1 s hesitation).
     let mut battle = line(20);
-    loss_after_kill(&mut battle, &[10, 11], 5);
+    loss_after_kill(&mut battle, &[10, 11, 12, 13], 5);
     run(&mut battle, 18);
-    let second = loss_after_kill(&mut battle, &[12, 13, 14, 15, 16], 5);
+    let second = loss_after_kill(&mut battle, &[14, 15, 16, 17, 18, 19, 20, 9], 5);
     assert!(
         second > 5.0 * first,
-        "the quarter surges: {first} then {second}"
+        "two fifths surge: {first} then {second}"
     );
     run(&mut battle, 20);
     assert_eq!(morale_of(&battle, 5).kind(), MoraleStateKind::Broken);
@@ -126,8 +126,8 @@ fn casualties_beyond_the_notice_radius_are_not_noticed_by_sight() {
 #[test]
 fn a_mass_break_spreads_over_the_hesitation_window() {
     let mut battle = line(20);
-    kill(&mut battle, &[10, 11, 12, 13, 14, 15, 16, 17]);
-    let survivors: Vec<u32> = (1..=20).filter(|id| !(10..=17).contains(id)).collect();
+    kill(&mut battle, &[6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    let survivors: Vec<u32> = (1..=20).filter(|id| !(6..=17).contains(id)).collect();
     let mut broke_at = Vec::new();
     for _ in 0..30 {
         battle.step();
@@ -142,7 +142,7 @@ fn a_mass_break_spreads_over_the_hesitation_window() {
     assert_eq!(
         broke_at.len(),
         survivors.len(),
-        "40% lost at once breaks everyone"
+        "60% lost at once breaks everyone"
     );
     let ticks: Vec<u32> = broke_at.iter().map(|&(_, t)| t).collect();
     let (first, last) = (*ticks.iter().min().unwrap(), *ticks.iter().max().unwrap());

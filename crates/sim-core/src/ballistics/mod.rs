@@ -60,6 +60,9 @@ pub(crate) struct ShotParams {
     pub suppression_pad: f64,
     /// The weapon's exterior ballistics; `None` traces a straight ray (ADR 0030).
     pub ballistics: Option<Ballistics>,
+    /// The range the firer judges, as a multiple of the true range to the aim point: his sights
+    /// and hold are set for it, while the round flies the true distance (ADR 0030 §3).
+    pub range_factor: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -182,7 +185,11 @@ pub(crate) fn trace_shot_from_muzzle(
         z0,
         dz_total: s_max * dir_z,
         s_max,
-        arc: Arc::new(params.ballistics, dh, (b.x - a.x).hypot(b.y - a.y)),
+        arc: Arc::new(
+            params.ballistics,
+            dh * params.range_factor,
+            (b.x - a.x).hypot(b.y - a.y),
+        ),
     };
     let cuts = map::breaks(terrain.map, a, b);
 
