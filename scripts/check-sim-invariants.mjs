@@ -30,16 +30,20 @@ export function inspectSimFile(path, text) {
   lines.forEach((line, index) => {
     const at = `${path}:${index + 1}`;
     if (TEST_CFG_MACRO.test(line))
-      findings.push(`${at}: production code branches on cfg!(test) (crates/sim-core/AGENTS.md).`);
+      findings.push(
+        `${at}: production code branches on cfg!(test); tests must run the code that ships.`,
+      );
     if (TEST_CFG_ATTR.test(line)) {
       const next = lines.slice(index + 1).find((candidate) => candidate.trim() !== '') ?? '';
       if (!ITEM.test(next))
         findings.push(
-          `${at}: a cfg naming test gates a statement, not an item (crates/sim-core/AGENTS.md).`,
+          `${at}: a cfg naming test gates a statement, not an item; test-only code must be whole items.`,
         );
     }
     if (decision && RNG.test(line))
-      findings.push(`${at}: decision code reads the battle RNG (AGENTS.md critical rule 4).`);
+      findings.push(
+        `${at}: decision code reads the battle RNG; chance belongs in execution (movement, combat), not in decisions.`,
+      );
   });
   return findings;
 }

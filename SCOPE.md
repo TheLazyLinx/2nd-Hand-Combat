@@ -23,7 +23,7 @@ The central gameplay test is whether changing doctrine produces visible, underst
 - Keep decisions separate from movement and combat execution so future control methods can be added.
 - Allow customization later without implementing a general customization framework in the MVP.
 
-The current slice offers engagement distance, fallback health, position and route preferences, fire on the move, grenade and medical rules, and empty-rifle behavior, configured through optional recursive unit groups with doctrine inheritance (game default → faction → ancestor groups → soldier) as well as per-soldier overrides. See [INVENTORY.md](INVENTORY.md) and [MAP_MAKER.md](MAP_MAKER.md). Sprint E added squad formations, fire discipline, and curated doctrine presets; Sprint F added fire posture, fire between rushes, the `holdFire` discipline, and group standing plans whose Plan B / Plan C contingencies trigger on perceived state. Sprint G added fire tempo and tempo latitude (how long soldiers aim, and how far they may adapt it to range) and plan steps that wait for another squad to reach its position. A general behavior-trigger editor remains open.
+The current slice offers engagement distance, fallback health, position and route preferences, fire on the move, grenade and medical rules, and empty-rifle behavior, configured through optional recursive unit groups with doctrine inheritance (game default → faction → ancestor groups → soldier) as well as per-soldier overrides. Sprint E added squad formations, fire discipline, and curated doctrine presets; Sprint F added fire posture, fire between rushes, the `holdFire` discipline, and group standing plans whose Plan B / Plan C contingencies trigger on perceived state. Sprint G added fire tempo and tempo latitude (how long soldiers aim, and how far they may adapt it to range) and plan steps that wait for another squad to reach its position. A general behavior-trigger editor remains open.
 
 ## Intended modes
 
@@ -38,7 +38,7 @@ The current slice offers engagement distance, fallback health, position and rout
 
 All modes should use the same combat simulation. Restrictions, scenario construction, and progression distinguish them.
 
-Random maps are part of the intended direction; the current slice uses three handcrafted terrain presets. A future initial generator can be small and simple. Custom maps and full scenarios are authored in [Map Maker](MAP_MAKER.md). Real-world map services and image-derived maps remain future possibilities.
+Random maps are part of the intended direction; the current slice uses three handcrafted terrain presets. A future initial generator can be small and simple. Custom maps and full scenarios are authored in Map Maker. Real-world map services and image-derived maps remain future possibilities.
 
 ## Player control
 
@@ -83,5 +83,3 @@ Long-term direction agreed with the project owner on 2 December 2026. It is dire
 - Supported devices and the minimum acceptable browser experience.
 
 The existing README records an intended later open-source or possibly Creative Commons release. No license has been selected or granted; these planning documents do not change that status.
-
-Related: [architecture](ARCHITECTURE.md).

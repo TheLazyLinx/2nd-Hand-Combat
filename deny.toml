@@ -1,5 +1,5 @@
 # Dependency licence, advisory, and source policy for Rust crates.
-# Note: Workspace crates intentionally carry no license yet (see README.md / AGENTS.md rule 16).
+# Note: Workspace crates intentionally carry no license yet (see README.md, Licensing status).
 
 [graph]
 targets = [

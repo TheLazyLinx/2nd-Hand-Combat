@@ -177,7 +177,7 @@ test('decision code may not read the battle RNG; execution code may', () => {
     'crates/sim-core/src/item_actions/mod.rs',
   ]) {
     const [finding] = inspectSimFile(path, '//! D.\nlet roll = next_uniform(&mut battle.rng);\n');
-    assert.match(finding, /:2: decision code reads the battle RNG \(AGENTS\.md critical rule 4\)/);
+    assert.match(finding, /:2: decision code reads the battle RNG; chance belongs in execution/);
   }
   const roll = '//! C.\nlet roll = next_uniform(&mut self.rng);\n';
   assert.deepEqual(inspectSimFile('crates/sim-core/src/combat.rs', roll), []);

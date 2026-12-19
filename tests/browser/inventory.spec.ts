@@ -58,7 +58,7 @@ test(
       itemId: 'rifle',
       quantity: 1,
     });
-    // Real-time combat drain (INVENTORY.md): food 0.00145/s, water 0.0029/s.
+    // Real-time combat drain: food 0.00145/s, water 0.0029/s.
     expect(inspection.sustainment!.nutrition).toBeCloseTo(100 - paused!.elapsed * 0.00145, 6);
     expect(inspection.sustainment!.hydration).toBeCloseTo(100 - paused!.elapsed * 0.0029, 6);
     await expect(page.getByTestId('inventory-items')).toContainText(`Rifle rounds: ${carriedAmmo}`);
