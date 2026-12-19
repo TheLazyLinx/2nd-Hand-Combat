@@ -1,4 +1,4 @@
-//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, and `fire1914` subcommands).
+//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, `fire1914`, `range1914`, `advance1914`, and `hitchman1951` subcommands).
 
 use sim_bench::{
     bench::{
@@ -93,6 +93,24 @@ fn main() {
                 sim_bench::report1914::format_report(&seeds, threads, target, variant)
             );
         }
+        "range1914" => {
+            let (seeds, threads, _, _) = scenario_report_args(&args);
+            print!(
+                "{}",
+                sim_bench::range1914_format::format_range_report(&seeds, threads)
+            );
+        }
+        "advance1914" => {
+            let (seeds, threads, _, _) = scenario_report_args(&args);
+            print!(
+                "{}",
+                sim_bench::advance1914::format_advance_report(&seeds, threads)
+            );
+        }
+        "hitchman1951" => {
+            let (seeds, _, _, _) = scenario_report_args(&args);
+            print!("{}", sim_bench::hitchman1951::format_report(&seeds));
+        }
         "fire1914" => {
             let (seeds, threads, target, variant) = scenario_report_args(&args);
             print!(
@@ -102,7 +120,7 @@ fn main() {
         }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|all] [--variant TEXT]\n  sim-bench fire1914 (same options as report1914)"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|all] [--variant TEXT]\n  sim-bench fire1914 (same options as report1914)\n  sim-bench range1914 [--seeds N] [--threads N]\n  sim-bench advance1914 [--seeds N] [--threads N]\n  sim-bench hitchman1951 [--seeds N]"
             );
             std::process::exit(2);
         }

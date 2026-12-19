@@ -106,8 +106,10 @@ fn first_burst(
     let mut sc = mg_scenario(map, 11, units, groups, mounts, None);
     sc.factions[1].doctrine.mission = Some(Mission::Hold);
     let mut battle = Battle::new(sc).expect("mg scenario starts");
-    // The rifleman has his sights on the gunner before the opening: without it, the gun cuts him
-    // down before he has lined up his first shot (ADR 0026 §1), and the priority goes untested.
+    // The rifleman has identified the gunner and has his sights on him before the opening:
+    // without it, the gun cuts him down before he has lined up his first shot (ADR 0026 §1), and
+    // the priority goes untested. The gunner has identified the rifleman too (`recognition.rs`),
+    // so what is tested is whom he answers, not how soon he makes the man out.
     for u in battle.units_mut_for_test() {
         if far_rifleman_engages && u.placement.id == FAR_RIFLEMAN {
             u.combat.aim = AimState {
@@ -115,6 +117,10 @@ fn first_burst(
                 ..AimState::default()
             };
         }
+    }
+    if far_rifleman_engages {
+        battle.identify_for_test(FAR_RIFLEMAN, GUNNER);
+        battle.identify_for_test(GUNNER, FAR_RIFLEMAN);
     }
 
     let unit = |battle: &Battle, id: u32| {

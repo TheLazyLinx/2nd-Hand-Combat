@@ -1,5 +1,6 @@
-//! Unit tests for contact memory investigation marks: an unreachable contact is not re-armed by
-//! reports near the spot it was judged from, and new information still re-arms it.
+//! Unit tests for contact memory: investigation marks (an unreachable contact is not re-armed by
+//! reports near the spot it was judged from, and new information still re-arms it), and the
+//! judged position kept beside the one he saw.
 
 use super::*;
 use crate::definitions::default_unit_spec;
@@ -89,4 +90,41 @@ fn a_contact_investigated_on_arrival_is_rearmed_by_any_newer_report() {
     memory.mark_primary_investigated();
     memory.receive_report(11, &report(point(100.5, 50.0), 11));
     assert!(!primary(&memory).investigated);
+}
+
+#[test]
+fn he_keeps_where_he_saw_a_man_beside_where_he_judges_him() {
+    let mut memory = PerceptionMemory::default();
+    let body = Body::upright(default_unit_spec());
+    let seen = point(200.0, 50.0);
+    memory.update_observations(20, &[(ENEMY, 1, seen, body, 20)]);
+    assert_eq!(
+        primary(&memory).judged,
+        seen,
+        "judged where seen until he estimates"
+    );
+    memory.judge(ENEMY, 20, point(240.0, 50.0));
+    let threat = primary(&memory);
+    assert_eq!(
+        threat.position, seen,
+        "morale and cover read where he saw him"
+    );
+    assert_eq!(threat.judged, point(240.0, 50.0));
+    let shown = memory.contacts_snapshot(20);
+    assert_eq!(
+        shown[0].position,
+        point(240.0, 50.0),
+        "shown where he judges him"
+    );
+    // A stale estimate never lands on a newer sighting.
+    memory.update_observations(21, &[(ENEMY, 1, seen, body, 21)]);
+    memory.judge(ENEMY, 20, point(260.0, 50.0));
+    assert_eq!(primary(&memory).judged, seen);
+    // A newer report carries the reporter's estimate as both.
+    memory.receive_report(30, &report(point(230.0, 50.0), 30));
+    let threat = primary(&memory);
+    assert_eq!(
+        (threat.position, threat.judged),
+        (point(230.0, 50.0), point(230.0, 50.0))
+    );
 }

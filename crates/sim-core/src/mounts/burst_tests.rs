@@ -103,7 +103,8 @@ fn ticks_per_minute_matches_the_simulation_step() {
 #[test]
 fn an_mg_08_fires_back_to_back_bursts_at_exactly_480_rpm() {
     let mut battle = gun_battle("mg-08", "de-mg-crew-1914", 500);
-    let (rounds, bursts) = round_ticks(&mut battle, 200);
+    // 200 ticks of fire after the crew identifies the man at 150 m (`recognition.rs`).
+    let (rounds, bursts) = round_ticks(&mut battle, 260);
     // Its 0.70 s burst cycle is shorter than a 6-round burst at 480 rpm, so the cyclic rate
     // alone paces the gun: 61 rounds over 10+ bursts land exactly on the cadence law.
     assert!(rounds.len() > 60, "{rounds:?}");
@@ -189,7 +190,8 @@ fn a_jam_halts_the_burst_until_the_trained_gunner_clears_it() {
 fn an_emptied_feed_ends_the_burst_and_the_crew_reloads_from_its_belts() {
     // 8 rounds: a full 6-round burst, then a burst that empties the feed after 2.
     let mut battle = gun_battle("mg-08", "de-mg-crew-1914", 8);
-    let (rounds, _) = round_ticks(&mut battle, 60);
+    // 60 ticks of fire after the crew identifies the man at 150 m (`recognition.rs`).
+    let (rounds, _) = round_ticks(&mut battle, 120);
     assert_eq!(rounds.len(), 8, "{rounds:?}");
     let mount = &battle.mounts_for_test()[0];
     assert!(mount.burst.is_none());

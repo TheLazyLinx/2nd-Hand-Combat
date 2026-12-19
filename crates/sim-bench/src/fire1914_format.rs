@@ -89,13 +89,30 @@ fn format_variant(out: &mut String, name: &str, seeds: &[u32], runs: &[FireStats
     let n = runs.len() as f64;
     let _ = writeln!(out, "\n### {name}\n");
     for (seed, r) in seeds.iter().zip(runs) {
-        let _ = writeln!(
+        let _ = write!(
             out,
             "- Seed {seed}: {} by {} after {:.0} s.",
             r.winner.map_or("draw", side),
             r.reason,
             r.elapsed
         );
+        let s = r.support;
+        if s.gun_crew > 0 {
+            let _ = match s.last_gun_round_s {
+                Some(t) => write!(out, " French guns last fired at {t:.0} s;"),
+                None => write!(out, " French guns never fired;"),
+            };
+        }
+        let _ = match s.first_charge_s {
+            Some(t) if s.gun_crew > 0 => writeln!(
+                out,
+                " first French charge at {t:.0} s, {} of {} gun crew down.",
+                s.crew_down_at_charge, s.gun_crew
+            ),
+            Some(t) => writeln!(out, " First French charge at {t:.0} s."),
+            None if s.gun_crew > 0 => writeln!(out, " no French charge."),
+            None => writeln!(out, " No French charge."),
+        };
     }
     let mut fire: BTreeMap<_, FireTally> = BTreeMap::new();
     let mut range: BTreeMap<_, (u32, u32, u32)> = BTreeMap::new();

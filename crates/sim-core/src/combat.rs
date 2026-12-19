@@ -114,7 +114,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         sight_marks,
         observations,
     );
-    for (u, seen) in units.iter_mut().zip(observations.iter()) {
+    for (i, (u, seen)) in units.iter_mut().zip(observations.iter()).enumerate() {
+        u.perception.cue = sight_marks.cue(i);
         if let Some(freshest) = seen.iter().map(|s| s.observed_tick).max() {
             u.perception.last_contact = u.perception.last_contact.max(freshest);
         }
@@ -250,11 +251,11 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
                     ctx,
                 );
             }
-            Some(Action::Aim(start)) => {
-                if let Some(start) = start {
-                    unit.combat.aim.begin(start);
-                }
-            }
+            Some(Action::Aim(start)) => match start {
+                Some(start) => unit.combat.aim.begin(start),
+                // Lining up, aiming or holding: his aim is still on its man.
+                None => unit.combat.aim.keep(tick),
+            },
             Some(Action::DrawBlade(blade)) => {
                 crate::melee::start_drawing(unit, blade, tick);
             }

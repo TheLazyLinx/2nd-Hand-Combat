@@ -140,7 +140,9 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     wound_morale_per_hp: 0.5,
     casualty_shock: 3.0,
     casualty_surge_shock: 25.0,
-    casualty_threshold: 0.15,
+    // Raised from 0.15 (ADR 0014, casualty-threshold amendment of 20 December 2026): a section
+    // went to pieces on two or three men falling within seconds.
+    casualty_threshold: 0.35,
     casualty_half_life_seconds: 5.0,
     casualty_notice_radius: 50.0,
     casualty_notice_group_only: true,

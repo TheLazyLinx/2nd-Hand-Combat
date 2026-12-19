@@ -299,6 +299,7 @@ fn fire_round(mount: &mut MountRuntime, ctx: &mut FireContext<'_>, b: &Burst) {
             sigma_rad: b.sigma_rad,
             suppression_pad: ctx.pads.shot,
             ballistics: Some(mount.spec.ballistics),
+            range_factor: 1.0,
         },
         mount.spec.muzzle_height,
         ctx.rng,

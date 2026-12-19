@@ -8,7 +8,7 @@
 use super::*;
 
 pub(super) const FRENCH: u32 = 1;
-const GERMAN: u32 = 2;
+pub(super) const GERMAN: u32 = 2;
 
 pub(super) fn low_wall(x: u32, y: u32, height: u32, height_metres: f64) -> Obstacle {
     Obstacle {
@@ -53,7 +53,7 @@ fn french_stance(battle: &Battle) -> Stance {
 #[test]
 fn rifleman_on_open_ground_goes_prone_and_still_fires() {
     let mut b = duel(140.5, vec![], |_| {});
-    run(&mut b, 6.0);
+    run(&mut b, 8.0);
     assert_eq!(french_stance(&b), Stance::Prone);
     assert_eq!(unit_by_id(&b, FRENCH).combat.behavior, Behavior::Engaging);
     assert!(
@@ -66,7 +66,7 @@ fn rifleman_on_open_ground_goes_prone_and_still_fires() {
 fn rifleman_behind_a_low_wall_kneels_to_fire_over_it() {
     // 0.9 m wall 2 m in front: a prone eye (0.35 m) cannot see over it; kneeling (1.15 m) can.
     let mut b = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |_| {});
-    run(&mut b, 6.0);
+    run(&mut b, 8.0);
     assert_eq!(french_stance(&b), Stance::Kneeling);
     assert!(
         unit_by_id(&b, FRENCH).combat.shots > 0,
@@ -146,7 +146,7 @@ fn rifleman_behind_a_wall_crouches_until_his_shot_just_clears_it() {
     // he lowers himself (at most to the next lower posture's eye) yet keeps firing over it.
     for (wall, stance) in [(1.2, Stance::Standing), (0.9, Stance::Kneeling)] {
         let mut b = duel(140.5, vec![low_wall(22, 6, 9, wall)], |_| {});
-        run(&mut b, 6.0);
+        run(&mut b, 8.0);
         let me = unit_by_id(&b, FRENCH);
         // The fitted firing body (between shots he may be ducked below it, ADR 0027 Phase 3).
         let fit = morale_of(&b, FRENCH).fit;

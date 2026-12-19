@@ -137,3 +137,13 @@ pub(crate) enum FireCompliance {
 
 - Whether `Direct` (`AimTarget::Unit`) shots should also gain an optional friendly-corridor check in a future sprint (off in Sprint E to avoid altering direct-fire fingerprints and point-blank melee friendly fire tested in ADR 0015).
 - Whether beaten-zone suppression radius or `BEATEN_ZONE_AIM_HEIGHT_M` (`0.75 m`) should adjust automatically for prone vs. standing suspected targets; keep constant `0.75 m` in Sprint E so beaten-zone fire never inspects unseen target stance.
+
+## Amendment: fire at a cue (19 December 2026, accepted by the owner the same day)
+
+**Context.** Three-state spotting (ADR 0016, recognition amendment) adds a state between unseen and seen: a far man the shooter has detected but not yet identified, held as a cue, a patch of ground where something showed. A cue never enters threat memory, so §3 could not use it.
+
+**Decision.** Suspected-contact fire (§3) takes the shooter's primary threat memory as before. When that memory does not qualify, it falls back to his own freshest cue (`PerceptionMemory::cue`), with the base radius `SUSPECTED_BASE_RADIUS_M` (a cue carries no relay error). Every other rule of §3 applies unchanged: the `fire_at_suspected` toggle, the 6 s recency cap measured from the cue's detection tick, the engagement distance, the ammunition reserve, the cadence multiplier and the friendly-safety checks. A cue never permits direct fire. It is the shooter's own: it is never shared, shown or remembered as a threat.
+
+**Tests.** `recognition_tests.rs`, `a_cue_permits_only_suspected_area_fire_under_the_existing_doctrine_and_recency_rules`. Without the doctrine a cue gives no target. With it, the beaten zone is centred on the cue with the base radius, and fire stops once the cue is older than the recency cap.
+
+**Consequences.** With `fire_at_suspected` off, nothing changes. Units that have it (the La Ferté and Château-Bois defenders) can now put area fire on a man they glimpsed but have not made out.

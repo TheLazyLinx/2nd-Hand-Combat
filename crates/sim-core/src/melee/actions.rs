@@ -41,8 +41,13 @@ pub(crate) fn contact_action(
                     entry_id,
                     target: AimTarget::Unit {
                         target_idx: j,
+                        aim_pos: target.nav.position,
+                        body: target.body(),
+                        fresh: true,
                         aim_height,
                         exposed: 1.0,
+                        range_error: 0.0,
+                        in_view_since: 0,
                     },
                     moving_multiplier: 1.0,
                     weapon,

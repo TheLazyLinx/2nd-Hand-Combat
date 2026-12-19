@@ -273,3 +273,157 @@ While holding he keeps the fire slot (`Action::Aim(None)`). He does not dig or s
 - French fire roughly doubles: *Bois-le-Comte* 1.36 → 2.74 rounds a man a minute, *La Ferté* 0.46 → 1.08.
 - The German defenders are still barely suppressed: pinned at most 1.5% of the time either way.
 - Two standard doctrine fingerprints change, `position_cover` and `position_balanced`. In both, soldiers fight from behind a low wall. The owner approved the change and the refresh of both (ADR 0007, checkpoint 3, 17 December 2026).
+
+## Amendment: aiming at what he saw (19 December 2026, accepted by the owner the same day)
+
+**Context.** Far sight is sampled (ADR 0016 items A and S): every 10 ticks beyond 50 m: between samples a soldier holds his last sighting of a far enemy, frozen at the sampled position and posture so that unseen movement never leaks. Direct fire ignored that. Selection worked out the aim height and exposed share from the man's live position and posture, and dropped a held sighting when his live position was out of range. `aim::execute_fire` then aimed at his live position. So a rifleman tracked a man exactly between samples, and behind cover he had just stepped into (BAL-1 step 2, `docs/sprints/BAL-1.md`).
+
+**Decision.** A rifleman aims at what he observed. `AimTarget::Unit` carries the aim point, the posture and whether the sighting is fresh:
+
+- on a fresh sighting they are the man as he is, exactly as before;
+- on a held sighting they are the last sample. Range, the sight line and the aim height are checked against that point (`map::shot_aim_t`), and line-up and aim timing (§1) use its distance, its cell's concealment and the sampled posture. A charge the man began after the sample does not shorten the aim.
+
+The round is still traced against the real bodies and terrain. If the man has moved, it misses him, or strikes whoever or whatever is really there. The heavy MG's burst (§4) still follows its target and is not changed here.
+
+**Tests.** `aim/observed_aim_tests.rs`:
+
+- a held sighting is aimed at its sample, and the choice is identical wherever the man has gone since (fails with the live aim);
+- a fresh sighting is aimed at the man as he is;
+- every round at a man walking across the front at 200 m is aimed where he was within the last sample interval, and some are aimed behind him (fails with the live aim).
+
+**Consequences.** On *La Ferté* at 3:1, seeds 1–4 (`sim-bench fire1914`), the authored attack still ends in four French wins, and the fights last longer. Enemy hits per direct rifle round fall from 26.8% to 24.3% for the French and from 35.7% to 29.9% for the Germans. Six standard doctrine fingerprints change: `fallback_high`, `fire_on_move_on`, `fire_on_move_off`, `position_balanced`, `position_concealment` and `position_cover`. The owner approved the change and the refresh (ADR 0007, checkpoint 3, 19 December 2026).
+
+## Amendment: fire only at an identified man (19 December 2026, accepted by the owner the same day)
+
+**Context.** Three-state spotting (ADR 0016, recognition amendment) makes a far man a cue until the observer has watched him long enough to identify him. Target selection (§1) read every sighting as a target.
+
+**Decision.**
+
+- **Selection.** Only identified men are in a shooter's sightings, so direct fire (`AimTarget::Unit`) goes only to an identified man. Identification comes before the phases of §1: line-up begins only once the man is identified. A cue serves area fire alone (ADR 0019, cue amendment).
+- **The aim hold.** The holding amendment keeps a rifleman's aim on a man who has gone out of view for up to `AIM_HOLD_SECONDS`. Recognition uses the same window: a man the shooter identified who shows again within `AIM_HOLD_SECONDS`, within 3 m of where he was identified, is recognised at once. So a held aim resumes on a man bobbing up behind his wall. Beyond the window he must be identified again, from half his earlier progress.
+
+**Tests.** `recognition_tests.rs` covers identification, recognition within the hold window, and the sight pass listing only identified men. `tests/recognition.rs` shows a far man reaching the viewer and contact memory only once identified. The existing tests of the aim hold (`aim/hold_tests.rs`) pass unchanged.
+
+**Consequences.** Direct fire beyond 50 m opens about 1–4 s later, more against a prone or concealed man. Existing tests whose subject is fire rather than identification start with each side already knowing the other (`Battle::identify_all_for_test`, `SightMarks::identified_for_test`), or step through the identification time. The owner approved those edits (ADR 0007, checkpoint 4).
+
+## Amendment: a field aim floor of 20 MOA (19 December 2026, accepted by the owner the same day)
+
+**Context.** After step 3 of BAL-1 (`docs/sprints/BAL-1.md`), line infantry still hit too often. The new `sim-bench hitchman1951` fixture recreates the Fort Belvoir trials of 1951 (Hitchman, ORO-T-160, tables A1–A2): a prone rifleman, a standing head-and-torso target at 187.5 m showing for 3 s or 10 s behind a low wall, and nobody shooting back. Hitchman's lower-qualification soldiers hit with 21.5% of their shots and his experts with 40.3%. At the 10 MOA floor of §2 the fixture's ordinary rifleman hit with 66–70% of aimed shots and 70–74% of deliberate ones: better than Hitchman's experts.
+
+**Decision.** `LINE_INFANTRY_AIM.floor_moa` rises from 10 to 20 MOA. Snap (60 MOA) and τ (1.5 s) are unchanged. The floor is still the larger of the man's and the sight's (§2), so 20 MOA now governs for every 1914 rifle. Owner-picked from this sweep, Lebel, seeds 1–20 (`range1914` unopposed, hits per ten rounds; `hitchman1951`, aimed with a 10 s exposure):
+
+| Floor | Standing man, 200 m | Lying, 200 m | Behind wall, 200 m | Standing man, 300 m | Hitchman, aimed |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 MOA | 6.40 | 4.50 | 4.35 | 5.10 | 70% |
+| 15 MOA | 5.75 | 2.80 | 3.25 | 4.05 | 60% |
+| **20 MOA** | **4.95** | **2.05** | **2.25** | **3.00** | **48%** |
+| 25 MOA | 4.00 | 1.45 | 1.65 | 2.15 | 34% |
+
+**Tests.** Existing tests in six files were edited, with the owner's approval (ADR 0007, checkpoint 4, 19 December 2026):
+
+- Five only give the slower aim more time:
+  - `morale/tests/duck.rs`, both tests, from 20 s to 30 s;
+  - `morale/tests/posture.rs`, three tests, from 6 s to 8 s;
+  - `definitions/ww1_tests.rs`, the clip-and-loading test, from 62 s to 122 s;
+  - `formations/volley_tests.rs`, `switch_target`, from 40 s to 60 s.
+- `aim/timing_tests.rs`, `tempo_aim_times_follow_the_adr_rules`: aimed fire now meets half the target's angular height only at 100 m. At 200 m and 600 m it takes the 4 s cap, which the test now asserts.
+- `aim/timing_battle_tests.rs`, `rapid_fire_fires_more_and_hits_less_than_deliberate_at_300_m_but_not_at_50_m`, asserted that deliberate fire hits at least twice as often as rapid at 300 m. Now 8 hits in 42 rounds against 6 in 72. At the owner's choice it now asserts only that deliberate fire scores more hits; its separate check that deliberate fire hits more often per round is unchanged.
+
+**Consequences.**
+
+- **The fixture's ordinary rifleman.** Aimed and deliberate fire hit 48–49%, still above Hitchman's 21.5%, and rapid hits 10–11%.
+  - Deliberate fire is now barely better than aimed. Aimed fire at 200 m already takes the 4 s cap, which leaves the spread above the floor, so the extra aim of deliberate fire gains little.
+  - No shot is fired in a 3 s exposure. Line-up takes about 2 s and aimed fire waits for its spread. The hurried shot at a fleeting target that Hitchman measured is missing from the model. It is left open rather than tuned by the floor.
+- **La Ferté** (`fire1914`, seeds 1–4). Hits per direct rifle round:
+
+  | Variant | French | German |
+  | --- | --- | --- |
+  | As authored | 30.5% → 19.0% | 40.0% → 18.5% |
+  | 3:1 | 24.3% → 9.8% | 32.3% → 15.4% |
+
+  The fights last longer, and riflemen fire more rounds: German rounds in the 3:1 variant rise from 839 to 1909.
+- **Twelve standard doctrine fingerprints change:** `engagement_long`, `engagement_short`, `fallback_high`, `fallback_none`, `fire_on_move_off`, `fire_on_move_on`, `medical_low_health`, `medical_never`, `position_balanced`, `position_concealment`, `position_cover` and `route_fastest`. The owner approved the change and the refresh (ADR 0007, checkpoint 3, 19 December 2026).
+
+**Open.** The hurried, fleeting shot remains to be modelled (see the next amendment).
+
+## Amendment: the hurried shot (19 December 2026, accepted by the owner the same day)
+
+**Context.** With the 20 MOA floor, aimed fire in the Hitchman fixture still hit 48% of a 10 s exposure, but the comparison was not like for like. Hitchman's men fired within 3 s exposures. Ours took about 2 s to line up at 187.5 m and then aimed for the full 4 s, so they never fired inside 3 s, and the 48% was a shot after 6 s. Regular infantry do not wait for a perfect sight picture on a man who may drop out of sight. The owner chose to model that rather than widen the spread again.
+
+**Decision.**
+
+- **Time in view.** Recognition (ADR 0016, recognition amendment) also keeps, for each man an observer detects, the tick since which he has had him in view without a break longer than the far sample interval. It reaches the shooter with his sighting (`Sighting::in_view_since`, `AimTarget::Unit::in_view_since`), so it reflects only what he saw.
+- **The hurried shot.** A man in view for less than `FLEETING_SECONDS` (3 s, provisional) when the shooter starts to line up is fleeting. `aimed` and `deliberate` aim at most `HURRIED_AIM_SECONDS` (1 s, provisional) at him, which brings the spread to about 40 MOA. `rapid` is unchanged.
+- **Steadier follow-ups.** A man who stays in view gets the full aim on the next shot. A man who bobs up behind his wall is in view afresh each time, so every shot at him is hurried.
+
+**Tests.**
+
+- `recognition_tests.rs`: time in view runs across samples and restarts after a break.
+- `aim/timing_tests.rs`: aimed and deliberate aims are cut to the hurried aim only before `FLEETING_SECONDS`, and a shorter aim is never lengthened.
+
+**Test edits.** Existing tests were edited, with the owner's approval (ADR 0007, checkpoint 4, 19 December 2026).
+
+- Three tests failed because hurried first shots draw from the random stream earlier, which changed later outcomes:
+  - **`morale/tests/duck.rs`, `rifleman_in_the_open_never_ducks`.** His first, hurried shot killed the unarmed German before he fired three times. Both ducking tests now keep the German unhurt (`Battle::bench_keep_unhurt`). The duel helper's `GERMAN` constant in `posture.rs` is now visible to them.
+  - **`mounts/tests.rs`, `mg_08_grazing_bursts_suppress_and_inflict_casualties_on_advancing_infantry`.** On seed 7 the gun's first 9 rounds downed half the section, which broke before 12 rounds. It now uses seed 8. Seeds 8 to 12 all pass.
+  - **`mounts/tests.rs`, `untrained_gunner_cannot_clear_jam_while_trained_crewman_clears_and_resumes_fire`.** The cleared gun killed its lone target with its first round, so its burst stopped at 1. The target is now kept unhurt. With seeds 18 to 22 and no such change, 3 of 5 failed the same way.
+- The field is added to the test constructions of `Sighting` in `aim/observed_aim_tests.rs`, `perception_tests.rs` and `ranging_tests.rs`.
+
+**Consequences.**
+
+- **Hitchman fixture**, seeds 1–100, known lane, aimed. The Lebel rifleman fires exactly as the 3 s exposure ends, and hits 18%. Hitchman's ordinary soldiers hit 21.5%. The Gewehr rifleman lines up more slowly and fires at 3.35 s, just too late.
+- **Steady fire** at a man in view (`range1914`, seeds 1–20) barely changes, since only the first shot is hurried. Standing man at 200 m: 4.95 → 4.80 hits per ten. Lying man: 2.05 → 2.05.
+- **The advance fixture is unchanged.** Both sides have been in view long before they are in range.
+- **La Ferté** (`fire1914`, seeds 1–4). Men there keep dropping out of view behind cover and reappearing, so most shots are hurried. Hits per direct rifle round:
+
+  | Variant | French | German |
+  | --- | --- | --- |
+  | As authored | 19.0% → 6.5% | 18.5% → 9.3% |
+  | No MG 08 | 14.4% → 7.9% | 20.5% → 9.4% |
+  | 3:1 | 9.8% → 6.3% | 15.4% → 11.0% |
+
+  More rounds are fired: German rounds in the 3:1 variant rise from 1909 to 2452. The authored attack still ends in German wins. Without the MG 08 the French now win 2 of 4, not 1.
+- **Four standard doctrine fingerprints change:** `fire_on_move_off`, `fire_on_move_on`, `position_balanced` and `position_cover`. The owner approved the change and the refresh (ADR 0007, checkpoint 3, 19 December 2026).
+
+**Open.**
+
+- A man watching a known lane lines up as slowly as on any new target. In Hitchman's trials he was already pointing at it (see the next amendment).
+- The thresholds (3 s and 1 s) are provisional.
+
+## Amendment: a rifle laid on a spot, and an aim that lapses (20 December 2026, rule left to Claude by the owner)
+
+**Context.** After the hurried shot, Hitchman's known-lane trial still showed one gap. A man watching a lane lined up as slowly as on any new target, about 2 s at 187.5 m. The Gewehr rifleman missed the 3 s exposure, and the Lebel only just made it. The same code had a quirk. An aim on a man who dropped out of sight was never dropped, so if he showed again, even minutes later and with nothing else to aim at, the shooter fired at once with a fully settled aim. That skipped both the line-up and the hurried shot.
+
+**Decision.**
+
+- **Laid on a spot** (`aim/laid.rs`). When a soldier begins a line-up, his rifle is laid on that spot: a man's aim point, or a beaten zone's centre and width. It stays laid until he moves 0.5 m, changes posture, or lays it elsewhere, for at most `LAID_SECONDS` (30 s, provisional). A man who shows within `LAID_WITHIN_M` (3 m, as for recognition) of the laid spot takes the quick follow-up line-up of §1. This covers:
+  - the rifleman watching a known lane;
+  - a man bobbing up again at his loophole;
+  - a comrade taking a fallen man's place;
+  - a man identified on the patch the shooter was area-firing at.
+- **An aim on a man lapses** (`AimState::on_tick`). His aim stays on its man while he lines up, aims, or holds through `AIM_HOLD_SECONDS` with the man out of sight. Once it has been left longer than a far sample interval (0.5 s), it has lapsed. A man showing again then starts a new line-up, quick if he shows where the rifle is laid, rather than an instant settled shot. An aim on ground does not lapse.
+- **The hurried aim stays at 1 s.** At 1.5 s the Hitchman fixture reaches 19%, but the medical doctrine test then fails: the 2-against-2 duel uses supplies in 5 of 10 seeds against the 8 required. At 1 s it passes unchanged.
+
+**Tests.** `aim/laid_tests.rs`:
+
+- a man who hides before the shot and shows again at the same spot 10 s later is lined up in a quarter of the time or less. It fails without the rule: 20 ticks either way.
+- a man who shows 13 m away takes the full line-up.
+- both fail without the lapse: the shooter fires at once on the man's return.
+
+The aim-hold tests (`aim/hold_tests.rs`) pass unchanged.
+
+**The Hitchman fixture.** "Known lane" now shows the target once at the same spot 10 s before the counted exposure, as in the trials, where each man fired at repeated exposures in his lane. Seeds 1–400:
+
+| Rifle | Fires after | Hits |
+| --- | ---: | ---: |
+| Lebel | 1.35 s | 14.8% |
+| Gewehr | 1.40 s | 13.8% |
+
+Hitchman's ordinary soldiers hit 21.5%. A man seeing the target for the first time (unaided) still fires no shot within 3 s.
+
+**Consequences.**
+
+- **Steady fire is unchanged:** the range fixture at 200 m gives 4.80 hits per ten standing, 2.10 lying.
+- **The advance fixture:** see the ADR 0014 casualty-threshold amendment, changed at the same time.
+- **La Ferté:** hits per direct rifle round stay at about 6–11% in the main variants.
+- **Fingerprints:** twelve change, together with the ADR 0014 threshold change: `fallback_high`, `fallback_none`, `fire_on_move_off`, `fire_on_move_on`, `grenades_any_safe`, `grenades_never`, `medical_low_health`, `medical_never`, `position_balanced`, `position_cover`, `route_fastest` and `route_protected`. The owner approved the change and the refresh (ADR 0007, checkpoint 3, 20 December 2026).

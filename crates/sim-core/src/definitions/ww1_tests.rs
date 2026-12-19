@@ -143,8 +143,9 @@ fn sustained_fire_with(
 
 #[test]
 fn gewehr_98_clip_reloads_after_five_and_lebel_loads_round_by_round() {
-    let (g98_shots, g98_reloads) = sustained_fire("de-infantry-1914", 100.0, 60.0);
-    let (lebel_shots, lebel_reloads) = sustained_fire("fr-infantry-1914", 100.0, 60.0);
+    // 120 s of fire after about 1 s to identify the man at 100 m (`recognition.rs`) and a sample.
+    let (g98_shots, g98_reloads) = sustained_fire("de-infantry-1914", 100.0, 122.0);
+    let (lebel_shots, lebel_reloads) = sustained_fire("fr-infantry-1914", 100.0, 122.0);
     // Gewehr 98: whole 5-round chargers, 4.5 s each.
     assert!(!g98_reloads.is_empty());
     assert!(
@@ -165,7 +166,7 @@ fn gewehr_98_clip_reloads_after_five_and_lebel_loads_round_by_round() {
         "8-round Lebel empties later than 5-round G98"
     );
     // Sustained fire differs: the G98's charger keeps it firing faster once magazines run dry.
-    // Each aimed shot at 100 m takes the cycle, a 0.4 s follow-up line-up, and about 1 s of aim
+    // Each aimed shot at 100 m takes the cycle, a 0.4 s follow-up line-up, and about 2 s of aim
     // (ADR 0026 §1–3).
     assert_ne!(g98_shots, lebel_shots);
     assert!(

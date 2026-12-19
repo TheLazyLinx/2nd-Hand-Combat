@@ -60,6 +60,7 @@ pub struct Battle {
 impl Battle {
     pub fn new(scenario: Scenario) -> Result<Self, String> {
         let validation = validate_scenario(&scenario, true);
+        let seed = scenario.seed;
         if !validation.valid {
             return Err(validation
                 .issues
@@ -108,7 +109,7 @@ impl Battle {
             scratch,
             pre_observations: vec![Vec::new(); unit_count],
             post_observations: vec![Vec::new(); unit_count],
-            sight_marks: perception::SightMarks::default(),
+            sight_marks: perception::SightMarks::seeded(seed),
             moved: vec![false; unit_count],
             recent_impacts: Vec::new(),
             shot_log: None,
@@ -138,6 +139,61 @@ impl Battle {
             .as_mut()
             .map(std::mem::take)
             .unwrap_or_default()
+    }
+    /// Bench fixtures only (`sim-bench range1914`): keeps soldier `unit_id` unhurt, like a range
+    /// target or a firer whose rounds should be counted whatever happens to him. Call before each
+    /// step; it restores his hit points (to an unreachable 10 000) and clears his wounds. With
+    /// `calm` it also restores his morale and clears his suppression; without, he still feels
+    /// incoming fire. Not for play: it changes the battle. Returns whether the soldier exists.
+    #[doc(hidden)]
+    pub fn bench_keep_unhurt(&mut self, unit_id: u32, calm: bool) -> bool {
+        let Ok(idx) = self
+            .units
+            .binary_search_by_key(&unit_id, |u| u.placement.id)
+        else {
+            return false;
+        };
+        let u = &mut self.units[idx];
+        u.vitals.wounds = None;
+        (u.vitals.hp, u.vitals.max_hp) = (10_000.0, 10_000.0);
+        if let Some(m) = u.morale.as_mut().filter(|_| calm) {
+            (m.morale, m.suppression) = (100.0, 0.0);
+        }
+        true
+    }
+    /// Bench fixtures only (`sim-bench hitchman1951`): soldier `observer` has identified
+    /// `target` where he stands now, as a man watching a known lane would. Not for play: it
+    /// changes the battle. Returns whether both soldiers exist.
+    #[doc(hidden)]
+    pub fn bench_identify(&mut self, observer: u32, target: u32) -> bool {
+        let index = |id: u32| {
+            self.units
+                .binary_search_by_key(&id, |u| u.placement.id)
+                .ok()
+        };
+        let (Some(i), Some(j)) = (index(observer), index(target)) else {
+            return false;
+        };
+        let position = self.units[j].nav.position;
+        self.sight_marks
+            .identify(self.units.len(), i, j, position, self.tick);
+        true
+    }
+    /// Bench fixtures only (`sim-bench hitchman1951`): puts soldier `unit_id` at `position` at
+    /// once, like a pop-up target, and clears any walk. Call before each step to keep him there.
+    /// Not for play: it changes the battle. Returns whether the soldier exists.
+    #[doc(hidden)]
+    pub fn bench_place(&mut self, unit_id: u32, position: Point) -> bool {
+        let Ok(idx) = self
+            .units
+            .binary_search_by_key(&unit_id, |u| u.placement.id)
+        else {
+            return false;
+        };
+        let nav = &mut self.units[idx].nav;
+        nav.position = position;
+        nav.goal = None;
+        true
     }
     pub fn is_finished(&self) -> bool {
         self.result.is_some()
@@ -211,6 +267,26 @@ impl Battle {
     #[cfg(test)]
     pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
         &mut self.units
+    }
+    /// Has every soldier identify every enemy where he stands now (`recognition.rs`), for
+    /// fixtures that test fire rather than identification.
+    #[cfg(test)]
+    pub(crate) fn identify_all_for_test(&mut self) {
+        self.sight_marks = perception::SightMarks::identified_for_test(&self.units, self.tick);
+    }
+    /// Has unit `observer` identify unit `target` where he stands now (`recognition.rs`), for
+    /// fixtures that open with a soldier already engaged with a man.
+    #[cfg(test)]
+    pub(crate) fn identify_for_test(&mut self, observer: u32, target: u32) {
+        let index = |id: u32| {
+            self.units
+                .binary_search_by_key(&id, |u| u.placement.id)
+                .expect("unit present")
+        };
+        let (i, j) = (index(observer), index(target));
+        let position = self.units[j].nav.position;
+        self.sight_marks
+            .identify_for_test(self.units.len(), i, j, position, self.tick);
     }
     /// The settled pinned obey/disobey verdict for `idx`'s current order (ADR 0024 §4).
     #[cfg(test)]

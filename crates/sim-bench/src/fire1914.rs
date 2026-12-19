@@ -79,6 +79,18 @@ pub struct FireStats {
     pub eyes: BTreeMap<u32, (u64, u64)>,
     /// Per side: distinct (observer, enemy) pairs ever freshly sighted.
     pub pairs_sighted: BTreeMap<u32, u32>,
+    /// The attackers' (side 0) support: seconds to the last round from their emplaced guns, and
+    /// to the first man of theirs charging, with (crew down, crew) of those guns at that moment.
+    pub support: ChargeSupport,
+}
+
+/// When French support last fired and when the first Frenchman charged (BAL-1 step 3).
+#[derive(Default, Clone, Copy)]
+pub struct ChargeSupport {
+    pub gun_crew: u32,
+    pub last_gun_round_s: Option<f64>,
+    pub first_charge_s: Option<f64>,
+    pub crew_down_at_charge: u32,
 }
 
 pub fn band(range: f64) -> usize {
@@ -93,7 +105,7 @@ fn read_u32(rec: &[u8], at: usize) -> u32 {
 }
 
 /// Per unit id: (side, down, fled). Down means no hit points left or incapacitated.
-fn unit_states(
+pub(crate) fn unit_states(
     battle: &Battle,
     buf: &mut Vec<u8>,
     codes: (u8, u8),
@@ -140,9 +152,29 @@ pub fn run_fire(mut scenario: Scenario, seed: u32, variant: &Variant) -> FireSta
     let mut fired_on: BTreeSet<(u32, u32)> = BTreeSet::new();
     let mut fresh: BTreeSet<(u32, u32)> = BTreeSet::new();
     let mut sighted: BTreeSet<(u32, u32)> = BTreeSet::new();
+    // Guns are crewed on the first step.
+    let mut crew: Option<BTreeSet<u32>> = None;
+    let charging = encode_behavior(&Behavior::Charging);
     while battle.result().is_none() {
         battle.step();
         let tick = battle.tick();
+        let crew = crew.get_or_insert_with(|| {
+            let ids: BTreeSet<u32> = battle
+                .snapshot()
+                .emplaced_weapons
+                .iter()
+                .filter(|w| w.faction == Some(0))
+                .flat_map(|w| {
+                    w.crew_ids
+                        .iter()
+                        .copied()
+                        .chain(w.gunner_id)
+                        .chain(w.loader_id)
+                })
+                .collect();
+            stats.support.gun_crew = ids.len() as u32;
+            ids
+        });
         let after = unit_states(&battle, &mut buf, codes);
         let mut downed_this_tick: BTreeSet<u32> = BTreeSet::new();
         for r in battle.take_shot_records() {
@@ -159,6 +191,9 @@ pub fn run_fire(mut scenario: Scenario, seed: u32, variant: &Variant) -> FireSta
                 .or_default();
             tally.shots += 1;
             b.shots += 1;
+            if side == 0 && r.mounted {
+                stats.support.last_gun_round_s = Some(f64::from(tick) * TICK_SECONDS);
+            }
             if let Some(victim) = r.hit_unit_id {
                 let was_down = states.get(&victim).is_some_and(|s| s.1);
                 let now_down = after.get(&victim).is_some_and(|s| s.1);
@@ -205,6 +240,19 @@ pub fn run_fire(mut scenario: Scenario, seed: u32, variant: &Variant) -> FireSta
             }
             !down
         });
+        if stats.support.first_charge_s.is_none() {
+            let charge = buf.as_chunks::<COMPACT_UNIT_BYTES>().0.iter().any(|rec| {
+                rec[COMPACT_OFFSET_BEHAVIOR] == charging
+                    && read_u32(rec, COMPACT_OFFSET_FACTION) == 0
+            });
+            if charge {
+                stats.support.first_charge_s = Some(f64::from(tick) * TICK_SECONDS);
+                stats.support.crew_down_at_charge = crew
+                    .iter()
+                    .filter(|id| after.get(id).is_some_and(|s| s.1))
+                    .count() as u32;
+            }
+        }
         states = after;
         if tick.is_multiple_of(POLL_TICKS) {
             fresh.clear();

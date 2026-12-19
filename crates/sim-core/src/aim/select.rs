@@ -1,6 +1,7 @@
 //! Fire target selection (ADR 0019, ADR 0026 §1): an explicit beaten-zone order first, then a
-//! direct target the shooter observes, spread by `maxShootersPerTarget`, then opportunistic fire
-//! at a suspected contact.
+//! direct target the shooter has identified, spread by `maxShootersPerTarget`, then opportunistic
+//! fire at a suspected contact: his primary threat memory, else his freshest cue (a far man he
+//! detected but has not identified, `recognition.rs`).
 //!
 //! Invariants:
 //! - Reads only the shooter's own sightings (`AimContext::observed`) and `ThreatMemory`, never the
@@ -225,23 +226,31 @@ fn direct_candidate(ctx: &AimContext<'_>, s: Sighting, max_range: f64) -> Option
         return None;
     }
     let revealed = ctx.tick < target.combat.revealed_until;
-    // A stale sighting must also be in range live. Its live detectability is checked below:
-    // `shot_aim_t` applies exactly `detectable_t` (range, sight line, spotting cost).
-    if !s.fresh && u.nav.position.distance(target.nav.position) > max_range {
-        return None;
-    }
+    // What he aims at is what he observed: the live man on a fresh sighting; on a held far
+    // sighting, the position and posture of the last sample, never where the man has gone since.
+    // `shot_aim_t` applies exactly `detectable_t` (range, sight line, spotting cost) to it.
+    let (aim_pos, body) = if s.fresh {
+        (target.nav.position, target.body())
+    } else {
+        (s.position, s.body)
+    };
     let (aim_height, exposed) = map::shot_aim_t(
         ctx.terrain,
         u.nav.position,
-        target.nav.position,
+        aim_pos,
         u.body(),
-        target.body(),
+        body,
         revealed,
     )?;
     Some(AimTarget::Unit {
         target_idx: s.index,
+        aim_pos,
+        body,
+        fresh: s.fresh,
         aim_height,
         exposed,
+        range_error: s.range_error,
+        in_view_since: s.in_view_since,
     })
 }
 
@@ -282,7 +291,8 @@ fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
     n
 }
 
-/// Opportunistic beaten-zone target from the shooter's own primary `ThreatMemory` (ADR 0019 §3).
+/// Opportunistic beaten-zone target from the shooter's own primary `ThreatMemory` (ADR 0019 §3),
+/// or, failing that, from his own freshest cue with the base radius.
 fn select_suspected_target(
     ctx: &AimContext<'_>,
     weapon: &'static WeaponSpec,
@@ -292,23 +302,27 @@ fn select_suspected_target(
     if crate::magazine::rounds_available(u) <= SUSPECTED_AMMO_RESERVE {
         return None;
     }
-    let mem = u.perception.primary()?;
-    let age_ticks = ctx.tick.saturating_sub(mem.tick);
-    if age_ticks > TUNING.memory_expiry_ticks
-        || age_ticks as f64 * STEP > SUSPECTED_FIRE_MAX_AGE_SECONDS + 1e-9
-    {
-        return None;
-    }
-    let dist = u.nav.position.distance(mem.position);
     let max_dist = u.effective_engagement_distance();
-    if dist <= map::EPS || dist > max_dist {
-        return None;
-    }
+    let usable = |position: crate::types::Point, tick: u32| {
+        let age_ticks = ctx.tick.saturating_sub(tick);
+        let dist = u.nav.position.distance(position);
+        age_ticks <= TUNING.memory_expiry_ticks
+            && age_ticks as f64 * STEP <= SUSPECTED_FIRE_MAX_AGE_SECONDS + 1e-9
+            && dist > map::EPS
+            && dist <= max_dist
+    };
+    let (center, error_radius) = match u.perception.primary() {
+        Some(mem) if usable(mem.judged, mem.tick) => (mem.judged, mem.error_radius),
+        _ => {
+            let cue = u.perception.cue.filter(|c| usable(c.position, c.tick))?;
+            (cue.position, 0.0)
+        }
+    };
     let radius = SUSPECTED_BASE_RADIUS_M
-        .max(mem.error_radius)
+        .max(error_radius)
         .clamp(MIN_BEATEN_RADIUS_M, MAX_BEATEN_RADIUS_M);
     let target = AimTarget::BeatenZone {
-        center: mem.position,
+        center,
         radius,
         source: BeatenZoneSource::SuspectedContact,
     };

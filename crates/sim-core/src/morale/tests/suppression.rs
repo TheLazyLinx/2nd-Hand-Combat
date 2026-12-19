@@ -29,7 +29,7 @@ fn near_miss_suppresses_bystander_but_hit_is_a_wound_not_a_near_miss() {
 }
 
 #[test]
-fn round_stopped_by_wall_does_not_suppress_soldiers_behind_it() {
+fn round_stopped_by_wall_reaches_soldiers_behind_it_only_as_a_strike() {
     let mut walled = ArenaMap::flat(20, 10);
     walled.obstacles.push(wall(8, 0, 1, 10));
     let open = ArenaMap::flat(20, 10);
@@ -51,7 +51,11 @@ fn round_stopped_by_wall_does_not_suppress_soldiers_behind_it() {
         near.is_empty(),
         "closest approach lies beyond the wall's stopping point"
     );
-    assert_eq!(behind[1].morale.as_ref().unwrap().pending_suppression, 0.0);
+    // He hears and feels the strike on his cover (BAL-1 step 3), but it never counts as a round
+    // passing him.
+    let m = behind[1].morale.as_ref().unwrap();
+    assert!(m.pending_suppression > 0.0);
+    assert!(m.pending_suppression <= m.spec.impact_suppression + 1e-9);
 
     let mut exposed = place();
     let (_, near) = single_shot(&mut exposed, &open, pt(14.5, 5.0));
@@ -94,6 +98,7 @@ fn hit_rate(configure: impl Fn(&mut Unit)) -> f64 {
                 sigma_rad: sigma,
                 suppression_pad: 0.0,
                 ballistics: None,
+                range_factor: 1.0,
             },
             &mut rng,
             &mut near,

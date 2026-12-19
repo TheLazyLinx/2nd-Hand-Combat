@@ -35,6 +35,8 @@ mod optics;
 mod oracles;
 mod orders;
 mod perception;
+mod ranging;
+mod recognition;
 mod results;
 mod schedule;
 mod sharing;

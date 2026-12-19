@@ -31,7 +31,12 @@ pub(crate) struct ContactReport {
 pub(crate) struct ThreatMemory {
     pub id: u32,
     pub faction: u32,
+    /// Where he saw the man, or where a report placed him. Morale, cover and decisions read it.
     pub position: Point,
+    /// Where he judges the man to be: `position` moved along his line of sight to his estimated
+    /// range (`recognition.rs`, ADR 0030 §3). Suspected-area fire, his reports and the contact
+    /// display use it; for a report it equals `position`.
+    pub judged: Point,
     pub body: Body,
     /// Simulation tick when the original observer saw this enemy.
     pub tick: u32,
@@ -61,6 +66,9 @@ pub(crate) struct PerceptionMemory {
     /// Spotting range of binoculars he has up this tick, else `0.0`; set once a tick before sight
     /// by `optics::update` (ADR 0028).
     pub optics_range: f64,
+    /// His freshest cue: a far man he detected but has not identified (`recognition.rs`). His own,
+    /// never shared, shown, or remembered as a threat; set after each sight pass.
+    pub cue: Option<crate::recognition::Cue>,
 }
 
 impl PerceptionMemory {
@@ -90,6 +98,7 @@ impl PerceptionMemory {
                 {
                     memory.faction = faction;
                     memory.position = position;
+                    memory.judged = position;
                     memory.body = body;
                     memory.tick = observed_tick;
                     memory.source = ContactSource::Seen;
@@ -102,6 +111,7 @@ impl PerceptionMemory {
                     id,
                     faction,
                     position,
+                    judged: position,
                     body,
                     tick: observed_tick,
                     source: ContactSource::Seen,
@@ -149,6 +159,17 @@ impl PerceptionMemory {
         }
     }
 
+    /// Records where he judges a man he saw this tick to be (`ThreatMemory::judged`).
+    pub(crate) fn judge(&mut self, id: u32, observed_tick: u32, judged: Point) {
+        if let Some(memory) = self
+            .threats
+            .iter_mut()
+            .find(|m| m.id == id && m.tick == observed_tick && m.source == ContactSource::Seen)
+        {
+            memory.judged = judged;
+        }
+    }
+
     fn primary_mut(&mut self) -> Option<&mut ThreatMemory> {
         let id = self.primary_id?;
         self.threats.iter_mut().find(|memory| memory.id == id)
@@ -183,6 +204,7 @@ impl PerceptionMemory {
             }
             memory.faction = report.enemy_faction;
             memory.position = report.position;
+            memory.judged = report.position;
             memory.body = report.body;
             memory.tick = report.observed_tick;
             memory.source = ContactSource::Reported;
@@ -200,6 +222,7 @@ impl PerceptionMemory {
                 id: report.enemy_id,
                 faction: report.enemy_faction,
                 position: report.position,
+                judged: report.position,
                 body: report.body,
                 tick: report.observed_tick,
                 source: ContactSource::Reported,
@@ -231,7 +254,7 @@ impl PerceptionMemory {
             .filter(|m| current_tick.saturating_sub(m.tick) <= TUNING.memory_expiry_ticks)
             .map(|m| ContactSnapshot {
                 enemy_id: m.id,
-                position: m.position,
+                position: m.judged,
                 source: m.source,
                 observed_tick: m.tick,
                 age_seconds: current_tick.saturating_sub(m.tick) as f64 * crate::definitions::STEP,
@@ -269,6 +292,7 @@ impl PerceptionMemory {
             .find(|memory| memory.id == SYNTHETIC_ID)
         {
             memory.position = position;
+            memory.judged = position;
             memory.body = body;
             memory.tick = tick;
             memory.source = ContactSource::Seen;
@@ -280,6 +304,7 @@ impl PerceptionMemory {
                 id: SYNTHETIC_ID,
                 faction: 1,
                 position,
+                judged: position,
                 body,
                 tick,
                 source: ContactSource::Seen,

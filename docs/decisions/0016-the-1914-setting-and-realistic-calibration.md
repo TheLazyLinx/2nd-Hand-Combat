@@ -167,3 +167,44 @@ Gewehr 98 fires 5 then clip-reloads, Lebel fires 8 then reloads per round, and 6
 - Whether ADR 0001's 100 ms Map Maker analysis target (stated for 128 × 128) should be restated per cell count for larger maps. This is decided only if the measurement misses it.
 - Whether the French and German entries should differ in marksmanship or discipline, or stay symmetric apart from conspicuity and equipment so doctrine and morale carry the comparison.
 - Verified bayonet and rifle dimensions (blade length, overall length) for the final `reach_m` values.
+
+## Amendment: recognition, three-state spotting (19 December 2026, accepted by the owner the same day)
+
+**Context.** Sight was binary: any enemy an observer could detect (`map::detectable_t`) was at once fully seen. He was shown to the viewer, entered threat memory, was reported to friends and could be shot. A shot revealed the firer, as an instant full sighting, to every enemy in range, even through vegetation. At 1914 ranges this let a rifleman engage a man the moment he showed (BAL-1 step 2, `docs/sprints/BAL-1.md`).
+
+**Decision.** Beyond `sight_near_radius` (50 m) spotting has three states (`recognition.rs`): no cue, a cue (a patch of ground where something showed), and an identified man. The owner chose each rule below.
+
+- **A cue is private.** A far man the observer detects is a cue until he is identified. Only identified men enter the observer's sightings, so a cue reaches no viewer, threat memory, report, morale, tactics or after-action record. It serves only the observer's own area fire (ADR 0019, cue amendment).
+- **Identification time.** `ID_SECONDS_AT_FULL_RANGE` (3 s, provisional) at the observer's full budget against this man (`spotting_range × conspicuity`), proportionally less closer in. That is about a second per 100 m for a 300 m observer and a man standing in the open, a little less for the French uniform. It is multiplied by the square root of how far the man's body is lowered below standing, and by the vegetation spotting cost per metre along the line (capped at 4). A man moving more than 0.3 m between checks is identified twice as fast. Watching counts only on consecutive checks, on the existing far-sample cadence (item S). There is no randomness.
+- **A shot draws the eye.** While a shot reveals the firer (`REVEAL_TICKS`), observers check him every pass, as before, and identify him twice as fast. A shot is no longer an instant identification.
+- **Keeping identification.** An identified man who shows again within `AIM_HOLD_SECONDS` (5 s), within 3 m of where he was identified, is recognised at once. Otherwise he must be identified again, with half his earlier progress kept. Progress is forgotten `memory_expiry_ticks` (10 s) after his last detection.
+- **Near sight is unchanged.** Within 50 m a detected man is identified at once, as before, and is remembered, so he stays known if he moves out beyond near sight.
+
+Detection itself (range, sight line, vegetation budget, a reveal seeing through vegetation) is unchanged.
+
+**Tests.** `recognition_tests.rs` (eight tests):
+
+- a far man is a cue until watched for his identification time;
+- only consecutive checks count;
+- movement and a revealing shot halve the time;
+- recognition within the hold window, and resumption at half progress after it;
+- forgetting after memory expiry;
+- the identification time follows distance, conspicuity and a lowered body;
+- the sight pass lists a far man only once identified, and a near man at once;
+- a cue permits only suspected area fire.
+
+`tests/recognition.rs`: a man at 200 m reaches faction 0's view and the observer's contact memory only after identification, between 40 and 60 ticks; a man at 30 m on the first tick.
+
+**Consequences.**
+
+- Direct fire beyond 50 m opens about 1–4 s later, more against a prone or concealed man.
+- Nine standard doctrine fingerprints change: `engagement_long`, `engagement_short`, `fire_on_move_off`, `fire_on_move_on`, `medical_low_health`, `medical_never`, `position_balanced`, `position_concealment` and `position_cover`. The owner approved the refresh (ADR 0007, checkpoint 3, 19 December 2026).
+- Twenty-four existing tests assumed instant identification at range. Tests of fire rather than identification now open with each side knowing the other (`Battle::identify_all_for_test`, `SightMarks::identified_for_test`, `Battle::identify_for_test`), or step through the identification time; no assertion was loosened. The owner approved these edits (checkpoint 4).
+- On *La Ferté* (`sim-bench fire1914`, seeds 1–4), the French 3:1 as authored still ends in four French wins (198–296 s). Direct rifle fire changes as follows:
+
+  | Side | Rounds before | Rounds after | Enemy hits per round before | Enemy hits per round after |
+  | --- | ---: | ---: | ---: | ---: |
+  | French, Lebel | 946 | 862 | 24.3% | 26.0% |
+  | German, Gewehr | 625 | 719 | 29.9% | 33.0% |
+
+  Firing later, at men watched longer and often closer, makes each round more accurate. Lowering hit rates is left to the range estimate (BAL-1 step 2, next item).

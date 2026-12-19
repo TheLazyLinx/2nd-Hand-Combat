@@ -168,6 +168,7 @@ fn traced(b: Ballistics, range: f64, aim_x: f64, aim_height: f64, target: bool) 
             sigma_rad: 0.0,
             suppression_pad: 0.0,
             ballistics: Some(b),
+            range_factor: 1.0,
         },
         &mut 1,
         &mut Vec::new(),
@@ -237,6 +238,36 @@ fn with_the_drill_a_gewehr_98_round_strikes_where_it_was_aimed_under_400_m() {
         assert!(
             (struck - 1.0).abs() < 0.03,
             "{range} m: struck at {struck:.3} m"
+        );
+    }
+}
+
+#[test]
+fn a_misjudged_range_sets_sights_and_hold_for_it_while_the_round_flies_the_true_distance() {
+    // BAL-1's figure: a 200 m shot judged at 150 or 250 m strikes `200 × min(D(S)/S, D(R)/R)
+    // − D(200)` from the point of aim, where S is the sight set for the judged range R.
+    for id in [WEAPON_GEWEHR_98, WEAPON_LEBEL] {
+        let b = rifle(id);
+        let strike = |judged: f64| Arc::new(Some(b), judged, 200.0).offset(1.0);
+        assert!(
+            strike(200.0).abs() < 1e-9,
+            "a known range lands on the aim point"
+        );
+        for judged in [150.0, 250.0] {
+            let s = b.sights.setting(judged);
+            let expected = 200.0 * (b.drop(s) / s).min(b.drop(judged) / judged) - b.drop(200.0);
+            assert!(
+                (strike(judged) - expected).abs() < 1e-9,
+                "{id:?} judged {judged}"
+            );
+        }
+        assert!(
+            strike(150.0) < -0.05 && strike(250.0) > 0.05,
+            "{id:?}: short low, long high"
+        );
+        assert!(
+            strike(150.0) > -0.15 && strike(250.0) < 0.15,
+            "{id:?}: about a hand's breadth"
         );
     }
 }

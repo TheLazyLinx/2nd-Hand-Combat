@@ -5,17 +5,21 @@
 //! `snap` toward the floor. `AimState` keeps the phase he is in; combat execution writes it, and
 //! action selection reads it.
 //!
+//! The hurried shot: a man the shooter has had in view for less than `FLEETING_SECONDS` when he
+//! starts to line up may drop out of sight before a full aim, so `aimed` and `deliberate` aim at
+//! most `HURRIED_AIM_SECONDS` at him. A man who stays in view gets the full aim on the next shot.
+//!
 //! Invariants:
 //! - Pure functions of state: no battle RNG and no new terrain rays. Target size and exposure come
 //!   from target selection (`AimTarget::Unit::exposed`), vegetation from the cached cell surface.
 //! - Soldiers without an `AimSkill` (generic infantry, test specs) never reach this module: they
 //!   keep the legacy fire model, so the standard doctrine fingerprints are unchanged.
 
-use super::{AimContext, AimTarget};
+pub(crate) use super::condition::{cycle_multiplier, line_up_stress};
+use super::{laid::Laid, AimContext, AimTarget};
 use crate::{
-    definitions::{AimSkill, WeaponSpec, STEP},
+    definitions::{AimSkill, WeaponSpec, STEP, TUNING},
     dispersion,
-    terrain::Terrain,
     types::*,
     unit::Unit,
 };
@@ -27,13 +31,15 @@ pub(crate) const RAPID_AIM_SECONDS: f64 = 0.3;
 pub(crate) const AIMED_MAX_SECONDS: f64 = 4.0;
 /// `deliberate` aims this many time constants (to near the floor).
 pub(crate) const DELIBERATE_TAUS: f64 = 3.0;
+/// A man the shooter has had in view for less than this when he starts to line up is fleeting:
+/// he may drop out of sight before a full aim, so the shooter hurries (provisional).
+pub(crate) const FLEETING_SECONDS: f64 = 3.0;
+/// Most `aimed` or `deliberate` aim at a fleeting man: the hurried shot (provisional; against
+/// Hitchman's 3 s exposures, ORO-T-160 tables A1–A2).
+pub(crate) const HURRIED_AIM_SECONDS: f64 = 1.0;
 /// `tempoLatitude` ranges: faster within, slower beyond.
 pub(crate) const LATITUDE_CLOSE_M: f64 = 50.0;
 pub(crate) const LATITUDE_FAR_M: f64 = 300.0;
-/// Cycling slows above 50 exertion, up to this multiplier at 100.
-pub(crate) const FATIGUE_CYCLE_MAX: f64 = 1.3;
-/// `k` in `1 + k · suppression / 100 · (1 − drill)`.
-pub(crate) const SUPPRESSION_CYCLE_FACTOR: f64 = 1.0;
 /// Line-up grows by this share of the hidden body fraction, and of the extra vegetation spotting
 /// cost at the target (brush ×2, woodland ×3 spotting cost).
 const HIDDEN_LINE_UP_FACTOR: f64 = 0.5;
@@ -50,7 +56,7 @@ pub(crate) enum AimKey {
 
 /// A soldier's aim in progress (ADR 0026 §1). `target` is `None` while he is not aiming: after a
 /// shot, a reload, or before he has a target.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct AimState {
     pub target: Option<AimKey>,
     /// Tick the line-up ends and aiming begins.
@@ -62,16 +68,24 @@ pub(crate) struct AimState {
     /// Posture and movement when aiming began; a change starts the line-up again.
     pub stance: Stance,
     pub moving: bool,
+    /// Where his rifle is laid (`laid.rs`): kept after the shot, so a man showing there again is
+    /// lined up quickly.
+    pub laid: Option<Laid>,
+    /// Last tick his aim was on its man: begun, kept while lining up or aiming, or held while the
+    /// man is out of sight (`AIM_HOLD_SECONDS`). An aim on a man left longer than a far sample
+    /// interval has lapsed, and a man showing again is lined up afresh.
+    pub on_tick: u32,
 }
 
 /// A line-up starting this tick, chosen in action selection and written in execution.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct AimStart {
     pub key: AimKey,
     pub aim_from_tick: u32,
     pub ready_tick: u32,
     pub stance: Stance,
     pub moving: bool,
+    pub laid: Laid,
 }
 
 impl AimState {
@@ -81,6 +95,13 @@ impl AimState {
         self.ready_tick = start.ready_tick;
         self.stance = start.stance;
         self.moving = start.moving;
+        self.laid = Some(start.laid);
+        self.on_tick = start.laid.tick;
+    }
+
+    /// His aim stays on its man this tick.
+    pub(crate) fn keep(&mut self, tick: u32) {
+        self.on_tick = tick;
     }
 
     /// The shot is away: the next one starts with a cycle, then a follow-up line-up.
@@ -259,54 +280,54 @@ pub(crate) fn line_up_difficulty(exposed: f64, spot_mult: f64) -> f64 {
         * (1.0 + CONCEALMENT_LINE_UP_FACTOR * (spot_mult - 1.0).max(0.0))
 }
 
-/// Stress on the line-up (ADR 0026 §5): wounds, and suppression for everyone through the same
-/// slot that widens his spread.
-pub(crate) fn line_up_stress(unit: &Unit) -> f64 {
-    let suppression = unit.morale.as_ref().map_or(1.0, |m| {
-        1.0 + m.spec.suppression_aim_factor * m.suppression / 100.0
-    });
-    crate::wounds::dispersion_multiplier(unit) * suppression
+/// Aim at a man first seen at `in_view_since`, at `tick`: a fleeting man gets the hurried shot.
+/// `rapid` already aims less.
+pub(crate) fn hurried(aim: f64, in_view_since: u32, tick: u32) -> f64 {
+    let in_view = f64::from(tick.saturating_sub(in_view_since)) * STEP;
+    if in_view < FLEETING_SECONDS {
+        aim.min(HURRIED_AIM_SECONDS)
+    } else {
+        aim
+    }
 }
 
-/// Condition multiplier on cycling and reloading (ADR 0026 §5): wounds (the ADR 0023 curve),
-/// fatigue above 50 exertion, and suppression, which a well-drilled soldier barely feels.
-pub(crate) fn cycle_multiplier(unit: &Unit) -> f64 {
-    let wounds = crate::wounds::dispersion_multiplier(unit);
-    let Some(m) = &unit.morale else {
-        return wounds;
-    };
-    let fatigue = 1.0 + (FATIGUE_CYCLE_MAX - 1.0) * ((m.exertion - 50.0).max(0.0) / 50.0);
-    let drill = unit.def.drill.clamp(0.0, 1.0);
-    let suppression = 1.0 + SUPPRESSION_CYCLE_FACTOR * m.suppression / 100.0 * (1.0 - drill);
-    wounds * fatigue * suppression
-}
-
-/// Line-up and aim for a new aim at `target`, as `(line_up, aim)` seconds.
+/// Line-up and aim for a new aim by `ctx.unit` at `target`, begun this tick, as `(line_up, aim)`
+/// seconds.
 fn phase_seconds(
-    unit: &Unit,
+    ctx: &AimContext<'_>,
     skill: &AimSkill,
     weapon: &WeaponSpec,
     target: AimTarget,
-    units: &[Unit],
-    terrain: Terrain<'_>,
     follow_up: bool,
 ) -> (f64, f64) {
+    let AimContext {
+        unit,
+        units,
+        terrain,
+        tick,
+        ..
+    } = *ctx;
     let stress = line_up_stress(unit);
     match target {
         AimTarget::Unit {
             target_idx,
+            aim_pos,
+            body,
+            fresh,
             exposed,
+            in_view_since,
             ..
         } => {
-            let t = &units[target_idx];
-            let distance = unit.nav.position.distance(t.nav.position);
-            let spot_mult = terrain.cache.cell_surface(t.nav.position).spot_mult;
+            // What he observed (`AimTarget::Unit`): a held sighting does not show a charge begun
+            // since the sample.
+            let distance = unit.nav.position.distance(aim_pos);
+            let spot_mult = terrain.cache.cell_surface(aim_pos).spot_mult;
             let difficulty = line_up_difficulty(exposed, spot_mult);
             let line_up = line_up_seconds(skill, weapon, distance, follow_up, difficulty, stress);
-            let charging = t.combat.behavior == Behavior::Charging;
-            let height = exposed * t.body().body_height();
+            let charging = fresh && units[target_idx].combat.behavior == Behavior::Charging;
+            let height = exposed * body.body_height();
             let aim = doctrine_aim_seconds(unit, skill, weapon, distance, height, charging);
-            (line_up, aim)
+            (line_up, hurried(aim, in_view_since, tick))
         }
         AimTarget::BeatenZone { center, .. } => {
             let distance = unit.nav.position.distance(center);
@@ -327,18 +348,22 @@ pub(crate) fn plan_shot(
     release: Release,
 ) -> ShotPlan {
     let AimContext {
-        unit,
-        units,
-        terrain,
-        tick,
-        ..
+        unit, units, tick, ..
     } = *ctx;
     let key = key_of(target, units);
     let stance = stance_of(unit);
     let state = &unit.combat.aim;
-    if state.target != Some(key) || state.stance != stance || state.moving != moving {
-        let follow_up = state.last_fired == Some(key);
-        let (line_up, aim) = phase_seconds(unit, skill, weapon, target, units, terrain, follow_up);
+    // An aim on a man lapses once it has been left; ground cannot drop out of sight.
+    let lapsed = matches!(key, AimKey::Unit(_))
+        && tick.saturating_sub(state.on_tick) > TUNING.sight_far_refresh_ticks;
+    if state.target != Some(key) || lapsed || state.stance != stance || state.moving != moving {
+        let from = unit.nav.position;
+        // A follow-up on the man he last fired at, or a man showing where his rifle is laid.
+        let follow_up = state.last_fired == Some(key)
+            || state
+                .laid
+                .is_some_and(|l| l.covers(target, from, stance, tick));
+        let (line_up, aim) = phase_seconds(ctx, skill, weapon, target, follow_up);
         let aim_from_tick = tick + seconds_to_ticks(line_up);
         return ShotPlan::Start(AimStart {
             key,
@@ -346,6 +371,7 @@ pub(crate) fn plan_shot(
             ready_tick: aim_from_tick + seconds_to_ticks(aim),
             stance,
             moving,
+            laid: Laid::on(target, from, stance, tick),
         });
     }
     let fire_from = match release {

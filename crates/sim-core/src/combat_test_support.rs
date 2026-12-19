@@ -24,6 +24,9 @@ pub(crate) fn execute_recording(
     let mut post = vec![Vec::new(); units.len()];
     let pads = test_pads(units);
     let melee_radius = crate::melee::query_radius(units);
+    // Observers who already know every man: these fixtures test detection and fire, not
+    // identification (`recognition.rs`).
+    let mut sight_marks = perception::SightMarks::identified_for_test(units, tick);
     execute_with_context(
         CombatStage {
             scratch: &mut CombatScratch::default(),
@@ -35,7 +38,7 @@ pub(crate) fn execute_recording(
             pre_observations: &pre,
             moved: &moved,
             observations: &mut post,
-            sight_marks: &mut perception::SightMarks::default(),
+            sight_marks: &mut sight_marks,
             impacts,
             shot_log: None,
             pads,

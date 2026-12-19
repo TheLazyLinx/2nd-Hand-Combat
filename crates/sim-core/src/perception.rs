@@ -8,6 +8,10 @@
 //! seen is checked every pass, so muzzle flashes are noticed at once. An observer ducked behind
 //! cover between shots (ADR 0027) holds every pair, near ones included, until he is back up.
 //!
+//! Three-state spotting (`recognition.rs`): a far hostile the observer detects is only a cue until
+//! he has watched him long enough to identify him; only identified men enter his sightings. Near
+//! pairs are identified at once.
+//!
 //! Invariants:
 //! - Results are deterministic and read only the observer's own previous sight, never an
 //!   unseen enemy's position; held results are the observer's own earlier sight.
@@ -17,6 +21,7 @@
 use crate::{
     definitions::TUNING,
     map,
+    recognition::{self, Cue, Recognition},
     types::is_hostile,
     types::Point,
     unit::{Body, Unit},
@@ -36,6 +41,11 @@ pub(crate) struct Sighting {
     pub body: Body,
     pub observed_tick: u32,
     pub fresh: bool,
+    /// The observer's relative error in judging this man's range (`recognition.rs`).
+    pub range_error: f64,
+    /// Tick since which the observer has had him in view without a break (`recognition.rs`);
+    /// 0 when the observer keeps no recognition (near sight only).
+    pub in_view_since: u32,
 }
 
 impl PartialEq for Sighting {
@@ -46,18 +56,65 @@ impl PartialEq for Sighting {
             && self.body.crouch.to_bits() == other.body.crouch.to_bits()
             && self.observed_tick == other.observed_tick
             && self.fresh == other.fresh
+            && self.range_error.to_bits() == other.range_error.to_bits()
+            && self.in_view_since == other.in_view_since
     }
 }
 
-/// Reusable membership marks for one observer's previous sight list (no per-tick allocation).
+/// Sight state kept across passes: reusable marks for one observer's previous sight list (no
+/// per-tick allocation), and each observer's recognition of far men, indexed by observer.
 #[derive(Default)]
 pub(crate) struct SightMarks {
+    held: HeldMarks,
+    recognition: Vec<Recognition>,
+    /// The battle seed, salting each observer's range estimates (`recognition.rs`).
+    seed: u32,
+}
+
+impl SightMarks {
+    /// Sight state for a battle played with `seed`.
+    pub(crate) fn seeded(seed: u32) -> Self {
+        Self {
+            seed,
+            ..Self::default()
+        }
+    }
+
+    /// Observer `i`'s freshest cue: a far man he detected but has not identified.
+    pub(crate) fn cue(&self, i: usize) -> Option<Cue> {
+        self.recognition.get(i).and_then(Recognition::cue)
+    }
+
+    /// Has observer `i` identify unit `j` at `position` on `tick` (tests and bench fixtures).
+    pub(crate) fn identify(
+        &mut self,
+        units: usize,
+        i: usize,
+        j: usize,
+        position: Point,
+        tick: u32,
+    ) {
+        self.split(units).1[i].identify(j, position, tick);
+    }
+
+    fn split(&mut self, units: usize) -> (&mut HeldMarks, &mut [Recognition]) {
+        if self.recognition.len() < units {
+            let seed = self.seed;
+            self.recognition
+                .resize_with(units, || Recognition::seeded(seed));
+        }
+        (&mut self.held, &mut self.recognition)
+    }
+}
+
+#[derive(Default)]
+struct HeldMarks {
     stamp: Vec<u32>,
     held: Vec<Option<Sighting>>,
     current: u32,
 }
 
-impl SightMarks {
+impl HeldMarks {
     fn load(&mut self, units: usize, previous: &[Sighting]) {
         if self.stamp.len() < units {
             self.stamp.resize(units, 0);
@@ -108,8 +165,13 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
 /// conspicuity-1.0 target is `range` (`Unit::spotting_range`, read once per pass). `held` is `Some(previous_sighting)`
 /// when the pass does not sample far pairs fresh; held far sightings retain their earlier sampled
 /// position, posture, and tick instead of disclosing live movement between samples. An observer
-/// ducked behind cover (ADR 0027) is not looking: he holds near pairs too.
+/// ducked behind cover (ADR 0027) is not looking: he holds near pairs too. A far man detected
+/// fresh counts only once `rec` has him identified; until then he is a cue.
 #[inline]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the hot sight check takes its pair state flat"
+)]
 fn sight(
     world: WorldView<'_>,
     me: &Unit,
@@ -118,6 +180,7 @@ fn sight(
     target_pos: Point,
     revealed: bool,
     held: Option<Option<Sighting>>,
+    rec: &mut Recognition,
 ) -> Option<Sighting> {
     let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let target = &units[j];
@@ -143,6 +206,8 @@ fn sight(
                     body: s.body,
                     observed_tick: s.observed_tick,
                     fresh: false,
+                    range_error: s.range_error,
+                    in_view_since: s.in_view_since,
                 });
             }
             if !revealed {
@@ -150,7 +215,7 @@ fn sight(
             }
         }
     }
-    map::detectable_t(
+    if !map::detectable_t(
         terrain,
         me.nav.position,
         target_pos,
@@ -158,13 +223,36 @@ fn sight(
         range,
         target.body(),
         revealed,
-    )
-    .then_some(Sighting {
+    ) {
+        return None;
+    }
+    let mut range_error = 0.0;
+    if d2 > near * near {
+        let rate = if revealed {
+            recognition::REVEALED_ID_RATE
+        } else {
+            1.0
+        };
+        let id_seconds = || recognition::id_seconds(terrain, me, range, target, target_pos);
+        let seed = rec.seed();
+        let new_error = || {
+            let glasses = me.perception.optics_range > 0.0;
+            let (me_id, target_id) = (me.placement.id, target.placement.id);
+            recognition::range_error(seed, me_id, target_id, tick, glasses)
+        };
+        range_error = rec.detect(j, target_pos, tick, id_seconds, rate, new_error)?;
+    } else if range > near {
+        // Identified at once; remembered so he stays known if he moves out beyond near sight.
+        rec.identify(j, target_pos, tick);
+    }
+    Some(Sighting {
         index: j,
         position: target_pos,
         body: target.body(),
         observed_tick: tick,
         fresh: true,
+        range_error,
+        in_view_since: rec.in_view_since(j).unwrap_or(0),
     })
 }
 
@@ -186,6 +274,9 @@ pub(crate) fn observe_all_with_grid(
     }
     // A ducked observer holds what he saw when he got down (ADR 0027).
     let sample = sample && !me.combat.duck.ducked;
+    let (marks, recognition) = marks.split(units.len());
+    let rec = &mut recognition[index];
+    rec.forget_stale(tick);
     if !sample {
         marks.load(units.len(), previous);
     }
@@ -206,6 +297,7 @@ pub(crate) fn observe_all_with_grid(
             entry.position,
             tick < entry.revealed_until,
             held,
+            rec,
         ) {
             out.push(s);
         }
@@ -250,6 +342,8 @@ pub(crate) fn refresh_post_movement(
                 dst.push(s);
             }
         }
+        let (marks, recognition) = marks.split(units.len());
+        let rec = &mut recognition[i];
         marks.load(units.len(), &pre[i]);
         let my_faction = u.placement.faction;
         let mut added_moved = false;
@@ -268,6 +362,7 @@ pub(crate) fn refresh_post_movement(
                 entry.position,
                 tick < entry.revealed_until,
                 Some(marks.get(j)),
+                rec,
             ) {
                 dst.push(s);
                 added_moved = true;
@@ -286,226 +381,5 @@ mod test_support;
 pub(crate) use test_support::*;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{definitions::catalog, spatial::SpatialGrid, terrain::TerrainCache, types::*};
-
-    fn make_unit(id: u32, faction: u32, x: f64, y: f64) -> Unit {
-        Unit::new(UnitPlacement {
-            id,
-            faction,
-            definition_id: "infantry".into(),
-            position: Point { x, y },
-            doctrine: catalog().default_doctrine.into(),
-            group: None,
-            loadout: None,
-            ..Default::default()
-        })
-    }
-
-    #[test]
-    fn incremental_post_movement_refresh_matches_full_observation() {
-        let mut map = ArenaMap::flat(18, 10);
-        for x in 6..12 {
-            for y in 2..6 {
-                map.surfaces[y * 18 + x] = Surface::Woodland;
-            }
-        }
-        map.obstacles.push(Obstacle {
-            x: 9,
-            y: 6,
-            width: 1,
-            height: 2,
-            height_metres: 2.4,
-        });
-        let cache = TerrainCache::without_neighbors(&map);
-        let terrain = cache.view(&map);
-        let mut spatial = SpatialGrid::new(map.width, map.height);
-
-        let mut units = vec![
-            make_unit(1, 0, 3.5, 4.5),  // stationary observer
-            make_unit(2, 0, 4.5, 7.5),  // moving observer
-            make_unit(3, 1, 7.5, 4.5),  // stationary enemy (seen by 1 & 2)
-            make_unit(4, 1, 11.5, 4.5), // moves out of woodland into sight
-            make_unit(5, 1, 11.5, 7.5), // moves behind wall out of sight of 2
-        ];
-        let tick = 5;
-        spatial.rebuild(&units);
-        let mut pre = vec![Vec::new(); units.len()];
-        for (i, slot) in pre.iter_mut().enumerate() {
-            observe_all_with_grid(
-                WorldView {
-                    units: &units,
-                    spatial: &spatial,
-                    terrain,
-                    tick,
-                },
-                i,
-                &[],
-                true,
-                &mut SightMarks::default(),
-                slot,
-            );
-        }
-
-        // Move units 1 (index 1), 3 (index 3), and 4 (index 4); keep indices 0 and 2 stationary.
-        units[1].nav.position = Point { x: 5.5, y: 7.5 };
-        units[3].nav.position = Point { x: 6.5, y: 4.5 };
-        units[4].nav.position = Point { x: 12.5, y: 7.5 };
-        let moved = [false, true, false, true, true];
-        spatial.rebuild(&units);
-
-        let mut post = vec![Vec::new(); units.len()];
-        let mut marks = SightMarks::default();
-        refresh_post_movement(
-            WorldView {
-                units: &units,
-                spatial: &spatial,
-                terrain,
-                tick,
-            },
-            &pre,
-            &moved,
-            &mut marks,
-            &mut post,
-        );
-
-        for (i, got) in post.iter().enumerate() {
-            let mut expected = Vec::new();
-            observe_all_with_grid(
-                WorldView {
-                    units: &units,
-                    spatial: &spatial,
-                    terrain,
-                    tick,
-                },
-                i,
-                &[],
-                true,
-                &mut SightMarks::default(),
-                &mut expected,
-            );
-            assert_eq!(got, &expected, "mismatch for unit index {i}");
-        }
-    }
-
-    fn soldier_1914(id: u32, faction: u32, x: f64) -> Unit {
-        Unit::new(UnitPlacement {
-            id,
-            faction,
-            definition_id: "de-infantry-1914".into(),
-            position: Point { x, y: 10.5 },
-            doctrine: catalog().default_doctrine.into(),
-            group: None,
-            loadout: None,
-            ..Default::default()
-        })
-    }
-
-    fn wall_at(x: u32) -> Obstacle {
-        Obstacle {
-            x,
-            y: 5,
-            width: 1,
-            height: 10,
-            height_metres: 2.4,
-        }
-    }
-
-    /// Observer index 0 at x 10.5; hostile index 1 at 200 m and index 2 at 30 m.
-    fn tiered(
-        map: &ArenaMap,
-        units: &[Unit],
-        previous: &[Sighting],
-        sample: bool,
-    ) -> Vec<Sighting> {
-        let cache = TerrainCache::without_neighbors(map);
-        let mut spatial = SpatialGrid::new(map.width, map.height);
-        spatial.rebuild(units);
-        let mut out = Vec::new();
-        let mut marks = SightMarks::default();
-        observe_all_with_grid(
-            WorldView {
-                units,
-                spatial: &spatial,
-                terrain: cache.view(map),
-                tick: 5,
-            },
-            0,
-            previous,
-            sample,
-            &mut marks,
-            &mut out,
-        );
-        out
-    }
-
-    #[test]
-    fn far_pairs_hold_their_last_sample_while_near_pairs_are_always_fresh() {
-        // Full-height walls hide both hostiles from the observer.
-        let mut map = ArenaMap::flat(260, 20);
-        map.obstacles.push(wall_at(205));
-        map.obstacles.push(wall_at(35));
-        let units = [
-            soldier_1914(1, 0, 10.5),
-            soldier_1914(2, 1, 210.5),
-            soldier_1914(3, 1, 40.5),
-        ];
-        assert!(
-            tiered(&map, &units, &[], true).is_empty(),
-            "a sample sees neither"
-        );
-        let sampled_pos = Point { x: 200.5, y: 2.5 };
-        let prev = [
-            Sighting {
-                index: 1,
-                position: sampled_pos,
-                body: units[1].body(),
-                observed_tick: 1,
-                fresh: true,
-            },
-            Sighting {
-                index: 2,
-                position: units[2].nav.position,
-                body: units[2].body(),
-                observed_tick: 1,
-                fresh: true,
-            },
-        ];
-        // Off the sample tick the far pair keeps its earlier sampled coordinates/tick (not the live
-        // behind-wall position) and marks `fresh = false`; the near pair is freshly rechecked.
-        let held = tiered(&map, &units, &prev, false);
-        assert_eq!(held.len(), 1);
-        assert_eq!(held[0].index, 1);
-        assert_eq!(held[0].position, sampled_pos);
-        assert_eq!(held[0].observed_tick, 1);
-        assert!(!held[0].fresh);
-        assert!(tiered(&map, &units, &[], false).is_empty());
-    }
-
-    #[test]
-    fn a_revealed_far_hostile_is_checked_at_once_and_samples_are_staggered() {
-        let map = ArenaMap::flat(260, 20);
-        let mut units = [soldier_1914(1, 0, 10.5), soldier_1914(2, 1, 210.5)];
-        assert!(
-            tiered(&map, &units, &[], true)
-                .iter()
-                .any(|s| s.index == 1 && s.fresh),
-            "in plain sight"
-        );
-        assert!(
-            tiered(&map, &units, &[], false).is_empty(),
-            "not yet sampled"
-        );
-        units[1].combat.revealed_until = 100;
-        let seen = tiered(&map, &units, &[], false);
-        assert_eq!(seen.len(), 1);
-        assert_eq!(seen[0].index, 1);
-        assert!(seen[0].fresh, "muzzle flash checked fresh");
-        let n = TUNING.sight_far_refresh_ticks;
-        for tick in 0..2 * n {
-            let due = (0..n).filter(|&id| far_sample_due(id, tick)).count();
-            assert_eq!(due, 1, "one observer in {n} samples each tick");
-        }
-    }
-}
+#[path = "perception_tests.rs"]
+mod tests;

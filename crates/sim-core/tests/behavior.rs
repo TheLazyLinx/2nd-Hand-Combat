@@ -437,16 +437,17 @@ fn rejects_more_than_the_skirmish_cap_per_faction() {
 }
 #[test]
 fn sight_includes_fourteen_units_but_not_beyond() {
-    // Normalized infantry spots up to 300.0 m in open ground and not beyond; step 10 ticks to
-    // cover the staggered far-sight refresh cadence (sight_far_refresh_ticks = 10, ADR 0016 §7).
+    // Normalized infantry spots up to 300.0 m in open ground and not beyond; step 80 ticks to
+    // cover the staggered far-sight refresh cadence (sight_far_refresh_ticks = 10, ADR 0016 §7)
+    // and the 3 s to identify a man at the edge of the budget (`recognition.rs`).
     let mut inside_s = scenario(p(2.5, 5.5), p(302.5, 5.5));
     inside_s.map = ArenaMap::flat(320, 12);
     let mut outside_s = scenario(p(2.5, 5.5), p(302.501, 5.5));
     outside_s.map = ArenaMap::flat(320, 12);
     let mut inside = Battle::new(inside_s).unwrap();
     let mut outside = Battle::new(outside_s).unwrap();
-    run(&mut inside, 10);
-    run(&mut outside, 10);
+    run(&mut inside, 80);
+    run(&mut outside, 80);
     assert_eq!(inside.snapshot().units[0].target_id, Some(2));
     assert_eq!(outside.snapshot().units[0].target_id, None);
 }

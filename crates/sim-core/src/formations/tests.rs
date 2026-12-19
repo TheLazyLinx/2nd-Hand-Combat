@@ -401,6 +401,9 @@ fn volley_fire_produces_concentrated_bursts_and_higher_peak_suppression_than_at_
             }
         }
         let mut battle = Battle::new(sc).unwrap();
+        // The squad has identified both targets from the opening: the comparison is of fire
+        // discipline, not of when each man makes out the targets (`recognition.rs`).
+        battle.identify_all_for_test();
         // Desynchronize initial weapon cooldowns so AtWill dribbles shots while Volley holds
         // and releases them together in a concentrated ripple.
         for (idx, u) in battle.units_mut_for_test().iter_mut().enumerate() {
@@ -865,6 +868,9 @@ fn volley_supports_beaten_zones_and_leaderless_low_initiative_degrades_self_defe
             },
         );
         let mut battle = Battle::new(sc).unwrap();
+        // The enemy is identified from the opening: the 30-tick window tests the fire permission
+        // and its cooldown, not identification at up to 170 m (`recognition.rs`).
+        battle.identify_all_for_test();
         battle.units_mut_for_test()[0]
             .combat
             .set_attack_cooldown(1_000);
@@ -928,8 +934,9 @@ fn column_auto_deploys_on_direct_contact_and_sharp_wheel_triggers_inertia() {
         },
     );
     let mut battle = Battle::new(sc).unwrap();
-    // Far perception (> 50 m) samples on a 10-tick staggered cadence.
-    for _ in 0..10 {
+    // Far perception (> 50 m) samples on a 10-tick staggered cadence, and a man at 90 m takes
+    // about a second more to identify (`recognition.rs`).
+    for _ in 0..40 {
         battle.step();
     }
     let g1 = battle
@@ -1104,6 +1111,9 @@ fn pinned_leader_retains_volley_command_and_blind_pinned_teammate_does_not_deadl
         }
     }
     let mut battle = Battle::new(sc).unwrap();
+    // Both sides know each other from the opening, so the 4 s window measures the command and
+    // the volley, not identification at 181 m (`recognition.rs`).
+    battle.identify_all_for_test();
     // Pin the leader (idx 1) and two followers (idx 2, 3) prone behind the 1.15 m wall.
     for idx in [1usize, 2, 3] {
         let u = &mut battle.units_mut_for_test()[idx];
