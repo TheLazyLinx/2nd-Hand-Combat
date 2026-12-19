@@ -1,6 +1,6 @@
 /**
- * Per-soldier render state read from a live frame (split from `battle-layer.ts`, review
- * ARCH-1): one shape for both the compact binary view and the JSON snapshot, plus which soldiers
+ * Per-soldier render state read from a live frame:
+ * one shape for both the compact binary view and the JSON snapshot, plus which soldiers
  * draw as commanders or squad leaders.
  *
  * Invariant: pure reads of presentation data; dead and incapacitated soldiers never show a

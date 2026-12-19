@@ -1,5 +1,5 @@
 /**
- * Officer Mode keyboard shortcuts (UI_IMPROVEMENTS U5), given to the map keyboard controller
+ * Officer Mode keyboard shortcuts, given to the map keyboard controller
  * (`battle-keyboard.ts`) as the screen's own: "?" opens or closes the shortcut sheet; Escape
  * closes it, else stops recording a plan or returns to the Move HQ tool; during the battle the
  * unmodified digit row's `1`–`7` (or `Numpad1`–`Numpad7`, by position, so AZERTY players press the

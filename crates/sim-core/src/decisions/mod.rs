@@ -31,11 +31,11 @@ pub(crate) struct DecisionInput<'a> {
     pub order: Option<crate::orders::OrderDirective>,
     /// Optional crew-served emplaced weapon directive (ADR 0022); `None` when not crewing a mount.
     pub mount: Option<crate::mounts::MountDirective>,
-    /// Whether this soldier holds one of this tick's wide investigation searches (PERF-1).
+    /// Whether this soldier holds one of this tick's wide investigation searches.
     pub investigation_search_allowed: bool,
 }
 
-/// How a decision used this tick's wide investigation search budget (PERF-1).
+/// How a decision used this tick's wide investigation search budget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum InvestigationSearch {
     /// No wide investigation search was needed.

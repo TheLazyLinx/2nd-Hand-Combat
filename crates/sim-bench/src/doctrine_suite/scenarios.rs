@@ -114,8 +114,7 @@ pub(super) fn route_scenario(seed: u32, pref: RoutePreference) -> Scenario {
     });
     let mut d0 = base_doctrine();
     // 20 m, so a soldier who takes the parapet flank still closes to a fire fight: aimed riflemen
-    // (ADR 0026) hold fire on a man hidden behind the parapet, and at 12 m neither side ever fired
-    // (remediation PR 4a).
+    // (ADR 0026) hold fire on a man hidden behind the parapet, and at 12 m neither side ever fired.
     d0.engagement_distance = 20.0;
     d0.route_preference = pref;
     let mut d1 = base_doctrine();
@@ -207,7 +206,7 @@ pub(super) fn grenades_never(seed: u32) -> Scenario {
 
 pub(super) fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
     // The lines stand 58 m apart. At 48 m aimed fire (ADR 0026) often killed both medics outright
-    // before either could treat a wound (remediation PR 4a). Open ground, no cover: behind walls
+    // before either could treat a wound. Open ground, no cover: behind walls
     // soldiers duck between shots and show only head and shoulders (ADR 0027), so hits are rare
     // and mostly fatal, and too few men survive wounded to test the medical policy.
     let map = ArenaMap::flat(90, 20);

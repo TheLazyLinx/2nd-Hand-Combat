@@ -1,10 +1,10 @@
 /**
- * Player preferences (UI_IMPROVEMENTS U1), kept in `localStorage` under one versioned key.
+ * Player preferences, kept in `localStorage` under one versioned key.
  *
  * Invariants:
  * - Presentation only. Nothing here changes a battle's outcome: health display, the playback
  *   speed and pause-on-contact a battle starts with (Worker pacing), the keyboard pan speed, the
- *   map layers (U4) and which docks are open.
+ *   map layers and which docks are open.
  * - `parsePreferences` never throws. Each field falls back to its default when missing or
  *   invalid, so a later phase can add a field under the same key, and a malformed record costs
  *   only the fields it breaks.
@@ -41,7 +41,7 @@ export interface Preferences {
   pauseOnContact: boolean;
   /** Keyboard camera pan speed, a multiplier in `PAN_SPEED_RANGE`. */
   cameraPanSpeed: number;
-  /** Map layers shown on the battle screens (U4 Layers popover). */
+  /** Map layers shown on the battle screens (the Layers popover). */
   layers: MapLayers;
   /** Battle screen docks, remembered as the player leaves them. */
   docks: { left: boolean; right: boolean };

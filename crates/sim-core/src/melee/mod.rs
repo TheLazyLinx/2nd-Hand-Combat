@@ -299,7 +299,7 @@ struct ContactScan {
     free_strike: Option<(u32, usize)>,
 }
 
-/// Physical reach test for melee across solid terrain and obstacles (H3).
+/// Physical reach test for melee across solid terrain and obstacles.
 /// Uses `any_target_ray_clear_t` from attacker strike height to defender target heights: full
 /// walls, ground crests, and low cover shielding a prone body block reach, while standing
 /// soldiers may still reach over short (0.9 m) walls. Future geometry expansion should require

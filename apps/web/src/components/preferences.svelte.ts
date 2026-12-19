@@ -1,5 +1,5 @@
 /**
- * The app-wide preference store (UI_IMPROVEMENTS U1): the saved `Preferences`, read by Home,
+ * The app-wide preference store: the saved `Preferences`, read by Home,
  * Options and the battle screens, and saved on every change through `lib/preferences.ts`.
  *
  * Invariant: `value` is replaced whole on every change, never mutated, so it can be passed to

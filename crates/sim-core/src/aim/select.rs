@@ -5,7 +5,7 @@
 //! Invariants:
 //! - Reads only the shooter's own sightings (`AimContext::observed`) and `ThreatMemory`, never the
 //!   live position of an enemy he does not see.
-//! - Direct `AimTarget::Unit` fire keeps the Phase 21a selection order, so soldiers without an
+//! - Direct `AimTarget::Unit` fire keeps the legacy selection order, so soldiers without an
 //!   aiming skill (the reference doctrine suite) choose exactly as before.
 //! - A soldier with an aiming skill holds his aim on a man he can no longer shoot (ducked below
 //!   his cover or out of sight) while he knows of him from within `AIM_HOLD_SECONDS` (his own

@@ -27,7 +27,7 @@ const WIA_COLOR = 0x9b5d47;
 const MAX_ALL_UNIT_LABELS = 64;
 
 /**
- * Which presentation layers to draw (UI_IMPROVEMENTS U4 Layers popover). Read-only display
+ * Which presentation layers to draw (the Layers popover). Read-only display
  * choices: hiding a layer never changes what the simulation does.
  */
 export interface LayerVisibility {

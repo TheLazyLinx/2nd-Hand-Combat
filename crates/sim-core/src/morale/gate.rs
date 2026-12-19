@@ -174,7 +174,7 @@ pub(crate) fn routing_decision(
         }
         // Neither: run an uncapped Fastest (zero-exposure) search so a reachable escape around
         // obstacles is never missed for the cornered check without expanding the full map with
-        // protected raycasts (M4).
+        // protected raycasts.
         let fast_params = SearchParams {
             start: unit.nav.position,
             unit_def: unit.def,

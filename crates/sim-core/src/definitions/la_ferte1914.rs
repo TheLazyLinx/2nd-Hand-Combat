@@ -1,4 +1,4 @@
-//! Built-in *La Ferté Ridge, September 1914* preset (`la-ferte-1914`, Sprint F Phase 32): a
+//! Built-in *La Ferté Ridge, September 1914* preset (`la-ferte-1914`): a
 //! fictional 384 × 256 m Marne-period assault on a terraced ridge.
 //!
 //! Two German MG 08 teams on the upper terrace cross their beaten zones over the open wheat slope,
@@ -188,7 +188,7 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         },
     ];
 
-    // France: a full section at paper strength (H6): lieutenant + 4 escouades of 15 in skirmish
+    // France: a full section at paper strength: lieutenant + 4 escouades of 15 in skirmish
     // ranks inside the western wood.
     let fr_files: Vec<Vec<Point>> = [76.5, 110.5, 146.5, 180.5]
         .iter()
@@ -262,7 +262,7 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         ST_ETIENNE_AMMO_ROUNDS,
     );
 
-    // Germany: a Halbzug at paper strength (H6): Zugführer + 4 Gruppen of 9, three behind the
+    // Germany: a Halbzug at paper strength: Zugführer + 4 Gruppen of 9, three behind the
     // lower terrace wall's three stretches and the 4. Gruppe in reserve behind the upper wall.
     let mut de_files: Vec<Vec<Point>> = [84.5, 128.5, 172.5]
         .iter()

@@ -1,4 +1,4 @@
-//! Sprint D Phase 16 scale benchmarks (ADR 0016 §7): a 384 × 256 open map, a 1914 fixture
+//! Scale benchmarks (ADR 0016 §7): a 384 × 256 open map, a 1914 fixture
 //! (a French section of 48 attacking a German Zug of 32 across ~210 m), and Map Maker analysis
 //! time at the new cap.
 //!

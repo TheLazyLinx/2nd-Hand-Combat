@@ -1,5 +1,5 @@
 /**
- * After-action report figures derived from Rust's `BattleResult` (UI_IMPROVEMENTS U3): the result
+ * After-action report figures derived from Rust's `BattleResult`: the result
  * reason in words, each side's force composition at the end, its shot hit rate, and who held each
  * objective. Presentation only: every count comes from Rust, nothing is recomputed from frames.
  */

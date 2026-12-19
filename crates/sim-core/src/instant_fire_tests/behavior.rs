@@ -1,5 +1,5 @@
 //! Fallback and target-choice behaviour that counts shots in a fixed number of ticks. Moved from
-//! `tests/behavior.rs` in remediation PR 4a.
+//! `tests/behavior.rs`.
 
 use crate::*;
 

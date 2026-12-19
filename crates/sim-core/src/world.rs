@@ -1,4 +1,4 @@
-//! The read-only world view a simulation stage hands to its systems (review SMELL-1): the units,
+//! The read-only world view a simulation stage hands to its systems: the units,
 //! the spatial grid, the terrain, and the tick, as they stand at one point in the step.
 //!
 //! Invariant: a view is a snapshot of borrows. Anything that moves or damages units, or rebuilds

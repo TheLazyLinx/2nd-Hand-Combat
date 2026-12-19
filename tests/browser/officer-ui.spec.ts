@@ -1,4 +1,4 @@
-// UI_IMPROVEMENTS U5 over the real Worker/WASM path, on the default Bois-le-Comte scenario: the
+// Officer Mode UI over the real Worker/WASM path, on the default Bois-le-Comte scenario: the
 // clickable squad strip (click = recipient kept in step with the Recipient select, Shift-click =
 // one order per chosen squad, double-click = centre the map), the tabbed right dock (WAI-ARIA tabs
 // with arrow keys, Inspect opening on a map pick, the Events unread badge), keys 1–7 / Esc / `?`,

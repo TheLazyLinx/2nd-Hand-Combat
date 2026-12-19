@@ -1,4 +1,4 @@
-//! Native integration tests for presentation-only fog of war (ADR 0011, Phase 12):
+//! Native integration tests for presentation-only fog of war (ADR 0011):
 //! viewer-change outcome bit-identity, unseen enemy omission in JSON/compact/inspection paths,
 //! group+descendant scoping, contact deduplication, and unseen-shooter impact origin omission.
 
@@ -190,7 +190,7 @@ fn group_viewer_covers_group_and_descendants_only_and_deduplicates_freshest_cont
     // - Enemy 11 (seen only by Beta Section) is OMITTED from units and viewer_contacts!
     // - Friendly sibling unit 3 stays visible as a friendly marker with inspectable inventory,
     //   but its private contacts, target_id, directional protection, morale, and weapon status
-    //   are hidden across JSON, compact binary, and inspection queries (H2).
+    //   are hidden across JSON, compact binary, and inspection queries.
     let plt_viewer = Viewer::Group { group_id: 1 };
     let plt_snap = battle.snapshot_for_viewer(&plt_viewer);
     let plt_ids: Vec<u32> = plt_snap.units.iter().map(|u| u.id).collect();
@@ -394,7 +394,7 @@ fn viewer_contacts_expose_reported_and_last_known_ghost_contacts_when_enemy_is_u
     );
 }
 
-// ------------------------------------------------------------------ Sprint D (ADR 0014/0016)
+// ------------------------------------------------------------------ 1914 morale (ADR 0014/0016)
 // Morale-enabled 1914 soldiers: viewer queries never alter outcomes, and morale never reads an
 // unseen enemy's position (mirrors the in-crate `morale::tests::invariants` with public specs).
 
@@ -642,7 +642,7 @@ fn hidden_melee_impacts_between_other_factions_are_omitted_from_viewer() {
 
 #[test]
 fn far_sighting_does_not_track_enemy_behind_solid_wall_between_samples() {
-    // Reproduce H1: an unarmed German observer at x=5.5 watches a distant French patrol at x=330.5
+    // Regression: an unarmed German observer at x=5.5 watches a distant French patrol at x=330.5
     // (325 m away: visible to the German observer via 1.25 conspicuity = 375 m budget, while the
     // French soldier with 300 m budget cannot see the German and keeps patrolling south behind a
     // 4 m solid wall covering y=7..22 at x=320). On every tick where LOS crosses the wall, neither

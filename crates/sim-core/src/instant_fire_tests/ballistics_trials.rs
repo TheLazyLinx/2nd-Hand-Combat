@@ -1,5 +1,5 @@
-//! Phase 9 two-term dispersion trials (ADR 0009): hit rate against range and partial cover for a
-//! shooter at the fixed `marksmanship_moa`. Moved from `tests/ballistics.rs` in remediation PR 4a.
+//! Two-term dispersion trials (ADR 0009): hit rate against range and partial cover for a
+//! shooter at the fixed `marksmanship_moa`. Moved from `tests/ballistics.rs`.
 
 use crate::*;
 

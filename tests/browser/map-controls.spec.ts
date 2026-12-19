@@ -1,4 +1,4 @@
-// UI_IMPROVEMENTS U4 over the real Worker/WASM path: keyboard camera panning (by key position,
+// Map controls over the real Worker/WASM path: keyboard camera panning (by key position,
 // so ZQSD on AZERTY), fit, Space pause/resume (never a start), Shift+1–4 speeds, letter-matched
 // undo on AZERTY in Map Maker, quiet shortcuts while typing, the reduced-motion jump of a roster
 // double-click, the Layers popover's toggles (dataset counters) and the Symbol Key dialog.
@@ -68,6 +68,9 @@ test('held WASD and arrow keys pan the map, AZERTY Z pans by position, 0 fits it
   await page.keyboard.up('d');
   // Released, the camera stays put.
   const stopped = await camera(page);
+  // Nothing signals that a pan has stopped: re-sample after a window in which a pan still running
+  // at 720 px/s would have moved the camera.
+  // eslint-disable-next-line no-restricted-properties -- proving an absence of movement
   await page.waitForTimeout(250);
   expect(await camera(page)).toEqual(stopped);
 
@@ -90,6 +93,7 @@ test('no shortcut fires while typing in a field', async ({ page }) => {
   const start = await camera(page);
   await page.getByTestId('time-limit-minutes').focus();
   await page.keyboard.down('d');
+  // eslint-disable-next-line no-restricted-properties -- holds D down for as long as a player would
   await page.waitForTimeout(300);
   await page.keyboard.up('d');
   await page.keyboard.press('0');
@@ -103,6 +107,8 @@ test('Space pauses and resumes a live battle but never starts one', async ({ pag
   await expect(page.getByTestId('start-battle')).toBeEnabled();
   await blur(page);
   await page.keyboard.press('Space');
+  // A battle wrongly started by Space would publish a frame within this window.
+  // eslint-disable-next-line no-restricted-properties -- proving that nothing starts
   await page.waitForTimeout(300);
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
   expect(await latestFrame(page)).toBeNull();
@@ -131,7 +137,7 @@ test('Shift+1–4 set the speed by digit position; AZERTY 1 alone does not', asy
   }
 
   await page.keyboard.press('Shift+Digit4');
-  // AZERTY's unshifted digit row types `&`: a tool key (Officer Mode, U5), not a speed.
+  // AZERTY's unshifted digit row types `&`: a tool key (Officer Mode), not a speed.
   await dispatchKey(page, { code: 'Digit1', key: '&' });
   await expect(page.getByTestId('speed-4')).toHaveAttribute('aria-pressed', 'true');
   // AZERTY's Shift+& types `1`: still the 0.5× speed.
@@ -165,6 +171,9 @@ async function cameraTrail(page: Page, action: () => Promise<void>): Promise<str
     });
   });
   await action();
+  // Covers the whole 320 ms glide (GLIDE_MS in camera-motion.ts), and under reduced motion the
+  // window in which a stray glide would add camera values.
+  // eslint-disable-next-line no-restricted-properties -- records a time-based animation
   await page.waitForTimeout(700);
   const trail = await page.evaluate(
     () => (window as unknown as { cameraTrail: string[] }).cameraTrail,

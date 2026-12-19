@@ -2,7 +2,7 @@
 //! bounded search cost/radius, and marks unreachable memories investigated so units never stall.
 //!
 //! Invariant: a wide search (A* or the bounded Dijkstra) runs only when the decision input holds
-//! one of this tick's investigation searches; otherwise the proposal defers (PERF-1).
+//! one of this tick's investigation searches; otherwise the proposal defers.
 
 use super::{scored_threats, Decision, DecisionContext, InvestigationSearch};
 use crate::{map, navigation::SearchScratch, types::*, unit::Body};
@@ -146,7 +146,7 @@ pub(crate) fn propose(
         return InvestigateOutcome::None;
     }
     // Cover hiding the remembered spot usually lies near it, so each candidate's sight line is
-    // tested from that end first; the verdict is the same (H6 performance gate).
+    // tested from that end first; the verdict is the same, found sooner.
     if let Some(goal) = scratch.run_dijkstra_first_matching_radius(
         ctx.terrain,
         &params,

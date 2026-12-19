@@ -1,5 +1,5 @@
 /**
- * Tactical presentation layer (Sprint E Phase 25):
+ * Tactical presentation layer:
  * renders objective zone boundaries, ownership tints, contested rings, and live capture progress
  * rings/bars, plus subtle squad cohesion/leader links, formation facing chevrons, deployment
  * reorganization rings, and volley fire cues. Heavy MG mounts are drawn by `mount-painter.ts`.

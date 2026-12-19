@@ -1,4 +1,4 @@
-// UI_IMPROVEMENTS U3 over the real Worker/WASM path: collapsible squad rosters in a large 1914
+// After-action report over the real Worker/WASM path: collapsible squad rosters in a large 1914
 // battle (chevrons, Expand/Collapse all, auto-collapse, auto-expand on a map click, double-click
 // to centre the camera) and the after-action report modal (contents from Rust's result, focus
 // trap, Esc, dismiss to inspect, the reopen pill, Reset) in Skirmish and Officer Mode.

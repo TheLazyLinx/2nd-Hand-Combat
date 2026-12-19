@@ -2,7 +2,7 @@
   /**
    * Skirmish right dock: the force roster grouped by squad (scrolling on top) and the details of
    * the selection below it: the squad / multi-soldier card, the selected
-   * gun's setup card or live status, a faction's doctrine in setup (UI plan U6), the selected
+   * gun's setup card or live status, a faction's doctrine in setup, the selected
    * soldier's setup editor, or his live status during the battle. Wires roster clicks and squad actions to the `SkirmishDeploy` and
    * `SkirmishSetup` controllers; a double-clicked roster row centres the camera on it (never on
    * a soldier or gun the viewer has not spotted). The after-action report is a modal (`ResultsModal`).

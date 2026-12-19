@@ -1,3 +1,6 @@
+// Regression tests for the ESLint module boundaries: each forbidden import or `new Worker` is
+// still reported by `eslint.config.js`.
+
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';

@@ -4,7 +4,7 @@
    * popover), then the map frame with POV label, behind-real-time badge, the terrain under the
    * cursor, battle clock, the Symbol Key and "?" shortcut-sheet buttons, the PixiJS host element
    * filling the stage (bound out to `OfficerMode`, which owns the `Battlefield`), the hover card
-   * beside the pointer (U5), faction legend and map hint. Presentation only.
+   * beside the pointer, faction legend and map hint. Presentation only.
    */
   import { factionColorHex } from '../../lib/factions';
   import type { HoverCard } from '../../lib/hover-card';

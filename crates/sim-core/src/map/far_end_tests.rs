@@ -1,5 +1,5 @@
-//! The far-end-first ray walk (`eval_rays_far_end_first_t`, `exposed_far_end_first_t`, H6
-//! performance gate) gives the forward walk's verdicts: its chunk spans are the forward spans in
+//! The far-end-first ray walk (`eval_rays_far_end_first_t`, `exposed_far_end_first_t`)
+//! gives the forward walk's verdicts: its chunk spans are the forward spans in
 //! reverse, even through chunk corners; on every 1914 scenario map exhaustive batches block
 //! exactly the same rays; and the exposure check agrees for every body and range.
 

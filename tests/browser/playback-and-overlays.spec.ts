@@ -1,3 +1,6 @@
+// Playback and on-map overlays over the real Worker/WASM path: speed changes keep outcomes
+// bit-identical, Pause on first contact, and unit role, objective, squad and cover-posture cues.
+
 import { expect, test } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,

@@ -53,7 +53,7 @@ pub(crate) struct MoraleSpec {
     /// Distance within which a casualty can be noticed by sight (voice range always notices).
     pub casualty_notice_radius: f64,
     /// Sight notice (and local strength) counts only the soldier's own group; voice range
-    /// always notices (ADR 0014 §4 amendment, M1).
+    /// always notices (ADR 0014 §4 amendment).
     pub casualty_notice_group_only: bool,
     pub break_shock: f64,
     pub leader_loss_shock: f64,
@@ -124,8 +124,8 @@ pub(crate) struct ProneSpec {
     pub kneel_seconds: f64,
 }
 
-/// Standard realistic-scale morale spec (shared by base infantry and 1914 riflemen; ADR 0014 §12
-/// + Phase 17 M1–M4 tuning). All values are provisional.
+/// Standard realistic-scale morale spec (shared by base infantry and 1914 riflemen; ADR 0014 §12).
+/// All values are provisional.
 pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     base_morale: 80.0,
     discipline: 1.0,

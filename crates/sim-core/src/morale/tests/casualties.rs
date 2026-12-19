@@ -61,7 +61,7 @@ fn one_loss_in_a_full_line_costs_little() {
 
 #[test]
 fn a_second_tenth_lost_within_seconds_shakes_and_a_quarter_breaks_the_line() {
-    // M2 (threshold 15%, surge 25): a tenth then another tenth shakes a leaderless line...
+    // Threshold 15%, surge 25: a tenth then another tenth shakes a leaderless line...
     let mut battle = line(20);
     let first = loss_after_kill(&mut battle, &[10, 11], 5);
     run(&mut battle, 18);

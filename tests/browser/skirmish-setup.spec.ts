@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => observeWorkers(page));
 
 test('splash exposes the supported modes and session options', async ({ page }) => {
   await page.goto('/');
-  // Future modes are roadmap text, not disabled buttons (UI_IMPROVEMENTS U1).
+  // Future modes are roadmap text, not disabled buttons.
   await expect(page.getByTestId('roadmap-modes')).toHaveText(/Campaign.*Puzzles/);
   await expect(page.getByRole('button', { name: /Campaign|Puzzles/ })).toHaveCount(0);
   await page.getByRole('button', { name: /Options/ }).click();

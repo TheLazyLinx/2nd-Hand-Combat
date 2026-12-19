@@ -1,4 +1,4 @@
-// UI_IMPROVEMENTS U2 over the real Worker/WASM path: `mm:ss` battle clocks in Skirmish and
+// Live inspectors over the real Worker/WASM path: `mm:ss` battle clocks in Skirmish and
 // Officer Mode, the structured live soldier inspector (meters, badges, posture, rifle-pit work),
 // and the clickable heavy-MG inspector in La Ferté Ridge, All-seeing and under fog of war.
 import { expect, test, type Page } from '@playwright/test';
@@ -38,7 +38,7 @@ test('the live soldier inspector shows his meters, badges, posture and ground', 
   await startLaFerte(page);
   await page.getByTestId('pause-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('PAUSED');
-  // A large 1914 roster starts the battle collapsed (U3).
+  // A large 1914 roster starts the battle collapsed.
   await page.getByTestId('roster-toggle-all-0').click();
 
   const row = page

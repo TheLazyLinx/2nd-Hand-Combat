@@ -1,5 +1,5 @@
-//! BAL-2 regression (Sprint G Phase 35): on *La Ferté Ridge*, the 1re escouade's flank through
-//! the sunken lane reaches its assault line at the lane's eastern end. Before Phase 35 the
+//! Regression: on *La Ferté Ridge*, the 1re escouade's flank through
+//! the sunken lane reaches its assault line at the lane's eastern end. Before the fix the
 //! St-Étienne was knocked out at once, the lane was enfiladed and crossed the crest in view of
 //! the terraces, and the Skirmish Line spread over the banks: the flank never got past x ≈ 110.
 

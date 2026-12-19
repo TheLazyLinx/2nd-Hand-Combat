@@ -26,7 +26,7 @@ pub(crate) struct WeaponSpec {
     pub dispersion_moa: f64,
     pub ammo_item: ItemId,
     pub cooldown: f64,
-    /// Shooter-term dispersion multiplier applied while moving (still 1.0 in Phase 9).
+    /// Shooter-term dispersion multiplier applied while moving (still 1.0).
     pub moving_fire_multiplier: f64,
     /// Close-combat mode without a bayonet (butt stroke); `None` = cannot strike (ADR 0015).
     pub melee: Option<MeleeSpec>,
@@ -42,7 +42,7 @@ pub(crate) struct WeaponSpec {
     pub ballistics: Option<Ballistics>,
 }
 
-/// Stripped-down generic service rifle (Sprint E Phase 21a, decision E9): modeled on the 1914
+/// Stripped-down generic service rifle: modeled on the 1914
 /// French Lebel — 8-round tube magazine reloaded one cartridge at a time, 3.5 s bolt cycle,
 /// butt stroke, and compatible standard bayonet.
 pub(super) const RIFLE_SPEC: WeaponSpec = WeaponSpec {

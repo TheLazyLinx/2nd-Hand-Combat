@@ -54,7 +54,7 @@
     onOpenInMaker,
   }: Props = $props();
 
-  // Start from the saved preferences (U1); docks the player changes are remembered.
+  // Start from the saved preferences; docks the player changes are remembered.
   let leftOpen = $state(preferences.value.docks.left);
   let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();

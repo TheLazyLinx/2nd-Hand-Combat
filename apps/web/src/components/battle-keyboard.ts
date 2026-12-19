@@ -1,5 +1,5 @@
 /**
- * Map keyboard controller for Skirmish, Officer Mode and Map Maker (UI_IMPROVEMENTS U4). Every
+ * Map keyboard controller for Skirmish, Officer Mode and Map Maker. Every
  * key goes through `matchShortcut` (`lib/battle-shortcuts.ts`); the screen's own shortcuts are
  * asked first, then this controller handles the shared ones:
  * - held `WASD` / arrows (by position, so `ZQSD` on AZERTY) pan the camera at the saved
@@ -7,7 +7,7 @@
  * - `0` or `Home` fits the map;
  * - with a live battle, `Space` pauses or resumes it and `Shift+1`–`Shift+4` set 0.5×–4×. Neither
  *   does anything in setup, so a stray Space never starts a battle.
- * Unmodified `1`–`7` are left to the screen (Officer Mode tools, U5).
+ * Unmodified `1`–`7` are left to the screen (Officer Mode tools).
  *
  * Invariant: presentation and playback pacing only; never changes a battle's outcome.
  */

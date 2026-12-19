@@ -1,3 +1,6 @@
+// Shared Playwright steps for the browser specs: Worker message observation, opening Skirmish,
+// map coordinates, clicks and drags, placing soldiers, and reading frames and inspected state.
+
 import { expect, type Page } from '@playwright/test';
 import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
 import type {
@@ -263,7 +266,7 @@ export async function dragOnMap(page: Page, from: [number, number], to: [number,
   await page.mouse.up();
 }
 
-/** Opens Doctrine Editor section `id` (UI plan U6) of the editor with test-id `prefix`, if closed. */
+/** Opens Doctrine Editor section `id` of the editor with test-id `prefix`, if closed. */
 export async function openDoctrineSection(
   page: Page,
   id: 'engagement' | 'fire' | 'formation' | 'supplies',

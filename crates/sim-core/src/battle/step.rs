@@ -1,4 +1,4 @@
-//! The fixed-step pipeline (review ARCH-2). `Battle::step_with` runs each tick as named stages in
+//! The fixed-step pipeline. `Battle::step_with` runs each tick as named stages in
 //! a fixed order: sustainment, perception, decisions (`decide.rs`), movement, combat, conclusion.
 //!
 //! Invariants:

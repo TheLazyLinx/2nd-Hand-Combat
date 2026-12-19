@@ -1,3 +1,6 @@
+// Playwright browser tests in `tests/browser`, run one at a time against `npm run preview` of
+// the production build.
+
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({

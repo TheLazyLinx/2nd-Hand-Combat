@@ -1,5 +1,5 @@
 /**
- * Static terrain painting for `MapView` (split out in review ARCH-1): surface colours and
+ * Static terrain painting for `MapView`: surface colours and
  * texture marks, elevation shading and contour lines (with the cell grid) when the terrain
  * overlay is on, and obstacles. The result is cached as one texture until the map changes.
  *

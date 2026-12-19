@@ -1,3 +1,7 @@
+//! Keeps `sim-core` browser-independent: fails if its `Cargo.lock` dependency graph reaches a
+//! browser or WASM crate (`wasm-bindgen`, `web-sys`, `js-sys`, `gloo`, `wasm-streams`) or its
+//! sources name one.
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};

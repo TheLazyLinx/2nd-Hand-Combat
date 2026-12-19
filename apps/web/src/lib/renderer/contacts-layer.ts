@@ -1,5 +1,5 @@
 /**
- * Fog-of-war contact marker layer (ADR 0011, Phase 12):
+ * Fog-of-war contact marker layer (ADR 0011):
  * renders reported contacts as hollow markers with error rings and last-known contacts
  * as fading ghosts with age readouts. Presentation only; never mutates simulation state.
  */

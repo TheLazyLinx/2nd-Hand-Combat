@@ -39,7 +39,7 @@ In **2nd Hand Combat**, **Skirmish** lets you shape *how* your soldiers think be
 3. Select the North soldier, set **Engagement distance** to **100**, and press **Start**. Note where North opens fire and how rifle shots disperse at range.
 4. Press **Reset**, change only North's **Engagement distance** to **40**, and press **Start** again. Placements, equipment, and seed stay identical — watch North close the distance before opening fire.
 
-As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), compare **Fastest** vs. **Protected** routes, **Cover** vs. **Concealment**, **Fire while moving** on vs. off, and **Charge distance** / **Bayonet** policies. See [INVENTORY.md](INVENTORY.md) for equipment and combat rules.
+As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), compare **Fastest** vs. **Protected** routes, **Cover** vs. **Concealment**, **Fire while moving** on vs. off, and **Charge distance** / **Bayonet** policies.
 
 ### 2. Step inside the fog of war
 
@@ -76,8 +76,6 @@ As you add more soldiers (up to 100 per faction in Skirmish and Map Maker), comp
 
 [Still image of Map Maker](docs/screenshots/map-maker.png)
 
-Guides: [Map Maker guide](MAP_MAKER.md) · [Terrain and sightlines](TERRAIN.md) · [Inventory and ballistics](INVENTORY.md)
-
 ---
 
 ## Under the hood
@@ -89,7 +87,7 @@ Guides: [Map Maker guide](MAP_MAKER.md) · [Terrain and sightlines](TERRAIN.md) 
 - **Svelte 5 & PixiJS frontend (`apps/web`)** — Svelte 5 runes interface paired with a WebGL PixiJS battlefield renderer (cached faction textures, viewport culling, shot tracers, and fog-of-war contact/ghost overlays). Rendering interpolates snapshots and never modifies game state.
 - **Automated verification** — Native Rust unit/oracle/statistical doctrine tests, outcome fingerprints, native release benchmarks, `cargo-deny`, ESLint and Rust module-boundary tests, privacy scans, and real-Worker Playwright E2E tests.
 
-Project documentation: [Architecture](ARCHITECTURE.md) · [Playable scope](MVP.md) · [Decision records (ADRs)](docs/decisions/README.md) · [Product direction](SCOPE.md)
+Project documentation: [Decision records (ADRs)](docs/decisions/README.md) · [Product direction](SCOPE.md)
 
 *Current status: **Skirmish**, **Officer Mode v1**, and **Map Maker** are playable now; **Campaign**, **Soldier Mode**, and **Puzzles** are planned future modes.*
 

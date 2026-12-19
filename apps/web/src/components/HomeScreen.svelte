@@ -5,7 +5,7 @@
 
 <script lang="ts">
   /**
-   * Home screen (UI_IMPROVEMENTS U1): the playable modes with a line on each, a featured 1914
+   * Home screen: the playable modes with a line on each, a featured 1914
    * scenario to open in Skirmish or Officer Mode in one click, and the modes still on the roadmap
    * as plain text rather than disabled look-alike buttons. Navigation only; `App` owns the screen.
    */

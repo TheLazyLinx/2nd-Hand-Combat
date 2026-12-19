@@ -1,6 +1,6 @@
-//! The chunked ray walk behind `rays.rs` (ADR 0012 §4, M4): a batch of rays from `a` to `b`
+//! The chunked ray walk behind `rays.rs` (ADR 0012 §4): a batch of rays from `a` to `b`
 //! tested span by span over 8×8 terrain chunks, skipping empty or low chunks in O(1). The walk
-//! runs forward, or from the far end (H6 performance gate) over the very same spans and sample
+//! runs forward, or from the far end over the very same spans and sample
 //! points, so the two find exactly the same rays blocked.
 //!
 //! Invariant: both directions test identical `(u, height)` samples; only their order differs.

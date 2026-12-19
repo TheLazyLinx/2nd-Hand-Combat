@@ -1,4 +1,4 @@
-/* Field Manual design tokens (UI_IMPROVEMENTS.md, Phase U1): the shared palette, status tones,
+/* Field Manual design tokens: the shared palette, status tones,
  * type and spacing. Imported first by style.css so every stylesheet and component can use them.
  * Values are the shades the screens already used; change a shade here, not at each use. Status
  * tones are never the only signal: every badge pairs its tone with a text label or shape. */

@@ -271,7 +271,7 @@ fn pre_owned_zone_does_not_auto_win_and_awards_defensive_or_attacker_objective_v
 
     // Case A: Defender (faction 1) starts owning the only zone -> does NOT auto-win at tick 1,
     // and holding until time_limit yields an objective victory (not Timeout!), reported as held
-    // because the zone was its own from the start and never changed hands (BAL-4).
+    // because the zone was its own from the start and never changed hands.
     let mut defense = Battle::new(base.clone()).unwrap();
     defense.step();
     assert!(

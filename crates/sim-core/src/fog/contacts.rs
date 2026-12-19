@@ -1,4 +1,4 @@
-//! Viewer contact deduplication (ADR 0011, Phase 12), split from `fog/mod.rs`: the union of the
+//! Viewer contact deduplication (ADR 0011), split from `fog/mod.rs`: the union of the
 //! viewer units' current sightings, unexpired memories, and delayed commander reports, keeping
 //! the freshest entry per enemy ID.
 //!

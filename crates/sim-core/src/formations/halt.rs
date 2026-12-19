@@ -1,4 +1,4 @@
-//! A squad leader stays with his men under fire (BAL-1, 17 December 2026; provisional numbers):
+//! A squad leader stays with his men under fire (provisional numbers):
 //! while men of his squad are falling or pinned, he stops moving the squad, so it goes down and
 //! fires where it is, as a 1914 firing line did when it could not advance further without
 //! firing, instead of walking on to its ordered position while his men are shot. He moves on

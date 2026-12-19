@@ -1,4 +1,4 @@
-//! Corridor-respecting formation slots (ADR 0018 amendment, Sprint G Phase 35). While a squad's
+//! Corridor-respecting formation slots (ADR 0018 amendment). While a squad's
 //! leader moves through a corridor too narrow for its formation (a sunken lane, a cutting, or a
 //! gap between obstacles), the followers' slots close up into files inside the corridor, behind
 //! the leader, instead of spreading over its banks. The formation reopens once the corridor is

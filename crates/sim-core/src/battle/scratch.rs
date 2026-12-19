@@ -1,6 +1,6 @@
-//! `Battle`'s working memory (review follow-up, decision 6): the buffers the pipeline stages
-//! reuse from tick to tick so the hot path does not allocate (PERF-3), and the per-tick search
-//! budgets with their round-robin cursors (M7, PERF-1).
+//! `Battle`'s working memory: the buffers the pipeline stages
+//! reuse from tick to tick so the hot path does not allocate, and the per-tick search
+//! budgets with their round-robin cursors.
 //!
 //! Invariants:
 //! - Every buffer is cleared or overwritten before it is read in a tick, so its contents never
@@ -34,9 +34,9 @@ pub(super) struct BattleScratch {
     pub(super) contacts: Vec<ContactObservation>,
     /// The combat stage's buffers.
     pub(super) combat: CombatScratch,
-    /// Protected routing searches (M7).
+    /// Protected routing searches.
     pub(super) routing: RoutingBudget,
-    /// Wide investigation searches (PERF-1).
+    /// Wide investigation searches.
     pub(super) investigation: InvestigationBudget,
 }
 
@@ -57,7 +57,7 @@ impl BattleScratch {
     }
 }
 
-/// The protected routing-search budget (M7): at most `ROUTING_SEARCHES_PER_TICK` full plans a
+/// The protected routing-search budget: at most `ROUTING_SEARCHES_PER_TICK` full plans a
 /// tick, granted round-robin from `cursor`, which persists across ticks.
 #[derive(Default)]
 pub(super) struct RoutingBudget {

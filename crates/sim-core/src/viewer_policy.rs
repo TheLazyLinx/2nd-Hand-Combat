@@ -1,4 +1,4 @@
-//! Presentation viewer policy (ADR 0021 §12, review ARCH-3): which fog-of-war viewer a client
+//! Presentation viewer policy (ADR 0021 §12): which fog-of-war viewer a client
 //! may show for a battle. In an Officer Mode battle without `allowAllSeeingViewer`, the only
 //! viewer is the active commander's own point of view. It follows the 2IC handover, and no other
 //! unit's eyes (an enemy's least of all) can be borrowed. Vanilla battles allow every viewer.

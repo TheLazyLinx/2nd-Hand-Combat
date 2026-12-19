@@ -1,4 +1,4 @@
-/* Live inspectors (UI_IMPROVEMENTS U2): the soldier and heavy-MG cards' header strip, badges,
+/* Live inspectors: the soldier and heavy-MG cards' header strip, badges,
  * pills and tags, meter grid and status chips, shared by LiveUnitStatus and LiveGunStatus.
  * Tones repeat what the text says and are never the only signal. */
 .live-head h3 {

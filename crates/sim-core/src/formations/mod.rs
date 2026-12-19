@@ -4,7 +4,7 @@
 //! Invariants:
 //! - When no grouped unit uses a non-`Loose` formation, `Volley` discipline, or `Low` initiative
 //!   (and no runtime formation order has been issued), `FormationSystem` stays disabled with zero
-//!   per-tick cost and preserves Phase 21a reference fingerprints bit-for-bit.
+//!   per-tick cost and preserves the legacy reference fingerprints bit-for-bit.
 //! - Headings, slots, and volley windows read only friendly unit state, patrol waypoints, and
 //!   own `Seen`/`Reported` memories — never unseen enemy positions.
 //! - Zero RNG is consumed by formation geometry or volley cadence.

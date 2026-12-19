@@ -1,5 +1,5 @@
 /**
- * The Doctrine Editor's four collapsible sections (UI plan U6): which doctrine fields each holds,
+ * The Doctrine Editor's four collapsible sections: which doctrine fields each holds,
  * and how many of them the edited level overrides. Every `Doctrine` field belongs to exactly one
  * section, checked at compile time, so a new Rust doctrine field cannot be left out of the editor.
  */

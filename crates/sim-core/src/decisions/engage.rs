@@ -53,7 +53,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
 
     // Lazily evaluate firing eligibility only on cells Dijkstra actually pops within
     // `engagement_distance` of the enemy, halting once all ties within `score_tolerance` of the
-    // cheapest firing cell are settled (exact equivalent of scanning the full circle, M4).
+    // cheapest firing cell are settled (exact equivalent of scanning the full circle).
     let threats = scored_threats(ctx);
     let mut params = ctx.search_params();
     let max_cost = if me.def.tactics.reposition_sample_spacing > 0.0 {

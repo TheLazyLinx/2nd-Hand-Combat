@@ -1,3 +1,6 @@
+// Shared helpers for the scripts: the repository root, an environment that puts the local
+// `.tools` Rust toolchain on the path, and `runTool`.
+
 import { existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

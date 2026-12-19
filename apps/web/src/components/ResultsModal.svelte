@@ -5,7 +5,7 @@
 
 <script lang="ts">
   /**
-   * After-action report modal (UI_IMPROVEMENTS U3), opened when a battle finishes, in Skirmish and
+   * After-action report modal, opened when a battle finishes, in Skirmish and
    * Officer Mode. A dialog (`aria-modal`, labelled by its headline) that keeps Tab and Shift+Tab
    * inside it, closes on Esc, "Inspect battlefield" or a click outside, and then returns focus to
    * the action bar's "After-action report" pill (`AAR_TRIGGER_ID`), which reopens it.

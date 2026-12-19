@@ -1,5 +1,5 @@
 /**
- * Officer Mode squad strip rows (UI_IMPROVEMENTS U5): the commander's squads in hierarchy order,
+ * Officer Mode squad strip rows: the commander's squads in hierarchy order,
  * each with its fit soldiers and state word from `squadStatus` (so a colour always comes with a
  * label), and one line for its orders: an order still in transit to it, else its active order as
  * the Commander-POV `OfficerSnapshot` reports it, else its own doctrine.

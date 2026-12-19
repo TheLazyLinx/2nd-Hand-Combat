@@ -1,3 +1,6 @@
+//! Multi-seed doctrine suite: each doctrine setting must change measured behaviour across seeds,
+//! and the standard scenarios' outcome fingerprints must match `fingerprints.json`.
+
 use sim_bench::doctrine_suite::{
     fingerprints_from_reports, load_fingerprints, run_scenario, run_standard_suite,
     standard_scenarios, DEFAULT_SEEDS,
@@ -296,7 +299,7 @@ fn v4_migration_and_group_inheritance_preserve_preset_and_doctrine_fingerprints(
     //    (a) every unit carries full v3-migrated explicit overrides,
     //    (b) every unit uses empty v4 overrides inheriting game defaults, and
     //    (c) each soldier inherits the same doctrine through a two-level group chain with no
-    //        sharing partners (co-grouped allies intentionally share contacts in Phase 11).
+    //        sharing partners (co-grouped allies intentionally share contacts).
     let preset_seeds = [1_u32, 2, 3];
     for preset in &cat.maps {
         for &seed in &preset_seeds {

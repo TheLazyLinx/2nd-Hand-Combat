@@ -21,7 +21,7 @@ use crate::{
     types::Point,
 };
 
-// Provisional constants (ADR 0026 §4, §4a), calibrated in Sprint G Phase 42.
+// Provisional constants (ADR 0026 §4, §4a).
 pub(crate) const MG_LAY_NEW_SECONDS: f64 = 0.5;
 pub(crate) const MG_LAY_FULL_SECONDS: f64 = 1.0;
 pub(crate) const MG_UNTRAINED_LAY_MULT: f64 = 2.0;

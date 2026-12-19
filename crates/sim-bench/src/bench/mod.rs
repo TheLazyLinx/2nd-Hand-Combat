@@ -24,13 +24,13 @@ pub const NATIVE_P99_BUDGET_MS: f64 = 10.0;
 pub const NATIVE_WORST_BUDGET_MS: f64 = 20.0;
 /// ADR 0016 §7 project-owner gate for the 80-soldier 384×256 1914 fixture (accepted 29 Nov 2026).
 pub const SCALE_1914_WORST_GATE_MS: f64 = 40.0;
-/// PERF-1 project-owner gate for the *Vaux* Loose Skirmish row (accepted 6 Dec 2026): one wide
+/// ADR 0001 project-owner gate for the *Vaux* Loose Skirmish row (accepted 6 Dec 2026): one wide
 /// investigation search per tick still costs about 30 ms, above the 20 ms native proxy.
 pub const VAUX_LOOSE_WORST_GATE_MS: f64 = 50.0;
 /// ADR 0001 / ADR 0016 §7 Map Maker analysis budget.
 pub const ANALYSIS_MEAN_BUDGET_MS: f64 = 100.0;
 
-/// Budgeted row for the *Vaux-sur-Semois* preset under the Loose Skirmish variant (PERF-1).
+/// Budgeted row for the *Vaux-sur-Semois* preset under the Loose Skirmish variant.
 pub const VAUX_LOOSE_ROW: &str = "1914-vaux-loose";
 
 /// The *Vaux-sur-Semois* preset with the report's Loose Skirmish control variant, seed 1.
@@ -67,7 +67,7 @@ impl BudgetStatus {
 }
 
 /// Evaluates a single benchmark row against ADR 0001 native proxy targets and documented
-/// ADR 0016 / SCALE.md exceptions.
+/// ADR 0016 exceptions.
 pub fn evaluate_budget(r: &BenchResult) -> BudgetStatus {
     if r.name.starts_with("sweep-") || r.name.starts_with("company-") {
         return BudgetStatus::AcceptedException("scale trend sweep".into());
@@ -87,7 +87,7 @@ pub fn evaluate_budget(r: &BenchResult) -> BudgetStatus {
     if r.name == VAUX_LOOSE_ROW {
         if r.worst_ms <= VAUX_LOOSE_WORST_GATE_MS && r.over_50ms == 0 {
             return BudgetStatus::AcceptedException(format!(
-                "PERF-1 <= {:.0} ms worst gate",
+                "ADR 0001 <= {:.0} ms worst gate",
                 VAUX_LOOSE_WORST_GATE_MS
             ));
         }
@@ -325,7 +325,7 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
         ));
     }
 
-    // Sprint D Phase 16 scale gates (ADR 0016 §7).
+    // Scale gates (ADR 0016 §7).
     let open384 = crate::scale1914::open_map();
     for pref in [RoutePreference::Fastest, RoutePreference::Protected] {
         let label = format!("384x256-open-{pref:?}").to_lowercase();
@@ -347,7 +347,7 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
         if config.quick { 300 } else { 3600 },
         config.max_secs_per_scenario,
     ));
-    // PERF-1: the player-reachable Loose Skirmish doctrine on Vaux, where squads that never see
+    // The player-reachable Loose Skirmish doctrine on Vaux, where squads that never see
     // the enemy investigate shared reports from about tick 600 (the wide-search budget's case).
     results.push(run_scenario(
         VAUX_LOOSE_ROW,

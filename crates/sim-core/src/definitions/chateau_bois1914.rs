@@ -1,5 +1,5 @@
-//! Built-in *Château-Bois Counterattack, September 1914* preset (`chateau-bois-1914`, Sprint F
-//! Phase 32): a fictional 384 × 256 m estate fight testing pre-authored command plans.
+//! Built-in *Château-Bois Counterattack, September 1914* preset (`chateau-bois-1914`): a
+//! fictional 384 × 256 m estate fight testing pre-authored command plans.
 //!
 //! A German Halbzug holds a walled château (north) and its home farm (south), with an emplaced
 //! MG 08 in the park wood between them. A French section counterattacks from the west under fog
@@ -211,7 +211,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         },
     ];
 
-    // France: a full section at paper strength (H6): lieutenant + 4 escouades of 15 in the
+    // France: a full section at paper strength: lieutenant + 4 escouades of 15 in the
     // assembly wood. The 1re and 3e escouades assault the château and the farm; the 2e and 4e
     // form the fire base on the avenue, north and south of the road.
     let fr_files: Vec<Vec<Point>> = [70.5, 108.5, 186.5, 148.5]
@@ -239,7 +239,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         };
     }
 
-    // Germany: a Halbzug at paper strength (H6): Zugführer + 4 Gruppen of 9 (château, farm, and
+    // Germany: a Halbzug at paper strength: Zugführer + 4 Gruppen of 9 (château, farm, and
     // two in the park wood either side of the MG 08) and an MG 08 team.
     let de_files = vec![
         deployed_line(292.5, 287.5, 62.5, 8, 2.5),

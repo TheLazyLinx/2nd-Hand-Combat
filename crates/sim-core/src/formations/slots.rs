@@ -120,7 +120,7 @@ fn centered_lateral(index: usize, count: usize, spacing: f64) -> f64 {
 ///   wheeling 180° never swaps flanks.
 /// - `Column` (two files; even ranks the left file, odd ranks the right): each man takes the file
 ///   on his side of the column's axis, front to back, so he keeps the file he stands in whichever
-///   way the column faces (Sprint G BAL-3: a column laid with its files the other way round used
+///   way the column faces (a column laid with its files the other way round used
 ///   to swap files as it moved off). A side with more men than its file holds sends its rearmost
 ///   men to the other file; a man on the axis (a single file) joins the shorter file.
 /// - `Loose`: member order (every slot is the leader's position).

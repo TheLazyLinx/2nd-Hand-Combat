@@ -102,7 +102,7 @@ impl MoraleSystem {
     }
 
     /// Immediately surrenders Broken units that just entered physical melee contact after movement
-    /// (ADR 0015 §7, M1), before melee pairing or combat action selection on that tick.
+    /// (ADR 0015 §7), before melee pairing or combat action selection on that tick.
     pub(crate) fn surrender_indices(&mut self, units: &mut [Unit], indices: &[usize]) {
         if !self.enabled {
             return;

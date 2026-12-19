@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Officer Mode right dock: the "How to command" help (briefing) or, during the battle, three
-   * tabs (UI_IMPROVEMENTS U5): Plan (the contingency plan builder), Events (the officer's event
+   * tabs: Plan (the contingency plan builder), Events (the officer's event
    * log, with an unread badge for reports that came in while another tab was open) and Inspect
    * (the live status of the soldier or heavy MG picked on the map; a map pick opens it). WAI-ARIA
    * tabs: ArrowLeft, ArrowRight, Home and End move between them. Plan drafting and the open tab live in

@@ -143,7 +143,7 @@ pub struct MoraleSnapshot {
     pub stance: Stance,
 }
 
-/// Live weapon, magazine, reload, bayonet, and blade readout (ADR 0017 §7, Phase 18).
+/// Live weapon, magazine, reload, bayonet, and blade readout (ADR 0017 §7).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -212,7 +212,7 @@ pub struct ContactSnapshot {
     pub error_radius: f64,
 }
 
-/// Deduplicated enemy contact known to a non-omniscient viewer (ADR 0011, Phase 12).
+/// Deduplicated enemy contact known to a non-omniscient viewer (ADR 0011).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -251,7 +251,7 @@ pub struct UnitSnapshot {
     // `None` for units without a morale model (legacy infantry) or private hostile state.
     #[serde(default)]
     pub morale: Option<MoraleSnapshot>,
-    // `None` for unarmed units or private hostile state in non-omniscient views (Phase 18).
+    // `None` for unarmed units or private hostile state in non-omniscient views.
     #[serde(default)]
     pub weapon: Option<WeaponStatusSnapshot>,
     // `None` for units without the two-layer wound model or private hostile state (ADR 0023).
@@ -325,7 +325,7 @@ pub struct UnitContactsUpdate {
     pub unit_id: u32,
     pub contacts: Vec<ContactSnapshot>,
     // Terrain under the inspected unit. Protection is `None` unless the unit is the viewer's own
-    // and has a target (review 2026-12-09 C4 and N5: computed only for the inspected unit).
+    // and has a target (computed only for the inspected unit, not every unit every frame).
     pub terrain: TerrainStatus,
     // `None` for a visible enemy, whose supply fog of war withholds (ADR 0011 §4).
     pub sustainment: Option<Sustainment>,
@@ -333,7 +333,7 @@ pub struct UnitContactsUpdate {
     // Inspected unit's live morale readout for compact-snapshot mode (ADR 0014 §11).
     #[serde(default)]
     pub morale: Option<MoraleSnapshot>,
-    // Inspected unit's live weapon/magazine/blade readout for compact-snapshot mode (Phase 18).
+    // Inspected unit's live weapon/magazine/blade readout for compact-snapshot mode.
     #[serde(default)]
     pub weapon: Option<WeaponStatusSnapshot>,
     // Inspected unit's live two-layer wound/fitness readout for compact-snapshot mode (ADR 0023).

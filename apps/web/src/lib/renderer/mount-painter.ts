@@ -1,5 +1,5 @@
 /**
- * Heavy machine-gun mounts for `TacticalLayer` (split out in review ARCH-1): the traverse
+ * Heavy machine-gun mounts for `TacticalLayer`: the traverse
  * fire-lane wedge while emplaced, crew tethers, the procedural sled, tripod or packed body, and
  * a live status ring (jammed, overheated, moving or setting up, reloading).
  *

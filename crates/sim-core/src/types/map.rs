@@ -1,3 +1,6 @@
+//! Wire types for the battle map: points, surfaces and their definitions, obstacles, the
+//! `ArenaMap` grid, map presets, terrain cell readouts, and the editor's size limits.
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -96,7 +99,7 @@ pub struct TerrainCellInfo {
 #[serde(rename_all = "camelCase")]
 pub struct EditorRules {
     pub min_dimension: u32,
-    // Separate width and height caps (ADR 0016 §6, Sprint D decision D4).
+    // Separate width and height caps (ADR 0016 §6).
     pub max_width: u32,
     pub max_height: u32,
     pub min_elevation: f64,

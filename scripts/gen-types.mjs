@@ -1,3 +1,6 @@
+// `npm run gen:types`: runs `sim-core`'s `export-types` binary, formats the output with Prettier
+// and writes `apps/web/src/generated/sim-types.ts`; with `--check` it only compares.
+
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -7,8 +7,7 @@
 //! leading escouade charged alone while the others were still in the lane. Every escouade but the
 //! last holds on the assault line until word arrives (`StepCompletion::OnGroupStepCompleted`,
 //! ADR 0024 §2a) that the last one has reached it; the plan keeps its four steps, the most a
-//! section commander can queue. The St-Étienne gives covering fire (owner decision, Sprint G
-//! Phase 42): it stays silent until word comes that the leading escouade is halfway down the
+//! section commander can queue. The St-Étienne gives covering fire (owner decision): it stays silent until word comes that the leading escouade is halfway down the
 //! lane, then puts its beaten zone on the gun the flank will charge instead of the German wall.
 //! The friendly-safety rules lift that fire as the charge closes in. (Covering fire from the
 //! crest escouades was tried first: from the assembly wood the trees stop their rounds, and on

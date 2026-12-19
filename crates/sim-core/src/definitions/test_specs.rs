@@ -102,7 +102,7 @@ pub(crate) const TEST_BAYONET_SPEC: BayonetSpec = BayonetSpec {
 // ------------------------------------------------------------------ units
 
 /// The generic infantry without an aiming skill: he fires on his weapon cycle at the fixed
-/// `marksmanship_moa`, as production `infantry` did before remediation PR 4a. Mechanical unit
+/// `marksmanship_moa`, as production `infantry` did before it gained the ADR 0026 aiming skill. Mechanical unit
 /// tests (wall obstruction, friendly-fire restraint, simultaneous resolution) use him so a shot
 /// resolves on the first combat step; the aiming pipeline is covered by the 1914 and
 /// production-infantry tests.
@@ -278,7 +278,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     pinned_above: 60.0,
     pinned_release: 30.0,
     broken_below: 20.0,
-    // Immediate: the Phase 14 tests keep their timing.
+    // Immediate: the morale tests keep their timing.
     break_delay_seconds: 0.0,
     rally_morale: 40.0,
     rally_suppression_max: 20.0,

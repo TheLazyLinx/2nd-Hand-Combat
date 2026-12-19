@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The doctrine preset picker at the top of the Doctrine Editor (UI plan U6): choosing a preset
+   * The doctrine preset picker at the top of the Doctrine Editor: choosing a preset
    * shows its catalog description before the player applies it. Applying writes the preset's
    * `DoctrineOverrides` into the edited level, so portable scenarios stay self-contained.
    */

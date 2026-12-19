@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Officer Mode squad strip (UI_IMPROVEMENTS U5), above the order buttons: one row per squad of
+   * Officer Mode squad strip, above the order buttons: one row per squad of
    * the commander's in command order, with fit/total soldiers, a state pill whose colour always
    * comes with its word (Steady, Shaken, Pinned, Broken), and its order line, then a pill for the
    * soldiers within voice. A click makes a squad (or the voice) the order recipient, keeping the

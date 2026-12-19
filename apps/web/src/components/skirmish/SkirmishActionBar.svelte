@@ -4,7 +4,7 @@
    * Start, Pause, Resume, End battle, Reset, Undo/Redo and Clear all (setup, Skirmish only; Clear
    * all confirmed in place),
    * plus presentation-only tactical playback speed
-   * (`0.5×`, `1×`, `2×`, `4×`) and optional Pause-on-first-contact toggle (Sprint E Phase 25).
+   * (`0.5×`, `1×`, `2×`, `4×`) and optional Pause-on-first-contact toggle.
    * Once the battle is over, an "After-action report" pill reopens the report; while the report
    * is open its own Reset button stands in for this bar's.
    */

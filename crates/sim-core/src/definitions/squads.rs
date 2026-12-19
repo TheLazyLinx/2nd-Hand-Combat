@@ -1,6 +1,6 @@
 //! Built-in 1914 squad templates (France and Germany): rifle squads at their historical strength,
 //! platoon headquarters, heavy MG teams with their emplaced gun, and the full-strength French
-//! section (61) and German Zug (73) with their squads under the officer (H6), for one-action
+//! section (61) and German Zug (73) with their squads under the officer, for one-action
 //! deployment in Skirmish and Map Maker.
 //!
 //! Invariant: each template (and each of its subsquads) names known unit and mount definitions,

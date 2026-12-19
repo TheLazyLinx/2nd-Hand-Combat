@@ -1,5 +1,5 @@
-//! Native behaviour tests for corridor-respecting formation slots (ADR 0018 amendment,
-//! Sprint G Phase 35): a Skirmish Line squad marching down a sunken lane stays on its floor,
+//! Native behaviour tests for corridor-respecting formation slots (ADR 0018 amendment):
+//! a Skirmish Line squad marching down a sunken lane stays on its floor,
 //! including where the lane is cut across a slope, and still deploys to full width in the open.
 
 use super::tests::make_squad_scenario;

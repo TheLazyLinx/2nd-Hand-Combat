@@ -1,4 +1,4 @@
-//! Sprint F built-in preset tests (Phase 32): *La Ferté Ridge* fields crewed MG 08s and a
+//! Built-in preset tests: *La Ferté Ridge* fields crewed MG 08s and a
 //! St-Étienne section whose guns fire on the assault, and *Château-Bois* starts in fog and
 //! carries out its pre-authored squad plans. Both validate in Officer Mode for either side.
 

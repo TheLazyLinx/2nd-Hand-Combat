@@ -21,7 +21,7 @@ fn soldier(id: u32, x: f64) -> Unit {
     unit
 }
 /// Explicit grenade-carrying fixture preserving grenade-action tests after generic infantry
-/// dropped default grenades (Sprint E Phase 21a, decision E9).
+/// dropped default grenades.
 fn soldier_with_grenades(id: u32, x: f64) -> Unit {
     let e = |item_id: &str, quantity: u32| LoadoutEntry {
         item_id: item_id.into(),

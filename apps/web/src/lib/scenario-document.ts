@@ -1,10 +1,10 @@
 /**
- * Portable scenario JSON parsing (split from `scenario-library.ts`, review ARCH-1). Checks only
+ * Portable scenario JSON parsing. Checks only
  * the portable envelope and field shapes; Rust validates values, enums, and gameplay ranges.
  *
  * Invariants:
  * - Only the current schema, v9 (ADR 0032), opens. Before beta, saves from older versions are not carried
- *   forward (owner, 10 December 2026; remediation PR 4b), so there is no migration: any other
+ *   forward (owner, 10 December 2026), so there is no migration: any other
  *   version raises `UnsupportedScenarioVersionError`, which says which version it found.
  * - Parsing makes a detached plain-data document; doctrine overrides are normalized to their
  *   partial shape.

@@ -1,6 +1,6 @@
-//! `maxShootersPerTarget` (schema v5, Sprint D Phase 17): its validation rule. The fire-spreading
+//! `maxShootersPerTarget` (schema v5): its validation rule. The fire-spreading
 //! trial counts opening-volley hits in a fixed number of ticks, so it runs on the instant-fire test
-//! soldier in `src/instant_fire_tests/fire_distribution.rs` (remediation PR 4a).
+//! soldier in `src/instant_fire_tests/fire_distribution.rs`.
 
 mod common;
 

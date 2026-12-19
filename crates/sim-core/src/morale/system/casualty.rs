@@ -10,7 +10,7 @@
 //! and counts as half a loss toward the threshold. A fallen leader counts double, and their
 //! group takes `leader_loss_shock`.
 //!
-//! With `casualty_notice_group_only` (1914, M1) sight notice and local strength count only the
+//! With `casualty_notice_group_only` (1914) sight notice and local strength count only the
 //! soldier's own group beyond voice range: a man in a skirmish line watches his own section.
 //!
 //! Invariants: reads only friendly units and terrain; draws no RNG. A spec whose surge shock

@@ -1,4 +1,4 @@
-//! Shot telemetry in `FactionResult` (UI_IMPROVEMENTS U3): each hit counted once from the impact
+//! Shot telemetry in `FactionResult`: each hit counted once from the impact
 //! log, before it is trimmed; only shots counted; friendly fire apart; totals matching a battle.
 
 use super::*;

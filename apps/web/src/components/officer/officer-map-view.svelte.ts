@@ -1,5 +1,5 @@
 /**
- * Officer Mode map readouts (UI_IMPROVEMENTS U5, parity with Skirmish): the terrain under the
+ * Officer Mode map readouts (parity with Skirmish): the terrain under the
  * cursor for the map header, the hover card for the soldier or heavy MG under the pointer, the
  * squad strip's rows, centring the camera on a squad, and whether the shortcut sheet is open.
  *

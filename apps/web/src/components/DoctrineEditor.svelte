@@ -1,6 +1,6 @@
 ﻿<script lang="ts">
   /**
-   * Reusable doctrine editor for soldiers, groups, and factions (UI plan U6): a preset picker with
+   * Reusable doctrine editor for soldiers, groups, and factions: a preset picker with
    * a description preview at the top, then four collapsible sections (`lib/doctrine-sections.ts`)
    * that count the edited level's local overrides and can reset them all. Each field shows its
    * resolved effective value, where it comes from, and an Inherit button while overridden; the

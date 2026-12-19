@@ -1,3 +1,7 @@
+//! Wire types for a scenario and its checks: factions, groups, unit placements, objective zones,
+//! presets, validation and analysis results, and the startup `Catalog`; plus `is_hostile`, the
+//! one friend-or-foe test.
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -314,7 +318,7 @@ pub struct AnalysisIssue {
 }
 
 /// Resolved starting inventory and held weapon range for one unit placement, computed by Rust
-/// during scenario analysis so the browser UI never duplicates loadout or capacity rules (M5).
+/// during scenario analysis so the browser UI never duplicates loadout or capacity rules.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -344,7 +348,7 @@ pub struct ScenarioAnalysis {
 pub struct Catalog {
     pub editor_rules: EditorRules,
     pub maps: Vec<MapPreset>,
-    // Built-in complete scenarios (Sprint D Phase 17).
+    // Built-in complete scenarios.
     pub scenarios: Vec<ScenarioPreset>,
     pub surfaces: Vec<SurfaceDefinition>,
     pub low_obstacle_height: f64,

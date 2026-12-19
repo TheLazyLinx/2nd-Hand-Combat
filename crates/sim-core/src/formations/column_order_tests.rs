@@ -1,4 +1,4 @@
-//! Column file order (Sprint G BAL-3): every man keeps the file he stands in whichever way the
+//! Column file order: every man keeps the file he stands in whichever way the
 //! column faces, so a column laid with its files "the other way round" no longer swaps files as
 //! it moves off, and a single file splits into two files alternately.
 

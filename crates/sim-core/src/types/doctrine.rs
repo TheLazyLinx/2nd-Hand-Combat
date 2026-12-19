@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// Calls `$m!` with every `Doctrine` field name, in declaration order: the one list behind
 /// `apply_overrides`, `from_doctrine`, `is_empty`, `DoctrineProvenance::game_default`, and
-/// `groups::inherit::apply_with_provenance` (review 2026-12-09, remediation PR 2). Each generated
+/// `groups::inherit::apply_with_provenance`. Each generated
 /// function destructures or builds its struct without `..`, so a field added to `Doctrine`,
 /// `DoctrineOverrides`, or `DoctrineProvenance` but not here fails to compile.
 macro_rules! with_doctrine_fields {
@@ -86,7 +86,7 @@ pub struct Doctrine {
     #[serde(default)]
     pub bayonet: BayonetPolicy,
     // Spread fire once this many friends in voice range are already firing at a target;
-    // 0 = no limit (pre-existing behaviour). Schema v5, Sprint D Phase 17.
+    // 0 = no limit (pre-existing behaviour). Schema v5.
     #[serde(default)]
     pub max_shooters_per_target: u32,
     // Allow opportunistic beaten-zone fire at unexpired Seen/Reported threat memories when no

@@ -148,8 +148,8 @@ fn rule(min: f64, max: f64, step: f64) -> Rule {
 
 pub(crate) fn doctrine_rules() -> DoctrineRules {
     DoctrineRules {
-        // 2–12 m covered the legacy rifle (range 12 m); 400 m covers 1914 rifles (Phase 17,
-        // approved 29 November 2026). Per soldier the useful maximum is the weapon's range.
+        // 2–12 m covered the legacy rifle (range 12 m); 400 m covers 1914 rifles
+        // (approved 29 November 2026). Per soldier the useful maximum is the weapon's range.
         engagement_distance: rule(2.0, 400.0, 1.0),
         grenade_max_distance: rule(2.0, 6.0, 0.5),
         grenade_min_enemies: rule(2.0, 8.0, 1.0),

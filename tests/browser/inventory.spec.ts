@@ -1,3 +1,6 @@
+// Soldier inventory over the real Worker/WASM path: ammunition use, pause and reset, and grenade
+// doctrine through a custom Map Maker loadout.
+
 import { test, expect } from '@playwright/test';
 import {
   expectNoFramesWhilePaused,
@@ -55,7 +58,7 @@ test(
       itemId: 'rifle',
       quantity: 1,
     });
-    // Real-time combat drain (INVENTORY.md): food 0.00145/s, water 0.0029/s.
+    // Real-time combat drain: food 0.00145/s, water 0.0029/s.
     expect(inspection.sustainment!.nutrition).toBeCloseTo(100 - paused!.elapsed * 0.00145, 6);
     expect(inspection.sustainment!.hydration).toBeCloseTo(100 - paused!.elapsed * 0.0029, 6);
     await expect(page.getByTestId('inventory-items')).toContainText(`Rifle rounds: ${carriedAmmo}`);
@@ -106,7 +109,7 @@ test(
 test('grenade doctrine and cluster threshold change the first real Worker attack via custom Map Maker loadout', async ({
   page,
 }) => {
-  // Generic infantry carries no grenades by default (Sprint E Phase 21a, decision E9); verify
+  // Generic infantry carries no grenades by default; verify
   // grenade doctrine remains fully usable through Map Maker custom loadouts and real Worker runs.
   await page.goto('/');
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();

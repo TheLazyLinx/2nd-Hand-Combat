@@ -1,5 +1,5 @@
 /**
- * Schema v7 (Sprint F Phase 31) browser coverage: Map Maker authoring of heavy MGs, soldier
+ * Schema v7 browser coverage: Map Maker authoring of heavy MGs, soldier
  * training and condition, and group standing plans through export, the IndexedDB library and a
  * real WASM test battle; and the Officer Mode briefing choice of commander experience (ADR 0024 §1). Documents now export as the
  * current schema (v9, ADR 0032); the v8 and v9 fields have their own coverage in `schema-v8.spec.ts`

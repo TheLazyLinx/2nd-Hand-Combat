@@ -126,7 +126,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         }
     }
     // Close-combat contact on post-movement positions; skipped when no unit can strike.
-    // Newly contacted Broken units surrender immediately before pairing or combat actions (M1).
+    // Newly contacted Broken units surrender immediately before pairing or combat actions.
     if melee_radius > 0.0 {
         if let Some(morale_sys) = morale {
             if morale_sys.enabled() {

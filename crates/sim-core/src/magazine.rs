@@ -3,7 +3,7 @@
 //!
 //! Invariants:
 //! - A weapon without a `MagazineSpec` spends rounds straight from carried ammunition, exactly as
-//!   before Sprint D (legacy-identical).
+//!   the legacy path did (legacy-identical).
 //! - Reloads are timed actions on the action cooldown (one action per soldier per tick). Rounds
 //!   move from inventory into the magazine when the action starts; the cooldown blocks firing
 //!   until it ends, so the round is unusable until the reload time has passed.
