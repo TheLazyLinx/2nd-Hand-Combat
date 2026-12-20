@@ -307,9 +307,53 @@ impl ViewerVisibility {
                     impact: ev.impact,
                     kind: ev.kind,
                     hit_unit_id,
-                    friendly_fire: ev.friendly_fire,
+                    friendly_fire: if ev.source == ImpactSource::Blast {
+                        ev.friendly_blast_victims
+                            .iter()
+                            .any(|&i| self.is_index_visible(i))
+                    } else {
+                        ev.friendly_fire
+                    },
+                    friendly_blast_victims: Vec::new(),
                 })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn blast_colour_only_reports_visible_friendly_victims() {
+    let mut vis = ViewerVisibility {
+        is_all_seeing: false,
+        viewer_units: vec![],
+        viewer_unit_mask: vec![],
+        visible_unit: vec![false, true],
+        friendly_unit: vec![],
+        currently_seen_enemy: vec![],
+        exact_enemy_hp: false,
+    };
+    for origin in [None, Some(Point::default())] {
+        let mut blast = ImpactEvent {
+            tick: 1,
+            shooter_id: 0,
+            source: ImpactSource::Blast,
+            origin,
+            impact: Point::default(),
+            kind: ImpactKind::Blast,
+            hit_unit_id: None,
+            friendly_fire: true,
+            friendly_blast_victims: vec![0],
+        };
+        for (victims, expected) in [(vec![0], false), (vec![1], true), (vec![0, 1], true)] {
+            blast.friendly_blast_victims = victims;
+            let filtered = vis.filter_impacts(std::slice::from_ref(&blast), &[]);
+            assert_eq!(filtered[0].friendly_fire, expected);
+            assert!(filtered[0].friendly_blast_victims.is_empty());
+        }
+        vis.is_all_seeing = true;
+        blast.friendly_blast_victims = vec![0];
+        assert!(vis.filter_impacts(&[blast], &[])[0].friendly_fire);
+        vis.is_all_seeing = false;
     }
 }

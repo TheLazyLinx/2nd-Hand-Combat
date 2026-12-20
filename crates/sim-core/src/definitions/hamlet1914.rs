@@ -8,16 +8,49 @@ pub(super) fn hamlet() -> ScenarioPreset {
     preset.name = "The mill hamlet, September 1914".into();
     preset.description = "A French 75 and scheduled HE support an advance past two cottages. A German 77 and an MG 08 guard the ridge. Watch the first shells fall at 10 seconds, or redirect your battery in Officer Mode.".into();
     let s = &mut preset.scenario;
-    for gun in &mut s.emplaced_weapons {
-        if gun.id == 2 {
-            gun.definition_id = "fk-77".into();
-            gun.ammo_rounds = 24;
+    // Keep the ridge's command hierarchy, facing and original leader IDs.
+    for (group, team) in [
+        (6, super::squads::french_75()),
+        (106, super::squads::german_77()),
+    ] {
+        let gun = s
+            .emplaced_weapons
+            .iter_mut()
+            .find(|g| g.assigned_group == Some(group))
+            .unwrap();
+        // The inherited MG sits inside the copse. Its 75 mm replacement needs an open
+        // muzzle lane, with the supporting crew still at the treeline north of the parapet.
+        if group == 6 {
+            gun.position = Point { x: 108.5, y: 121.5 };
         }
-        if gun.id == 3 {
-            gun.definition_id = "canon-75".into();
-            gun.ammo_rounds = 30;
+        let spec = team.gun.unwrap();
+        gun.definition_id = spec.definition_id;
+        gun.ammo_rounds = spec.ammo_rounds;
+        let first = s
+            .groups
+            .iter()
+            .find(|g| g.id == group)
+            .unwrap()
+            .leader
+            .unwrap();
+        s.units.retain(|u| u.group != Some(group));
+        let (sin, cos) = gun.facing_rad.sin_cos();
+        for (i, member) in team.members.into_iter().enumerate() {
+            let p = member.offset;
+            s.units.push(UnitPlacement {
+                id: first + i as u32,
+                faction: gun.initial_faction.unwrap(),
+                group: Some(group),
+                definition_id: member.definition_id,
+                position: Point {
+                    x: gun.position.x + p.x * cos - p.y * sin,
+                    y: gun.position.y + p.x * sin + p.y * cos,
+                },
+                ..Default::default()
+            });
         }
     }
+    s.units.sort_by_key(|u| u.id);
     for g in &mut s.groups {
         match g.id {
             6 => {

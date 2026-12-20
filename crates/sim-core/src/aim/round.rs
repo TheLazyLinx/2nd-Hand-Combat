@@ -109,6 +109,7 @@ impl FireContext<'_> {
             kind: trace.kind,
             hit_unit_id,
             friendly_fire,
+            friendly_blast_victims: Vec::new(),
         });
         if let Some(log) = self.shot_log.as_deref_mut() {
             log.push(ShotRecord {

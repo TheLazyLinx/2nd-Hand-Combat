@@ -62,7 +62,7 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
     for s in ctx.shells.iter() {
         let he = s.shell == Shell::He;
         let radius = if he { 7. } else { 12. };
-        let mut friendly = false;
+        let mut friendly_blast_victims = Vec::new();
         for (i, u) in ctx.units.iter().enumerate() {
             let p = u.nav.position;
             let d = p.distance(s.at);
@@ -82,7 +82,9 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
             }
             let damage =
                 if he { 110. } else { 65. } * (1. - d / radius) * if covered { 0.25 } else { 1. };
-            friendly |= u.placement.faction == s.faction;
+            if u.placement.faction == s.faction {
+                friendly_blast_victims.push(i);
+            }
             ctx.hits.push(IncomingHit {
                 target_idx: i,
                 damage,
@@ -109,7 +111,8 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
             kind: ImpactKind::Blast,
             impact: s.at,
             hit_unit_id: None,
-            friendly_fire: friendly,
+            friendly_fire: !friendly_blast_victims.is_empty(),
+            friendly_blast_victims,
         });
     }
 }

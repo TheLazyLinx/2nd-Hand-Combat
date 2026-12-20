@@ -59,6 +59,15 @@ impl MountSpec {
     pub(crate) fn field_gun(&self) -> bool {
         matches!(self.id, "canon-75" | "fk-77")
     }
+    pub(crate) fn proficiency(&self) -> crate::types::WeaponProficiency {
+        use crate::types::WeaponProficiency;
+        if self.field_gun() {
+            WeaponProficiency::FieldArtillery
+        } else {
+            WeaponProficiency::HeavyMg
+        }
+    }
+
     /// Height of the gun's sights above the ground: where its gunner's eye must be to lay it.
     #[inline]
     pub(crate) fn sight_height(&self) -> f64 {

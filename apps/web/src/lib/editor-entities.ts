@@ -228,5 +228,7 @@ export function removeFactionFrom(scenario: Scenario, id: number): void {
     if (m.initialFaction === id) delete m.initialFaction;
     if (m.assignedGroup !== undefined && removedGroups.has(m.assignedGroup)) delete m.assignedGroup;
   }
+  const field = scenario.map.battlefield;
+  if (field) field.batteries = field.batteries.filter((battery) => battery.faction !== id);
   if (scenario.officerMode?.playerFaction === id) delete scenario.officerMode;
 }

@@ -118,4 +118,8 @@ pub struct ImpactEvent {
     pub kind: ImpactKind,
     pub hit_unit_id: Option<u32>,
     pub friendly_fire: bool,
+    /// Stable battle indices for viewer-specific blast colouring. Never sent to the client.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts-export", ts(skip))]
+    pub(crate) friendly_blast_victims: Vec<usize>,
 }

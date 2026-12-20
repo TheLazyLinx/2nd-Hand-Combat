@@ -6,6 +6,8 @@
 const NATIONS: &[(&str, &str)] = &[
     ("fr-infantry-1914", FRANCE),
     ("fr-nco-1914", FRANCE),
+    ("fr-gunner-1914", FRANCE),
+    ("fr-artillery-officer-1914", FRANCE),
     ("fr-officer-1914", FRANCE),
     ("fr-mg-leader-1914", FRANCE),
     ("fr-mg-crew-1914", FRANCE),
@@ -14,6 +16,8 @@ const NATIONS: &[(&str, &str)] = &[
     ("st-etienne-1907", FRANCE),
     ("de-infantry-1914", GERMANY),
     ("de-nco-1914", GERMANY),
+    ("de-gunner-1914", GERMANY),
+    ("de-artillery-officer-1914", GERMANY),
     ("de-officer-1914", GERMANY),
     ("de-mg-leader-1914", GERMANY),
     ("de-mg-crew-1914", GERMANY),

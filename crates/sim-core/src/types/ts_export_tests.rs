@@ -772,6 +772,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             kind: ImpactKind::Soldier,
             hit_unit_id: Some(2),
             friendly_fire: false,
+            friendly_blast_victims: Vec::new(),
         },
         false,
     );

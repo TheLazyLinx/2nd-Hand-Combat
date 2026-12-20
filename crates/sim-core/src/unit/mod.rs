@@ -179,14 +179,11 @@ impl Unit {
     /// explicit per-unit scenario override (ADR 0022 §4).
     #[inline]
     pub(crate) fn has_proficiency(&self, proficiency: WeaponProficiency) -> bool {
-        self.standing_def
-            .default_proficiencies
+        self.placement
+            .proficiencies
+            .as_deref()
+            .unwrap_or(self.standing_def.default_proficiencies)
             .contains(&proficiency)
-            || self
-                .placement
-                .proficiencies
-                .as_deref()
-                .is_some_and(|list| list.contains(&proficiency))
     }
 
     /// The body every sight, shot, and hit query reads: the posture `def` lowered by `crouch`.

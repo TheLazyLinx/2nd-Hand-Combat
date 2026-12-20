@@ -14,6 +14,7 @@ use super::Point;
 #[serde(rename_all = "camelCase")]
 pub enum WeaponProficiency {
     HeavyMg,
+    FieldArtillery,
 }
 
 /// Physical operating state of an emplaced crew-served weapon mount (ADR 0022 §2).

@@ -287,11 +287,16 @@ impl OrderSystem {
         &self,
         input: &OrderInput,
         scenario: &Scenario,
+        units: &[Unit],
     ) -> Result<u32, String> {
         let Some(cfg) = &self.config else {
             return Err("Live orders require Officer Mode.".into());
         };
-        let Some(issuer_unit_id) = self.active_commander_id else {
+        let Some(issuer_unit_id) = self
+            .active_commander_idx(units)
+            .filter(|&i| units[i].is_combat_effective())
+            .map(|i| units[i].placement.id)
+        else {
             return Err("No combat-effective commander remains to issue orders.".into());
         };
         if let OrderPayload::RequestFire { center } = input.payload {
@@ -327,8 +332,9 @@ impl OrderSystem {
         input: OrderInput,
         scenario: &Scenario,
         tick: u32,
+        units: &[Unit],
     ) -> Result<u32, String> {
-        let issuer_unit_id = self.check_order(&input, scenario)?;
+        let issuer_unit_id = self.check_order(&input, scenario, units)?;
         let seq = self.next_seq;
         self.next_seq = self.next_seq.saturating_add(1);
         let payload = input

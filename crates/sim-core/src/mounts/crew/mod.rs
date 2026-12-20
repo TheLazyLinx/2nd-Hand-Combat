@@ -149,7 +149,7 @@ pub(super) fn step_crew_and_states(
                             .unwrap_or_else(|| {
                                 normalize_angle(m.facing_rad + std::f64::consts::PI)
                             });
-                        let trained = units[captor].has_proficiency(WeaponProficiency::HeavyMg);
+                        let trained = units[captor].has_proficiency(m.spec.proficiency());
                         let dur = handling_ticks(m.spec.pivot_seconds, trained);
                         m.state = MountState::Pivoting {
                             target_facing_rad: target_facing,
@@ -246,7 +246,7 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
     };
     let gunner = &units[g];
     let seated = gunner.nav.position.distance(m.position) <= SEAT_RADIUS_M;
-    let trained = gunner.has_proficiency(WeaponProficiency::HeavyMg);
+    let trained = gunner.has_proficiency(m.spec.proficiency());
 
     match m.state {
         MountState::Pivoting {
