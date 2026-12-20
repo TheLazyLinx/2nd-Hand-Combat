@@ -56,6 +56,9 @@ pub(crate) struct MountSpec {
 pub(crate) const GUN_SIGHT_ABOVE_BORE_M: f64 = 0.10;
 
 impl MountSpec {
+    pub(crate) fn field_gun(&self) -> bool {
+        matches!(self.id, "canon-75" | "fk-77")
+    }
     /// Height of the gun's sights above the ground: where its gunner's eye must be to lay it.
     #[inline]
     pub(crate) fn sight_height(&self) -> f64 {
@@ -156,7 +159,49 @@ pub(crate) const ST_ETIENNE_1907: MountSpec = MountSpec {
     },
 };
 
-pub(crate) const MOUNT_SPECS: [&MountSpec; 2] = [&MG_08, &ST_ETIENNE_1907];
+// Single-shot mounts use their own finite shell reserve. No belt feeds or MG heat cycle.
+const CANON: MountSpec = MountSpec {
+    id: "canon-75",
+    name: "Canon de 75",
+    mount_name: "Field carriage",
+    mass_kg: 1140.,
+    feed_capacity: 1,
+    damage: 100.,
+    range: 1000.,
+    max_range: 1500.,
+    burst_rounds: 1,
+    cycle_seconds: 4.,
+    cyclic_rpm: 15,
+    muzzle_height: 1.05,
+    traverse_half_arc_deg: 3.,
+    reload_solo_seconds: 10.,
+    reload_with_loader_seconds: 4.,
+    heat_per_burst: 0.,
+    jam_chance_cool: 0.,
+    jam_chance_hot: 0.,
+    water_cooled: false,
+    setup_seconds: 30.,
+    pack_seconds: 30.,
+    pivot_seconds: 6.,
+    drag_speed_crew: 0.35,
+    drag_speed_solo: 0.05,
+    ballistics: Ballistics {
+        muzzle_velocity: 500.,
+        drag_per_metre: 0.00015,
+        sights: Sights::Ranged,
+    },
+    ..MG_08
+};
+const FK: MountSpec = MountSpec {
+    id: "fk-77",
+    name: "7.7 cm FK 96 n.A.",
+    mass_kg: 1020.,
+    cycle_seconds: 5.,
+    reload_with_loader_seconds: 5.,
+    traverse_half_arc_deg: 4.,
+    ..CANON
+};
+pub(crate) const MOUNT_SPECS: [&MountSpec; 4] = [&MG_08, &ST_ETIENNE_1907, &CANON, &FK];
 
 /// Untrained soldier penalty multipliers on heavy MGs (ADR 0022 §4).
 pub(crate) const UNTRAINED_CYCLE_MULT: f64 = 2.0;
@@ -176,7 +221,11 @@ pub(crate) fn emplaced_weapon_definitions() -> Vec<EmplacedWeaponDefinition> {
             name: m.name.into(),
             mount_name: m.mount_name.into(),
             mass_kg: m.mass_kg,
-            ammo_item_id: item_spec(m.ammo_item).id.into(),
+            ammo_item_id: if m.field_gun() {
+                format!("{}-shell", m.id)
+            } else {
+                item_spec(m.ammo_item).id.into()
+            },
             feed_capacity: m.feed_capacity,
             range: m.range,
             max_range: m.max_range,

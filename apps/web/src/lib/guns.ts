@@ -68,6 +68,7 @@ export function defaultCrew(
 
 /** Starting rounds for gun `definitionId`: what its MG team template carries, else one feed. */
 export function startingAmmo(catalog: Catalog, definitionId: string): number {
+  if (definitionId === 'canon-75' || definitionId === 'fk-77') return 24;
   const team = catalog.squadTemplates.find((t) => t.gun?.definitionId === definitionId);
   const def = catalog.emplacedWeapons.find((d) => d.id === definitionId);
   return team?.gun?.ammoRounds ?? def?.feedCapacity ?? 0;

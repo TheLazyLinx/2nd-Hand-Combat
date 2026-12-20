@@ -90,6 +90,16 @@
     {/if}
   {/if}
   <div class="officer-row">
+    {#if scenario.map.battlefield?.batteries.some((b) => b.faction === officer?.playerFaction)}
+      <button
+        class:active-tool={armedTool === 'requestFire'}
+        data-testid="request-fire"
+        {disabled}
+        onclick={() => onSelectTool('requestFire')}
+      >
+        {armedTool === 'requestFire' ? 'Pick battery target' : 'Request artillery'}
+      </button>
+    {/if}
     <button
       class:active-tool={armedTool === 'commanderMove'}
       data-testid="tool-commander-move"

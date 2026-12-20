@@ -74,6 +74,7 @@ export function officerMapHint(
   recordingPlan: boolean,
 ): string {
   if (briefing) return 'CONFIGURE COMMANDER AND START OFFICER MODE';
+  if (tool === 'requestFire') return 'CLICK MAP TO DIRECT THE BATTERY · AT LEAST 5 S DELAY';
   if (recordingPlan && tool !== 'commanderMove' && tool !== 'inspect') {
     return 'CLICK MAP TO ADD A PLAN STEP (STOP RECORDING TO ISSUE DIRECTLY)';
   }

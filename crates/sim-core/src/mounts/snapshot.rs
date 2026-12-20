@@ -47,6 +47,7 @@ impl MountSystem {
                 .map(|&idx| units[idx].placement.id)
                 .collect();
             out.push(EmplacedWeaponSnapshot {
+                destroyed: m.destroyed,
                 id: m.id,
                 definition_id: m.spec.id.into(),
                 position: m.position,

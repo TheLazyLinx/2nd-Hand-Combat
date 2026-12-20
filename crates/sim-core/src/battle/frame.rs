@@ -87,6 +87,10 @@ impl ViewerFrame<'_> {
     }
 
     /// Viewer-filtered emplaced crew-served weapon snapshots (ADR 0022 §5).
+    pub fn terrain_delta(&self) -> &TerrainDelta {
+        &self.battle.delta
+    }
+
     pub fn mounts(&self) -> Vec<EmplacedWeaponSnapshot> {
         let b = self.battle;
         b.mounts.snapshots_for_viewer(

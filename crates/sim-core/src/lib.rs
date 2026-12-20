@@ -3,6 +3,7 @@
 //! types and the engine limits). The WebAssembly bindings live in `sim-wasm`, not here.
 
 mod aim;
+mod artillery;
 mod ballistics;
 mod battle;
 mod battle_timer;

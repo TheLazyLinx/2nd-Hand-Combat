@@ -61,15 +61,31 @@
           bind:value={tools.setValue}
         />
       </label>{/if}
-    {#if tool === 'obstacle'}<label>
-        Obstacle height <select bind:value={tools.obstacleHeight}>
-          <option value={catalog.lowObstacleHeight}>Low</option><option
-            value={catalog.fullObstacleHeight}
-          >
-            Full
-          </option>
+    {#if tool === 'obstacle'}
+      <label>
+        Structure <select bind:value={tools.roomMaterial} data-testid="room-material">
+          <option value="none">Solid obstacle</option>
+          <option value="stone">Stone room</option><option value="brick">Brick room</option>
+          <option value="timber">Timber room</option><option value="earth">Earth room</option>
+          <option value="remove">Remove room</option>
         </select>
-      </label>{/if}
+      </label>
+      {#if tools.roomMaterial !== 'none'}
+        <small>
+          {tools.roomMaterial === 'remove'
+            ? 'Click inside a room to remove it.'
+            : 'Click the northwest corner of a clear 7 × 7 area. Doors face north and south.'}
+        </small>
+      {:else}<label>
+          Obstacle height <select bind:value={tools.obstacleHeight}>
+            <option value={catalog.lowObstacleHeight}>Low</option><option
+              value={catalog.fullObstacleHeight}
+            >
+              Full
+            </option>
+          </select>
+        </label>{/if}
+    {/if}
     {#if placing}<label>
         Faction <select aria-label="Faction" bind:value={tools.faction}>
           {#each scenario.factions as side (side.id)}<option value={side.id}>
@@ -108,8 +124,8 @@
           </select>
         </label>{/if}{/if}
     {#if tool === 'emplaced'}<label>
-        Heavy MG <select
-          aria-label="Heavy MG type"
+        Crewed gun <select
+          aria-label="Crewed gun type"
           data-testid="emplaced-tool-definition"
           bind:value={tools.emplacedDefinitionId}
         >

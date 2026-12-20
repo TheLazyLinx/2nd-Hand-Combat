@@ -36,12 +36,21 @@ export function drawMounts(
     mounts !== null
       ? mounts
       : (scenario.emplacedWeapons ?? []).map((p) => ({
+          destroyed: false,
           id: p.id,
           definitionId: p.definitionId,
           position: p.position,
           facingRad: p.facingRad,
           traverseHalfArcRad:
-            p.definitionId === 'st-etienne-1907' ? (30 * Math.PI) / 180 : (25 * Math.PI) / 180,
+            ((p.definitionId === 'canon-75'
+              ? 3
+              : p.definitionId === 'fk-77'
+                ? 4
+                : p.definitionId === 'st-etienne-1907'
+                  ? 30
+                  : 25) *
+              Math.PI) /
+            180,
           state: p.initialState,
           faction: p.initialFaction ?? null,
           assignedGroup: p.assignedGroup ?? null,
@@ -71,6 +80,17 @@ export function drawMounts(
     const lx = -fy;
     const ly = fx;
 
+    if (mount.destroyed) {
+      g.circle(x, y, 0.76)
+        .fill(0x302b26)
+        .moveTo(x - 0.4, y - 0.4)
+        .lineTo(x + 0.4, y + 0.4)
+        .moveTo(x - 0.4, y + 0.4)
+        .lineTo(x + 0.4, y - 0.4)
+        .stroke({ color: 0xe4b697, width: 0.15 });
+      rendered++;
+      continue;
+    }
     // Subtle traverse fire-lane wedge while emplaced.
     if (showArcs && mount.state === 'emplaced') {
       arcs++;
@@ -99,7 +119,16 @@ export function drawMounts(
         .fill({ color: 0x3b3e34, alpha: 0.9 })
         .stroke({ color, width: 0.09, alpha: 0.95 });
     } else {
-      if (mount.definitionId === 'st-etienne-1907') {
+      if (mount.definitionId === 'canon-75' || mount.definitionId === 'fk-77') {
+        for (const sign of [-1, 1])
+          g.circle(x + lx * sign * 0.7, y + ly * sign * 0.7, 0.32).fill(0x2d3128);
+        g.moveTo(x - fx, y - fy)
+          .lineTo(x + fx * 2, y + fy * 2)
+          .stroke({ color: 0x282924, width: 0.26 });
+        g.moveTo(x + lx * 0.8, y + ly * 0.8)
+          .lineTo(x - lx * 0.8, y - ly * 0.8)
+          .stroke({ color, width: 0.38 });
+      } else if (mount.definitionId === 'st-etienne-1907') {
         for (const legAngle of [
           mount.facingRad + Math.PI,
           mount.facingRad + 2.2,

@@ -48,7 +48,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   const document = await exported(page, info.outputPath('inventory-doctrine-v4.json'));
-  expect(document.schemaVersion).toBe(9);
+  expect(document.schemaVersion).toBe(10);
   expect(document.scenario.timeLimit).toBeNull();
   expect(document.scenario.units[0].doctrine).toMatchObject({
     grenades: { policy: 'clusters', maxDistance: 5.5, minEnemies: 3, safetyMargin: 0.75 },
@@ -153,7 +153,7 @@ test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work'
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const savedDoc = await exported(page, info.outputPath('max-shooters-v5.json'));
-  expect(savedDoc.schemaVersion).toBe(9);
+  expect(savedDoc.schemaVersion).toBe(10);
   expect(savedDoc.scenario.units[0].doctrine.maxShootersPerTarget).toBe(3);
 
   await page.getByTestId('reset-maxShootersPerTarget').click();

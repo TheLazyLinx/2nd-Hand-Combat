@@ -232,6 +232,10 @@
       onDescriptionChange={(value) => m.edit((d) => (d.description = value))}
       onNumberChange={(field, input) => edits.changeNumber(m, field, input)}
       onToggleNoTimeLimit={(unlimited) => edits.toggleNoTimeLimit(m, unlimited)}
+      onBattlefield={(field) =>
+        m.editScenario((s) => {
+          s.map.battlefield = field;
+        })}
       onUpdateOfficerMode={(cfg) => m.editScenario((s) => setOfficerMode(s, cfg))}
       onApplyResize={() => edits.applyResize(m)}
     />

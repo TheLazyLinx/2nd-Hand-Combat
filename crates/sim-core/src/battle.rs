@@ -29,6 +29,8 @@ mod views;
 pub struct Battle {
     scenario: Scenario,
     terrain: TerrainCache,
+    delta: TerrainDelta,
+    terrain_changed: bool,
     spatial: SpatialGrid,
     /// Reused per-tick buffers and the search budgets (`battle/scratch.rs`).
     scratch: scratch::BattleScratch,
@@ -105,6 +107,8 @@ impl Battle {
             rng: scenario.seed as u64 + 1,
             scenario,
             terrain,
+            delta: TerrainDelta::default(),
+            terrain_changed: false,
             spatial,
             scratch,
             pre_observations: vec![Vec::new(); unit_count],
@@ -222,7 +226,25 @@ impl Battle {
     }
     /// Queues a live Officer Mode order at the current tick boundary (ADR 0021 Part B).
     pub fn queue_order(&mut self, input: OrderInput) -> Result<u32, String> {
-        self.orders.queue_order(input, &self.scenario, self.tick)
+        let payload = input.payload;
+        let seq = self.orders.queue_order(input, &self.scenario, self.tick)?;
+        if let OrderPayload::RequestFire { center } = payload {
+            let faction = self.orders.config().unwrap().player_faction;
+            let battery = self
+                .scenario
+                .map
+                .battlefield
+                .as_mut()
+                .unwrap()
+                .batteries
+                .iter_mut()
+                .find(|a| a.faction == faction)
+                .unwrap();
+            battery.target = center;
+            battery.hold_for_orders = false;
+            battery.start_seconds = battery.start_seconds.max(self.tick.div_ceil(20) + 5);
+        }
+        Ok(seq)
     }
     /// Runs `queue_order`'s validation without queuing: `Err` carries the refusal it would give.
     pub fn check_order(&self, input: &OrderInput) -> Result<(), String> {

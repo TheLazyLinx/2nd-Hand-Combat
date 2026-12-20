@@ -1,6 +1,7 @@
 // Simulation wire types are generated from crates/sim-core into ../generated/sim-types.ts.
 // Keep only browser/Worker protocol and portable document wrappers here.
 import type {
+  TerrainDelta,
   BattleResult,
   Catalog,
   EmplacedWeaponSnapshot,
@@ -27,7 +28,7 @@ export const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 2, 4];
 
 export interface ScenarioDocument {
   format: '2nd-hand-combat-scenario';
-  schemaVersion: 9;
+  schemaVersion: 10;
   name: string;
   description: string;
   scenario: Scenario;
@@ -79,6 +80,7 @@ export type WorkerReply =
       viewerContacts: ViewerContact[];
       groups: GroupSnapshot[];
       objectives: ObjectiveZoneSnapshot[];
+      terrainDelta?: TerrainDelta;
       emplacedWeapons: EmplacedWeaponSnapshot[];
       officer: OfficerSnapshot | null;
       inspectedInventory: UnitInventoryUpdate | null;

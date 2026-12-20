@@ -100,7 +100,7 @@
         {factionName(scenario.factions, unit.faction)}
       </button>{/each}
   </div>
-  <h3 class="dock-eyebrow">Heavy MGs ({gunsOf(scenario).length})</h3>
+  <h3 class="dock-eyebrow">Crewed guns ({gunsOf(scenario).length})</h3>
   <div class="entity-list">
     {#each gunsOf(scenario) as gun (gun.id)}<button
         data-testid={`sidebar-gun-${gun.id}`}

@@ -8,6 +8,7 @@
  * - Every reader frees the Rust object it was given, even when parsing throws.
  */
 import type {
+  TerrainDelta,
   EmplacedWeaponSnapshot,
   GroupSnapshot,
   ImpactEvent,
@@ -32,6 +33,7 @@ export interface FrameParts {
   readonly viewer_contacts_json: string;
   readonly groups_json: string;
   readonly objectives_json: string;
+  readonly terrain_json?: string;
   readonly mounts_json: string;
   readonly officer_json?: string;
   readonly inspection: InspectionParts;
@@ -55,6 +57,7 @@ export function readInspection(inspection: InspectionParts) {
 /** Parses (and frees) one compact frame. */
 export function readFrame(frame: FrameParts) {
   try {
+    const terrainJson = frame.terrain_json;
     const officerJson = frame.officer_json;
     return {
       bytes: frame.units,
@@ -62,6 +65,7 @@ export function readFrame(frame: FrameParts) {
       viewerContacts: JSON.parse(frame.viewer_contacts_json) as ViewerContact[],
       groups: JSON.parse(frame.groups_json) as GroupSnapshot[],
       objectives: JSON.parse(frame.objectives_json) as ObjectiveZoneSnapshot[],
+      terrainDelta: terrainJson ? (JSON.parse(terrainJson) as TerrainDelta) : undefined,
       emplacedWeapons: JSON.parse(frame.mounts_json) as EmplacedWeaponSnapshot[],
       officer: officerJson ? (JSON.parse(officerJson) as OfficerSnapshot) : null,
       ...readInspection(frame.inspection),

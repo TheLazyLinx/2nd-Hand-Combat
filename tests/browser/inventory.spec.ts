@@ -134,7 +134,7 @@ test('grenade doctrine and cluster threshold change the first real Worker attack
     };
     return {
       format: '2nd-hand-combat-scenario',
-      schemaVersion: 9,
+      schemaVersion: 10,
       name: 'Grenade custom loadout E2E',
       description: 'Verifies grenade doctrine and cluster threshold via custom scenario loadout',
       scenario: {

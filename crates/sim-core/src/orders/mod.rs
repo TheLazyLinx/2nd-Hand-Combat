@@ -294,6 +294,23 @@ impl OrderSystem {
         let Some(issuer_unit_id) = self.active_commander_id else {
             return Err("No combat-effective commander remains to issue orders.".into());
         };
+        if let OrderPayload::RequestFire { center } = input.payload {
+            if !matches!(input.target, OrderTarget::CommanderSelf)
+                || input.plan.is_some()
+                || !(0.0..scenario.map.width as f64).contains(&center.x)
+                || !(0.0..scenario.map.height as f64).contains(&center.y)
+            {
+                return Err("Select an on-map target for a direct commander request.".into());
+            }
+            if !scenario.map.battlefield.as_ref().is_some_and(|b| {
+                b.batteries
+                    .iter()
+                    .any(|a| a.faction == cfg.player_faction && a.rounds > 0)
+            }) {
+                return Err("No battery with ammunition available.".into());
+            }
+            return Ok(issuer_unit_id);
+        }
         validation::validate_order_input(
             input,
             scenario,
@@ -328,7 +345,9 @@ impl OrderSystem {
             plan: input.plan,
         };
         self.order_log.push(order.clone());
-        self.queued.push(order);
+        if !matches!(order.payload, OrderPayload::RequestFire { .. }) {
+            self.queued.push(order);
+        }
         Ok(seq)
     }
 

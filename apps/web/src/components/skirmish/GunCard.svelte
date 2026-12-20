@@ -44,7 +44,11 @@
   <section class="selection-card" data-testid="gun-card">
     <div class="editor-title">
       <div>
-        <p class="eyebrow">HEAVY MG</p>
+        <p class="eyebrow">
+          {gun?.definitionId === 'canon-75' || gun?.definitionId === 'fk-77'
+            ? 'FIELD GUN'
+            : 'HEAVY MG'}
+        </p>
         <h3>{definition?.name ?? gun.definitionId}</h3>
         <p class="editor-subtitle">
           {faction === null ? 'Unclaimed' : factionName(scenario.factions, faction)}

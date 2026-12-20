@@ -110,7 +110,7 @@ pub fn validate_scenario_with_rules(
         }
     }
     let mut occupied = vec![false; (s.map.width * s.map.height) as usize];
-    for o in &s.map.obstacles {
+    for o in s.map.obstacles.iter().chain(s.map.room_walls().iter()) {
         let mut overlap = false;
         for y in o.y..o.y + o.height {
             for x in o.x..o.x + o.width {

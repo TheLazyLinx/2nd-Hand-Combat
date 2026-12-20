@@ -38,6 +38,8 @@ This directory records approved technical, gameplay, and workflow decisions for 
 | [0030](0030-analytic-ballistic-drop-and-sights-as-issued.md) | Analytic ballistic drop and sights as issued | Accepted | H3 |
 | [0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md) | Wound lethality, timed field dressing, pacing, and rifle-pit scrapes | Accepted | H4 |
 | [0032](0032-regulation-doctrine-charge-trigger-entrenching-and-national-specs.md) | Regulation doctrine, charge trigger, entrenching on hold, and national specs | Accepted | H5 |
+| [0033](0033-room-terrain.md) | Single-storey rooms and battlefield changes | Accepted | C1 |
+| [0034](0034-light-field-artillery.md) | Light field artillery and crewed guns | Accepted | C2–C3 |
 
 ## Adding or updating records
 

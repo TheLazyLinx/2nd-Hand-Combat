@@ -141,11 +141,12 @@ export function analysisCell(
   analysis: ScenarioAnalysis | null,
   x: number,
   y: number,
+  delta?: import('./types').TerrainDelta,
 ): TerrainCellInfo | null {
   if (!scenario || !analysis || !Number.isInteger(x) || !Number.isInteger(y)) return null;
   const { width, height } = scenario.map;
   if (x < 0 || y < 0 || x >= width || y >= height) return null;
-  return analysis.cells[y * width + x] ?? null;
+  return delta?.cells[y * width + x] ?? analysis.cells[y * width + x] ?? null;
 }
 
 /**

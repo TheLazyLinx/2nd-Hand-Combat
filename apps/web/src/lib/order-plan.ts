@@ -26,6 +26,7 @@ import type {
 
 /** The map-click tool currently armed in the Officer command panel. */
 export type ArmedOrderTool =
+  | 'requestFire'
   | 'commanderMove'
   | 'inspect'
   | 'moveAdvance'
@@ -85,6 +86,7 @@ export function payloadForTool(
       return { kind: 'fallBackRally', destination: pt };
     case 'beatenZone':
       return { kind: 'fireOnBeatenZone', center: pt, radius: opts.beatenRadius };
+    case 'requestFire':
     case 'commanderMove':
     case 'inspect':
       return null;
@@ -321,6 +323,8 @@ export function payloadLabel(scenario: Scenario, payload: OrderPayload): string 
   switch (payload.kind) {
     case 'commanderMove':
       return 'Move Commander';
+    case 'requestFire':
+      return 'Request artillery';
     case 'commanderFollow':
       return `Follow ${groupLabel(scenario, payload.groupId)}`;
     case 'moveAdvance':

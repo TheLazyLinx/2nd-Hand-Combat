@@ -65,6 +65,7 @@ impl MountState {
 
 #[derive(Clone, Debug)]
 pub(crate) struct MountRuntime {
+    pub destroyed: bool,
     pub id: u32,
     pub spec: &'static MountSpec,
     pub position: Point,
@@ -119,7 +120,57 @@ pub(crate) struct MountSystem {
     combined_speed_mult: Vec<f64>,
 }
 
+/// Only the gunner and loader at an emplaced field gun shelter behind its frontal shield.
+pub(crate) struct Shield {
+    pub position: Point,
+    pub facing: f64,
+    pub gunner: usize,
+    pub loader: Option<usize>,
+}
+impl Shield {
+    pub fn protects(&self, id: usize, from: Point, at: Point) -> bool {
+        if (id != self.gunner && Some(id) != self.loader) || at.distance(self.position) > 1.5 {
+            return false;
+        }
+        let (x, y) = (from.x - self.position.x, from.y - self.position.y);
+        x * self.facing.cos() + y * self.facing.sin() > x.hypot(y) * std::f64::consts::FRAC_1_SQRT_2
+    }
+}
 impl MountSystem {
+    pub(crate) fn shields(&self, out: &mut Vec<Shield>) {
+        for m in &self.mounts {
+            if m.spec.field_gun() && !m.destroyed && m.state.kind() == MountStateKind::Emplaced {
+                if let Some(gunner) = m.gunner {
+                    out.push(Shield {
+                        position: m.position,
+                        facing: m.facing_rad,
+                        gunner,
+                        loader: m.loader,
+                    });
+                }
+            }
+        }
+    }
+    pub(crate) fn damage_at(&mut self, shot: &crate::artillery::Strike) {
+        if shot.shell != Shell::He {
+            return;
+        }
+        for m in &mut self.mounts {
+            if m.position.distance(shot.at) > 3. || m.destroyed {
+                continue;
+            }
+            m.destroyed = true;
+            m.gunner = None;
+            m.loader = None;
+            m.crew.clear();
+            m.burst = None;
+            m.loaded_rounds = 0;
+            m.reserve_rounds = 0;
+            m.relocate_order = None;
+            m.reloading_until_tick = None;
+            m.clearing_until_tick = None;
+        }
+    }
     pub(crate) fn new(scenario: &Scenario, unit_count: usize) -> Self {
         let enabled = !scenario.emplaced_weapons.is_empty();
         if !enabled {
@@ -147,6 +198,7 @@ impl MountSystem {
                     .ranged_in
                     .unwrap_or(p.initial_state == MountStateKind::Emplaced);
                 Some(MountRuntime {
+                    destroyed: false,
                     id: p.id,
                     spec: sp,
                     position: p.position,
@@ -328,7 +380,7 @@ impl MountSystem {
         }
         let mut matched = false;
         for m in &mut self.mounts {
-            if m.faction.is_some_and(|f| f != faction) {
+            if m.destroyed || m.faction.is_some_and(|f| f != faction) {
                 continue;
             }
             match payload {
@@ -390,8 +442,9 @@ impl MountSystem {
             if !belongs {
                 return false;
             }
-            let lost_control =
-                m.faction != Some(group_faction) || (m.ever_crewed && m.gunner.is_none());
+            let lost_control = m.destroyed
+                || m.faction != Some(group_faction)
+                || (m.ever_crewed && m.gunner.is_none());
             let jammed_unclearable = m.jammed
                 && !m
                     .gunner

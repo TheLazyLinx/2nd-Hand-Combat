@@ -14,6 +14,7 @@ export class MakerTools {
   surface = $state<Surface>('open');
   amount = $state(0.5);
   setValue = $state(0);
+  roomMaterial = $state<import('../../lib/types').Material | 'remove' | 'none'>('none');
   obstacleHeight = $state(0.9);
   faction = $state(0);
   unitDefinitionId = $state('');
@@ -52,6 +53,7 @@ export class MakerTools {
       amount: this.amount,
       setValue: this.setValue,
       brushRadius: this.brushRadius,
+      roomMaterial: this.roomMaterial,
       obstacleHeight: this.obstacleHeight,
       faction: this.faction,
       unitDefinitionId: this.unitDefinitionId,

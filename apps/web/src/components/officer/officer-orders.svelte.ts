@@ -217,6 +217,14 @@ export class OfficerOrders {
       return;
     }
     const pt = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
+    if (this.armedTool === 'requestFire') {
+      void battle.issueOrder({
+        target: { kind: 'commanderSelf' },
+        payload: { kind: 'requestFire', center: pt },
+      });
+      this.armedTool = 'commanderMove';
+      return;
+    }
     if (this.armedTool === 'commanderMove') {
       void battle.issueOrder({
         target: { kind: 'commanderSelf' },

@@ -90,6 +90,7 @@ pub struct EmplacedWeaponPlacement {
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct EmplacedWeaponSnapshot {
+    pub destroyed: bool,
     pub id: u32,
     pub definition_id: String,
     pub position: Point,

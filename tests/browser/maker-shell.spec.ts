@@ -59,16 +59,16 @@ test('the palette groups the tools and presses the armed one', async ({ page }) 
   const entities = page.getByRole('group', { name: 'Entity tools' });
   for (const name of ['Surface', 'Raise', 'Lower', 'Set height', 'Smooth', 'Obstacle'])
     await expect(terrain.getByRole('button', { name, exact: true })).toBeVisible();
-  for (const name of ['Select', 'Soldier', 'Squad', 'Heavy MG', 'Objective', 'Patrol'])
+  for (const name of ['Select', 'Soldier', 'Squad', 'Crewed gun', 'Objective', 'Patrol'])
     await expect(entities.getByRole('button', { name, exact: true })).toBeVisible();
 
-  await entities.getByRole('button', { name: 'Heavy MG', exact: true }).click();
-  await expect(entities.getByRole('button', { name: 'Heavy MG', exact: true })).toHaveAttribute(
+  await entities.getByRole('button', { name: 'Crewed gun', exact: true }).click();
+  await expect(entities.getByRole('button', { name: 'Crewed gun', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(page.getByLabel('Heavy MG type')).toBeVisible();
-  await expect(page.getByText('Heavy MG tool', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Crewed gun type')).toBeVisible();
+  await expect(page.getByText('Crewed gun tool', { exact: true })).toBeVisible();
 });
 
 test('the inspector is a keyboard tablist; a map selection opens Selected and Esc goes back', async ({

@@ -102,7 +102,7 @@ export class Battlefield {
     layers: LayerVisibility,
     analysis: ScenarioAnalysis | null = null,
   ) {
-    this.mapView.syncTerrain(scenario, catalog, layers.terrainOverlay);
+    this.mapView.syncTerrain(scenario, catalog, layers.terrainOverlay, snapshot?.terrainDelta);
     this.battleLayer.update(scenario, snapshot, selected, layers, running, catalog, analysis);
     this.mapView.setContinuous(running);
     this.mapView.requestRender();

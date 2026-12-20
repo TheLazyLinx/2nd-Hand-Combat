@@ -218,7 +218,7 @@ export class LiveBattle {
         break;
       }
       case 'compactSnapshot': {
-        const frame = compactFrameFromMessage(reply);
+        const frame = compactFrameFromMessage(reply, this.snapshot);
         this.viewerIsAllSeeing = reply.viewerIsAllSeeing;
         this.snapshot = frame;
         this.options.onFrame?.(frame);

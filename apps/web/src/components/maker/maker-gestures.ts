@@ -36,6 +36,7 @@ export interface GestureTools {
   amount: number;
   setValue: number;
   brushRadius: number;
+  roomMaterial: import('../../lib/types').Material | 'remove' | 'none';
   obstacleHeight: number;
   faction: number;
   unitDefinitionId: string;
@@ -143,8 +144,26 @@ export class MakerGestures {
     this.m.selectionBox = null;
     const moved = Math.hypot(point.x - this.start.x, point.y - this.start.y) > 0.1;
     if (session.tool === 'obstacle') {
-      const index = placeObstacle(current, this.start, point, this.tools().obstacleHeight);
-      session.selection = { kind: 'obstacle', index };
+      const material = this.tools().roomMaterial;
+      if (material === 'none') {
+        const index = placeObstacle(current, this.start, point, this.tools().obstacleHeight);
+        session.selection = { kind: 'obstacle', index };
+      } else {
+        const { map } = current;
+        const x = Math.floor(this.start.x),
+          y = Math.floor(this.start.y);
+        if (material === 'remove') {
+          if (map.battlefield)
+            map.battlefield.rooms = map.battlefield.rooms.filter(
+              (r) => x < r.x || y < r.y || x >= r.x + 7 || y >= r.y + 7,
+            );
+        } else if (x + 7 <= map.width && y + 7 <= map.height) {
+          const field = (map.battlefield ??= { rooms: [], batteries: [] });
+          if (!field.rooms.some((r) => Math.abs(x - r.x) < 7 && Math.abs(y - r.y) < 7))
+            field.rooms.push({ x, y, material });
+        }
+        session.selection = null;
+      }
     } else if (drag?.kind === 'box') {
       const boxed = moved ? unitsInBox(current.units, this.start, point) : [];
       const ids = boxSelection(this.m.unitSelection, boxed, modifiers);

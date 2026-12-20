@@ -106,6 +106,9 @@ pub(crate) fn validate_order_input(
 /// Validates a single squad-level `OrderPayload`.
 pub(crate) fn validate_squad_payload(payload: &OrderPayload, map: &ArenaMap) -> Result<(), String> {
     match *payload {
+        OrderPayload::RequestFire { .. } => {
+            Err("Only the commander can request battery fire.".into())
+        }
         OrderPayload::CommanderMove { .. } | OrderPayload::CommanderFollow { .. } => {
             Err("Self-movement payloads require OrderTarget::CommanderSelf.".into())
         }

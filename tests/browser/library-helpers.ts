@@ -3,11 +3,11 @@
 import { expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-/** A small current-version (v8) document: two soldiers with partial doctrine overrides. */
+/** A small current-version (v10) document: two soldiers with partial doctrine overrides. */
 export function fixture(name = 'Library round trip') {
   return {
     format: '2nd-hand-combat-scenario',
-    schemaVersion: 9,
+    schemaVersion: 10,
     name,
     description: 'Portable custom setup',
     scenario: {

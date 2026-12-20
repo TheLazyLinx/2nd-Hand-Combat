@@ -19,6 +19,8 @@ const NATIONS: &[(&str, &str)] = &[
     ("de-mg-crew-1914", GERMANY),
     ("de-mg-ammo-1914", GERMANY),
     ("mg-08", GERMANY),
+    ("fk-77", GERMANY),
+    ("canon-75", FRANCE),
 ];
 
 pub(crate) const FRANCE: &str = "France";
