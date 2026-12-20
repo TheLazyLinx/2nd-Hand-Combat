@@ -38,10 +38,12 @@ test(
 test('unsupported and malformed imports leave the current draft intact', async ({ page }) => {
   await openMaker(page);
   const originalName = await page.getByLabel('Name', { exact: true }).inputValue();
+  const future = fixture();
+  future.schemaVersion += 1;
   await page.locator('input[type=file]').setInputFiles({
     name: 'future.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ ...fixture(), schemaVersion: 10 })),
+    buffer: Buffer.from(JSON.stringify(future)),
   });
   await expect(page.getByRole('alert')).toContainText(/version.*not supported/i);
   await expect(page.getByRole('alert')).toContainText('a newer version of the game');
