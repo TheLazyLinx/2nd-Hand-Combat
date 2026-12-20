@@ -97,7 +97,13 @@ export async function applyAt(page: Page, column: number, row: number) {
   await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
 }
 
+/** Opens one of the Map Maker inspector's tabs: Selected, Forces, Scenario or Library. */
+export async function makerTab(page: Page, name: 'Selected' | 'Forces' | 'Scenario' | 'Library') {
+  await page.getByRole('tab', { name, exact: true }).click();
+}
+
 export async function openFromLibrary(page: Page, name: string) {
+  await makerTab(page, 'Library');
   await page
     .locator('.library-item')
     .filter({ hasText: name })

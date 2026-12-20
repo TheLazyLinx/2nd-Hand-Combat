@@ -1,289 +1,390 @@
-/* Shared layout and control styles for MapMaker and its focused subcomponents: a map-first,
- * viewport-high screen (header bar; tools dock, map, inspector dock), each dock scrolling on its
- * own. Scoped under .maker and deliberately excluding section.editor so DoctrineEditor and
- * InventoryDisplay keep their shared styles from style.css. */
+/* Map Maker on the battle screens' shell: the layout (top bar, collapsible docks, map stage) comes
+ * from styles/shell.css and styles/battle-layout.css; this file styles what is Map Maker's own:
+ * the top bar's actions, the grouped tool palette and tool settings, the map stage's strip and
+ * placement label, the inspector's tab panels and the pinned validation strip. The panel controls
+ * are in maker-panels.css. Scoped under .maker and excluding section.editor, so DoctrineEditor
+ * and InventoryDisplay keep their shared styles from style.css. */
 
-.maker {
-  height: 100vh;
-  min-height: 560px;
-  display: flex;
-  flex-direction: column;
+/* Top bar. */
+.maker .maker-topbar {
+  justify-content: flex-start;
+  gap: 14px;
+}
+.maker-doc-name {
+  margin: 0;
+  min-width: 0;
   overflow: hidden;
-  background: #e9e4d4;
-  color: #293126;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: #c9ccb8;
 }
-.maker > header {
+.maker-saved {
+  margin-left: auto;
   flex: none;
-  padding: 6px 14px;
-  background: #303a30;
-  color: #efe9d9;
-}
-.maker > .error {
-  margin: 4px 14px;
-}
-.maker header,
-.maker .map-tools,
-.maker .tools,
-.maker .controls {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.maker header h1 {
-  margin: 0 auto 0 0;
-  font-size: 20px;
-  color: #efe9d9;
-}
-.maker h2 {
-  font-size: 23px;
-  margin-bottom: 0.5rem;
-}
-.maker :is(header, .map-tools, .tools, .controls, aside, .modal) button {
-  border: 1px solid var(--line-strong);
-  background: var(--surface-card);
-  color: var(--olive);
-  padding: 7px 10px;
   font-size: 12px;
-  font-weight: 600;
+  color: #c9ccb8;
 }
-.maker :is(header, .map-tools, .tools, .controls, aside, .modal) button:not(:disabled):hover {
-  background: #e2e4d5;
+.maker-saved.dirty {
+  color: #f0e8d2;
 }
-.maker .tools button {
-  text-transform: capitalize;
-}
-.maker .layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 270px minmax(0, 1fr) 360px;
-}
-.maker-dock {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 12px 12px;
-  background: #f1ecdd;
-}
-.maker-tools-dock {
-  border-right: 1px solid #d3d0bf;
-}
-.maker-inspector {
-  border-left: 1px solid #d3d0bf;
-}
-.maker-tools-dock .tools {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.maker-actions {
+  display: flex;
   gap: 4px;
 }
-.maker-tools-dock .tools button {
-  padding: 7px 4px;
+.maker-topbar :is(.maker-actions, .maker-test) button,
+.maker-topbar .maker-test {
+  border: 1px solid #5a6450;
+  background: #424b3b;
+  color: #f0e8d2;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
 }
-.maker-tools-dock .controls {
+.maker-topbar .maker-test {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.maker-topbar button:disabled {
+  opacity: 0.55;
+}
+
+/* Docks: section rhythm and the small uppercase headings. */
+.maker .dock-left {
+  padding: 14px 14px 18px;
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
-  border-top: 1px solid #d6d8c9;
-  padding-top: 0.5rem;
+  gap: 14px;
 }
-.maker-tools-dock .controls label {
+.maker .dock-eyebrow {
+  margin: 0 0 7px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5f6455;
+}
+.maker .dock-eyebrow.accent {
+  color: #9a5330;
+}
+.maker .dock-empty {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* Grouped tool palette. */
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.maker .tool-button {
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border: 1px solid var(--line);
+  background: #ece8da;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.maker .tool-button:not(.active):hover {
+  background: #e2e4d5;
+}
+.maker .tool-button.active {
+  outline: 0;
+  border-color: var(--olive);
+  background: var(--olive);
+  color: var(--surface-card);
+}
+
+/* Tool settings, coordinates, layers. */
+.tool-settings {
+  padding: 10px 12px 12px;
+  background: #ece8da;
+  border: 1px solid var(--surface-muted);
+}
+.maker .dock-left .controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.maker .dock-left .controls label {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 8px;
 }
-.maker-tools-dock .controls label:has(> input[type='checkbox']) {
-  justify-content: flex-start;
-}
-.maker-tools-dock .controls :is(select, input[type='number']) {
+.maker .dock-left .controls :is(select, input[type='number']) {
   flex: 1 1 7rem;
   min-width: 0;
-  max-width: 9.5rem;
+  max-width: 10rem;
 }
-.maker-tools-dock .controls :is(select, input[type='number']):only-of-type {
-  margin-left: auto;
+.coordinate-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 12px;
 }
-.maker .tool-help {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  color: #6b7261;
-}
-.maker .map-area {
+.coordinate-row label {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  padding: 0 10px 10px;
+  gap: 3px;
 }
-.maker .map {
+.maker .coordinate-row input[type='number'] {
+  width: 4.5rem;
+}
+.maker .checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend .swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #5f6455;
+}
+.maker .tool-help {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #5f6455;
+}
+
+/* Map stage: strip, map, placement label. */
+.maker-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.maker-map-size {
+  flex: none;
+  color: var(--ink-muted);
+}
+.maker-readout {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border: 1px solid var(--surface-muted);
+  background: var(--surface-card);
+}
+.maker-readout:empty {
+  display: none;
+}
+.maker .maker-shortcut-button {
+  flex: none;
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-weight: 700;
+}
+.maker .stage-map {
+  padding-bottom: 12px;
+}
+.maker .stage-map > .map {
   flex: 1;
   min-height: 0;
   background: #aaa;
-  border: 6px solid #424b3b;
+  border: 8px solid #424b3b;
   overflow: hidden;
 }
-.maker .maker-inspector section:not(.editor),
-.maker aside section {
-  background: #f8f5ea;
-  padding: 1rem;
-  margin-top: 1rem;
-}
-.maker aside label {
-  display: block;
-  margin: 0.6rem 0;
-  font-size: 13px;
-}
-.maker aside label input,
-.maker aside textarea {
-  display: block;
-  margin-top: 0.3rem;
-}
-.maker aside label.checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.maker aside label.checkbox-row input {
-  display: inline-block;
-  margin-top: 0;
-}
-.maker :is(.controls, aside, .modal) input,
-.maker :is(.controls, aside, .modal) textarea,
-.maker :is(.controls, aside, .modal) select {
-  max-width: 100%;
-  padding: 0.4rem;
-  border: 1px solid var(--line);
-  background: #faf8ef;
+.placement-hint {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  padding: 3px 8px;
+  background: #f5f2e8e6;
+  box-shadow: 0 2px 8px #17211733;
+  font-size: 11px;
+  font-weight: 700;
   color: var(--ink);
-  font: inherit;
 }
-.maker textarea {
-  width: 100%;
-  min-height: 4rem;
+.maker .stage > .error {
+  flex: none;
+  margin: 0 0 8px;
 }
-.maker :is(.controls, aside, .modal) input[type='number'] {
-  width: 6rem;
-}
-.maker .controls {
-  font-size: 12px;
-}
-.maker .controls label {
+
+/* Inspector: fixed tabs, a scrolling panel, the validation strip pinned at the foot. */
+.maker .dock-right {
   display: flex;
-  align-items: center;
-  gap: 0.35rem;
+  flex-direction: column;
+  overflow: hidden;
 }
-.maker .tools,
-.maker .controls,
-.maker .map-tools {
-  margin-top: 0.6rem;
+.maker .dock-right .dock-tabs {
+  flex: none;
 }
-.maker .map-tools {
-  margin-bottom: 0.5rem;
+.maker .dock-right .dock-tabs [role='tab'] {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  padding: 12px 4px 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
 }
-.maker .active {
-  outline: 2px solid #315f62;
-  background: #dde5d9;
+.maker .dock-right .dock-tabs [role='tab'].active {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
 }
-.maker .error {
-  color: #a33;
+.maker .dock-right .dock-tabs [role='tab']:not(.active):hover {
+  background: #ece8da;
 }
-.maker .library-item {
-  padding: 0.7rem 0;
-  border-top: 1px solid var(--line);
+.maker-tab-panels {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
-.maker .library-item strong {
-  display: block;
-  margin-bottom: 0.4rem;
+.maker-tab-panel {
+  padding: 4px 16px 16px;
 }
-.maker .library-item.unsupported .note {
-  margin: 0 0 0.4rem;
-  color: #6b5a3a;
+.maker-tab-panel > section:not(.editor) {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--surface-sunken);
 }
-.maker .faction-row {
+.maker-tab-panel > .dock-empty {
+  padding: 14px 0;
+}
+.entity-list {
   display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0.4rem 0;
   flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
 }
-.maker .faction-row input[type='color'] {
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
+.validation-strip {
+  flex: none;
+  max-height: 42%;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-strong);
+  background: #ece8da;
 }
-.maker .faction-row input:not([type='color']) {
-  flex: 1 1 5.5rem;
+.maker .validation-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 11px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.validation-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+.validation-mark.tone-ready {
+  background: var(--tone-steady);
+}
+.validation-mark.tone-warning {
+  background: var(--tone-shaken);
+}
+.validation-mark.tone-error {
+  border-radius: 0;
+  background: var(--danger);
+}
+.validation-text {
+  flex: 1;
   min-width: 0;
 }
-.maker .group-faction-block {
-  margin-top: 0.6rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid #d6d8c9;
-}
-.maker .group-faction-head {
+.validation-counts {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  margin-bottom: 0.35rem;
-  font-size: 12px;
+  gap: 4px;
 }
-.maker .group-empty {
-  margin: 0.25rem 0;
+.validation-counts .count {
+  padding: 1px 6px;
   font-size: 11px;
-  color: #777e6d;
+  color: #fff;
 }
-.maker .group-row {
+.validation-counts .count-error {
+  background: var(--danger);
+}
+.validation-counts .count-warning {
+  background: #7a5c1d;
+}
+.validation-chevron {
+  color: var(--ink-muted);
+}
+.validation-chevron.open {
+  transform: rotate(180deg);
+}
+.validation-issues {
+  margin: 0;
+  padding: 0 12px 12px;
+  list-style: none;
+  overflow-y: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  width: 100%;
-  text-align: left;
-  margin: 0.25rem 0;
+  flex-direction: column;
+  gap: 4px;
 }
-.maker .group-row small {
-  color: #6b7261;
-  font-weight: 500;
+.validation-issues li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--surface-muted);
+  background: var(--surface-card);
+  font-size: 12px;
+  line-height: 1.4;
 }
-.maker .modal {
-  position: fixed;
-  inset: 0;
-  width: auto;
-  padding: 1rem;
-  background: #202b22b8;
-  box-shadow: none;
-  display: grid;
-  place-items: center;
-  z-index: 20;
+.validation-issues li.issue-error {
+  border-left: 3px solid var(--danger);
 }
-.maker .modal > div {
-  width: min(100%, 420px);
-  background: #faf7ea;
-  padding: 2rem;
-  box-shadow: 0 15px 60px #17211755;
+.validation-issues li span {
+  flex: 1;
 }
-.maker .modal label {
-  display: block;
-  margin: 1rem 0;
+.validation-issues .validation-none {
+  color: var(--ink-muted);
 }
-.maker .modal button {
-  margin: 0.5rem 0.3rem 0 0;
-}
+
 @media (max-width: 1100px) {
-  .maker .layout {
-    grid-template-columns: 230px minmax(0, 1fr) 300px;
+  .maker .maker-doc-name {
+    display: none;
   }
 }
-@media (max-width: 850px) {
-  .maker {
-    height: auto;
-    overflow: visible;
-  }
-  .maker .layout {
-    grid-template-columns: 1fr;
-  }
-  .maker .map {
+@media (max-width: 800px) {
+  .maker .stage-map > .map {
     flex: none;
     height: 60vh;
+  }
+  .maker .dock-right {
+    overflow: visible;
   }
 }

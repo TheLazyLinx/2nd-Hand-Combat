@@ -10,6 +10,7 @@ import { observeWorkers, openDoctrineSection } from './helpers';
 import {
   applyAt,
   exported,
+  makerTab,
   openFromLibrary,
   openMaker,
   storedSchemaVersion,
@@ -20,7 +21,7 @@ test.beforeEach(async ({ page }) => observeWorkers(page));
 
 /** One soldier per side: #1 North at (10, 10), #2 South at (40, 10). */
 async function placeOpposingSoldiers(page: Page) {
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, 10, 10);
   await page.getByLabel('Faction', { exact: true }).selectOption('1');
@@ -29,7 +30,7 @@ async function placeOpposingSoldiers(page: Page) {
 
 /** A North heavy MG at (`column`, 10), selected for editing. */
 async function placeGun(page: Page, column: number) {
-  await page.getByRole('button', { name: 'emplaced', exact: true }).click();
+  await page.getByRole('button', { name: 'Heavy MG', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, column, 10);
   await expect(page.getByTestId('selected-emplaced-controls')).toBeVisible();
@@ -43,10 +44,12 @@ test('fire tempo, tempo latitude and a ranged-in gun survive export and the libr
   await placeOpposingSoldiers(page);
 
   // North fires deliberately; soldier #1 inherits it and takes free latitude for himself.
+  await makerTab(page, 'Forces');
   await page.getByTestId('edit-faction-doctrine-0').click();
   await openDoctrineSection(page, 'fire', 'faction-');
   await expect(page.getByTestId('faction-fire-tempo')).toHaveValue('aimed');
   await page.getByTestId('faction-fire-tempo').selectOption('deliberate');
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('fire-tempo')).toHaveValue('deliberate');
@@ -140,6 +143,7 @@ test('a stored pre-v8 save is listed as unsupported and can be deleted, without 
   // Deleting it removes the stored record and leaves the current save.
   await page.goto('/');
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await makerTab(page, 'Library');
   await unsupported.getByRole('button', { name: 'Delete', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Delete scenario', exact: true })
@@ -157,19 +161,24 @@ test("a standing plan waits for another squad's step, and Rust checks the step e
   await openMaker(page);
   await page.getByLabel('Name', { exact: true }).fill('Fire and manoeuvre');
   await placeOpposingSoldiers(page);
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, 10, 14);
 
   // Two North squads: #1 North leads squad 1, #3 North leads squad 2.
+  await makerTab(page, 'Forces');
   await page.getByTestId('add-group-0').click();
+  await makerTab(page, 'Forces');
   await page.getByTestId('add-group-0').click();
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await page.getByTestId('unit-group').selectOption('1');
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#3 North', exact: true }).click();
   await page.getByTestId('unit-group').selectOption('2');
 
   // Squad 2 bounds forward in one step.
+  await makerTab(page, 'Forces');
   await page.getByTestId('select-group-2').click();
   await page.getByTestId('plan-record-main').click();
   await applyAt(page, 16, 14);
@@ -177,6 +186,7 @@ test("a standing plan waits for another squad's step, and Rust checks the step e
 
   // Squad 1 moves once squad 2 has finished its step, and falls back if squad 2's step is done
   // while it is still waiting.
+  await makerTab(page, 'Forces');
   await page.getByTestId('select-group-1').click();
   await page.getByTestId('plan-record-main').click();
   await applyAt(page, 16, 10);

@@ -26,7 +26,7 @@ pub(crate) struct SuppressionPads {
 /// Records near-miss and nearby-impact suppression for one traced shot. Each unit receives the
 /// larger of its near-miss and impact contributions for this round (never both). An impact counts
 /// when he can see it land, or when it strikes an obstacle: a round smacking into the wall he
-/// shelters behind is heard and felt though its face is hidden from him (BAL-1 step 3).
+/// shelters behind is heard and felt though its face is hidden from him (ADR 0014).
 pub(crate) fn record_shot(ctx: &mut FireContext<'_>, shooter_idx: usize, trace: &ShotTrace) {
     let units = &mut *ctx.units;
     let (spatial, terrain, pad) = (ctx.spatial, ctx.terrain, ctx.pads.shot);

@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { observeWorkers } from './helpers';
-import { fixture, importFile, openMaker } from './library-helpers';
+import { fixture, importFile, makerTab, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -23,6 +23,7 @@ test(
     expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(document);
     await page.reload();
     await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+    await makerTab(page, 'Library');
     const entry = page.locator('.library-item').filter({ hasText: document.name });
     await entry.getByRole('button', { name: 'Open', exact: true }).click();
     const guard = page.getByRole('dialog', { name: 'Unsaved changes' });
@@ -127,6 +128,7 @@ test('library duplication, rename and confirmed deletion affect only the chosen 
 }) => {
   await openMaker(page);
   await importFile(page, fixture('Original library record'));
+  await makerTab(page, 'Library');
   const entries = page.locator('.library-item');
   await entries
     .filter({ hasText: 'Original library record' })
@@ -172,16 +174,19 @@ test('a delayed save cannot attach its library identity to a newly opened docume
     };
   });
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await makerTab(page, 'Library');
   await page.getByRole('button', { name: 'New blank', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Unsaved changes', exact: true })
     .getByRole('button', { name: 'Discard', exact: true })
     .click();
+  await makerTab(page, 'Scenario');
   await page.getByLabel('Name', { exact: true }).fill('Independent new draft');
   await page.getByLabel('Description', { exact: true }).focus();
   await expect(page.locator('.library-item')).toHaveCount(1);
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect(page.locator('.library-item')).toHaveCount(2);
+  await makerTab(page, 'Library');
   await expect(page.locator('.library-item').filter({ hasText: 'Delayed original' })).toBeVisible();
   await expect(
     page.locator('.library-item').filter({ hasText: 'Independent new draft' }),
@@ -214,6 +219,7 @@ test('renaming from a stale tab preserves newer saved edits and reports deleted 
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
 
   // Tab 2 (still holding its stale cached list) renames the scenario.
+  await makerTab(tab2, 'Library');
   await tab2Item.getByRole('button', { name: 'Rename', exact: true }).click();
   const renameDialog = tab2.getByRole('dialog', { name: 'Rename scenario', exact: true });
   await renameDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Renamed from tab 2');
@@ -252,6 +258,7 @@ test('renaming from a stale tab preserves newer saved edits and reports deleted 
   // Delete the record in tab 1 while tab 2 still lists it, then try renaming in tab 2.
   await page.reload();
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await makerTab(page, 'Library');
   await page
     .locator('.library-item')
     .filter({ hasText: 'Renamed from tab 2' })
@@ -308,6 +315,7 @@ test('opening a saved scenario does not overwrite edits or newer navigation made
   await page.evaluate(() => {
     (window as unknown as { delayNextAnalyze?: boolean }).delayNextAnalyze = true;
   });
+  await makerTab(page, 'Library');
   await page
     .locator('.library-item')
     .filter({ hasText: 'First saved draft' })
@@ -315,6 +323,7 @@ test('opening a saved scenario does not overwrite edits or newer navigation made
     .click();
 
   // Edit the draft while Open validation is still in flight.
+  await makerTab(page, 'Scenario');
   const nameInput = page.getByLabel('Name', { exact: true });
   await nameInput.fill('Edited while Open pending');
   await nameInput.blur();

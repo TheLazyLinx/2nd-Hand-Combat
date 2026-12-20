@@ -4,7 +4,13 @@
  * mutations of a draft `Scenario`; Rust revalidates placement, references and values.
  */
 import type { EditorSelection } from './editor';
-import type { Catalog, EmplacedWeaponPlacement, Point, Scenario } from './types';
+import type {
+  Catalog,
+  EmplacedWeaponPlacement,
+  ObjectiveZoneShape,
+  Point,
+  Scenario,
+} from './types';
 
 /** Smallest positive integer not already in `used`. */
 function nextId(used: Iterable<number>): number {
@@ -12,6 +18,30 @@ function nextId(used: Iterable<number>): number {
   let id = 1;
   while (taken.has(id)) id++;
   return id;
+}
+
+/**
+ * The zone a click at `point` would place: a circle of `radius` m, or a square of side `2 × radius`,
+ * centred on the clicked cell and kept inside the map. Also the objective tool's placement ghost.
+ */
+export function objectiveShapeAt(
+  scenario: Scenario,
+  point: Point,
+  shapeKind: 'circle' | 'rect',
+  radius = 8,
+): ObjectiveZoneShape {
+  const r = Math.max(1, Math.min(radius, Math.min(scenario.map.width, scenario.map.height) / 2));
+  const cx = Math.max(r, Math.min(scenario.map.width - r, Math.floor(point.x) + 0.5));
+  const cy = Math.max(r, Math.min(scenario.map.height - r, Math.floor(point.y) + 0.5));
+  return shapeKind === 'circle'
+    ? { kind: 'circle', center: { x: cx, y: cy }, radius: r }
+    : {
+        kind: 'rect',
+        x: Math.max(0, Math.min(scenario.map.width - r * 2, Math.floor(cx - r))),
+        y: Math.max(0, Math.min(scenario.map.height - r * 2, Math.floor(cy - r))),
+        width: Math.min(scenario.map.width, Math.round(r * 2)),
+        height: Math.min(scenario.map.height, Math.round(r * 2)),
+      };
 }
 
 export function placeObjectiveZone(
@@ -22,19 +52,7 @@ export function placeObjectiveZone(
 ): number {
   const zones = scenario.objectiveZones ?? [];
   const id = nextId(zones.map((z) => z.id));
-  const r = Math.max(1, Math.min(radius, Math.min(scenario.map.width, scenario.map.height) / 2));
-  const cx = Math.max(r, Math.min(scenario.map.width - r, Math.floor(point.x) + 0.5));
-  const cy = Math.max(r, Math.min(scenario.map.height - r, Math.floor(point.y) + 0.5));
-  const shape =
-    shapeKind === 'circle'
-      ? ({ kind: 'circle', center: { x: cx, y: cy }, radius: r } as const)
-      : ({
-          kind: 'rect',
-          x: Math.max(0, Math.min(scenario.map.width - r * 2, Math.floor(cx - r))),
-          y: Math.max(0, Math.min(scenario.map.height - r * 2, Math.floor(cy - r))),
-          width: Math.min(scenario.map.width, Math.round(r * 2)),
-          height: Math.min(scenario.map.height, Math.round(r * 2)),
-        } as const);
+  const shape = objectiveShapeAt(scenario, point, shapeKind, radius);
   zones.push({
     id,
     name: `Objective ${id}`,

@@ -30,7 +30,7 @@ test(
   'coordinate placements enable a test battle and return preserves the editor',
   { tag: '@smoke' },
   async ({ page }) => {
-    await page.getByRole('button', { name: 'soldier', exact: true }).click();
+    await page.getByRole('button', { name: 'Soldier', exact: true }).click();
     await page.getByLabel('Edit column').fill('2');
     await page.getByLabel('Edit row').fill('2');
     await page.getByRole('button', { name: 'Apply at coordinates' }).click();
@@ -42,6 +42,7 @@ test(
     await page.getByRole('button', { name: 'Test battle' }).click();
     await expect(page.getByTestId('battle-status')).toBeVisible();
     await page.getByRole('button', { name: /MapMaker/i }).click();
+    await page.getByRole('tab', { name: 'Forces' }).click();
     await expect(page.getByRole('button', { name: '#1 North' })).toBeVisible();
     await expect(page.getByRole('button', { name: '#2 South' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
@@ -51,11 +52,13 @@ test(
 test('editor contours, legend and resize preview fit wide and narrow viewports', async ({
   page,
 }, info) => {
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByRole('combobox', { name: /Copy built-in/ }).selectOption('ridge');
   await page
     .getByRole('dialog', { name: 'Unsaved changes', exact: true })
     .getByRole('button', { name: 'Discard', exact: true })
     .click();
+  await page.getByRole('tab', { name: 'Scenario' }).click();
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Ridge and Hollow');
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   await expect(page.getByLabel('Terrain legend', { exact: true })).toContainText('Woodland');
@@ -148,11 +151,12 @@ test(
 test('Map Maker can add and remove factions and test a three-faction battle in Skirmish', async ({
   page,
 }) => {
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page.getByRole('button', { name: 'Add faction', exact: true }).click();
   await expect(page.getByTestId('editor-faction-2')).toBeVisible();
   await page.getByLabel('Faction 2 name', { exact: true }).fill('East');
   await page.getByLabel('Faction 2 name', { exact: true }).press('Tab');
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   for (const [factionId, col, row] of [
     ['0', '4', '4'],
     ['1', '8', '4'],
@@ -163,6 +167,7 @@ test('Map Maker can add and remove factions and test a three-faction battle in S
     await page.getByLabel('Edit row').fill(row);
     await page.getByRole('button', { name: 'Apply at coordinates' }).click();
   }
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await expect(page.getByRole('button', { name: '#3 East', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Test battle' })).toBeEnabled();
   await page.getByRole('button', { name: 'Test battle' }).click();
@@ -172,6 +177,7 @@ test('Map Maker can add and remove factions and test a three-faction battle in S
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
   await page.getByRole('button', { name: /MapMaker/i }).click();
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page
     .getByTestId('editor-faction-2')
     .getByRole('button', { name: 'Remove', exact: true })
@@ -186,7 +192,7 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   page,
 }, info) => {
   // Place two North soldiers (#1, #2) and one South soldier (#3).
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   for (const [factionId, col, row] of [
     ['0', '3', '4'],
     ['0', '3', '6'],
@@ -199,12 +205,14 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   }
 
   // Override faction-level route preference for North.
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page.getByTestId('edit-faction-doctrine-0').click();
   await expect(page.getByTestId('faction-doctrine-editor')).toBeVisible();
   await page.getByTestId('faction-route-preference').selectOption('protected');
   await expect(page.getByTestId('faction-source-routePreference')).toHaveText('Faction: North');
 
   // Create root group "1st Platoon" and override engagement distance to 4.
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page.getByTestId('add-group-0').click();
   await page.getByTestId('group-name').fill('1st Platoon');
   await page.getByTestId('group-name').press('Tab');
@@ -215,6 +223,7 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
   await expect(page.getByTestId('group-source-routePreference')).toHaveText('Faction: North');
 
   // Create child group "Alpha Section" under 1st Platoon and verify inherited values/sources.
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page.getByTestId('add-group-0').click();
   await page.getByTestId('group-name').fill('Alpha Section');
   await page.getByTestId('group-name').press('Tab');
@@ -227,13 +236,16 @@ test('Map Maker builds a two-level group tree, overrides doctrine with provenanc
 
   // Assign soldiers #1 and #2 to Alpha Section.
   for (const label of ['#1 North', '#2 North']) {
+    await page.getByRole('tab', { name: 'Forces' }).click();
     await page.getByRole('button', { name: label, exact: true }).click();
     await page.getByTestId('unit-group').selectOption('2');
   }
 
   // Set Soldier #1 as designated leader of Alpha Section.
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page.getByTestId('select-group-2').click();
   await page.getByTestId('group-leader').selectOption('1');
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await expect(page.getByTestId('select-group-2')).toContainText('2u · L#1');
 
   // Inspect Soldier #1: verify inherited sources, soldier override, and Inherit reset.
@@ -294,7 +306,7 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   page,
 }, info) => {
   // Place one soldier on each side.
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await page.getByLabel('Edit column', { exact: true }).fill('10');
   await page.getByLabel('Edit row', { exact: true }).fill('10');
@@ -306,6 +318,7 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
 
   // Apply a 1914 doctrine preset to Faction 0.
+  await page.getByRole('tab', { name: 'Forces' }).click();
   await page.getByTestId('edit-faction-doctrine-0').click();
   await page.getByTestId('faction-doctrine-preset').selectOption('1914-close-order');
   await page.getByTestId('faction-apply-doctrine-preset').click();
@@ -315,7 +328,7 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   await expect(page.getByTestId('faction-fire-discipline')).toHaveValue('volley');
 
   // Place and configure an objective zone using the objective tool.
-  await page.getByRole('button', { name: 'objective', exact: true }).click();
+  await page.getByRole('button', { name: 'Objective', exact: true }).click();
   await page.getByLabel('Edit column', { exact: true }).fill('20');
   await page.getByLabel('Edit row', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
@@ -326,7 +339,8 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
   await page.getByTestId('objective-hold-seconds').blur();
   await page.getByTestId('objective-owner').selectOption('1');
 
-  // Enable Officer Mode defaults in the sidebar (Allow All-seeing defaults unchecked).
+  // Enable Officer Mode defaults on the Scenario tab (Allow All-seeing defaults unchecked).
+  await page.getByRole('tab', { name: 'Scenario' }).click();
   await page.getByTestId('maker-officer-enabled').check();
   await expect(page.getByTestId('maker-officer-allow-all-seeing')).not.toBeChecked();
   await page.getByTestId('maker-officer-commander').selectOption('1');
@@ -359,7 +373,7 @@ test('Map Maker authors doctrine presets, objective zones, and Officer Mode defa
 });
 
 test('an objective hold shorter than the capture floor is kept and noted', async ({ page }) => {
-  await page.getByRole('button', { name: 'objective', exact: true }).click();
+  await page.getByRole('button', { name: 'Objective', exact: true }).click();
   await page.getByLabel('Edit column', { exact: true }).fill('20');
   await page.getByLabel('Edit row', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
@@ -379,7 +393,7 @@ test('a scenario authored with Officer Mode defaults runs in Skirmish as a Vanil
 }) => {
   // BUG-1: Skirmish starts All-seeing, which an Officer Mode battle refuses; the run drops the
   // Officer Mode block, while the setup keeps it for Reset.
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   for (const [factionId, col] of [
     ['0', '10'],
     ['1', '30'],
@@ -389,6 +403,7 @@ test('a scenario authored with Officer Mode defaults runs in Skirmish as a Vanil
     await page.getByLabel('Edit row', { exact: true }).fill('10');
     await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
   }
+  await page.getByRole('tab', { name: 'Scenario' }).click();
   await page.getByTestId('maker-officer-enabled').check();
   await expect(page.getByTestId('maker-officer-allow-all-seeing')).not.toBeChecked();
   await page.getByTestId('maker-officer-commander').selectOption('1');

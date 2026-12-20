@@ -154,7 +154,7 @@ test('the Map Maker squad tool places a whole MG team as one undoable step', asy
   await expect.poll(async () => (await analyzed(page)) !== null).toBe(true);
   const before = (await analyzed(page))!;
 
-  await page.getByRole('button', { name: 'squad', exact: true }).click();
+  await page.getByRole('button', { name: 'Squad', exact: true }).click();
   await page.getByTestId('squad-tool-template').selectOption('de-mg-team-1914');
   const canvas = page.locator('.maker canvas');
   const { position } = await mapPosition(page, 20.5, 40.5, canvas, { width: 128, height: 80 });

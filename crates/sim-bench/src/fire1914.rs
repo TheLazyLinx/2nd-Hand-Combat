@@ -1,4 +1,4 @@
-//! BAL-1 step 1: the exchange of fire in one 1914 battle, measured from the opt-in shot log
+//! The exchange of fire in one 1914 battle, measured from the opt-in shot log
 //! (`Battle::record_shots`) and read-only contact queries.
 //!
 //! Separates rifles from heavy MGs, direct from area fire, hits on the intended man from hits on
@@ -84,7 +84,7 @@ pub struct FireStats {
     pub support: ChargeSupport,
 }
 
-/// When French support last fired and when the first Frenchman charged (BAL-1 step 3).
+/// When French support last fired and when the first Frenchman charged.
 #[derive(Default, Clone, Copy)]
 pub struct ChargeSupport {
     pub gun_crew: u32,

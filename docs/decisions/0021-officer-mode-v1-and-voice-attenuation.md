@@ -1,7 +1,7 @@
 # ADR 0021: Officer Mode v1 and Voice Attenuation Under Fire
 
 - **Status:** Accepted (approved 2026-12-03)
-- **Target phase:** Sprint E Phase 23 (voice attenuation) & Phase 24 (Officer Mode v1 + single schema v6 bump) ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
+- **Target phase:** Sprint E Phase 23 (voice attenuation) & Phase 24 (Officer Mode v1 + single schema v6 bump)
 - **Related:** [SCOPE.md](../../SCOPE.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0020](0020-objective-zones-and-territorial-victory.md)
 
 ## Context

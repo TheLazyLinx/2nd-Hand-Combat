@@ -8,7 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { latestFrame, observeWorkers } from './helpers';
-import { applyAt, openFromLibrary } from './library-helpers';
+import { applyAt, makerTab, openFromLibrary } from './library-helpers';
 
 async function openMaker(page: Page) {
   await page.goto('/');
@@ -32,12 +32,14 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
   await page.getByLabel('Name', { exact: true }).fill('MG post');
 
   // One soldier per side, then a North squad that soldier #1 joins.
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, 10, 10);
   await page.getByLabel('Faction', { exact: true }).selectOption('1');
   await applyAt(page, 40, 10);
+  await makerTab(page, 'Forces');
   await page.getByTestId('add-group-0').click();
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await page.getByTestId('unit-group').selectOption('1');
 
@@ -49,7 +51,7 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
   await page.getByTestId('unit-officer-experience').selectOption('veteran');
 
   // A North heavy MG, emplaced and crewed by the squad.
-  await page.getByRole('button', { name: 'emplaced', exact: true }).click();
+  await page.getByRole('button', { name: 'Heavy MG', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, 12, 10);
   await expect(page.getByTestId('selected-emplaced-controls')).toBeVisible();
@@ -60,6 +62,7 @@ test('Map Maker authors a heavy MG, soldier condition and a squad standing plan 
   await page.getByTestId('emplaced-group').selectOption('1');
 
   // Standing plan: move then hold, with a Plan B fallback recorded by map coordinates.
+  await makerTab(page, 'Forces');
   await page.getByTestId('select-group-1').click();
   await expect(page.getByTestId('group-standing-plan')).toBeVisible();
   await page.getByTestId('plan-record-main').click();

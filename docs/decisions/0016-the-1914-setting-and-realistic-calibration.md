@@ -1,7 +1,7 @@
 # ADR 0016: The 1914 Setting and Realistic Calibration
 
 - **Status:** Accepted (approved 2026-11-29)
-- **Target phase:** Sprint D Phases 16–17 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Target phase:** Sprint D Phases 16–17
 - **Amended by:** [ADR 0017](0017-officer-sidearms-blades-and-weapon-switching.md) §8 (sourced weapon dimensions and masses; derived reach replaces the `reach` values in §5; the German bayonet is the long `sg-98-bayonet`, not `sg-98-05-bayonet`)
 - **Amended:** 2026-11-29, §7 records the measurements, the approved optimizations A–C, E–G, I, L, M, and P–U, staggered breaking (ADR 0014 amendment), and the step gate raised from 20 ms to 40 ms by the project owner
 - **Related:** [ADR 0001](0001-performance-targets.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0012](0012-world-scale-and-terrain-resolution.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [INVENTORY.md](../../INVENTORY.md), [MAP_MAKER.md](../../MAP_MAKER.md), [TERRAIN.md](../../TERRAIN.md)
@@ -170,7 +170,7 @@ Gewehr 98 fires 5 then clip-reloads, Lebel fires 8 then reloads per round, and 6
 
 ## Amendment: recognition, three-state spotting (19 December 2026, accepted by the owner the same day)
 
-**Context.** Sight was binary: any enemy an observer could detect (`map::detectable_t`) was at once fully seen. He was shown to the viewer, entered threat memory, was reported to friends and could be shot. A shot revealed the firer, as an instant full sighting, to every enemy in range, even through vegetation. At 1914 ranges this let a rifleman engage a man the moment he showed (BAL-1 step 2, `docs/sprints/BAL-1.md`).
+**Context.** Sight was binary: any enemy an observer could detect (`map::detectable_t`) was at once fully seen. He was shown to the viewer, entered threat memory, was reported to friends and could be shot. A shot revealed the firer, as an instant full sighting, to every enemy in range, even through vegetation. At 1914 ranges this let a rifleman engage a man the moment he showed.
 
 **Decision.** Beyond `sight_near_radius` (50 m) spotting has three states (`recognition.rs`): no cue, a cue (a patch of ground where something showed), and an identified man. The owner chose each rule below.
 
@@ -207,4 +207,4 @@ Detection itself (range, sight line, vegetation budget, a reveal seeing through 
   | French, Lebel | 946 | 862 | 24.3% | 26.0% |
   | German, Gewehr | 625 | 719 | 29.9% | 33.0% |
 
-  Firing later, at men watched longer and often closer, makes each round more accurate. Lowering hit rates is left to the range estimate (BAL-1 step 2, next item).
+  Firing later, at men watched longer and often closer, makes each round more accurate. Lowering hit rates is left to the range estimate (next item).

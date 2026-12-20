@@ -1,4 +1,4 @@
-//! BAL-1 step 3: a controlled advance fixture. A French section of eight, 250 m from six Germans
+//! A controlled advance fixture, for suppression under supporting fire. A French section of eight, 250 m from six Germans
 //! lying in the open, holds for 30 s and then advances 100 m. Six French rifles about 305 m from
 //! the defenders, beyond their engagement distance, cover the advance with rapid fire on the
 //! defenders' position: not at all, until 15 s into the advance, or throughout. The scenario data

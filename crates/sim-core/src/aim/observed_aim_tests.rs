@@ -1,4 +1,4 @@
-//! Observed aim (BAL-1 step 2): a rifleman aims at what he observed. On a held far sighting that
+//! Observed aim (ADR 0016): a rifleman aims at what he observed. On a held far sighting that
 //! is the sampled position and posture, never where the man has gone since; on a fresh sighting
 //! it is the man as he is.
 

@@ -8,6 +8,7 @@ import { observeWorkers, openDoctrineSection } from './helpers';
 import {
   applyAt,
   exported,
+  makerTab,
   openFromLibrary,
   openMaker,
   storedSchemaVersion,
@@ -18,7 +19,7 @@ test.beforeEach(async ({ page }) => observeWorkers(page));
 
 /** One soldier per side: #1 North at (10, 10), #2 South at (40, 10). */
 async function placeOpposingSoldiers(page: Page) {
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, 10, 10);
   await page.getByLabel('Faction', { exact: true }).selectOption('1');
@@ -33,9 +34,11 @@ test('charge trigger and entrench on hold survive export and the library and rea
   await placeOpposingSoldiers(page);
 
   // North waits for fire superiority; soldier #1 inherits it and puts his spade away.
+  await makerTab(page, 'Forces');
   await page.getByTestId('edit-faction-doctrine-0').click();
   await expect(page.getByTestId('faction-charge-trigger')).toHaveValue('distance');
   await page.getByTestId('faction-charge-trigger').selectOption('enemySuppressed');
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await expect(page.getByTestId('charge-trigger')).toHaveValue('enemySuppressed');
   await expect(page.getByTestId('source-chargeTrigger')).toHaveText('Faction: North');
@@ -115,6 +118,7 @@ test('a stored v8 save is listed as unsupported and can be deleted, without hidi
   // Deleting it removes the stored record and leaves the current save.
   await page.goto('/');
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await makerTab(page, 'Library');
   await unsupported.getByRole('button', { name: 'Delete', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Delete scenario', exact: true })

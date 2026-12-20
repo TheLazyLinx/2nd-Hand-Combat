@@ -1,14 +1,10 @@
 /**
  * Map Maker squad actions on the soldier selection (form, join, remove with the squads and guns
- * it empties) and the placement ghost for the soldier and squad tools. Edits run through
+ * it empties). The placement ghosts are in `maker-ghost.ts`. Edits run through
  * `MakerSession.edit` as single undoable steps; the scenario changes are the pure
  * `lib/squads.ts` / `lib/unit-selection.ts` helpers, and Rust validates the result.
  */
-import type { PlacementGhost } from '../../lib/battlefield';
-import type { EditorTool } from '../../lib/editor';
-import { factionColor } from '../../lib/factions';
-import { defaultFacing, squadFootprint, withSquadFormed, withSquadJoined } from '../../lib/squads';
-import type { Catalog, Formation, Point, Scenario } from '../../lib/types';
+import { withSquadFormed, withSquadJoined } from '../../lib/squads';
 import { withUnitsRemoved } from '../../lib/unit-selection';
 import * as edits from './maker-edits';
 import type { MakerSession } from './maker-session.svelte';
@@ -46,36 +42,4 @@ export function joinSquad(m: MakerSession, groupId: number) {
   }
   m.error = '';
   m.edit((d) => (d.scenario = next));
-}
-
-/** The soldier and squad tools' settings: deploying faction, template and drill formation. */
-export interface SquadTool {
-  faction: number;
-  squadTemplateId: string;
-  formation: Formation | null;
-}
-
-/** What the soldier or squad tool would place under `pointer`, or `null` for other tools. */
-export function placementGhost(
-  scenario: Scenario,
-  catalog: Catalog,
-  tool: EditorTool | undefined,
-  pointer: Point | null,
-  { faction, squadTemplateId, formation }: SquadTool,
-): PlacementGhost | null {
-  if (!pointer || (tool !== 'soldier' && tool !== 'squad')) return null;
-  const color = factionColor(scenario.factions, faction);
-  const template = catalog.squadTemplates.find((t) => t.id === squadTemplateId);
-  if (tool === 'soldier' || !template) {
-    const cell = { x: Math.floor(pointer.x) + 0.5, y: Math.floor(pointer.y) + 0.5 };
-    return { color, soldiers: [cell], gun: null, facingRad: null };
-  }
-  const facing = defaultFacing(scenario, faction, pointer);
-  const fp = squadFootprint(template, pointer, facing, formation);
-  return {
-    color,
-    soldiers: fp.members.map((x) => x.position),
-    gun: fp.gun ? { position: fp.gun.position, facingRad: fp.facingRad } : null,
-    facingRad: fp.facingRad,
-  };
 }

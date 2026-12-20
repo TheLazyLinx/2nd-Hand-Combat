@@ -1,4 +1,4 @@
-//! BAL-1 accuracy check against Hitchman, ORO-T-160 (1952), tables A1–A2: prone riflemen at
+//! Rifle accuracy check against Hitchman, ORO-T-160 (1952), tables A1–A2: prone riflemen at
 //! 205 yards (187.5 m) firing once at each 3 s exposure of a head-and-torso silhouette. Ordinary
 //! (lowest-qualification) soldiers hit 31 of 144 (21.5%) firing individually; experts 58 of 144
 //! (40.3%). Hits count on the silhouette only.

@@ -1,7 +1,7 @@
 # ADR 0019: Ground / Beaten-Zone Fire, Friendly-Fire Reticence, and Disobedience Seam
 
 - **Status:** Accepted (approved 2026-12-03)
-- **Target phase:** Sprint E Phase 21b ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
+- **Target phase:** Sprint E Phase 21b
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md)
 
 ## Context

@@ -1,37 +1,43 @@
 <script lang="ts">
   /**
-   * Map Maker screen (map-first): tools dock left, the map fills the centre, the selection,
-   * validation and scenario panels dock right. Owns the toolbar settings, the Battlefield canvas
-   * and Worker lifecycle, placement ghosts and keyboard shortcuts, and wires the panels to three
-   * controllers in `components/maker/`: `MakerSession` (document, undo/redo, analysis,
-   * selection), `MakerLibrary` (IndexedDB library, import/export, unsaved guard) and
-   * `MakerGestures` (canvas painting and placement); `maker-overlay.ts` draws the document and
-   * editor overlay. Selection-aware edits live in `maker-edits.ts`; pure scenario mutations in
+   * Map Maker screen, on the battle screens' shell (`styles/shell.css`): a slim top bar, then the
+   * tool palette and the active tool's settings docked left, the map stage in the centre, and the
+   * tabbed inspector with the pinned validation strip docked right; both docks collapse. Owns the
+   * Battlefield canvas and Worker lifecycle, the placement ghost and hover card, the dock and
+   * shortcut-sheet state and the keyboard shortcuts, and wires the panels to the controllers in
+   * `components/maker/`: `MakerSession` (document, undo/redo, analysis, selection), `MakerLibrary`
+   * (IndexedDB library, import/export, unsaved guard), `MakerGestures` (canvas painting and
+   * placement) and `MakerTools` (tool settings); `maker-overlay.ts` draws the document and editor
+   * overlay. Selection-aware edits live in `maker-edits.ts`; pure scenario mutations in
    * `lib/editor-*.ts`, `lib/squads.ts` and `lib/unit-selection.ts`.
    */
   import { onMount } from 'svelte';
   import '../maker.css';
+  import '../maker-panels.css';
   import { Battlefield } from '../lib/battlefield';
   import { BattleClient } from '../lib/client';
   import { copy, type EditorSession } from '../lib/editor';
-  import { patchObjective, setOfficerMode } from '../lib/editor-doctrine';
-  import { analysisCell, nextFactionDefinition, parseColorHex } from '../lib/factions';
+  import { analysisCell } from '../lib/factions';
+  import { formatFixed } from '../lib/format';
+  import { hoverCard } from '../lib/hover-card';
   import type { ArmedOrderTool, PlanSlot } from '../lib/order-plan';
-  import type { Formation, PatrolDirection, Point, ScenarioDocument, Surface } from '../lib/types';
-  import SquadSelection from './SquadSelection.svelte';
-  import * as edits from './maker/maker-edits';
+  import type { Point, ScenarioDocument } from '../lib/types';
+  import { attachBattleKeyboard } from './battle-keyboard';
+  import { placementGhost, placementHint } from './maker/maker-ghost';
   import { MakerGestures } from './maker/maker-gestures';
   import { MakerLibrary } from './maker/maker-library.svelte';
   import { drawMakerDocument } from './maker/maker-overlay';
   import { MakerSession } from './maker/maker-session.svelte';
-  import { makerShortcuts } from './maker/maker-shortcuts';
-  import { attachBattleKeyboard } from './battle-keyboard';
-  import { formSquad, joinSquad, placementGhost, removeSelection } from './maker/maker-squads';
+  import { makerShortcutSections, makerShortcuts } from './maker/maker-shortcuts';
+  import { MakerTools } from './maker/maker-tools.svelte';
   import MakerDialogs from './maker/MakerDialogs.svelte';
   import MakerHeader from './maker/MakerHeader.svelte';
-  import MakerSelectionPanel from './maker/MakerSelectionPanel.svelte';
-  import MakerSidebar from './maker/MakerSidebar.svelte';
+  import MakerMapFrame from './maker/MakerMapFrame.svelte';
+  import MakerRightDock from './maker/MakerRightDock.svelte';
   import MakerToolbar from './maker/MakerToolbar.svelte';
+  import MakerToolSettings from './maker/MakerToolSettings.svelte';
+  import { preferences } from './preferences.svelte';
+  import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
 
   interface Props {
     session: EditorSession | null;
@@ -43,75 +49,54 @@
   let { session: initialSession, onSession, onTest, onBack }: Props = $props();
 
   let battlefield = $state.raw<Battlefield | null>(null);
-  let host: HTMLElement;
-  let surface = $state<Surface>('open');
-  let amount = $state(0.5);
-  let setValue = $state(0);
-  let obstacleHeight = $state(0.9);
-  let faction = $state(0);
-  let unitDefinitionId = $state('');
-  let objectiveShape = $state<'circle' | 'rect'>('circle');
-  let objectiveRadius = $state(8);
-  let emplacedDefinitionId = $state('');
-  let squadTemplateId = $state('');
-  let squadFormation = $state<Formation | null>(null);
-  /** The pointer's map position, for the soldier and squad placement ghosts. */
+  let host = $state<HTMLElement>();
+  /** The pointer's map position, for the placement ghost and the hover card. */
   let pointer = $state.raw<Point | null>(null);
   // Standing-plan recording for the selected group (schema v7, ADR 0024 §3).
   let planRecording = $state<PlanSlot | null>(null);
   let planTool = $state<ArmedOrderTool>('moveAdvance');
-  let brushRadius = $state(0);
-  let terrainOverlay = $state(true);
-  let inspectX = $state(0);
-  let inspectY = $state(0);
-  let x = $state(0);
-  let y = $state(0);
-  let newWidth = $state(128);
-  let newHeight = $state(80);
+  let leftOpen = $state(preferences.value.docks.left);
+  let rightOpen = $state(preferences.value.docks.right);
+  let shortcutsOpen = $state(false);
 
+  const tools = new MakerTools();
   const m = new MakerSession({
-    settings: () => ({
-      surface,
-      amount,
-      setValue,
-      obstacleHeight,
-      faction,
-      unitDefinitionId,
-      squadTemplateId,
-      brushRadius,
-      terrainOverlay,
-    }),
+    settings: () => tools.saved,
     onSession: (s) => onSession(s),
     onReady: (catalog) => {
-      if (!catalog.units.some((u) => u.id === unitDefinitionId)) {
-        unitDefinitionId = catalog.units[0]?.id ?? '';
-      }
-      if (!catalog.squadTemplates.some((t) => t.id === squadTemplateId)) {
-        squadTemplateId = catalog.squadTemplates[0]?.id ?? '';
-      }
+      tools.fitCatalog(catalog);
       void library.refresh();
     },
     onLoaded: () => battlefield?.fit(),
   });
   const library = new MakerLibrary(m);
-  const gestures = new MakerGestures(m, () => ({
-    surface,
-    amount,
-    setValue,
-    brushRadius,
-    obstacleHeight,
-    faction,
-    unitDefinitionId,
-    objectiveShape,
-    objectiveRadius,
-    emplacedDefinitionId,
-    squadTemplateId,
-    squadFormation,
-    planRecording,
-    planTool,
-  }));
+  const gestures = new MakerGestures(m, () => tools.gestureTools(planRecording, planTool));
 
-  const inspected = $derived(analysisCell(m.scenario, m.analysis, inspectX, inspectY));
+  const tool = $derived(m.session?.tool);
+  const inspected = $derived(analysisCell(m.scenario, m.analysis, tools.inspectX, tools.inspectY));
+  const readout = $derived.by(() => {
+    if (!inspected || !m.catalog) return '';
+    const surface = m.catalog.surfaces.find((s) => s.id === inspected.surface)?.name;
+    return [
+      `Cell ${tools.inspectX}, ${tools.inspectY}`,
+      surface,
+      `${formatFixed(inspected.elevation, 1)} m`,
+      `movement ×${formatFixed(inspected.movementMultiplier, 2)}`,
+      inspected.traversable ? 'traversable' : 'blocked',
+    ].join(' · ');
+  });
+  /** Placing tools preview what a click puts down, unless a standing plan is being recorded. */
+  const placing = $derived(planRecording === null);
+  const hovered = $derived(
+    tool === 'select' && pointer && m.scenario && m.catalog
+      ? hoverCard(m.scenario, m.catalog, null, pointer)
+      : null,
+  );
+  const hint = $derived(
+    placing && m.catalog ? placementHint(m.catalog, tool, tools.placement) : null,
+  );
+
+  $effect(() => preferences.rememberDocks(leftOpen, rightOpen));
 
   $effect(() => {
     if (!m.selectedGroup) planRecording = null;
@@ -119,41 +104,36 @@
 
   $effect(() => {
     const s = m.scenario;
-    if (s && !s.factions.some((f) => f.id === faction)) faction = s.factions[0]?.id ?? 0;
+    if (s && !s.factions.some((f) => f.id === tools.faction))
+      tools.faction = s.factions[0]?.id ?? 0;
   });
 
   $effect(() => {
-    if (battlefield) drawMakerDocument(battlefield, m, gestures, { terrainOverlay, brushRadius });
+    if (battlefield) {
+      drawMakerDocument(battlefield, m, gestures, {
+        terrainOverlay: tools.terrainOverlay,
+        brushRadius: tools.brushRadius,
+      });
+    }
   });
 
-  // The selection box and the ghost of what the soldier or squad tool would place.
+  // The selection box and the ghost of what the armed placing tool would put down.
   $effect(() => {
-    const { scenario, catalog, session } = m;
+    const { scenario, catalog } = m;
     if (!battlefield) return;
     battlefield.setSelectionBox(m.selectionBox);
     battlefield.setGhost(
-      scenario && catalog
-        ? placementGhost(scenario, catalog, session?.tool, pointer, {
-            faction,
-            squadTemplateId,
-            formation: squadFormation,
-          })
+      scenario && catalog && placing
+        ? placementGhost(scenario, catalog, tool, pointer, tools.placement)
         : null,
     );
   });
-
-  function restoreSettings(saved: EditorSession['settings']) {
-    if (!saved) return;
-    ({ surface, amount, setValue, obstacleHeight, faction, brushRadius, terrainOverlay } = saved);
-    if (saved.unitDefinitionId) unitDefinitionId = saved.unitDefinitionId;
-    if (saved.squadTemplateId) squadTemplateId = saved.squadTemplateId;
-  }
 
   onMount(() => {
     let active = true;
     if (initialSession) {
       m.session = initialSession;
-      restoreSettings(initialSession.settings);
+      tools.restore(initialSession.settings);
     }
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!m.dirty) return;
@@ -162,16 +142,21 @@
     };
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battlefield,
-      onAction: makerShortcuts(m),
+      onAction: makerShortcuts(m, {
+        open: () => shortcutsOpen,
+        setOpen: (open) => (shortcutsOpen = open),
+      }),
+      blocked: () => shortcutsOpen,
     });
     window.addEventListener('beforeunload', beforeUnload);
     void (async () => {
       try {
+        if (!host) throw new Error('The map editor did not mount.');
         battlefield = new Battlefield(host, {
           onClick: () => {},
           onHover: (cx, cy) => {
-            inspectX = cx;
-            inspectY = cy;
+            tools.inspectX = cx;
+            tools.inspectY = cy;
           },
           onPointer: (p) => (pointer = p),
         });
@@ -193,8 +178,9 @@
   });
 </script>
 
-<main class="maker">
+<main class="workspace shell maker">
   <MakerHeader
+    name={m.doc?.name ?? ''}
     dirty={m.dirty}
     canUndo={!!m.session?.undo.length}
     canRedo={!!m.session?.redo.length}
@@ -211,156 +197,54 @@
       onTest(copy(m.doc));
     }}
   />
-  {#if m.error}<p role="alert" class="error">{m.error}</p>{/if}{#if m.analysisError}<p
-      role="alert"
-      class="error"
-    >
-      {m.analysisError}
-    </p>{/if}
-  <div class="layout">
-    <div class="maker-dock maker-tools-dock" role="region" aria-label="Tool settings">
-      {#if m.catalog && m.session && m.scenario && m.doc}
-        <MakerToolbar
+  <div class="shell-body" class:left-closed={!leftOpen} class:right-closed={!rightOpen}>
+    <aside class="dock dock-left maker-tools-dock" aria-label="Map Maker tools">
+      {#if m.catalog && m.scenario && tool}
+        <MakerToolbar {tool} onChangeTool={(next) => m.select(null, next)} />
+        <MakerToolSettings
           catalog={m.catalog}
           scenario={m.scenario}
-          tool={m.session.tool}
-          bind:brushRadius
-          bind:surface
-          bind:amount
-          bind:setValue
-          bind:obstacleHeight
-          bind:faction
-          bind:unitDefinitionId
-          bind:objectiveShape
-          bind:objectiveRadius
-          bind:emplacedDefinitionId
-          bind:squadTemplateId
-          bind:squadFormation
-          bind:x
-          bind:y
-          bind:terrainOverlay
-          bind:inspectX
-          bind:inspectY
-          {inspected}
-          onChangeTool={(tool) => m.select(null, tool)}
-          onCoordinateAction={() => gestures.applyAt(Number(x), Number(y))}
+          {tool}
+          {tools}
+          onCoordinateAction={() => gestures.applyAt(Number(tools.x), Number(tools.y))}
         />
       {/if}
-    </div>
-    <section class="map-area">
-      {#if m.catalog && m.session && m.scenario && m.doc}
-        <div class="map-tools">
-          <button onclick={() => battlefield?.fit()}>Fit map</button><button
-            onclick={() => battlefield?.zoomBy(1.25)}
-          >
-            Zoom in
-          </button><button onclick={() => battlefield?.zoomBy(0.8)}>Zoom out</button><span>
-            {m.scenario.map.width} × {m.scenario.map.height}
-          </span>
-        </div>
-      {/if}
-      <div class="map" bind:this={host} aria-label="Map editor"></div>
+    </aside>
+    <section class="stage">
+      <MakerMapFrame
+        bind:leftOpen
+        bind:rightOpen
+        bind:host
+        width={m.scenario?.map.width ?? 0}
+        height={m.scenario?.map.height ?? 0}
+        {readout}
+        hoverCard={hovered}
+        placementHint={hint}
+        onFit={() => battlefield?.fit()}
+        onZoom={(factor) => battlefield?.zoomBy(factor)}
+        onShortcuts={() => (shortcutsOpen = true)}
+      />
+      {#if m.error}<p role="alert" class="error">{m.error}</p>{/if}{#if m.analysisError}<p
+          role="alert"
+          class="error"
+        >
+          {m.analysisError}
+        </p>{/if}
     </section>
-    <div class="maker-dock maker-inspector">
+    <aside class="dock dock-right maker-inspector" aria-label="Inspector">
       {#if m.catalog && m.session && m.scenario && m.doc}
-        {#if m.multiUnits.length > 1}
-          <SquadSelection
-            catalog={m.catalog}
-            scenario={m.scenario}
-            analysis={m.analysis}
-            selection={m.multiUnits}
-            busy={false}
-            onEdit={(next) => m.edit((d) => (d.scenario = next))}
-            onFormSquad={() => formSquad(m)}
-            onJoinSquad={(groupId) => joinSquad(m, groupId)}
-            onDisband={(groupId) => edits.removeGroup(m, groupId)}
-            onRemove={() => removeSelection(m)}
-            onClear={() => m.select(null)}
-          />
-        {/if}
-        <MakerSelectionPanel
+        <MakerRightDock
+          {m}
+          {library}
           catalog={m.catalog}
           scenario={m.scenario}
-          selectedUnit={m.selectedUnit}
-          selectedGroup={m.selectedGroup}
-          selectedFaction={m.selectedFaction}
-          selectedObstacle={m.selectedObstacle}
-          selectedPatrol={m.selectedPatrol}
-          selectedPatrolIndex={m.selectedPatrolIndex}
-          selectedObjective={m.selectedObjective}
-          selectedEmplaced={m.selectedEmplaced}
-          {planRecording}
-          {planTool}
-          analysis={m.analysis}
-          checking={m.pending || !m.analysisCurrent}
-          onMoveSelected={(axis, value) => edits.moveSelected(m, axis, value)}
-          onChangeFaction={(value) => edits.changeUnitFaction(m, value)}
-          onRenameGroup={(id, input) => edits.rename(m, 'group', id, input)}
-          onDeleteGroup={(id) => edits.removeGroup(m, id)}
-          onUpdateObjective={(id, patch) => m.editScenario((s) => patchObjective(s, id, patch))}
-          onClearSelection={() => m.select(null)}
-          onRemoveSelected={() => edits.removeSelected(m)}
-          onSizeObstacle={(axis, value) => edits.sizeObstacle(m, axis, value)}
-          onObstacleHeight={(value) => edits.setObstacleHeight(m, value)}
-          onReorderPatrol={(direction) => edits.reorderPatrol(m, direction)}
-          onPlanRecording={(slot) => (planRecording = slot)}
-          onPlanTool={(tool) => (planTool = tool)}
-          onEdit={(change) => m.editScenario(change)}
-        />
-      {/if}
-      {#if m.catalog && m.session && m.scenario && m.doc}
-        <MakerSidebar
-          catalog={m.catalog}
           doc={m.doc}
-          scenario={m.scenario}
-          saved={library.saved}
-          unsupported={library.unsupported}
-          selectedGroupId={m.selectedGroup?.id ?? null}
-          selectedFactionId={m.selectedFaction?.id ?? null}
-          selectedObjectiveId={m.selectedObjective?.id ?? null}
-          bind:width={m.width}
-          bind:height={m.height}
-          bind:newWidth
-          bind:newHeight
-          bind:resizePreview={m.resizePreview}
-          onNameChange={(value) => m.edit((d) => (d.name = value))}
-          onDescriptionChange={(value) => m.edit((d) => (d.description = value))}
-          onNumberChange={(field, input) => edits.changeNumber(m, field, input)}
-          onToggleNoTimeLimit={(unlimited) => edits.toggleNoTimeLimit(m, unlimited)}
-          onRecolorFaction={(id, hex) =>
-            m.editScenario((s) => {
-              const target = s.factions.find((f) => f.id === id);
-              if (target) target.color = parseColorHex(hex);
-            })}
-          onRenameFaction={(id, input) => edits.rename(m, 'faction', id, input)}
-          onPatrolDirection={(id, direction: PatrolDirection) =>
-            m.editScenario((s) => {
-              const target = s.factions.find((f) => f.id === id);
-              if (target) target.patrolDirection = direction;
-            })}
-          onSelectFactionDoctrine={(id) => m.select({ kind: 'faction', index: id })}
-          onRemoveFaction={(id) => edits.removeFaction(m, id)}
-          onAddFaction={() =>
-            m.editScenario((s) => {
-              s.factions.push(nextFactionDefinition(s.factions));
-            })}
-          onAddGroup={(factionId) => edits.createGroup(m, factionId)}
-          onSelectGroup={(groupId) => m.select({ kind: 'group', index: groupId })}
-          onSelectObjective={(id) => m.select({ kind: 'objective', index: id }, 'select')}
-          onUpdateOfficerMode={(cfg) => m.editScenario((s) => setOfficerMode(s, cfg))}
-          onApplyResize={() => edits.applyResize(m)}
-          onSelectUnit={(id) => m.select({ kind: 'unit', index: id }, 'select')}
-          onSelectPatrol={(index) => m.select({ kind: 'patrol', index }, 'select')}
-          onNewBlank={() => library.newBlank(newWidth, newHeight)}
-          onCopyBuiltIn={(mapId) => library.copyBuiltIn(mapId)}
-          onImport={(event) => library.imported(event)}
-          onOpenSaved={(item) => library.guard(() => void library.openSaved(item))}
-          onRequestRename={(item) => library.requestRename(item)}
-          onDuplicate={(item) => library.duplicate(item)}
-          onRequestDelete={(id) => (library.deleteId = id)}
+          bind:planRecording
+          bind:planTool
+          onLocate={(point) => battlefield?.centerOn(point)}
         />
-      {:else}<p>Preparing MapMaker...</p>{/if}
-    </div>
+      {:else}<p class="dock-empty">Preparing MapMaker...</p>{/if}
+    </aside>
   </div>
   <MakerDialogs
     showRename={library.renameId !== null}
@@ -375,4 +259,8 @@
     onDiscardAndContinue={() => library.continueGuarded()}
     onCancelGuard={() => (library.guardAction = null)}
   />
+  {#if shortcutsOpen}<ShortcutSheet
+      sections={makerShortcutSections}
+      onClose={() => (shortcutsOpen = false)}
+    />{/if}
 </main>

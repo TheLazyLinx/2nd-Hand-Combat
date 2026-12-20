@@ -1,4 +1,4 @@
-//! The leader's range call (BAL-1 step 2; ADR 0030 §3, range-estimate amendment): a group's
+//! The leader's range call (ADR 0030 §3, range-estimate amendment): a group's
 //! acting leader calls the range he judges to each far man he has identified, and every member
 //! within his voice range who has identified the same man sets his sights for that range rather
 //! than his own judgement. A section therefore shares one estimate, right or wrong.
