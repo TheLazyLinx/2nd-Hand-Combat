@@ -23,7 +23,7 @@ function everyField<const Rows extends readonly Row[]>(
 
 /** Field, expected JSON type, and the error shown when the type is wrong. */
 export const DOCTRINE_FIELDS = everyField([
-  ['engagementDistance', 'number', 'Engagement distance doctrine must be a number.'],
+  ['engagementDistance', 'number', 'Approach distance must be a number.'],
   ['fallbackHp', 'number', 'Fallback HP doctrine must be a number.'],
   ['positionPreference', 'string', 'Unknown position preference doctrine.'],
   ['routePreference', 'string', 'Unknown route preference doctrine.'],

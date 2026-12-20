@@ -17,6 +17,72 @@ import {
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
+test('approach distance allows Hold to fire while Patrol closes on the same enemy', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await place(page, 0, 20.5, 40.5);
+  const slider = page.getByTestId('engagement-distance');
+  await expect(slider).toHaveAccessibleName(/Approach distance/);
+  await expect(slider).toHaveAccessibleDescription(
+    /5 m approach, Hold can fire .*60 m .*Patrol may move closer/,
+  );
+
+  const [hold, patrol] = await page.evaluate(async () => {
+    const original = window.observedWorkers.at(-1)!;
+    const run = async (mission: 'hold' | 'patrol') => {
+      const worker = new Worker(original.url, { type: 'module' });
+      try {
+        return await new Promise<{ x: number; shots: number }>((resolve, reject) => {
+          worker.onmessage = ({ data }) => {
+            if (data.type === 'error') reject(new Error(data.message));
+            if (data.type === 'ready') {
+              const positions = [20.5, 80.5].map((x) => ({ x, y: 40.5 }));
+              const scenario = {
+                seed: 42,
+                timeLimit: 10,
+                factions: data.catalog.defaultFactions,
+                groups: [],
+                loadouts: [],
+                objectiveZones: [],
+                map: {
+                  width: 100,
+                  height: 80,
+                  surfaces: Array(8000).fill('open'),
+                  elevations: Array(101 * 81).fill(0),
+                  obstacles: [],
+                  patrol: positions,
+                },
+                units: positions.map((position, faction) => ({
+                  id: faction + 1,
+                  faction,
+                  position,
+                  definitionId: 'infantry',
+                  doctrine: { mission, engagementDistance: 5, chargeDistance: 0 },
+                })),
+              };
+              worker.postMessage({ type: 'start', battleId: 1, scenario, speed: 4 });
+            }
+            const frame = window.decodeFrame(data);
+            if (frame && (frame.elapsed >= 10 || frame.result)) {
+              const soldier = frame.units[0];
+              resolve({ x: soldier.position.x, shots: soldier.shotsFired });
+            }
+          };
+          worker.postMessage({ type: 'initialize' });
+        });
+      } finally {
+        worker.terminate();
+      }
+    };
+    return Promise.all([run('hold'), run('patrol')]);
+  });
+  expect(hold.x).toBe(20.5);
+  expect(hold.shots).toBeGreaterThan(0);
+  expect(patrol.x).toBeGreaterThan(20.5);
+  expect(patrol.shots).toBe(0);
+});
+
 test('a preset previews its description, and each section counts, marks and resets its overrides', async ({
   page,
 }) => {

@@ -65,6 +65,9 @@ pub type FireKey = (u32, &'static str, bool, ShotAim);
 
 #[derive(Default, Clone)]
 pub struct FireStats {
+    pub factions: Vec<FactionResult>,
+    /// Direct placement groups, without double counting parent groups.
+    pub groups: BTreeMap<(u32, Option<u32>), GroupOutcome>,
     pub reason: String,
     pub winner: Option<u32>,
     pub elapsed: f64,
@@ -82,6 +85,20 @@ pub struct FireStats {
     /// The attackers' (side 0) support: seconds to the last round from their emplaced guns, and
     /// to the first man of theirs charging, with (crew down, crew) of those guns at that moment.
     pub support: ChargeSupport,
+}
+
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct GroupOutcome {
+    pub name: String,
+    pub kia: u32,
+    pub wia: u32,
+    pub fled: u32,
+    pub surrendered: u32,
+    pub broken: u32,
+    pub effective: u32,
+    pub pinned: u32, // subset of effective
+    pub last_down_tick: u32,
+    pub before_last_down: Vec<Behavior>,
 }
 
 /// When French support last fired and when the first Frenchman charged.
@@ -137,6 +154,13 @@ pub(crate) fn unit_states(
 pub fn run_fire(mut scenario: Scenario, seed: u32, variant: &Variant) -> FireStats {
     scenario.seed = seed;
     (variant.apply)(&mut scenario);
+    let groups: BTreeMap<_, _> = scenario.units.iter().map(|u| (u.id, u.group)).collect();
+    let names: BTreeMap<_, _> = scenario
+        .groups
+        .iter()
+        .map(|g| (g.id, g.name.clone()))
+        .collect();
+    let mut previous = Vec::new();
     let mut battle = Battle::new(scenario).expect("preset starts");
     battle.record_shots(true);
     let codes = (
@@ -175,7 +199,22 @@ pub fn run_fire(mut scenario: Scenario, seed: u32, variant: &Variant) -> FireSta
             stats.support.gun_crew = ids.len() as u32;
             ids
         });
+        std::mem::swap(&mut previous, &mut buf);
         let after = unit_states(&battle, &mut buf, codes);
+        // Capture every simultaneous loss, including melee. A later bleed-out is not a new loss.
+        for rec in previous.as_chunks::<COMPACT_UNIT_BYTES>().0 {
+            let id = read_u32(rec, COMPACT_OFFSET_ID);
+            if !states[&id].1 && after[&id].1 {
+                let group = stats.groups.entry((after[&id].0, groups[&id])).or_default();
+                if group.last_down_tick != tick {
+                    group.last_down_tick = tick;
+                    group.before_last_down.clear();
+                }
+                group
+                    .before_last_down
+                    .push(BEHAVIOR_CODES[rec[COMPACT_OFFSET_BEHAVIOR] as usize].clone());
+            }
+        }
         let mut downed_this_tick: BTreeSet<u32> = BTreeSet::new();
         for r in battle.take_shot_records() {
             let side = states.get(&r.shooter_id).map_or(0, |s| s.0);
@@ -298,6 +337,27 @@ pub fn run_fire(mut scenario: Scenario, seed: u32, variant: &Variant) -> FireSta
         *stats.shooters.entry(side).or_default() += 1;
     }
     let result = battle.result().unwrap();
+    stats.factions.clone_from(&result.factions);
+    for u in battle.snapshot().units {
+        let id = groups[&u.id];
+        let group = stats.groups.entry((u.faction, id)).or_default();
+        if group.name.is_empty() {
+            group.name = id.map_or_else(|| "Ungrouped".into(), |g| names[&g].clone());
+        }
+        match u.behavior {
+            Behavior::Dead => group.kia += 1,
+            Behavior::Incapacitated => group.wia += 1,
+            Behavior::Fled => group.fled += 1,
+            Behavior::Surrendered => group.surrendered += 1,
+            _ => match u.morale.map(|m| m.state) {
+                Some(MoraleStateKind::Broken) => group.broken += 1,
+                state => {
+                    group.effective += 1;
+                    group.pinned += u32::from(state == Some(MoraleStateKind::Pinned));
+                }
+            },
+        }
+    }
     stats.reason = format!("{:?}", result.reason);
     stats.winner = result.winner;
     stats.elapsed = result.elapsed;
