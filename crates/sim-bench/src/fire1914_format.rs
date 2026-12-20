@@ -113,6 +113,30 @@ fn format_variant(out: &mut String, name: &str, seeds: &[u32], runs: &[FireStats
             None if s.gun_crew > 0 => writeln!(out, " no French charge."),
             None => writeln!(out, " No French charge."),
         };
+        for f in &r.factions {
+            let _ = writeln!(
+                out,
+                "  - {}: {} KIA, {} WIA, {} fled, {} surrendered, {} present (including broken).",
+                side(f.faction),
+                f.kia,
+                f.wia,
+                f.fled,
+                f.surrendered,
+                f.survivors
+            );
+            for ((_, id), g) in r.groups.iter().filter(|((s, _), _)| *s == f.faction) {
+                let _ = write!(out, "    - {} ({}): {} KIA, {} WIA, {} fled, {} surrendered, {} broken, {} effective ({} pinned).",
+                    g.name, id.unwrap_or_default(), g.kia, g.wia, g.fled, g.surrendered, g.broken, g.effective, g.pinned);
+                if !g.before_last_down.is_empty() {
+                    let _ = write!(
+                        out,
+                        " Before last loss at tick {}: {:?}.",
+                        g.last_down_tick, g.before_last_down
+                    );
+                }
+                out.push('\n');
+            }
+        }
     }
     let mut fire: BTreeMap<_, FireTally> = BTreeMap::new();
     let mut range: BTreeMap<_, (u32, u32, u32)> = BTreeMap::new();

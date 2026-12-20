@@ -1,6 +1,6 @@
 /**
- * What a selected squad's doctrine means on the ground, for the setup map: the ring it engages
- * within (its doctrine's engagement distance, capped by the longest weapon range among its
+ * What a selected squad's doctrine means on the ground, for the setup map: the approach
+ * ring (its doctrine's engagement distance, capped by the longest weapon range among its
  * soldiers, as Rust caps each soldier), the ring it charges within, and a one-line summary.
  *
  * Invariant: pure presentation over Rust-resolved doctrine (falling back to the local resolver
@@ -50,7 +50,7 @@ export function squadDoctrineMarks(
   };
   const parts = [
     group.name,
-    `engages at ${formatWhole(engage)} m`,
+    `approach ${formatWhole(engage)} m (fire depends on weapon)`,
     doctrine.chargeDistance > 0
       ? `charges within ${formatWhole(doctrine.chargeDistance)} m`
       : 'never charges',

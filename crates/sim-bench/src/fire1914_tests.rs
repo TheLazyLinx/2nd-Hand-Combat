@@ -104,6 +104,20 @@ fn the_fire_books_balance_and_repeat() {
 }
 
 #[test]
+fn group_outcomes_reconcile_with_the_battle_result() {
+    let stats = run_fire(exchange(), 2, &AS_IS);
+    for f in &stats.factions {
+        let g = &stats.groups[&(f.faction, None)];
+        assert_eq!(
+            (g.kia, g.wia, g.fled, g.surrendered),
+            (f.kia, f.wia, f.fled, f.surrendered)
+        );
+        assert_eq!(g.effective + g.broken, f.survivors);
+        assert_eq!(g.before_last_down.is_empty(), f.kia + f.wia == 0);
+    }
+}
+
+#[test]
 fn range_bands_are_half_open() {
     assert_eq!(band(0.0), 0);
     assert_eq!(band(49.9), 0);

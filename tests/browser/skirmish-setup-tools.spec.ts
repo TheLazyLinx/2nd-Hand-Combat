@@ -99,7 +99,9 @@ test('selecting a squad shows its doctrine on the map hint', async ({ page }) =>
   const squad = await escouade(page);
   await page.keyboard.press('Escape');
   await page.getByTestId(`roster-squad-${squad.group.id}`).click();
-  await expect(page.locator('.map-hint')).toContainText(/ESCOUADE 1 · ENGAGES AT \d+ M/);
+  await expect(page.locator('.map-hint')).toContainText(
+    /ESCOUADE 1 · APPROACH \d+ M \(FIRE DEPENDS ON WEAPON\)/,
+  );
   await expect(page.locator('.map-hint')).toContainText(/FALLS BACK|NEVER FALLS BACK/);
 });
 

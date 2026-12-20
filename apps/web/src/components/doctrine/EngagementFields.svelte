@@ -43,7 +43,7 @@
 <DoctrineField
   {ctx}
   field="engagementDistance"
-  label="Engagement distance"
+  label="Approach distance"
   value={formatDecimal(d.engagementDistance, 1)}
   inputId="distance"
   testId="engagement-distance"
@@ -51,6 +51,7 @@
   <input
     id={ctx.tid('distance')}
     data-testid={ctx.tid('engagement-distance')}
+    aria-describedby={ctx.tid('approach-help')}
     type="range"
     min={rules.engagementDistance.min}
     max={engagementMax ?? rules.engagementDistance.max}
@@ -60,6 +61,10 @@
     oninput={(e) => ctx.onChange('engagementDistance', Number(e.currentTarget.value))}
   />
   <div class="range-labels"><span>CLOSE</span><span>FAR</span></div>
+  <small id={ctx.tid('approach-help')}>
+    How close soldiers try to get. With a 5 m approach, Hold can fire at a visible enemy 60 m away
+    if the weapon reaches. Patrol may move closer first.
+  </small>
 </DoctrineField>
 
 <DoctrineField {ctx} field="chargeDistance" label={chargeLabel} inputId="charge-distance">
