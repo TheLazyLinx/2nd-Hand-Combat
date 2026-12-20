@@ -50,7 +50,7 @@ test('charge trigger and entrench on hold survive export and the library and rea
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const doc = await exported(page, info.outputPath('charge-entrench-v9.json'));
-  expect(doc.schemaVersion).toBe(9);
+  expect(doc.schemaVersion).toBe(10);
   expect(doc.scenario.factions[0].doctrine.chargeTrigger).toBe('enemySuppressed');
   expect(doc.scenario.units[0].doctrine).toEqual({ entrenchOnHold: false });
   expect(doc.scenario.units[1].doctrine).toEqual({});

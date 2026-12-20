@@ -10,6 +10,7 @@ import { Application, Container, Graphics } from 'pixi.js';
 import type { Catalog, Point, Scenario } from '../types';
 import { CameraMotion, type CameraHost } from './camera-motion';
 import { MapPointer } from './map-pointer';
+import { paintChanges } from './battlefield-changes';
 import { paintTerrain } from './terrain-painter';
 
 export interface Camera {
@@ -49,6 +50,8 @@ export class MapView implements CameraHost {
   readonly app = new Application();
   readonly scene = new Container();
   readonly terrain = new Graphics();
+  private changes = new Graphics();
+  private revision = -1;
 
   camera: Camera = { x: 0, y: 0, zoom: 1 };
   readonly motion = new CameraMotion(this);
@@ -89,7 +92,7 @@ export class MapView implements CameraHost {
     if (gl) this.maxTextureSize = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     this.host.appendChild(this.app.canvas);
     this.app.canvas.setAttribute('aria-label', 'Battlefield map');
-    this.scene.addChild(this.terrain, ...layers);
+    this.scene.addChild(this.terrain, this.changes, ...layers);
     this.app.stage.addChild(this.scene);
     this.input.attach(this.app.canvas);
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
@@ -134,9 +137,18 @@ export class MapView implements CameraHost {
     return this.scenario;
   }
 
-  syncTerrain(scenario: Scenario, catalog: Catalog, overlay: boolean) {
+  syncTerrain(
+    scenario: Scenario,
+    catalog: Catalog,
+    overlay: boolean,
+    delta?: import('../types').TerrainDelta,
+  ) {
     this.scenario = scenario;
     if (!this.ready) return;
+    if (scenario.map !== this.mapRef || this.revision !== (delta?.revision ?? 0)) {
+      this.revision = delta?.revision ?? 0;
+      paintChanges(this.changes, scenario.map, delta);
+    }
     if (scenario.map !== this.mapRef || overlay !== this.overlayRef) {
       const dimensionsChanged =
         !this.mapRef ||

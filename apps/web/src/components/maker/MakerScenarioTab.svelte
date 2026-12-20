@@ -3,6 +3,7 @@
    * Map Maker inspector, Scenario tab: the document's name and description, seed and time limit,
    * the map resize (northwest anchor, previewed before it applies) and the Officer Mode defaults.
    */
+  import Batteries from './Batteries.svelte';
   import { unitDefinition } from '../../lib/factions';
   import type { Catalog, OfficerModeConfig, Scenario, ScenarioDocument } from '../../lib/types';
 
@@ -17,6 +18,7 @@
     onDescriptionChange: (value: string) => void;
     onNumberChange: (field: 'seed' | 'timeLimit', input: HTMLInputElement) => void;
     onToggleNoTimeLimit: (unlimited: boolean) => void;
+    onBattlefield: (value: import('../../lib/types').Battlefield) => void;
     onUpdateOfficerMode: (cfg: OfficerModeConfig | undefined) => void;
     onApplyResize: () => void;
   }
@@ -32,6 +34,7 @@
     onDescriptionChange,
     onNumberChange,
     onToggleNoTimeLimit,
+    onBattlefield,
     onUpdateOfficerMode,
     onApplyResize,
   }: Props = $props();
@@ -108,7 +111,11 @@
       ).length} soldiers and {scenario.map.patrol.filter((p) => p.x >= width || p.y >= height)
         .length} patrol points removed; {scenario.map.obstacles.filter(
         (o) => o.x + o.width > width || o.y + o.height > height,
-      ).length} obstacles clipped or removed.
+      ).length} obstacles clipped or removed. {scenario.map.battlefield?.rooms.filter(
+        (r) => r.x + 7 > width || r.y + 7 > height,
+      ).length ?? 0} rooms and {scenario.map.battlefield?.batteries.filter(
+        (a) => a.target.x >= width || a.target.y >= height,
+      ).length ?? 0} batteries removed.
     </p>
     <button disabled={!resizeValid} onclick={onApplyResize}>Apply resize</button><button
       onclick={() => (resizePreview = false)}
@@ -188,3 +195,5 @@
     </label>
   {/if}
 </section>
+
+<Batteries {scenario} {onBattlefield} />

@@ -190,7 +190,9 @@ pub(crate) fn apply_payload_to_group(
                 subj.units[idx].needs_decision = true;
             }
         }
-        OrderPayload::CommanderMove { .. } | OrderPayload::CommanderFollow { .. } => {}
+        OrderPayload::RequestFire { .. }
+        | OrderPayload::CommanderMove { .. }
+        | OrderPayload::CommanderFollow { .. } => {}
     }
 }
 

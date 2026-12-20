@@ -361,6 +361,7 @@ pub(crate) fn scenario_presets() -> Vec<ScenarioPreset> {
         super::encounter1914::encounter_1914(),
         super::la_ferte1914::la_ferte_1914(),
         super::chateau_bois1914::chateau_bois_1914(),
+        super::hamlet1914::hamlet(),
     ]
 }
 

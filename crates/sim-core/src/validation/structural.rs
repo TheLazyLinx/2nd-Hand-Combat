@@ -76,6 +76,9 @@ pub(super) fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static st
             ));
         }
     }
+    if let Some(message) = m.battlefield_problem(&s.factions) {
+        return Some((IssueCode::InvalidObstacle, message));
+    }
     if s.time_limit.is_some_and(|limit| !limit.is_finite())
         || s.units
             .iter()

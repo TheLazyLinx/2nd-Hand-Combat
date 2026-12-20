@@ -267,7 +267,8 @@ pub(crate) fn propose(
                 disobedience: None,
             }
         }
-        OrderPayload::FireOnBeatenZone { .. }
+        OrderPayload::RequestFire { .. }
+        | OrderPayload::FireOnBeatenZone { .. }
         | OrderPayload::SetFormation { .. }
         | OrderPayload::SetFireDiscipline { .. }
         | OrderPayload::OrientEmplaced { .. }

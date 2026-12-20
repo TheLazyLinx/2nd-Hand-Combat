@@ -3,7 +3,7 @@
  * `tempoLatitude` and the heavy MG "ranged in" flag authored in Map Maker, through export, the
  * IndexedDB library and the real Worker start command; a stored pre-v8 save, which is listed as
  * unsupported rather than upgraded; and the plan builder's "another squad's
- * step" condition (ADR 0024 §2a). Documents now export as the current schema (v9, ADR 0032).
+ * step" condition (ADR 0024 §2a). Documents now export as the current schema (v10, ADR 0033).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { observeWorkers, openDoctrineSection } from './helpers';
@@ -30,7 +30,7 @@ async function placeOpposingSoldiers(page: Page) {
 
 /** A North heavy MG at (`column`, 10), selected for editing. */
 async function placeGun(page: Page, column: number) {
-  await page.getByRole('button', { name: 'Heavy MG', exact: true }).click();
+  await page.getByRole('button', { name: 'Crewed gun', exact: true }).click();
   await page.getByLabel('Faction', { exact: true }).selectOption('0');
   await applyAt(page, column, 10);
   await expect(page.getByTestId('selected-emplaced-controls')).toBeVisible();
@@ -70,7 +70,7 @@ test('fire tempo, tempo latitude and a ranged-in gun survive export and the libr
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
 
   const doc = await exported(page, info.outputPath('tempo-ranging-v8.json'));
-  expect(doc.schemaVersion).toBe(9);
+  expect(doc.schemaVersion).toBe(10);
   expect(doc.scenario.factions[0].doctrine.fireTempo).toBe('deliberate');
   expect(doc.scenario.units[0].doctrine).toMatchObject({ tempoLatitude: 'free' });
   expect(doc.scenario.units[0].doctrine).not.toHaveProperty('fireTempo');

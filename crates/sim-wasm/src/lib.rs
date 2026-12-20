@@ -41,6 +41,7 @@ pub struct CompactFrame {
     pub viewer_contacts_json: String,
     pub groups_json: String,
     pub objectives_json: String,
+    pub terrain_json: Option<String>,
     pub mounts_json: String,
     pub officer_json: Option<String>,
     pub inspection: Inspection,
@@ -198,6 +199,10 @@ impl WasmBattle {
                 .map_err(js_error)?,
             groups_json: serde_json::to_string(&frame.groups()).map_err(js_error)?,
             objectives_json: serde_json::to_string(&frame.objectives()).map_err(js_error)?,
+            terrain_json: (frame.terrain_delta().changed_tick > after_tick)
+                .then(|| serde_json::to_string(frame.terrain_delta()))
+                .transpose()
+                .map_err(js_error)?,
             mounts_json: serde_json::to_string(&frame.mounts()).map_err(js_error)?,
             officer_json,
             inspection,

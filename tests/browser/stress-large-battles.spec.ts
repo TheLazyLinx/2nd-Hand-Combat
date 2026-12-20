@@ -45,7 +45,7 @@ test(
       }));
       return {
         format: '2nd-hand-combat-scenario',
-        schemaVersion: 9,
+        schemaVersion: 10,
         name: 'Large mixed field',
         description: 'Performance scenario',
         scenario: {

@@ -1,6 +1,6 @@
-//! Static per-battle terrain cache for O(1) cell lookups and precomputed 8-neighbour movement.
+//! Per-battle terrain cache for O(1) cell lookups and precomputed 8-neighbour movement.
 //!
-//! Built once per `Battle::new` (and via `without_neighbors` for scenario analysis). Invariant:
+//! Built at `Battle::new` and refreshed after HE terrain changes (and via `without_neighbors` for scenario analysis). Invariant:
 //! every query accelerated by `TerrainCache` must match the uncached reference oracles in
 //! `oracles.rs` for obstacle occlusion, corner grazing, swept-radius clearance, and travel times.
 
@@ -69,7 +69,7 @@ pub(crate) struct TerrainCache {
 impl TerrainCache {
     pub(crate) fn new(map: &ArenaMap) -> Self {
         let mut cache = Self::without_neighbors(map);
-        cache.build_neighbor_distances(map);
+        cache.build_neighbor_distances(map, 0..cache.width, 0..cache.height);
         cache
     }
 
@@ -81,7 +81,7 @@ impl TerrainCache {
         let mut obstacle_height = vec![0.0_f64; len];
         let mut has_obstacles = false;
 
-        for o in &map.obstacles {
+        for o in map.obstacles.iter().chain(map.room_walls().iter()) {
             let x_end = o.x.saturating_add(o.width).min(map.width) as usize;
             let y_end = o.y.saturating_add(o.height).min(map.height) as usize;
             let x_start = (o.x as usize).min(width);
@@ -226,16 +226,38 @@ impl TerrainCache {
         }
     }
 
-    fn build_neighbor_distances(&mut self, map: &ArenaMap) {
+    /// Update surface and height summaries, reusing links outside the blast footprint.
+    /// Walls change within 4 m. Include a two-cell halo for shared vertices and diagonal links.
+    pub(crate) fn refresh(&mut self, map: &ArenaMap, shots: &[crate::artillery::Strike]) {
+        let mut next = Self::without_neighbors(map);
+        next.neighbor_distance = std::mem::take(&mut self.neighbor_distance);
+        for shot in shots.iter().filter(|s| s.shell == Shell::He) {
+            let x = (shot.at.x as usize).min(self.width - 1);
+            let y = (shot.at.y as usize).min(self.height - 1);
+            next.build_neighbor_distances(
+                map,
+                x.saturating_sub(6)..(x + 7).min(self.width),
+                y.saturating_sub(6)..(y + 7).min(self.height),
+            );
+        }
+        *self = next;
+    }
+    fn build_neighbor_distances(
+        &mut self,
+        map: &ArenaMap,
+        xs: std::ops::Range<usize>,
+        ys: std::ops::Range<usize>,
+    ) {
         let width = self.width;
         let height = self.height;
         let len = width * height;
-        let mut neighbor_distance = vec![[f64::INFINITY; 8]; len];
+        let mut neighbor_distance = std::mem::take(&mut self.neighbor_distance);
+        neighbor_distance.resize(len, [f64::INFINITY; 8]);
         let terrain = Terrain { map, cache: self };
-
-        for y in 0..height {
-            for x in 0..width {
+        for y in ys {
+            for x in xs.clone() {
                 let from_idx = y * width + x;
+                neighbor_distance[from_idx] = [f64::INFINITY; 8];
                 if self.occupied[from_idx] {
                     continue;
                 }

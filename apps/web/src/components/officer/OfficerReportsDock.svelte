@@ -167,7 +167,7 @@
         />
       {:else}
         <p class="officer-empty" data-testid="inspect-empty">
-          Click a soldier or heavy MG on the map to inspect it (the Inspect tool, key 2, picks any
+          Click a soldier or gun on the map to inspect it (the Inspect tool, key 2, picks any
           soldier you can see).
         </p>
       {/if}

@@ -41,6 +41,7 @@
       ? null
       : (scenario.groups.find((g) => g.id === gun.assignedGroup)?.name ?? null),
   );
+  const fieldGun = $derived(gun?.definitionId === 'canon-75' || gun?.definitionId === 'fk-77');
   const hidden = $derived(
     !!gun && gun.loadedRounds === null && gun.reserveRounds === null && gun.heat === null,
   );
@@ -60,7 +61,7 @@
 <section class="selection-card live-status" data-testid="live-gun-status">
   <header class="editor-title live-head">
     <div>
-      <p class="eyebrow">HEAVY MG</p>
+      <p class="eyebrow">{fieldGun ? 'FIELD GUN' : 'HEAVY MG'}</p>
       <h3>{definition?.name ?? 'Heavy MG'} <small class="live-id">#{gunId}</small></h3>
       {#if gun}
         <p class="live-sub" data-testid="gun-holder">
@@ -80,7 +81,9 @@
     <p class="live-sub" data-testid="gun-unseen">This gun is not in sight.</p>
   {:else}
     <div class="badge-row">
-      <span class="badge" data-testid="gun-state">{MOUNT_STATE_LABELS[gun.state]}</span>
+      <span class="badge" data-testid="gun-state">
+        {gun.destroyed ? 'Destroyed' : MOUNT_STATE_LABELS[gun.state]}
+      </span>
       {#each gunStatusPills(gun) as pill (pill)}
         <span class="pill tone-pinned" data-testid="gun-pill">{pill}</span>
       {/each}
@@ -94,7 +97,7 @@
       </li>
       {#if gun.loadedRounds !== null || gun.reserveRounds !== null}
         <li class="chip" data-testid="gun-ammo">
-          <span class="chip-label">Ammo</span>{gun.loadedRounds ?? 0} / {definition?.feedCapacity ??
+          <span class="chip-label">{fieldGun ? 'Shells' : 'Ammo'}</span>{gun.loadedRounds ?? 0} / {definition?.feedCapacity ??
             '?'} loaded · {gun.reserveRounds ?? 0} in reserve
         </li>
       {/if}
@@ -103,7 +106,7 @@
       </li>
     </ul>
 
-    {#if gun.heat !== null}
+    {#if !fieldGun && !gun.destroyed && gun.heat !== null}
       <div class="meter-grid">
         <StatMeter
           testid="gun-heat"

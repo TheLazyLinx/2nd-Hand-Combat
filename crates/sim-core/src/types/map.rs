@@ -40,6 +40,9 @@ pub struct Obstacle {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct ArenaMap {
+    #[serde(default)]
+    #[cfg_attr(feature="ts-export", ts(optional = nullable))]
+    pub battlefield: Option<super::Battlefield>,
     pub width: u32,
     pub height: u32,
     pub surfaces: Vec<Surface>,
@@ -51,6 +54,7 @@ impl ArenaMap {
     /// Row-major cells and vertices; each cell's diagonal runs NW to SE.
     pub fn flat(width: u32, height: u32) -> Self {
         Self {
+            battlefield: None,
             width,
             height,
             surfaces: vec![Surface::Open; width as usize * height as usize],

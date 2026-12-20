@@ -640,6 +640,7 @@ fn crop_map(m: &ArenaMap, x0: u32, y0: u32, w: u32, h: u32) -> ArenaMap {
         }
     }
     ArenaMap {
+        battlefield: None,
         width: w,
         height: h,
         surfaces,

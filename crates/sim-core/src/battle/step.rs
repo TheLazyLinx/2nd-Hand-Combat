@@ -21,6 +21,7 @@ impl Battle {
         self.sustain();
         timer.mark_sustainment();
         self.perceive();
+        self.terrain_changed = false;
         timer.mark_perception();
         self.decide();
         timer.mark_decisions();
@@ -64,7 +65,8 @@ impl Battle {
                 world,
                 i,
                 &self.post_observations[i],
-                perception::far_sample_due(self.units[i].placement.id, self.tick),
+                self.terrain_changed
+                    || perception::far_sample_due(self.units[i].placement.id, self.tick),
                 &mut self.sight_marks,
                 &mut self.pre_observations[i],
             );
@@ -161,8 +163,15 @@ impl Battle {
     /// Post-movement sight, item actions, fire, and close combat; then compliance events, rifle-pit
     /// digging by those who took no action, and the bounded impact log.
     fn resolve_combat<T: StepTimer>(&mut self, timer: &mut T) {
-        let terrain = self.terrain.view(&self.scenario.map);
         let tick = self.tick;
+        crate::artillery::schedule(
+            &mut self.scenario.map,
+            &self.units,
+            tick,
+            &mut self.rng,
+            &mut self.scratch.combat.shells,
+        );
+        let terrain = self.terrain.view(&self.scenario.map);
         self.recent_impacts
             .retain(|event| event.tick.saturating_add(IMPACT_RETENTION_TICKS) > tick);
         let pads = self.morale.pads();
@@ -191,6 +200,30 @@ impl Battle {
             },
             timer,
         );
+        if !self.scratch.combat.shells.is_empty() {
+            for shot in &self.scratch.combat.shells {
+                self.mounts.damage_at(shot);
+            }
+            if crate::artillery::deform(
+                &mut self.scenario.map,
+                &mut self.delta,
+                &self.scratch.combat.shells,
+            ) {
+                self.terrain
+                    .refresh(&self.scenario.map, &self.scratch.combat.shells);
+                crate::artillery::update_readouts(
+                    &mut self.delta,
+                    self.terrain.view(&self.scenario.map),
+                    &self.scratch.combat.shells,
+                    tick,
+                );
+                for u in &mut self.units {
+                    u.nav.route.clear();
+                    u.needs_decision = true;
+                }
+                self.terrain_changed = true;
+            }
+        }
         self.record_compliance();
         let terrain = self.terrain.view(&self.scenario.map);
         let morale = &self.morale;

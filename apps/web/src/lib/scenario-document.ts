@@ -3,7 +3,7 @@
  * the portable envelope and field shapes; Rust validates values, enums, and gameplay ranges.
  *
  * Invariants:
- * - Only the current schema, v9 (ADR 0032), opens. Before beta, saves from older versions are not carried
+ * - Only the current schema, v10 (ADR 0033), opens. Before beta, saves from older versions are not carried
  *   forward (owner, 10 December 2026), so there is no migration: any other
  *   version raises `UnsupportedScenarioVersionError`, which says which version it found.
  * - Parsing makes a detached plain-data document; doctrine overrides are normalized to their
@@ -13,7 +13,7 @@
 import { normalizeOverrides } from './doctrine-overrides';
 import type { FactionDefinition, GroupDefinition, ScenarioDocument } from './types';
 
-export const SCENARIO_SCHEMA_VERSION: ScenarioDocument['schemaVersion'] = 9;
+export const SCENARIO_SCHEMA_VERSION: ScenarioDocument['schemaVersion'] = 10;
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /** A well-formed scenario document from another version of the game. */
@@ -111,7 +111,7 @@ function parseGroups(raw: unknown): GroupDefinition[] {
   });
 }
 
-/** Checks the portable envelope and field shapes of a v9 document; Rust owns gameplay validation. */
+/** Checks the portable envelope and field shapes of a v10 document; Rust owns gameplay validation. */
 export function parseScenarioDocument(json: string): ScenarioDocument {
   if (new TextEncoder().encode(json).byteLength > MAX_DOCUMENT_BYTES)
     throw new Error('Scenario files must be no larger than 8 MiB.');
@@ -130,6 +130,33 @@ export function parseScenarioDocument(json: string): ScenarioDocument {
   const description = doc.description === undefined ? '' : doc.description;
   text(description, 'Description', 2000);
   const scenario = record(doc.scenario, 'Scenario');
+  const map = record(scenario.map, 'Map');
+  if (map.battlefield != null) {
+    const field = record(map.battlefield, 'Battlefield');
+    for (const entry of list(field.rooms, 'Rooms')) {
+      const room = record(entry, 'Room');
+      if (
+        !Number.isInteger(room.x) ||
+        !Number.isInteger(room.y) ||
+        !['stone', 'timber', 'earth', 'brick'].includes(String(room.material))
+      )
+        throw new Error('Invalid room coordinates or material.');
+    }
+    for (const entry of list(field.batteries, 'Batteries')) {
+      const b = record(entry, 'Battery');
+      const target = record(b.target, 'Battery target');
+      if (
+        ![b.faction, b.rounds, b.startSeconds, b.intervalSeconds].every(Number.isInteger) ||
+        typeof target.x !== 'number' ||
+        typeof target.y !== 'number' ||
+        typeof b.gun !== 'string' ||
+        !['he', 'shrapnel'].includes(String(b.shell)) ||
+        typeof b.holdForOrders !== 'boolean' ||
+        typeof b.liftForFriendlies !== 'boolean'
+      )
+        throw new Error('Invalid battery settings.');
+    }
+  }
   const factions = parseFactions(scenario.factions);
   const groups = parseGroups(scenario.groups);
   const loadouts = scenario.loadouts === undefined ? [] : list(scenario.loadouts, 'Loadouts');

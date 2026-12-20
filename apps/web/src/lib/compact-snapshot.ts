@@ -60,6 +60,7 @@ export class CompactSnapshotView {
     readonly officer: OfficerSnapshot | null = null,
     readonly groups: readonly GroupSnapshot[] = [],
     readonly emplacedWeapons: readonly EmplacedWeaponSnapshot[] = [],
+    readonly terrainDelta?: import('./types').TerrainDelta,
   ) {
     if (buffer.byteLength < unitCount * COMPACT_UNIT_BYTES) {
       throw new Error('Compact snapshot buffer is smaller than unitCount * COMPACT_UNIT_BYTES.');

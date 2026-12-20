@@ -48,7 +48,7 @@
 </script>
 
 <div class="controls" data-testid="selected-emplaced-controls">
-  <strong>Heavy MG #{mount.id}</strong>
+  <strong>Crewed gun #{mount.id}</strong>
   <label>
     Weapon <select
       aria-label="Emplaced weapon"
@@ -185,5 +185,5 @@
       {/each}
     </select>
   </label>
-  <button data-testid="delete-emplaced" onclick={onRemove}>Delete heavy MG</button>
+  <button data-testid="delete-emplaced" onclick={onRemove}>Delete gun</button>
 </div>

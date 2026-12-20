@@ -27,6 +27,7 @@ export type AnalysisIssue = {
   position: Point | null;
 };
 export type ArenaMap = {
+  battlefield?: Battlefield | null;
   width: number;
   height: number;
   surfaces: Array<Surface>;
@@ -34,12 +35,24 @@ export type ArenaMap = {
   obstacles: Array<Obstacle>;
   patrol: Array<Point>;
 };
+export type Battery = {
+  faction: number;
+  gun: string;
+  target: Point;
+  shell: Shell;
+  rounds: number;
+  startSeconds: number;
+  intervalSeconds: number;
+  holdForOrders: boolean;
+  liftForFriendlies: boolean;
+};
 export type BattleResult = {
   winner: number | null;
   reason: ResultReason;
   elapsed: number;
   factions: Array<FactionResult>;
 };
+export type Battlefield = { rooms: Array<Room>; batteries: Array<Battery> };
 export type BayonetPolicy = 'never' | 'onCharge' | 'fixed';
 export type Behavior =
   | 'searching'
@@ -273,6 +286,7 @@ export type EmplacedWeaponPlacement = {
   rangedIn?: boolean;
 };
 export type EmplacedWeaponSnapshot = {
+  destroyed: boolean;
   id: number;
   definitionId: string;
   position: Point;
@@ -475,6 +489,7 @@ export type ItemUseProperties = {
 };
 export type LoadoutEntry = { itemId: string; quantity: number };
 export type MapPreset = { id: string; name: string; description: string; map: ArenaMap };
+export type Material = 'stone' | 'brick' | 'timber' | 'earth';
 export type MedicalDoctrine = {
   policy: MedicalPolicy;
   hpThreshold: number;
@@ -547,6 +562,7 @@ export type OfficerSnapshot = {
 };
 export type OrderInput = { target: OrderTarget; payload: OrderPayload; plan?: OrderPlan };
 export type OrderPayload =
+  | { kind: 'requestFire'; center: Point }
   | { kind: 'commanderMove'; destination: Point; route?: RoutePreference }
   | { kind: 'commanderFollow'; groupId: number; distanceM: number }
   | { kind: 'moveAdvance'; destination: Point; route?: RoutePreference }
@@ -593,6 +609,7 @@ export type ResultReason =
   | 'rout'
   | 'objective'
   | 'objective_held';
+export type Room = { x: number; y: number; material: Material };
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };
 export type Scenario = {
@@ -618,6 +635,7 @@ export type ScenarioAnalysis = {
   unitInventories: Array<ResolvedUnitInventory>;
 };
 export type ScenarioPreset = { id: string; name: string; description: string; scenario: Scenario };
+export type Shell = 'he' | 'shrapnel';
 export type Snapshot = {
   tick: number;
   elapsed: number;
@@ -730,6 +748,18 @@ export type TerrainCellInfo = {
   elevation: number;
   movementMultiplier: number;
   traversable: boolean;
+};
+export type TerrainDelta = {
+  revision: number;
+  changedTick: number;
+  cells: { [key in number]: TerrainCellInfo };
+  /**
+   * Cell index and new height in centimetres (zero means rubble).
+   */
+  walls: Array<[number, number]>;
+  roofs: Array<number>;
+  cleared: Array<number>;
+  craters: Array<number>;
 };
 export type TerrainStatus = {
   surface: Surface;

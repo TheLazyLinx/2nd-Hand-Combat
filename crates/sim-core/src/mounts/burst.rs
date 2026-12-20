@@ -319,6 +319,14 @@ fn fire_round(mount: &mut MountRuntime, ctx: &mut FireContext<'_>, b: &Burst) {
         aim_point: aim_pos,
     };
     ctx.land_round(g_idx, &trace, mount.spec.damage, intent);
+    if mount.spec.field_gun() && trace.kind != ImpactKind::MaxRange {
+        ctx.shells.push(crate::artillery::Strike {
+            at: trace.impact,
+            shell: Shell::He,
+            faction: ctx.units[g_idx].placement.faction,
+            shooter: Some(ctx.units[g_idx].placement.id),
+        });
+    }
     mount.loaded_rounds -= 1;
     mount.shots_fired += 1;
     mount.heat = (mount.heat

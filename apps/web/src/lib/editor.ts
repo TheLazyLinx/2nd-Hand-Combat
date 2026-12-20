@@ -161,6 +161,16 @@ export function resizeMap(map: ArenaMap, width: number, height: number): ArenaMa
     height,
     surfaces,
     elevations,
+    ...(map.battlefield
+      ? {
+          battlefield: {
+            rooms: map.battlefield.rooms.filter((r) => r.x + 7 <= width && r.y + 7 <= height),
+            batteries: map.battlefield.batteries.filter(
+              (a) => a.target.x < width && a.target.y < height,
+            ),
+          },
+        }
+      : {}),
     obstacles: map.obstacles
       .filter((o) => o.x < width && o.y < height)
       .map((o) => ({

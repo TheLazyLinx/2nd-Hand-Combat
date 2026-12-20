@@ -1,6 +1,8 @@
 //! The serde wire types shared with the browser, re-exported from one place, and
 //! `export_typescript_types`, which renders them and the wire constants as TypeScript.
 
+mod battlefield;
+pub use battlefield::*;
 mod doctrine;
 mod doctrine_options;
 mod doctrine_provenance;
@@ -56,6 +58,7 @@ pub fn export_typescript_types() -> String {
         cfg: &cfg,
         decls: BTreeMap::new(),
     };
+    collector.visit::<TerrainDelta>();
     collector.visit::<Catalog>();
     collector.visit::<Scenario>();
     collector.visit::<Snapshot>();

@@ -64,6 +64,9 @@ pub enum OrderTarget {
 )]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum OrderPayload {
+    RequestFire {
+        center: Point,
+    },
     #[serde(rename_all = "camelCase")]
     #[cfg_attr(feature = "ts-export", ts(rename_all = "camelCase"))]
     CommanderMove {

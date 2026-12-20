@@ -37,14 +37,14 @@
         { tool: 'select', label: 'Select', icon: 'select' },
         { tool: 'soldier', label: 'Soldier', icon: 'soldier' },
         { tool: 'squad', label: 'Squad', icon: 'squad' },
-        { tool: 'emplaced', label: 'Heavy MG', icon: 'mg' },
+        { tool: 'emplaced', label: 'Crewed gun', icon: 'mg' },
         { tool: 'objective', label: 'Objective', icon: 'objective' },
         { tool: 'patrol', label: 'Patrol', icon: 'patrol' },
       ],
     },
   ];
 
-  /** The palette's name for `tool`, e.g. "Heavy MG" for `emplaced`. */
+  /** The palette's name for `tool`, e.g. "Crewed gun" for `emplaced`. */
   export function toolLabel(tool: EditorTool): string {
     for (const group of TOOL_GROUPS) {
       const found = group.tools.find((t) => t.tool === tool);

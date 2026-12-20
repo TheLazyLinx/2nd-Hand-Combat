@@ -25,7 +25,13 @@ export class OfficerMapView {
   readonly terrainReadout: string = $derived.by(() =>
     cellReadout(
       this.battle.catalog,
-      analysisCell(this.scenario(), this.battle.analysis, this.cellX, this.cellY),
+      analysisCell(
+        this.scenario(),
+        this.battle.analysis,
+        this.cellX,
+        this.cellY,
+        this.battle.snapshot?.terrainDelta,
+      ),
       this.cellX,
       this.cellY,
     ),

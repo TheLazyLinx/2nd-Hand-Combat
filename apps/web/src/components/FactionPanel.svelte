@@ -241,7 +241,7 @@
   {/if}
   {#if guns.length > 0}
     <div class="roster-squad">
-      <p class="squad-head muted">Heavy MGs</p>
+      <p class="squad-head muted">Crewed guns</p>
       {#each guns as gun (gun.id)}
         {@const def = catalog?.emplacedWeapons.find((d) => d.id === gun.definitionId)}
         {@const crew = scenario?.groups.find((g) => g.id === gun.assignedGroup)}

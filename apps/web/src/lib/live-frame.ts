@@ -23,7 +23,10 @@ export const EMPTY_INVENTORY: InventorySnapshot = {
 type CompactReply = Extract<WorkerReply, { type: 'compactSnapshot' }>;
 
 /** Zero-copy compact frame view over a Worker `compactSnapshot` reply. */
-export function compactFrameFromMessage(message: CompactReply): CompactSnapshotView {
+export function compactFrameFromMessage(
+  message: CompactReply,
+  previous?: CompactSnapshotView | null,
+): CompactSnapshotView {
   return new CompactSnapshotView(
     message.tick,
     message.elapsed,
@@ -36,6 +39,7 @@ export function compactFrameFromMessage(message: CompactReply): CompactSnapshotV
     message.officer,
     message.groups,
     message.emplacedWeapons,
+    message.terrainDelta ?? (message.tick === 0 ? undefined : previous?.terrainDelta),
   );
 }
 

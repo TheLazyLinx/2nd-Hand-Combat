@@ -62,6 +62,9 @@ pub(super) fn step_crew_and_states(
 
     // Pass 1: retain still-valid gunners and loaders (not dead/WIA/broken/in-melee).
     for (m_idx, m) in mounts.iter_mut().enumerate() {
+        if m.destroyed {
+            continue;
+        }
         let keep = |u_idx: usize, mount: &MountRuntime| -> bool {
             let u = &units[u_idx];
             if !u.is_combat_effective() || u.melee.contact {
@@ -105,6 +108,9 @@ pub(super) fn step_crew_and_states(
     // Pass 2: replace fallen gunners, handle enemy capture, and assign loaders/bearers.
     let takeover_ticks = (TAKEOVER_DELAY_SECONDS / STEP).round().max(1.0) as u32;
     for (m_idx, m) in mounts.iter_mut().enumerate() {
+        if m.destroyed {
+            continue;
+        }
         // Check enemy capture when unguarded (no living non-broken defender within 2.5 m).
         if m.gunner.is_none() {
             let defender_near = m.faction.is_some_and(|owner| {

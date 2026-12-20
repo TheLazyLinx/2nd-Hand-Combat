@@ -56,7 +56,7 @@
       ],
     },
     {
-      title: 'Heavy MGs',
+      title: 'Crewed guns',
       entries: [
         { label: 'Emplaced: traverse arc', color: '#8c907c', mark: 'wedge' },
         { label: 'Jammed', color: '#d94436' },

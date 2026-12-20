@@ -93,7 +93,9 @@
     if (errors.some((i) => i.code === 'emptyFaction' || i.code === 'tooFewFactions')) return '';
     return errors[0]?.message ?? '';
   });
-  const inspected = $derived(analysisCell(scenario, analysis, setup.inspectX, setup.inspectY));
+  const inspected = $derived(
+    analysisCell(scenario, analysis, setup.inspectX, setup.inspectY, battle.snapshot?.terrainDelta),
+  );
   const terrainReadout = $derived(
     cellReadout(catalog ?? null, inspected, setup.inspectX, setup.inspectY),
   );

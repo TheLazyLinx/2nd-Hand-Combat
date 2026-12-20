@@ -17,7 +17,7 @@
   const LAYERS: { key: keyof MapLayers; label: string; testId: string }[] = [
     { key: 'terrainOverlay', label: 'Terrain grid & contours', testId: 'layer-terrain' },
     { key: 'showSquadCues', label: 'Squad links & formation cues', testId: 'layer-squad-cues' },
-    { key: 'showMgArcs', label: 'Heavy MG traverse arcs', testId: 'layer-mg-arcs' },
+    { key: 'showMgArcs', label: 'Crewed gun traverse arcs', testId: 'layer-mg-arcs' },
     { key: 'showContacts', label: 'Contact & ghost markers', testId: 'layer-contacts' },
   ];
 

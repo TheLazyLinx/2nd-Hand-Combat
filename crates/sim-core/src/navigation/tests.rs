@@ -74,6 +74,7 @@ mod routes {
     }
     fn arena() -> ArenaMap {
         ArenaMap {
+            battlefield: None,
             width: 7,
             height: 5,
             surfaces: vec![Surface::Open; 35],
@@ -195,6 +196,7 @@ mod cache_tests {
     #[test]
     fn small_threat_movement_keeps_route_progress() {
         let map = ArenaMap {
+            battlefield: None,
             width: 7,
             height: 5,
             surfaces: vec![Surface::Open; 35],

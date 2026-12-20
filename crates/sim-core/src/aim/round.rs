@@ -19,6 +19,8 @@ use crate::{
 
 /// Everything a combat-stage fire action reads and writes.
 pub(crate) struct FireContext<'a> {
+    pub shields: &'a [crate::mounts::Shield],
+    pub shells: &'a mut Vec<crate::artillery::Strike>,
     pub units: &'a mut [Unit],
     pub spatial: &'a SpatialGrid,
     pub terrain: Terrain<'a>,
@@ -54,6 +56,22 @@ impl FireContext<'_> {
         intent: ShotIntent,
     ) {
         let shooter_pos = self.units[shooter_idx].nav.position;
+        let blocked;
+        let trace = if trace.hit_unit_idx.is_some_and(|id| {
+            self.shields
+                .iter()
+                .any(|s| s.protects(id, shooter_pos, self.units[id].nav.position))
+        }) {
+            blocked = ShotTrace {
+                kind: ImpactKind::Obstacle,
+                hit_unit_idx: None,
+                hit_height_above_ground: None,
+                ..*trace
+            };
+            &blocked
+        } else {
+            trace
+        };
         if self.pads.shot > 0.0 {
             morale::events::record_shot(self, shooter_idx, trace);
         }

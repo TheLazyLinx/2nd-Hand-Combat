@@ -235,7 +235,7 @@ pub(super) fn start_reload(
 /// Transfers matching MG ammunition from adjacent crewmen's personal inventories into the mount's
 /// reserve pool when the mount runs low.
 pub(super) fn top_up_reserve_from_crew(mount: &mut MountRuntime, units: &mut [Unit]) {
-    if mount.reserve_rounds >= mount.spec.feed_capacity {
+    if mount.spec.field_gun() || mount.reserve_rounds >= mount.spec.feed_capacity {
         return;
     }
     let ammo_item = mount.spec.ammo_item;
