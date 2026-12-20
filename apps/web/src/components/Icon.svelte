@@ -20,7 +20,16 @@
     | 'dock-right'
     | 'chevron'
     | 'layers'
-    | 'legend';
+    | 'legend'
+    | 'paint'
+    | 'raise'
+    | 'lower'
+    | 'set-height'
+    | 'smooth'
+    | 'obstacle'
+    | 'select'
+    | 'objective'
+    | 'patrol';
 
   interface Shape {
     d: string;
@@ -65,6 +74,23 @@
       { d: 'M3.5 3.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z', fill: true },
       { d: 'M7 5h6.5M7 11h6.5' },
       { d: 'M2 9.5h3v3H2z' },
+    ],
+    // Map Maker tools. A brush laying a stroke of ground.
+    paint: [{ d: 'M10 2.5 13.5 6 7 12.5H3.5V9z' }, { d: 'M8.5 4 12 7.5' }],
+    raise: [{ d: 'M8 13.5v-11' }, { d: 'M4 6.5l4-4 4 4' }],
+    lower: [{ d: 'M8 2.5v11' }, { d: 'M4 9.5l4 4 4-4' }],
+    // Three heights on a baseline.
+    'set-height': [{ d: 'M2 13.5h12' }, { d: 'M4.5 13.5v-4M8 13.5v-8M11.5 13.5v-6' }],
+    smooth: [{ d: 'M1.5 9c2-3 4.5-3 6.5 0s4.5 3 6.5 0' }],
+    // Coursed stone: a wall seen side-on.
+    obstacle: [{ d: 'M2 5h12v7.5H2z' }, { d: 'M2 8.8h12M6 5v3.8M10 8.8v3.7' }],
+    select: [{ d: 'M3.5 2 12.5 7.5 8.5 8.5 6.5 12.5z' }],
+    objective: [{ d: 'M4 14V2.5' }, { d: 'M4 2.5h8l-1.6 3 1.6 3H4' }],
+    // Two waypoints joined by a route.
+    patrol: [
+      { d: 'M2 12a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1-3 0z', fill: true },
+      { d: 'M11 4a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1-3 0z', fill: true },
+      { d: 'M3.5 10.5c0-4 3-6.5 7-6.5' },
     ],
   };
 </script>

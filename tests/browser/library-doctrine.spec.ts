@@ -1,7 +1,14 @@
 // Inventory and fire-distribution doctrine in portable scenarios: round trips, rejected and out-of-range imports, and provenance.
 import { test, expect } from '@playwright/test';
 import { observeWorkers, openDoctrineSection } from './helpers';
-import { defaultDoctrine, exported, fixture, importFile, openMaker } from './library-helpers';
+import {
+  defaultDoctrine,
+  exported,
+  fixture,
+  importFile,
+  makerTab,
+  openMaker,
+} from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -10,6 +17,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
 }, info) => {
   await openMaker(page);
   await importFile(page, fixture('Inventory doctrine document'));
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await expect(page.getByTestId('inventory-load')).toContainText('9.34 / 20.00 kg');
   await openDoctrineSection(page, 'supplies');
@@ -32,8 +40,10 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await page.getByTestId('ammo-behavior').selectOption('continueDoctrine');
   await openDoctrineSection(page, 'fire');
   await page.getByTestId('fire-while-moving').check();
+  await makerTab(page, 'Scenario');
   await page.getByTestId('maker-no-time-limit').check();
   // Keep the last numeric input focused: exporting must not lose the click to blur validation.
+  await makerTab(page, 'Selected');
   await page.getByTestId('medical-cooldown').fill('12');
   await expect(page.getByText('Ready to test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
@@ -51,6 +61,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: /02 Map\s?Maker/i }).click();
+  await makerTab(page, 'Library');
   await page
     .locator('.library-item')
     .filter({ hasText: document.name })
@@ -111,12 +122,14 @@ test('out-of-range inventory doctrine imports as an editable draft with validati
   await importFile(page, outOfRange);
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(outOfRange.name);
   await expect(page.getByText('Draft can be saved; resolve issues to test.')).toBeVisible();
+  await page.getByTestId('validation-toggle').click();
   await expect(
     page.getByText(
       'error: Inventory doctrine values are outside supported ranges or inconsistent.',
     ),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Test battle', exact: true })).toBeDisabled();
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await openDoctrineSection(page, 'supplies');
   await page.getByTestId('selected-unit').getByText('Grenades', { exact: true }).click();
@@ -130,6 +143,7 @@ test('maxShootersPerTarget provenance, reset to inherit, and v5 round trip work'
 }, info) => {
   await openMaker(page);
   await importFile(page, fixture('Fire distribution document'));
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('max-shooters')).toHaveValue('0');

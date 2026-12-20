@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Selected-entity property controls (soldier, group, faction, obstacle, patrol, objective,
-   * heavy MG) and the live validation panel for MapMaker. Doctrine, group links and the schema v7
+   * heavy MG) for Map Maker's Selected tab; validation is `MakerValidationStrip`. Doctrine, group links and the schema v7
    * editors (`MakerGroupPanel`, `MakerEmplacedPanel`, `MakerSoldierCondition`) edit the draft
    * through `onEdit` with the pure `lib/editor-*.ts` helpers; Rust validates the result.
    */
@@ -54,7 +54,6 @@
     planRecording: PlanSlot | null;
     planTool: ArmedOrderTool;
     analysis: ScenarioAnalysis | null;
-    checking: boolean;
     onMoveSelected: (axis: 'x' | 'y', value: number) => void;
     onChangeFaction: (faction: number) => void;
     onRenameGroup: (groupId: number, input: HTMLInputElement) => void;
@@ -84,7 +83,6 @@
     planRecording,
     planTool,
     analysis,
-    checking,
     onMoveSelected,
     onChangeFaction,
     onRenameGroup,
@@ -306,16 +304,3 @@
     onRemove={onRemoveSelected}
   />
 {/if}
-<section aria-label="Validation">
-  <h2>Validation</h2>
-  {#if checking}<p>Checking scenario…</p>{:else if analysis}<p>
-      {analysis.canStart
-        ? 'Ready to test'
-        : analysis.structuralValid
-          ? 'Draft can be saved; resolve issues to test.'
-          : 'Fix structural issues before saving.'}
-    </p>
-    {#each analysis.issues as issue, index (index)}<p class:error={issue.severity === 'error'}>
-        {issue.severity}: {issue.message}
-      </p>{/each}{/if}
-</section>

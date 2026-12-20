@@ -17,7 +17,7 @@
 </script>
 
 <section aria-label="Groups" data-testid="maker-groups">
-  <h2>Groups</h2>
+  <h3 class="dock-eyebrow">Groups</h3>
   {#each scenario.factions as side (side.id)}
     {@const tree = orderedGroupsForFaction(scenario.groups, side.id)}
     <div class="group-faction-block" data-testid={`groups-faction-${side.id}`}>

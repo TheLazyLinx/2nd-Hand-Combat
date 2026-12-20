@@ -1,7 +1,7 @@
 // Map Maker authoring saved through the library: resizing, layout errors, terrain tools, imported IDs, obstacles, patrol points, and brush strokes.
 import { test, expect } from '@playwright/test';
 import { observeWorkers } from './helpers';
-import { exported, fixture, importFile, openMaker } from './library-helpers';
+import { exported, fixture, importFile, makerTab, openMaker } from './library-helpers';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -40,6 +40,7 @@ test('layout errors remain portable drafts and fixing the selected soldier enabl
   await importFile(page, draft);
   await expect(page.getByRole('button', { name: 'Test battle' })).toBeDisabled();
   expect(await exported(page, info.outputPath('draft.json'))).toEqual(draft);
+  await makerTab(page, 'Forces');
   await page.getByRole('button', { name: '#1 North', exact: true }).click();
   await page.getByLabel('Selected X', { exact: true }).fill('1.5');
   await page.getByLabel('Selected Y', { exact: true }).fill('1.5');
@@ -55,7 +56,7 @@ test('surface and elevation tools update the real terrain analysis and undo as g
   await page.getByLabel('Edit column').fill('2');
   await page.getByLabel('Edit row').fill('2');
   await page.getByRole('button', { name: 'Apply at coordinates' }).click();
-  await page.getByRole('button', { name: 'raise', exact: true }).click();
+  await page.getByRole('button', { name: 'Raise', exact: true }).click();
   await page.getByLabel('Elevation amount').fill('0.2');
   await page.getByRole('button', { name: 'Apply at coordinates' }).click();
   let document = await exported(page, info.outputPath('painted.json'));
@@ -81,13 +82,17 @@ test('imported faction and unit IDs remain usable when authoring and deploying',
   document.scenario.units[0].id = 0xffffffff;
   document.scenario.units[1].faction = 20;
   await importFile(page, document);
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   await page.getByLabel('Edit column').fill('1');
   await page.getByLabel('Edit row').fill('5');
   await page.getByRole('button', { name: 'Apply at coordinates' }).click();
+  await makerTab(page, 'Forces');
   await expect(page.getByRole('button', { name: '#1 North', exact: true })).toBeVisible();
+  await makerTab(page, 'Selected');
   await page.getByLabel('Selected faction', { exact: true }).selectOption('20');
+  await makerTab(page, 'Forces');
   await expect(page.getByRole('button', { name: '#1 South', exact: true })).toBeVisible();
+  await makerTab(page, 'Selected');
   await page.getByLabel('Selected faction', { exact: true }).selectOption('10');
   await page.getByRole('button', { name: 'Test battle' }).click();
   await expect(page.getByTestId('faction-10')).toContainText('Infantry #1');
@@ -97,7 +102,7 @@ test('imported faction and unit IDs remain usable when authoring and deploying',
 
 test('numeric obstacle properties author a rectangular solid footprint', async ({ page }, info) => {
   await openMaker(page);
-  await page.getByRole('button', { name: 'obstacle', exact: true }).click();
+  await page.getByRole('button', { name: 'Obstacle', exact: true }).click();
   await page.getByLabel('Edit column').fill('4');
   await page.getByLabel('Edit row').fill('4');
   await page.getByRole('button', { name: 'Apply at coordinates' }).click();
@@ -112,7 +117,7 @@ test('numeric obstacle properties author a rectangular solid footprint', async (
 
 test('patrol points retain authored order and reordering is undoable', async ({ page }, info) => {
   await openMaker(page);
-  await page.getByRole('button', { name: 'patrol', exact: true }).click();
+  await page.getByRole('button', { name: 'Patrol', exact: true }).click();
   for (const coordinate of [2, 6]) {
     await page.getByLabel('Edit column').fill(String(coordinate));
     await page.getByLabel('Edit row').fill(String(coordinate));

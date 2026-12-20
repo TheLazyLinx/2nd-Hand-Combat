@@ -1,7 +1,14 @@
 // Cross-tab recovery, setup history and fogged results through the real Worker and IndexedDB.
 import { test, expect, type Page } from '@playwright/test';
 import { analyzed, clickMap, observeWorkers, openSkirmish } from './helpers';
-import { exported, fixture, importFile, openFromLibrary, openMaker } from './library-helpers';
+import {
+  exported,
+  fixture,
+  importFile,
+  makerTab,
+  openFromLibrary,
+  openMaker,
+} from './library-helpers';
 import type { SavedScenario } from '../../apps/web/src/lib/scenario-library';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
@@ -45,6 +52,7 @@ for (const action of ['edit', 'rename', 'delete']) {
       await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
     } else {
       const name = action === 'rename' ? 'Rename' : 'Delete';
+      await makerTab(page, 'Library');
       await page.locator('.library-item').getByRole('button', { name, exact: true }).click();
       const dialog = page.getByRole('dialog');
       if (action === 'rename') await dialog.getByRole('textbox').fill('New name');
@@ -61,6 +69,7 @@ for (const action of ['edit', 'rename', 'delete']) {
           : [[action === 'rename' ? 'New name' : doc.name, action === 'edit' ? 47 : 42]],
       );
     const before = await stored(page);
+    await makerTab(other, 'Scenario');
     await other.getByLabel('Description', { exact: true }).fill('Local draft');
     await other.keyboard.press('Tab');
     await save(other);

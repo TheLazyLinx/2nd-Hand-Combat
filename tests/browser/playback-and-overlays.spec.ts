@@ -206,7 +206,7 @@ test('on-map storytelling renders distinct unit roles, objective zones, squad li
   await expect(page.getByText(/Draft can be saved|Ready to test/)).toBeVisible();
 
   // Place two North soldiers in a Line formation group and one South soldier.
-  await page.getByRole('button', { name: 'soldier', exact: true }).click();
+  await page.getByRole('button', { name: 'Soldier', exact: true }).click();
   for (const [factionId, col, row] of [
     ['0', '16', '20'],
     ['0', '16', '24'],
@@ -218,17 +218,19 @@ test('on-map storytelling renders distinct unit roles, objective zones, squad li
     await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();
   }
 
+  await page.getByRole('tab', { name: 'Forces', exact: true }).click();
   await page.getByTestId('add-group-0').click();
   await page.getByTestId('group-doctrine-preset').selectOption('1914-close-order');
   await page.getByTestId('group-apply-doctrine-preset').click();
   // Assign both North soldiers to Group #1.
   for (const label of ['#1 North', '#2 North']) {
+    await page.getByRole('tab', { name: 'Forces', exact: true }).click();
     await page.getByRole('button', { name: label, exact: true }).click();
     await page.getByTestId('unit-group').selectOption('1');
   }
 
   // Author a territorial objective zone.
-  await page.getByRole('button', { name: 'objective', exact: true }).click();
+  await page.getByRole('button', { name: 'Objective', exact: true }).click();
   await page.getByLabel('Edit column', { exact: true }).fill('48');
   await page.getByLabel('Edit row', { exact: true }).fill('22');
   await page.getByRole('button', { name: 'Apply at coordinates', exact: true }).click();

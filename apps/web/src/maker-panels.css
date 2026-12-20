@@ -1,0 +1,139 @@
+/* Map Maker's panel controls: the buttons, fields and labels in both docks, the faction rows,
+ * group tree and library records of the inspector tabs, and the rename / delete / unsaved-changes
+ * dialogs. Loaded by MapMaker after maker.css; scoped under .maker. */
+
+.maker :is(.dock, .modal) button,
+.maker .maker-strip button {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-card);
+  color: var(--olive);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.maker :is(.dock, .modal) button:not(:disabled):hover,
+.maker .maker-strip button:not(:disabled):hover {
+  background: #e2e4d5;
+}
+.maker .maker-strip .camera-buttons button {
+  padding: 4px 7px;
+}
+.maker .dock-right label {
+  display: block;
+  margin: 0.6rem 0;
+  font-size: 13px;
+}
+.maker .dock-right label input,
+.maker .dock-right textarea {
+  display: block;
+  margin-top: 0.3rem;
+}
+.maker .dock-right label.checkbox-row {
+  display: flex;
+}
+.maker .dock-right label.checkbox-row input {
+  display: inline-block;
+  margin-top: 0;
+}
+.maker :is(.dock, .modal) :is(input, textarea, select) {
+  max-width: 100%;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  background: #faf8ef;
+  color: var(--ink);
+  font: inherit;
+}
+.maker textarea {
+  width: 100%;
+  min-height: 4rem;
+}
+.maker .dock-right input[type='number'] {
+  width: 6rem;
+}
+.maker .dock .active:not(.tool-button, [role='tab']) {
+  outline: 2px solid #315f62;
+  background: #dde5d9;
+}
+.maker .library-item {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+.maker .library-item strong {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+.maker .library-item.unsupported .note {
+  margin: 0 0 0.4rem;
+  color: #6b5a3a;
+}
+.maker .faction-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.4rem 0;
+  flex-wrap: wrap;
+}
+.maker .faction-row input[type='color'] {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+.maker .faction-row input:not([type='color']) {
+  flex: 1 1 5.5rem;
+  min-width: 0;
+}
+.maker .group-faction-block {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #d6d8c9;
+}
+.maker .group-faction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  font-size: 12px;
+}
+.maker .group-empty {
+  margin: 0.25rem 0;
+  font-size: 11px;
+  color: #777e6d;
+}
+.maker .group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  width: 100%;
+  text-align: left;
+  margin: 0.25rem 0;
+}
+.maker .group-row small {
+  color: #6b7261;
+  font-weight: 500;
+}
+.maker > .modal {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  padding: 1rem;
+  background: #202b22b8;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+  z-index: 20;
+}
+.maker > .modal > div {
+  width: min(100%, 420px);
+  background: #faf7ea;
+  padding: 2rem;
+  box-shadow: 0 15px 60px #17211755;
+}
+.maker > .modal label {
+  display: block;
+  margin: 1rem 0;
+}
+.maker > .modal button {
+  margin: 0.5rem 0.3rem 0 0;
+}

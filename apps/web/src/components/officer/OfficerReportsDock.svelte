@@ -11,6 +11,7 @@
   import { squadOf } from '../../lib/live-status';
   import { officerLogLines } from '../../lib/officer-events';
   import { planCaps } from '../../lib/order-plan';
+  import { tabKeyTarget } from '../../lib/tab-keys';
   import type { Scenario } from '../../lib/types';
   import type { LiveBattle } from '../live-battle.svelte';
   import LiveGunStatus from '../LiveGunStatus.svelte';
@@ -73,17 +74,7 @@
   const tabButtons: Partial<Record<DockTab, HTMLButtonElement>> = {};
 
   function onTabKey(event: KeyboardEvent, index: number) {
-    const last = TABS.length - 1;
-    const next =
-      event.key === 'ArrowRight'
-        ? (index + 1) % TABS.length
-        : event.key === 'ArrowLeft'
-          ? (index + last) % TABS.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? last
-              : null;
+    const next = tabKeyTarget(event.key, index, TABS.length);
     if (next === null) return;
     event.preventDefault();
     orders.dockTab = TABS[next].id;
