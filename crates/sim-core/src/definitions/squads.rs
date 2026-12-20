@@ -88,6 +88,47 @@ fn mg_crew(team: &[&str; 5]) -> Vec<SquadMember> {
         .collect()
 }
 
+// A compact detachment for the playable map. The officer observes from behind the gun.
+fn field_crew(officer: &str, gunner: &str) -> Vec<SquadMember> {
+    vec![
+        member(officer, at(-2.8, -1.6), true),
+        member(gunner, at(0., 0.), false),
+        member(gunner, at(-0.9, 0.8), false),
+        member(gunner, at(-1.3, -0.8), false),
+        member(gunner, at(-2.4, 0.), false),
+        member(gunner, at(-2.4, 1.6), false),
+    ]
+}
+
+pub(super) fn french_75() -> SquadTemplate {
+    gun_team(
+        "fr-75-team-1914",
+        "French 75 mm gun team",
+        "Section de 75",
+        "An emplaced Canon de 75 with an artillery officer, five gunners and 30 shells.",
+        field_crew(
+            super::ww1::FR_ARTILLERY_OFFICER.id,
+            super::ww1::FR_GUNNER.id,
+        ),
+        "canon-75",
+        30,
+    )
+}
+pub(super) fn german_77() -> SquadTemplate {
+    gun_team(
+        "de-77-team-1914",
+        "German 77 mm gun team",
+        "Feldkanone",
+        "An emplaced 77 mm field gun with an artillery officer, five gunners and 24 shells.",
+        field_crew(
+            super::ww1::DE_ARTILLERY_OFFICER.id,
+            super::ww1::DE_GUNNER.id,
+        ),
+        "fk-77",
+        24,
+    )
+}
+
 fn hold_doctrine() -> DoctrineOverrides {
     DoctrineOverrides {
         mission: Some(Mission::Hold),
@@ -162,12 +203,12 @@ fn rifle_squad(
     }
 }
 
-fn mg_team(
+fn gun_team(
     id: &str,
     name: &str,
     group_name: &str,
     description: &str,
-    team: &[&str; 5],
+    crew: Vec<SquadMember>,
     gun: &str,
     ammo_rounds: u32,
 ) -> SquadTemplate {
@@ -178,7 +219,7 @@ fn mg_team(
             ammo_rounds,
         }),
         doctrine: hold_doctrine(),
-        ..template(id, name, group_name, description, mg_crew(team))
+        ..template(id, name, group_name, description, crew)
     }
 }
 
@@ -306,16 +347,17 @@ pub fn squad_templates() -> Vec<SquadTemplate> {
             &escouade,
             4,
         ),
-        mg_team(
+        gun_team(
             "fr-mg-team-1914",
             "French MG team (St-Étienne Mle 1907)",
             "Mitrailleuse",
             "A St-Étienne on its tripod, emplaced, with its five-man team: chef de pièce, tireur, \
              chargeur, aide-chargeur and a pourvoyeur.",
-            &super::ww1::FR_MG_TEAM,
+            mg_crew(&super::ww1::FR_MG_TEAM),
             "st-etienne-1907",
             ST_ETIENNE_ROUNDS,
         ),
+        french_75(),
         gruppe.clone(),
         template(
             "de-hq-1914",
@@ -334,15 +376,16 @@ pub fn squad_templates() -> Vec<SquadTemplate> {
             &gruppe,
             8,
         ),
-        mg_team(
+        gun_team(
             "de-mg-team-1914",
             "German MG team (MG 08)",
             "MG-Trupp",
             "An MG 08 on its sled, emplaced, with its five-man team: Gewehrführer, gunner, helper \
              and two ammunition bearers, all with the Pistole 08.",
-            &super::ww1::DE_MG_TEAM,
+            mg_crew(&super::ww1::DE_MG_TEAM),
             "mg-08",
             MG_08_ROUNDS,
         ),
+        german_77(),
     ]
 }

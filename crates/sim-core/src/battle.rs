@@ -227,7 +227,9 @@ impl Battle {
     /// Queues a live Officer Mode order at the current tick boundary (ADR 0021 Part B).
     pub fn queue_order(&mut self, input: OrderInput) -> Result<u32, String> {
         let payload = input.payload;
-        let seq = self.orders.queue_order(input, &self.scenario, self.tick)?;
+        let seq = self
+            .orders
+            .queue_order(input, &self.scenario, self.tick, &self.units)?;
         if let OrderPayload::RequestFire { center } = payload {
             let faction = self.orders.config().unwrap().player_faction;
             let battery = self
@@ -248,7 +250,9 @@ impl Battle {
     }
     /// Runs `queue_order`'s validation without queuing: `Err` carries the refusal it would give.
     pub fn check_order(&self, input: &OrderInput) -> Result<(), String> {
-        self.orders.check_order(input, &self.scenario).map(|_| ())
+        self.orders
+            .check_order(input, &self.scenario, &self.units)
+            .map(|_| ())
     }
     /// Active physical commander unit ID in Officer Mode (`None` outside Officer Mode or if none survive).
     pub fn active_commander_id(&self) -> Option<u32> {
@@ -357,6 +361,10 @@ impl Battle {
         timer.timings
     }
 }
+
+#[cfg(test)]
+#[path = "battle_artillery_tests.rs"]
+mod artillery_tests;
 
 #[cfg(test)]
 #[path = "battle_tests.rs"]

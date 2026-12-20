@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Map Maker soldier training and starting state (schema v7): heavy MG proficiency (unit-type
+   * Map Maker soldier training and starting state (schema v7): weapon proficiencies (unit-type
    * default, trained or untrained), starting condition, non-battle illness, and officer
    * experience. Blank choices omit the field so the soldier keeps the catalog default. Edits the
    * draft through `onEdit`; Rust validates the values.
@@ -22,16 +22,11 @@
 
   let { catalog, unit, onEdit }: Props = $props();
 
-  const typeTrained = $derived(
-    unitDefinition(catalog, unit.definitionId).defaultProficiencies.includes('heavyMg'),
-  );
-  const mgTraining = $derived(
-    unit.proficiencies === undefined
-      ? ''
-      : unit.proficiencies.includes('heavyMg')
-        ? 'trained'
-        : 'untrained',
-  );
+  const skills = [
+    { id: 'heavyMg', label: 'Heavy MG', testId: 'unit-mg-training' },
+    { id: 'fieldArtillery', label: 'Field artillery', testId: 'unit-artillery-training' },
+  ] as const;
+  const defaults = $derived(unitDefinition(catalog, unit.definitionId).defaultProficiencies);
 
   const ILLNESSES: readonly { id: NonBattleCondition; label: string }[] = [
     { id: 'exhausted', label: 'Exhausted' },
@@ -56,24 +51,32 @@
 
 <div class="controls" data-testid="unit-condition-controls">
   <strong>Training & condition</strong>
-  <label>
-    Heavy MG <select
-      aria-label="Heavy MG training"
-      data-testid="unit-mg-training"
-      value={mgTraining}
-      onchange={(e) => {
-        const v = e.currentTarget.value;
-        update((u) => {
-          if (v === '') delete u.proficiencies;
-          else u.proficiencies = v === 'trained' ? ['heavyMg'] : [];
-        });
-      }}
-    >
-      <option value="">Unit default ({typeTrained ? 'trained' : 'untrained'})</option>
-      <option value="trained">Trained</option>
-      <option value="untrained">Untrained</option>
-    </select>
-  </label>
+  {#each skills as skill (skill.id)}
+    {@const trained = defaults.includes(skill.id)}
+    {@const current = (unit.proficiencies ?? defaults).includes(skill.id)}
+    <label>
+      {skill.label}
+      <select
+        aria-label={skill.label + ' training'}
+        data-testid={skill.testId}
+        value={current === trained ? '' : current ? 'trained' : 'untrained'}
+        onchange={(e) => {
+          const value = e.currentTarget.value;
+          update((u) => {
+            const next = (u.proficiencies ?? defaults).filter((id) => id !== skill.id);
+            if (value === 'trained' || (value === '' && trained)) next.push(skill.id);
+            if (next.length === defaults.length && defaults.every((id) => next.includes(id)))
+              delete u.proficiencies;
+            else u.proficiencies = next;
+          });
+        }}
+      >
+        <option value="">Unit default ({trained ? 'trained' : 'untrained'})</option>
+        <option value="trained">Trained</option>
+        <option value="untrained">Untrained</option>
+      </select>
+    </label>
+  {/each}
   <label>
     Starting condition <input
       aria-label="Starting condition"

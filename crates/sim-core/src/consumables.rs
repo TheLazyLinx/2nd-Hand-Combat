@@ -168,7 +168,7 @@ pub(crate) fn execute_grenade(
         sigma_ang,
         rng,
     );
-    let mut friendly_fire = false;
+    let mut friendly_blast_victims = Vec::new();
     spatial.query_radius(landing, BLAST_RADIUS, |victim| {
         let v_idx = victim.index();
         if victim.position.distance(landing) <= BLAST_RADIUS
@@ -181,7 +181,7 @@ pub(crate) fn execute_grenade(
                 hit_height_above_ground: None,
             });
             if !is_hostile(shooter_faction, victim.faction) {
-                friendly_fire = true;
+                friendly_blast_victims.push(v_idx);
             }
         }
     });
@@ -204,6 +204,7 @@ pub(crate) fn execute_grenade(
         impact: landing,
         kind: ImpactKind::Blast,
         hit_unit_id: None,
-        friendly_fire,
+        friendly_fire: !friendly_blast_victims.is_empty(),
+        friendly_blast_victims,
     });
 }

@@ -56,7 +56,7 @@ pub(super) fn step_combat(
             continue;
         }
 
-        let trained = ctx.units[g_idx].has_proficiency(WeaponProficiency::HeavyMg);
+        let trained = ctx.units[g_idx].has_proficiency(mount.spec.proficiency());
 
         // Complete pending reload.
         if let Some(ready) = mount.reloading_until_tick {

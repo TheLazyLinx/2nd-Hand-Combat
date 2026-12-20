@@ -448,7 +448,7 @@ impl MountSystem {
             let jammed_unclearable = m.jammed
                 && !m
                     .gunner
-                    .is_some_and(|g| units[g].has_proficiency(WeaponProficiency::HeavyMg));
+                    .is_some_and(|g| units[g].has_proficiency(m.spec.proficiency()));
             lost_control || jammed_unclearable
         })
     }

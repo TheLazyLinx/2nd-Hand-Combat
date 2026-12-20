@@ -1,5 +1,5 @@
 /**
- * Pure heavy-MG deployment helpers for Skirmish setup: setting a gun down for the deploying
+ * Pure crew-served gun deployment helpers for Skirmish setup: setting a gun down for the deploying
  * faction (emplaced, facing the enemy, handed to the nearest friendly squad that can crew it),
  * finding the gun under the cursor, changing its crew squad or facing, moving and removing it,
  * and the starting ammunition a gun brings.
@@ -66,9 +66,8 @@ export function defaultCrew(
   return inReach.find((c) => !serving.has(c.groupId)) ?? inReach[0] ?? null;
 }
 
-/** Starting rounds for gun `definitionId`: what its MG team template carries, else one feed. */
+/** Starting rounds for gun `definitionId`: what its gun team template carries, else one feed. */
 export function startingAmmo(catalog: Catalog, definitionId: string): number {
-  if (definitionId === 'canon-75' || definitionId === 'fk-77') return 24;
   const team = catalog.squadTemplates.find((t) => t.gun?.definitionId === definitionId);
   const def = catalog.emplacedWeapons.find((d) => d.id === definitionId);
   return team?.gun?.ammoRounds ?? def?.feedCapacity ?? 0;

@@ -3,6 +3,14 @@
 
 use super::*;
 
+// Keep trained field officers free to command until the line crew need replacing.
+fn crew_rank(m: &MountRuntime, u: &Unit) -> u8 {
+    if !u.has_proficiency(m.spec.proficiency()) {
+        return 2;
+    }
+    u8::from(m.spec.field_gun() && u.placement.definition_id.contains("officer"))
+}
+
 pub(super) fn pick_captor(m: &MountRuntime, units: &[Unit], claimed: &[bool]) -> Option<usize> {
     let mut best: Option<((u8, i64, u32), usize)> = None;
     for (idx, u) in units.iter().enumerate() {
@@ -18,11 +26,7 @@ pub(super) fn pick_captor(m: &MountRuntime, units: &[Unit], claimed: &[bool]) ->
         if d > CAPTURE_RADIUS_M {
             continue;
         }
-        let prof_rank = if u.has_proficiency(WeaponProficiency::HeavyMg) {
-            0
-        } else {
-            1
-        };
+        let prof_rank = crew_rank(m, u);
         let key = (prof_rank, (d * 1000.0).round() as i64, u.placement.id);
         if best.is_none_or(|(bk, _)| key < bk) {
             best = Some((key, idx));
@@ -56,11 +60,7 @@ pub(super) fn pick_friendly_candidate(
         if d > max_d {
             continue;
         }
-        let prof_rank = if u.has_proficiency(WeaponProficiency::HeavyMg) {
-            0
-        } else {
-            1
-        };
+        let prof_rank = crew_rank(m, u);
         let grp_rank = if same_group { 0 } else { 1 };
         let key = (
             prof_rank,

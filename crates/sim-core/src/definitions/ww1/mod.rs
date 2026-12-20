@@ -21,9 +21,11 @@ use crate::{
 };
 
 mod arms;
+mod artillery_crews;
 mod items;
 mod mg_crews;
 pub(crate) use arms::*;
+pub(crate) use artillery_crews::*;
 pub(crate) use items::*;
 pub(crate) use mg_crews::*;
 
@@ -265,7 +267,7 @@ pub(crate) const DE_NCO: UnitSpec = UnitSpec {
 };
 
 /// The 1914 unit specs, in catalog order (later additions last).
-pub(crate) const UNITS: [&UnitSpec; 13] = [
+pub(crate) const UNITS: [&UnitSpec; 17] = [
     &FR_INFANTRY,
     &DE_INFANTRY,
     &FR_OFFICER,
@@ -279,6 +281,10 @@ pub(crate) const UNITS: [&UnitSpec; 13] = [
     &FR_MG_AMMO,
     &DE_MG_LEADER,
     &DE_MG_AMMO,
+    &FR_GUNNER,
+    &DE_GUNNER,
+    &FR_ARTILLERY_OFFICER,
+    &DE_ARTILLERY_OFFICER,
 ];
 
 /// Healing per medical item (field dressing restores +15 condition and stops bleeding; ADR 0023 §3).

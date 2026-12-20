@@ -866,7 +866,7 @@ export type WeaponDefinition = {
   lineUpFactor: number;
   sightFloorMoa: number;
 };
-export type WeaponProficiency = 'heavyMg';
+export type WeaponProficiency = 'heavyMg' | 'fieldArtillery';
 export type WeaponStatusSnapshot = {
   readyItemId: string | null;
   bladeDrawn: boolean;
