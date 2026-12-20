@@ -244,7 +244,7 @@ fn with_the_drill_a_gewehr_98_round_strikes_where_it_was_aimed_under_400_m() {
 
 #[test]
 fn a_misjudged_range_sets_sights_and_hold_for_it_while_the_round_flies_the_true_distance() {
-    // BAL-1's figure: a 200 m shot judged at 150 or 250 m strikes `200 × min(D(S)/S, D(R)/R)
+    // ADR 0030: a 200 m shot judged at 150 or 250 m strikes `200 × min(D(S)/S, D(R)/R)
     // − D(200)` from the point of aim, where S is the sight set for the judged range R.
     for id in [WEAPON_GEWEHR_98, WEAPON_LEBEL] {
         let b = rifle(id);

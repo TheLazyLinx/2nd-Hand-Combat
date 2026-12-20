@@ -1,6 +1,6 @@
 # ADR 0026: Aiming Time, Fire Tempo, and Command-Paced Volleys
 
-- **Status:** Accepted by the owner on 2026-12-06, together with the `schemaVersion` 8 bump and the doctrine-meaning change ([ADR 0007](0007-agent-workflow-and-human-checkpoints.md)). Drafted the same day from the owner decisions recorded in [docs/reviews/2026-12-06-code-health-review.md](../reviews/2026-12-06-code-health-review.md#owner-decisions-6-december-2026). Outcome fingerprints are still refreshed only with approval at implementation time, with before/after reports.
+- **Status:** Accepted by the owner on 2026-12-06, together with the `schemaVersion` 8 bump and the doctrine-meaning change ([ADR 0007](0007-agent-workflow-and-human-checkpoints.md)). Drafted the same day from the owner decisions recorded in the code-health review of 6 December 2026. Outcome fingerprints are still refreshed only with approval at implementation time, with before/after reports.
 - **Target phase:** post-Sprint F balance phase
 - **Related:** [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md) (two-term dispersion, extended here), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md) §4 (volley cadence, partly superseded here), [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md), [ADR 0025](0025-fire-postures-and-kneeling.md)
 
@@ -247,7 +247,7 @@ Set during §8 calibration and recorded in `IMPROVEMENT_PLAN.md`:
 
 ## Amendment: holding the aim (17 December 2026, accepted by the owner the same day)
 
-**Context.** BAL-1 (H6 outcome, `docs/plans/HISTORICAL_1914_REALISM.md`) found that 1914 attackers never suppress the defenders they fire on. Charges are cut down short of the enemy because the defender is never pinned. A temporary probe of the French fire base (*Bois-le-Comte*, *La Ferté*, *Château-Bois*, 4 seeds each) showed the cause. Under §1 a target change restarts the line-up, and a defender ducks behind his cover between shots (ADR 0027). Whenever his man ducked, the rifleman lined up on another, who ducked in turn, so he rarely finished an aim. In *Bois-le-Comte* the French changed target because the old one had ducked 1,723 times and fired 377 rounds, about 1.4 rounds a man a minute against the Germans' 4.9. Their time with an enemy in sight went mostly on lining up (52%) and aiming (35%).
+**Context.** A 1914 battle review found that 1914 attackers never suppress the defenders they fire on. Charges are cut down short of the enemy because the defender is never pinned. A temporary probe of the French fire base (*Bois-le-Comte*, *La Ferté*, *Château-Bois*, 4 seeds each) showed the cause. Under §1 a target change restarts the line-up, and a defender ducks behind his cover between shots (ADR 0027). Whenever his man ducked, the rifleman lined up on another, who ducked in turn, so he rarely finished an aim. In *Bois-le-Comte* the French changed target because the old one had ducked 1,723 times and fired 377 rounds, about 1.4 rounds a man a minute against the Germans' 4.9. Their time with an enemy in sight went mostly on lining up (52%) and aiming (35%).
 
 **Decision.** A rifleman with an aiming skill keeps his aim on a man he can no longer shoot (ducked below his cover, or gone out of sight), instead of starting a new line-up on someone else behind cover. When the man shows again, his aim carries on where it was. The hold ends when any of these happens:
 
@@ -268,7 +268,7 @@ While holding he keeps the fire slot (`Action::Aim(None)`). He does not dig or s
 - a man in view behind a parapet is given up after the wait (fails without the wait bound);
 - a holding man takes a man in the open (fails without the yield).
 
-**Consequences.** See BAL-1 in `docs/plans/HISTORICAL_1914_REALISM.md` for the before and after reports.
+**Consequences.** Before and after, from `report1914`:
 
 - French fire roughly doubles: *Bois-le-Comte* 1.36 → 2.74 rounds a man a minute, *La Ferté* 0.46 → 1.08.
 - The German defenders are still barely suppressed: pinned at most 1.5% of the time either way.
@@ -308,7 +308,7 @@ The round is still traced against the real bodies and terrain. If the man has mo
 
 ## Amendment: a field aim floor of 20 MOA (19 December 2026, accepted by the owner the same day)
 
-**Context.** After step 3 of BAL-1 (`docs/sprints/BAL-1.md`), line infantry still hit too often. The new `sim-bench hitchman1951` fixture recreates the Fort Belvoir trials of 1951 (Hitchman, ORO-T-160, tables A1–A2): a prone rifleman, a standing head-and-torso target at 187.5 m showing for 3 s or 10 s behind a low wall, and nobody shooting back. Hitchman's lower-qualification soldiers hit with 21.5% of their shots and his experts with 40.3%. At the 10 MOA floor of §2 the fixture's ordinary rifleman hit with 66–70% of aimed shots and 70–74% of deliberate ones: better than Hitchman's experts.
+**Context.** With observed aim, the range estimate and cover strikes in place (ADR 0016, ADR 0030 and ADR 0014 amendments), line infantry still hit too often. The new `sim-bench hitchman1951` fixture recreates the Fort Belvoir trials of 1951 (Hitchman, ORO-T-160, tables A1–A2): a prone rifleman, a standing head-and-torso target at 187.5 m showing for 3 s or 10 s behind a low wall, and nobody shooting back. Hitchman's lower-qualification soldiers hit with 21.5% of their shots and his experts with 40.3%. At the 10 MOA floor of §2 the fixture's ordinary rifleman hit with 66–70% of aimed shots and 70–74% of deliberate ones: better than Hitchman's experts.
 
 **Decision.** `LINE_INFANTRY_AIM.floor_moa` rises from 10 to 20 MOA. Snap (60 MOA) and τ (1.5 s) are unchanged. The floor is still the larger of the man's and the sight's (§2), so 20 MOA now governs for every 1914 rifle. Owner-picked from this sweep, Lebel, seeds 1–20 (`range1914` unopposed, hits per ten rounds; `hitchman1951`, aimed with a 10 s exposure):
 

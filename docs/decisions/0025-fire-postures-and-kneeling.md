@@ -1,7 +1,7 @@
 # ADR 0025: Fire Postures and Kneeling
 
 - **Status:** Accepted for §1–§5 (approved 2026-12-05: outcome fingerprints refreshed, *La Ferté* defender wins accepted, `firePosture` added within unreleased schema v7). §6 (movement under fire) approved 2026-12-05: firing from the halts between rushes as a doctrine field (`fireWhileRushing`, on by default, added within unreleased schema v7), and outcome fingerprints refreshed.
-- **Target phase:** Sprint F Phase 32 ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
+- **Target phase:** Sprint F Phase 32
 - **Related:** [ADR 0014](0014-suppression-morale-fatigue-and-stance.md) (stance and the prone posture), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [TERRAIN.md](../../TERRAIN.md)
 
 ## Context

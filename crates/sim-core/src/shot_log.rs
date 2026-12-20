@@ -1,4 +1,4 @@
-//! Opt-in, omniscient per-round shot log for offline analysis (`sim-bench`), BAL-1 step 1.
+//! Opt-in, omniscient per-round shot log for offline analysis (`sim-bench`).
 //!
 //! Each landed round, rifle or heavy MG, appends one `ShotRecord` saying what the firer meant
 //! to hit as well as what the round struck, so a hit on another man can be told from an

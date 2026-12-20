@@ -72,7 +72,7 @@ pub(crate) enum AimTarget {
     /// its body samples (ADR 0026 line-up and aim). `aim_pos` and `body` are what he observed:
     /// the man's live position and posture on a fresh sighting, and the sampled ones on a held
     /// far sighting (`fresh` false), which he aims at without tracking where the man has gone
-    /// since (BAL-1). The round is still traced against the real bodies and terrain.
+    /// since (ADR 0016). The round is still traced against the real bodies and terrain.
     Unit {
         target_idx: usize,
         aim_pos: Point,

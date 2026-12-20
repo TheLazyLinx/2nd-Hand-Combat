@@ -1,4 +1,4 @@
-//! BAL-1 step 1: a controlled range fixture. One prone 1914 rifleman holding with aimed fire
+//! A controlled range fixture. One prone 1914 rifleman holding with aimed fire
 //! shoots at unarmed enemies; the fixture counts his first ten rounds within a fixed observation
 //! period. The scenario data is in `range1914_scenario`.
 //!
@@ -10,7 +10,7 @@
 //!   wall; five men standing 2 m apart in a line; or one man stepping out once from behind a
 //!   2.5 m wall for 3 s or 8 s, straight ahead or 60° off to the flank (in this build sight has
 //!   no facing, so the flank is not yet unexpected).
-//! - Condition: unopposed (the same as known range until BAL-1 step 2 adds range estimation);
+//! - Condition: unopposed;
 //!   intermittent area fire 4 m in front of the rifleman from one rifle at deliberate tempo; or
 //!   sustained area fire from six rifles at rapid tempo on an unarmed comrade lying 3 m beside
 //!   him, who may be hit and go down. The firers stand about 400 m off, beyond his engagement

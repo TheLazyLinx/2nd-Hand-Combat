@@ -1,4 +1,4 @@
-//! Three-state spotting through the public API (BAL-1 step 2): a far man the observer has
+//! Three-state spotting through the public API (ADR 0016): a far man the observer has
 //! detected but not identified reaches neither the viewer nor the observer's contact memory,
 //! while a near man is identified at once.
 

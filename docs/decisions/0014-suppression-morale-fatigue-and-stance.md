@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (approved 2026-11-29)
 - **Amended:** 2026-11-29, friendly casualty shock gains a notice radius and a loss threshold (see "Amendment: thresholded casualty shock" below), and breaking gains a short hesitation (see "Amendment: staggered breaking" under §6); both approved by the project owner
-- **Target phase:** Sprint D Phase 14 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Target phase:** Sprint D Phase 14
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0013](0013-time-compression-for-multi-day-sequences.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md)
 
 ## Context
@@ -188,7 +188,7 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 | `ProneSpec` eye / muzzle / body height | 0.35 / 0.30 / 0.45 m | `ProneSpec.target_heights` | 0.10 / 0.22 / 0.35 m |
 | `ProneSpec` crawl / shooter / down / up | 0.25 / 0.7 / 1.0 s / 1.5 s | | |
 
-### Amendment: a strike on a man's own cover (19 December 2026, BAL-1 step 3)
+### Amendment: a strike on a man's own cover (19 December 2026)
 
 - **Before:** a nearby impact counted only if the man could see the point where the round struck. A man behind a wall cannot see its far face, so a round striking the wall he sheltered behind never suppressed him, however close.
 - **Now:** an impact on an obstacle within `suppression_radius` counts whether or not he sees it. He hears and feels it. Ground, vegetation and max-range impacts still need sight.
@@ -196,7 +196,7 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Effect:** in La Ferté (4 seeds) German rifle rounds in the French 3:1 variant fall from 1,021 to 839, and France wins all four seeds rather than three. Other variants move within seed noise. No outcome fingerprint changes.
 - **Owner decision:** adopted by the owner on 19 December 2026. A wider `suppression_radius` was trialled at the same time and rejected for too large an effect: at 6 m, sections broke from suppression alone.
 
-### Amendment: slower to break under casualties (20 December 2026, BAL-1)
+### Amendment: slower to break under casualties (20 December 2026)
 
 - **Before:** `casualty_threshold` was 0.15 (M2). In a six- or eight-man section the second death within a few seconds already surged at 25 morale for each man who noticed it. In the advance fixture (`sim-bench advance1914`) two or three casualties set off a section-wide break.
 - **Now:** `STANDARD_MORALE.casualty_threshold` is 0.35, at the owner's direction. A section absorbs about a third of its strength lost within seconds at the light `casualty_shock`. Losses past that still surge. `casualty_surge_shock`, `break_shock` and the half-life are unchanged. The Phase 14 test spec is unchanged.

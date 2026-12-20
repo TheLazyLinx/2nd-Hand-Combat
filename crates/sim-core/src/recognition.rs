@@ -1,4 +1,4 @@
-//! Three-state spotting for far sight (BAL-1 step 2; ADR 0016 recognition amendment): beyond
+//! Three-state spotting for far sight (ADR 0016 recognition amendment): beyond
 //! `TUNING.sight_near_radius` a man the observer can detect is first only a cue, a patch of ground
 //! where something showed, and becomes an identified target once the observer has watched him long
 //! enough. Only an identified man enters the observer's sightings, so only he can be shot at

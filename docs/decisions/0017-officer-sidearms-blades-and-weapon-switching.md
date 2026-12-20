@@ -1,7 +1,7 @@
 # ADR 0017: Officer Sidearms, Blades, and Weapon Switching
 
 - **Status:** Accepted (approved 2026-11-29, with the §8 physical-dimension revision requested by the owner)
-- **Target phase:** Sprint D Phase 16 ([docs/sprints/SPRINT_D.md](../sprints/SPRINT_D.md))
+- **Target phase:** Sprint D Phase 16
 - **Amends:** the hand-set `reach_m` values of [ADR 0015](0015-melee-and-the-bayonet-charge.md) §1/§11 and [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md) §5 (see §8)
 - **Related:** [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ASSETS.md](../../ASSETS.md), [INVENTORY.md](../../INVENTORY.md)
 

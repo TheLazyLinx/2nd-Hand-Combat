@@ -1,4 +1,4 @@
-//! Audit of the near-miss and impact inputs (BAL-1 step 3): fire passing well overhead, a round
+//! Audit of the near-miss and impact inputs (ADR 0014): fire passing well overhead, a round
 //! landing well away, a strike on the wall a man shelters behind, one round reaching a man both
 //! ways, and a round that suppresses a man without showing him who fired it.
 

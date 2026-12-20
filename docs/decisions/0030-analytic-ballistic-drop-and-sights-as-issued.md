@@ -117,7 +117,7 @@ The trace shows this directly. A Balle D gun at 380 m, ranged 120 m long, puts t
 - **Range-estimation error for riflemen:** decided 19 December 2026; see the amendment below.
 - **Correction from observed strikes:** a rifleman, or his leader, does not yet revise a wrong estimate from where his rounds are seen to land.
 
-### Amendment: range estimate and the leader's call (19 December 2026, BAL-1 step 2)
+### Amendment: range estimate and the leader's call (19 December 2026)
 
 - **When the estimate is made:** a rifleman judges a man's range once, when he identifies him (ADR 0016, recognition amendment). He keeps that estimate while he still recognises the man. He makes a fresh estimate when he identifies him anew.
 - **Size of the error:** the relative error is triangular over ±25%, centred on zero. Binoculars halve it. Men identified within 50 m are judged exactly.
@@ -138,8 +138,8 @@ The trace shows this directly. A Balle D gun at 380 m, ranged 120 m long, puts t
   - A standing man in the open, unopposed: unchanged at 6.40 / 6.40.
   - A man lying in the open, under sustained fire: 4.12 → 3.04 / 3.97 → 2.95.
   - A man behind a 1.2 m wall, under sustained fire: 4.11 → 3.83 / 4.43 → 3.64.
-  - The first shot comes 1.5–3.5 s later than at step 1 (standing 5.8 → 7.3 s, lying 6.4 → 9.9 s for the Lebel). That delay is identification, not the estimate.
-  - These figures are measured from the BAL-1 step-1 fixture, so they also include observed aim and spotting.
+  - The first shot comes 1.5–3.5 s later than before observed aim and spotting (standing 5.8 → 7.3 s, lying 6.4 → 9.9 s for the Lebel). That delay is identification, not the estimate.
+  - These figures are measured from the `sim-bench range1914` fixture, so they also include observed aim and spotting.
 - **La Ferté** (4 seeds, against the recognition run):
   - Lebel 862 → 842 rounds, 26.0% → 24.1%.
   - Gewehr 719 → 1,021 rounds, 33.0% → 29.5%.

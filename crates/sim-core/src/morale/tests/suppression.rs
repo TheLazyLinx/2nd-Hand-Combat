@@ -51,7 +51,7 @@ fn round_stopped_by_wall_reaches_soldiers_behind_it_only_as_a_strike() {
         near.is_empty(),
         "closest approach lies beyond the wall's stopping point"
     );
-    // He hears and feels the strike on his cover (BAL-1 step 3), but it never counts as a round
+    // He hears and feels the strike on his cover (ADR 0014), but it never counts as a round
     // passing him.
     let m = behind[1].morale.as_ref().unwrap();
     assert!(m.pending_suppression > 0.0);

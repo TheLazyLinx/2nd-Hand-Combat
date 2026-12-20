@@ -1,7 +1,7 @@
 # ADR 0024: Officer Mode v2 — Experience-Scaled Capacity, Order Queues, Plan B/C Conditionals, and Active Disobedience
 
 - **Status:** Accepted (approved 2026-12-04; Q1 = Yes both modes, Q2 = Yes seeded 25%/s roll). Amended 2026-12-05: §4 disobedience follows cover and stress (owner decision; replaces the unreachable suppression `>= 45` / `>= 65` branches); `Pinned` obedience is one seeded roll per order, not certain refusal (owner decision). Amended 2026-12-06 (Sprint G Phase 39): §2a, a plan can wait on another squad completing a step of its plan; word of it travels with the commander-report delay (owner decision).
-- **Target phase:** Sprint F Phase 30 (simulation & Officer Mode v2 UI) & Phase 31 (schema v7 standing plans & Map Maker authoring) ([docs/sprints/SPRINT_F.md](../sprints/SPRINT_F.md))
+- **Target phase:** Sprint F Phase 30 (simulation & Officer Mode v2 UI) & Phase 31 (schema v7 standing plans & Map Maker authoring)
 - **Related:** [SCOPE.md](../../SCOPE.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0020](0020-objective-zones-and-territorial-victory.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
 
 ## Context
@@ -62,7 +62,7 @@ pub struct OrderPlan {
 
 ### 2a. Waiting on another squad (amendment, 2026-12-06)
 
-Fire and manoeuvre needs "bound when the other squad is in position", not a timer ([review BAL-1](../reviews/2026-12-06-code-health-review.md#bal-1)). A step completion and a Plan B/C trigger name a friendly group and a step of the plan it is following:
+Fire and manoeuvre needs "bound when the other squad is in position", not a timer. A step completion and a Plan B/C trigger name a friendly group and a step of the plan it is following:
 
 ```rust
 StepCompletion::OnGroupStepCompleted { group_id: u32, step_index: u32 } // 0-based; shown as "step 1"

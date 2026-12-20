@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (approved 2026-12-03)
 - **Amended by:** [ADR 0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md) §3 (Column → Line and Column → Skirmish Line take a 12–18 s shakeout by squad size, × `deploymentInertia`, instead of §6's 6 s and 5 s)
-- **Target phase:** Sprint E Phase 22 ([docs/sprints/SPRINT_E.md](../sprints/SPRINT_E.md))
+- **Target phase:** Sprint E Phase 22
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [ADR 0007](0007-agent-workflow-and-human-checkpoints.md), [ADR 0011](0011-contact-sharing-and-fog-of-war.md), [ADR 0014](0014-suppression-morale-fatigue-and-stance.md), [ADR 0015](0015-melee-and-the-bayonet-charge.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md)
 
 ## Context
@@ -169,7 +169,7 @@ Initial curated presets (all provisional):
 
 ## Amendment: a leader stays with his men under fire (17 December 2026, rule approved by the owner; numbers provisional)
 
-**Context.** BAL-1 (`docs/plans/HISTORICAL_1914_REALISM.md`) found the *Château-Bois* fire-base escouades walking their last 17 m to an ordered fire position at about 0.2 m/s, 110 m from the Germans, for about 80 s. The leader was in view but not under fire himself, so he moved crouched, slowed further by the pacing of §2. His men followed their slots and could not fire (`fireWhileMoving: false`), and lost half their number before arriving. A 1914 firing line that could not advance further without firing went down and opened fire. The owner's direction: the officer is not the fighter; he should stay with his men, above all when they are pinned.
+**Context.** A 1914 battle review found the *Château-Bois* fire-base escouades walking their last 17 m to an ordered fire position at about 0.2 m/s, 110 m from the Germans, for about 80 s. The leader was in view but not under fire himself, so he moved crouched, slowed further by the pacing of §2. His men followed their slots and could not fire (`fireWhileMoving: false`), and lost half their number before arriving. A 1914 firing line that could not advance further without firing went down and opened fire. The owner's direction: the officer is not the fighter; he should stay with his men, above all when they are pinned.
 
 **Decision.** `formations/halt.rs`. A group's combat-effective leader in any formation but Loose holds the squad where it is while either is true:
 
@@ -184,4 +184,4 @@ A decision that would move him on (Advancing, Searching, Investigating with a go
 - a Close Order leader presses on when a man falls;
 - a leader halts while a third of his men are pinned, and moves on once they recover.
 
-**Consequences.** The 15 standard doctrine fingerprints are unchanged: the reference scenarios do not move in formation under fire. See BAL-1 for `report1914` before and after. The *Château-Bois* fire base now goes down and fires short of its avenue: it reaches its Line base at 221.6 s instead of before 200 s, and German casualties rise (as authored 6.4 → 10.2; French 3:1 DE 8 → FR 5, DE 3). No charge reaches contact yet.
+**Consequences.** The 15 standard doctrine fingerprints are unchanged: the reference scenarios do not move in formation under fire. Measured with `report1914`: The *Château-Bois* fire base now goes down and fires short of its avenue: it reaches its Line base at 221.6 s instead of before 200 s, and German casualties rise (as authored 6.4 → 10.2; French 3:1 DE 8 → FR 5, DE 3). No charge reaches contact yet.
