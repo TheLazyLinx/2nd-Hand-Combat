@@ -18,6 +18,7 @@
   import type { ScenarioDocument } from '../lib/types';
   import { attachBattleKeyboard } from './battle-keyboard';
   import { LiveBattle } from './live-battle.svelte';
+  import { pauseWhenHidden } from './pause-when-hidden';
   import { preferences } from './preferences.svelte';
   import StageHead from './StageHead.svelte';
   import DeployPalette from './skirmish/DeployPalette.svelte';
@@ -76,7 +77,6 @@
       if (setup.selected !== null && frame.unitSummary(setup.selected) === null)
         setup.selected = null;
     },
-    pauseWhenHidden: true,
     exactEnemyHp: () => exactEnemyHp,
   });
   battle.changeSpeed(preferences.value.defaultSpeed);
@@ -209,9 +209,6 @@
   const open = () => void battle.open(() => host);
 
   onMount(() => {
-    const visibility = () => {
-      if (document.hidden) battle.pause();
-    };
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battle.battlefield,
       playback: battle,
@@ -224,10 +221,10 @@
       }),
       blocked: () => shortcutsOpen || battle.reportOpen,
     });
-    document.addEventListener('visibilitychange', visibility);
+    const detachVisibility = pauseWhenHidden(battle);
     open();
     return () => {
-      document.removeEventListener('visibilitychange', visibility);
+      detachVisibility();
       detachKeys();
       closeAll();
     };
