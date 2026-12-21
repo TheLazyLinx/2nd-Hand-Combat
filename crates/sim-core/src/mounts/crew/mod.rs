@@ -152,7 +152,8 @@ pub(super) fn step_crew_and_states(
                                 normalize_angle(m.facing_rad + std::f64::consts::PI)
                             });
                         let trained = units[captor].has_proficiency(m.spec.proficiency());
-                        let dur = handling_ticks(m.spec.pivot_seconds, trained);
+                        let turn = angle_diff(m.facing_rad, target_facing);
+                        let dur = handling_ticks(m.spec.turn_seconds(turn), trained);
                         m.state = MountState::Pivoting {
                             target_facing_rad: target_facing,
                             ready_tick: tick.saturating_add(dur),
@@ -317,8 +318,9 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
                 }
             }
             if let Some(target_facing) = m.orient_order.take() {
-                if angle_diff(m.facing_rad, target_facing) > 0.05 {
-                    let dur = handling_ticks(m.spec.pivot_seconds, trained);
+                let turn = angle_diff(m.facing_rad, target_facing);
+                if turn > 0.05 {
+                    let dur = handling_ticks(m.spec.turn_seconds(turn), trained);
                     m.state = MountState::Pivoting {
                         target_facing_rad: normalize_angle(target_facing),
                         ready_tick: tick.saturating_add(dur),

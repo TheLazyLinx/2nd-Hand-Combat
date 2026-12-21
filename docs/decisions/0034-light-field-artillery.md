@@ -8,7 +8,17 @@ An optional battery per faction has a target point, shell type, finite ammunitio
 
 High explosive damages nearby structures and equipment, clears vegetation and produces shallow muddy craters. Shrapnel covers a wider area but leaves the map intact. Both use the existing blast, suppression and simultaneous injury systems. All numerical values are provisional game tuning.
 
-On-map field guns share the mount crew, capture, movement, targeting, visibility and laying systems. They use single rounds from a finite reserve and cannot replenish from infantry ammunition. A frontal shield protects the gunner and loader at the gun. Shell strikes can permanently disable any mount. Wrecks remain inspectable under existing visibility rules.
+On-map field guns share the mount crew, capture, movement, targeting, visibility and laying systems. They use single rounds from a finite reserve and cannot replenish from infantry ammunition. Shell strikes can permanently disable any mount. Wrecks remain inspectable under existing visibility rules.
+
+## The shield and the trail (amended for [#119](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/119), 21 December 2026)
+
+The shield is a steel plate that rounds strike, not a protection given to the gunner and loader. It is 3 m wide (the shield and the armoured ammunition wagon set down beside it) and 1.5 m high, and stands half a metre ahead of the gunner's place. A round from the front that meets it stops there, whoever is behind. Rounds over the top, past the edge, from the flank or from behind go on, and the crew's own fire passes out. The plate is there while the crew turns, sets up or reloads the gun. A gun packed for the road or wrecked gives no cover. Shells still wreck the gun behind it.
+
+A man with the plate between him and the shooter feels a tenth of the suppression of that shooter's rounds. Before this the shield stopped a round and the gunner behind it was still pinned flat below his sights. The fire of a platoon can still pin him, and shell bursts frighten him as before.
+
+Turning a field gun takes 2 s for the smallest shift of the trail and rises with the angle to the full 6 s from a quarter turn on. Its carriage traverses only 3° or 4° to each side, so most turns are small. Machine guns keep one time for any turn ([ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md)).
+
+In the mill hamlet the 75 used to lose its crew in about ten seconds without firing. Now it fired in each of ten measured battles before the 77 wrecked it. All values are provisional.
 
 ## Limits
 

@@ -230,6 +230,20 @@ pub(super) fn berm_stop(
     (ray.z(t_berm) < ground + crest).then_some(t_berm)
 }
 
+/// Where a round from the front strikes a field gun's shield, or `None` when it passes over or
+/// beside the plate or comes from behind it (ADR 0034).
+pub(super) fn plate_stop(
+    terrain: Terrain<'_>,
+    ray: RaySegment,
+    plate: crate::mounts::Plate,
+) -> Option<f64> {
+    let t = plate.crossing(ray.a, ray.b)?;
+    let ground = terrain
+        .cache
+        .ground_height(terrain.map, map::point(ray.a, ray.b, t));
+    (ray.z(t) < ground + crate::mounts::Plate::TOP_M).then_some(t)
+}
+
 #[inline]
 pub(super) fn ray_cylinder_hit(
     ray: RaySegment,

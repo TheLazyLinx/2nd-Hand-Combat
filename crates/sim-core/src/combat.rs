@@ -46,7 +46,6 @@ pub(crate) struct CombatStage<'a> {
 /// `heals` sized) at the start of every stage, so it starts as a fresh buffer would.
 #[derive(Default)]
 pub(crate) struct CombatScratch {
-    shields: Vec<crate::mounts::Shield>,
     pub(crate) shells: Vec<crate::artillery::Strike>,
     near_misses: Vec<crate::ballistics::NearMiss>,
     suppression: Vec<(usize, f64)>,
@@ -86,7 +85,6 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         scratch,
     } = stage;
     let CombatScratch {
-        shields,
         shells,
         near_misses,
         suppression,
@@ -178,12 +176,7 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
         mounts.as_deref(),
     );
     timer.mark_item_actions();
-    shields.clear();
-    if let Some(m) = mounts.as_deref() {
-        m.shields(shields);
-    }
     let ctx = &mut FireContext {
-        shields,
         shells,
         units,
         spatial,

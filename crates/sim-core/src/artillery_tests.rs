@@ -1,7 +1,7 @@
 //! Gameplay tests for the opt-in v10 battlefield.
 use super::*;
 use crate::{
-    mounts::{MountSystem, Shield},
+    mounts::MountSystem,
     terrain::TerrainCache,
     test_builders::{hold_soldier, scenario},
     Battle,
@@ -133,16 +133,8 @@ fn friendly_lift_preserves_ammunition_and_a_restart_restores_the_map() {
 }
 
 #[test]
-fn field_guns_have_a_frontal_shield_and_cannot_recrew_a_wreck() {
+fn a_wrecked_mount_cannot_be_recrewed() {
     let pos = point(3.5, 4.5);
-    let shield = Shield {
-        position: pos,
-        facing: 0.,
-        gunner: 0,
-        loader: Some(1),
-    };
-    assert!(shield.protects(0, point(40., 4.5), pos));
-    assert!(!shield.protects(1, point(3., 30.), pos));
     for gun in ["mg-08", "canon-75", "fk-77"] {
         let mut s = fixture();
         s.emplaced_weapons.push(EmplacedWeaponPlacement {

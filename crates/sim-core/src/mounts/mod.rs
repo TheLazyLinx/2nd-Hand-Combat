@@ -20,6 +20,7 @@ pub(crate) mod lay;
 mod orders;
 #[cfg(test)]
 mod orders_tests;
+mod shield;
 mod snapshot;
 mod spec;
 mod targeting;
@@ -28,12 +29,15 @@ pub(crate) mod validation;
 #[cfg(test)]
 mod gun_laying_tests;
 #[cfg(test)]
+mod shield_tests;
+#[cfg(test)]
 mod team_tests;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use crew::{ASSIGNED_RECRUIT_RADIUS_M, OPPORTUNISTIC_RECRUIT_RADIUS_M};
 pub(crate) use orders::Receivers;
+pub(crate) use shield::Plate;
 pub(crate) use spec::{emplaced_weapon_definitions, mount_spec, MountSpec};
 
 use crate::{aim::FireContext, perception::Sighting, terrain::Terrain, types::*, unit::Unit};
@@ -133,37 +137,7 @@ pub(crate) struct MountSystem {
     combined_speed_mult: Vec<f64>,
 }
 
-/// Only the gunner and loader at an emplaced field gun shelter behind its frontal shield.
-pub(crate) struct Shield {
-    pub position: Point,
-    pub facing: f64,
-    pub gunner: usize,
-    pub loader: Option<usize>,
-}
-impl Shield {
-    pub fn protects(&self, id: usize, from: Point, at: Point) -> bool {
-        if (id != self.gunner && Some(id) != self.loader) || at.distance(self.position) > 1.5 {
-            return false;
-        }
-        let (x, y) = (from.x - self.position.x, from.y - self.position.y);
-        x * self.facing.cos() + y * self.facing.sin() > x.hypot(y) * std::f64::consts::FRAC_1_SQRT_2
-    }
-}
 impl MountSystem {
-    pub(crate) fn shields(&self, out: &mut Vec<Shield>) {
-        for m in &self.mounts {
-            if m.spec.field_gun() && !m.destroyed && m.state.kind() == MountStateKind::Emplaced {
-                if let Some(gunner) = m.gunner {
-                    out.push(Shield {
-                        position: m.position,
-                        facing: m.facing_rad,
-                        gunner,
-                        loader: m.loader,
-                    });
-                }
-            }
-        }
-    }
     pub(crate) fn damage_at(&mut self, shot: &crate::artillery::Strike) {
         if shot.shell != Shell::He {
             return;
@@ -323,6 +297,7 @@ impl MountSystem {
             m.ever_crewed |= m.gunner.is_some();
         }
         self.refresh_gun_sights(units);
+        shield::refresh(&self.mounts, units);
         group_move::pace_squads(
             &self.mounts,
             units,

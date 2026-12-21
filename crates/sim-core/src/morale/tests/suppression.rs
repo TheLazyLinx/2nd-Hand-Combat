@@ -231,3 +231,40 @@ fn low_wall_qualifies_as_in_cover_for_standing_infantry_against_standing_fire() 
         "standing infantry behind a 0.9 m low wall must register in_cover against standing fire"
     );
 }
+
+/// A field gun's shield (ADR 0034) between a man and the shooter takes most of the fear out of the
+/// rounds it does not stop, whether they pass over him or strike the ground in front.
+#[test]
+fn a_man_behind_a_gun_shield_feels_little_of_the_fire_it_faces() {
+    use crate::mounts::Plate;
+    let map = ArenaMap::flat(20, 10);
+    let felt = |facing_rad: Option<f64>, aim: Point, height: f64| {
+        let man = pt(10.5, 5.0);
+        let mut units = vec![
+            Unit::new(soldier(1, 0, "infantry", pt(2.5, 5.0), None)),
+            rifleman(2, 1, man),
+        ];
+        units[1].combat.gun_shield = facing_rad.map(|f| Plate::ahead_of(man, f));
+        let (trace, _) = single_shot_at(&mut units, &map, aim, height);
+        assert_eq!(trace.hit_unit_idx, None);
+        units[1].morale.as_ref().unwrap().pending_suppression
+    };
+    let (west, east) = (Some(std::f64::consts::PI), Some(0.0));
+    for (aim, height) in [(pt(10.5, 5.0), 2.4), (pt(9.5, 5.0), 0.0)] {
+        let open = felt(None, aim, height);
+        assert!(
+            open > 0.0,
+            "the round at {aim:?} frightens a man in the open"
+        );
+        let behind = felt(west, aim, height);
+        assert!(
+            (behind - open * Plate::FELT_SHARE).abs() < 1e-9,
+            "{behind} of {open}"
+        );
+        assert_eq!(
+            felt(east, aim, height),
+            open,
+            "a shield facing away is no help"
+        );
+    }
+}

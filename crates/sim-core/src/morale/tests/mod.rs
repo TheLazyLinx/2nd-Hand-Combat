@@ -163,7 +163,6 @@ fn single_shot_at(
     );
     events::record_shot(
         &mut crate::aim::FireContext {
-            shields: &[],
             shells: &mut Vec::new(),
             units,
             spatial: &spatial,
