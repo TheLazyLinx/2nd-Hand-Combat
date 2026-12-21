@@ -20,6 +20,8 @@ mod coordination_checks;
 mod directive;
 mod dispatch;
 mod experience;
+mod friendly;
+mod friendly_scene;
 #[cfg(feature = "ts-export")]
 pub(crate) use experience::{
     CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS,
@@ -30,6 +32,7 @@ mod intel;
 mod pinned;
 mod plans;
 mod queue;
+mod recipients;
 mod transport;
 pub(crate) mod validation;
 mod view;
@@ -41,6 +44,10 @@ mod coordination_tests;
 #[cfg(test)]
 mod coordination_validation_tests;
 #[cfg(test)]
+mod friendly_tests;
+#[cfg(test)]
+mod recipients_tests;
+#[cfg(test)]
 mod route_tests;
 #[cfg(test)]
 mod tests;
@@ -48,6 +55,7 @@ mod tests;
 mod v2_tests;
 
 pub(crate) use directive::{propose as propose_order_decision, OrderDirective};
+pub(crate) use friendly::FriendlyReports;
 pub(crate) use hierarchy::validate_officer_mode;
 pub(crate) use intel::CommanderIntel;
 pub(crate) use pinned::lifts_pin as order_lifts_pin;
@@ -323,6 +331,9 @@ impl OrderSystem {
             self.commander_experience,
             &|g| self.plan_steps_of(g),
         )?;
+        if let Some(i) = self.active_commander_idx(units) {
+            recipients::check(input.target, scenario, units, &units[i])?;
+        }
         Ok(issuer_unit_id)
     }
 
@@ -414,7 +425,7 @@ impl OrderSystem {
         if let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) {
             self.check_handover(scenario, subj.units, player_faction, tick);
             self.dispatch_queued(scenario, subj.units, terrain, tick);
-            self.deliver_due(scenario, subj, player_faction);
+            self.deliver_due(scenario, subj, player_faction, terrain);
         }
         self.step_group_plans(scenario, subj, terrain, objectives);
         self.wake_finished_hesitations(subj.units, tick);
@@ -433,6 +444,7 @@ impl OrderSystem {
             }
             self.intel
                 .step(scenario, subj.units, cmd_idx, objectives, terrain, tick);
+            self.step_friendly_reports(scenario, subj, terrain);
         }
     }
 

@@ -18,9 +18,8 @@ use crate::{types::*, unit::Unit};
 /// before waiting for it (provisional, ADR 0022 §7).
 pub(super) const PACE_LEAD_M: f64 = 6.0;
 
-/// Applies a group order to one mount owned by the ordered group. Returns `true` when the order
-/// changed the mount's orders.
-pub(super) fn apply_group_order(m: &mut MountRuntime, payload: OrderPayload) -> bool {
+/// Applies a group order to one mount owned by the ordered group.
+pub(super) fn apply_group_order(m: &mut MountRuntime, payload: OrderPayload) {
     match payload {
         OrderPayload::MoveAdvance { destination, .. }
         | OrderPayload::Hold {
@@ -32,20 +31,17 @@ pub(super) fn apply_group_order(m: &mut MountRuntime, payload: OrderPayload) -> 
             m.orient_order = None;
             m.beaten_zone_order = None;
             m.locked_facing = false;
-            true
         }
         OrderPayload::Hold { position: None } => {
             set_up_in_place(m);
-            true
         }
         OrderPayload::CancelOrder => {
             m.beaten_zone_order = None;
             m.orient_order = None;
             m.locked_facing = false;
             set_up_in_place(m);
-            true
         }
-        _ => false,
+        _ => {}
     }
 }
 

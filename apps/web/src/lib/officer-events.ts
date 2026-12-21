@@ -1,10 +1,11 @@
 /**
  * Readable Officer Mode event-log lines (ADR 0024 §3–§4). Turns the `OfficerSnapshot`'s
- * compliance and contingency events (already delayed and fog-filtered to Commander POV by Rust)
+ * compliance, contingency and undelivered-order events (already delayed and fog-filtered to Commander POV by Rust)
  * into newest-first text rows. Presentation only: it never decides or re-derives disobedience.
  */
 import { unitDefinition } from './factions';
 import { formatDuration, formatFixed } from './format';
+import { STEP_SECONDS } from './report-age';
 import type {
   Catalog,
   ComplianceEvent,
@@ -12,17 +13,16 @@ import type {
   ContingencyEvent,
   OfficerSnapshot,
   Scenario,
+  UndeliveredOrder,
 } from './types';
 
 export interface OfficerLogLine {
   key: string;
   tick: number;
   time: string;
-  tone: 'disobey' | 'plan';
+  tone: 'disobey' | 'plan' | 'undelivered';
   text: string;
 }
-
-const STEP_SECONDS = 0.05;
 
 /** What each disobedience kind means, phrased for the player (ADR 0024 §4 table). */
 const COMPLIANCE_TEXT: Record<ComplianceEventKind, string> = {
@@ -77,7 +77,20 @@ function contingencyLine(scenario: Scenario, e: ContingencyEvent): OfficerLogLin
   };
 }
 
-/** Newest-first log lines from both event streams, at most `limit` of them. */
+function undeliveredLine(scenario: Scenario, e: UndeliveredOrder): OfficerLogLine {
+  return {
+    key: `u:${e.seq}`,
+    tick: e.tick,
+    time: battleClock(e.tick),
+    tone: 'undelivered',
+    text:
+      e.groupId === null
+        ? `Nobody answered order #${e.seq}`
+        : `Order #${e.seq} not delivered: nobody fit to take it in ${groupName(scenario, e.groupId)}`,
+  };
+}
+
+/** Newest-first log lines from every event stream, at most `limit` of them. */
 export function officerLogLines(
   officer: OfficerSnapshot | null,
   catalog: Catalog,
@@ -88,6 +101,7 @@ export function officerLogLines(
   const lines = [
     ...officer.recentCompliance.map((e) => complianceLine(catalog, scenario, e)),
     ...officer.recentContingencies.map((e) => contingencyLine(scenario, e)),
+    ...officer.recentUndelivered.map((e) => undeliveredLine(scenario, e)),
   ];
   lines.sort((a, b) => b.tick - a.tick || a.key.localeCompare(b.key));
   return lines.slice(0, limit);

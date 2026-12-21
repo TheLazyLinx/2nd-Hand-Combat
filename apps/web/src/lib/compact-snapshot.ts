@@ -11,6 +11,7 @@
  */
 
 import { COMPACT_LAYOUT } from '../generated/sim-types';
+import { reportAgeSeconds } from './report-age';
 import type {
   BattleResult,
   Behavior,
@@ -137,6 +138,16 @@ export class CompactSnapshotView {
   supplyWithheld(index: number): boolean {
     return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.supplyWithheld) !== 0;
   }
+  /**
+   * Seconds since this soldier was last seen or reported, or `null` when the viewer sees him now.
+   * Only the Officer Mode commander's own soldiers out of his sight have an age.
+   */
+  reportAge(index: number): number | null {
+    return reportAgeSeconds(
+      this.view.getUint32(index * COMPACT_UNIT_BYTES + O.knownTick, true),
+      this.tick,
+    );
+  }
   indexOf(id: number): number | undefined {
     return this.idToIndex.get(id);
   }
@@ -155,12 +166,20 @@ export class CompactSnapshotView {
     return bestId;
   }
 
-  unitSummary(
-    id: number,
-  ): { hp: number | null; behavior: Behavior; morale: MoraleStateKind | null } | null {
+  unitSummary(id: number): {
+    hp: number | null;
+    behavior: Behavior;
+    morale: MoraleStateKind | null;
+    reportAge: number | null;
+  } | null {
     const index = this.idToIndex.get(id);
     if (index === undefined) return null;
-    return { hp: this.hp(index), behavior: this.behavior(index), morale: this.moraleState(index) };
+    return {
+      hp: this.hp(index),
+      behavior: this.behavior(index),
+      morale: this.moraleState(index),
+      reportAge: this.reportAge(index),
+    };
   }
 
   /**

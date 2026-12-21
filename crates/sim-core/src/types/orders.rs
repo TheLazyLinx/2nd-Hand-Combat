@@ -1,11 +1,14 @@
 //! Officer Mode v1/v2 wire types: mode config, officer experience tiers, typed live orders,
-//! stacked order queues, Plan B/C contingencies, compliance/contingency events, tick-stamped
-//! order log, delivery transport enum, 2IC handover events, and live officer snapshots
-//! (ADR 0021 Part B, ADR 0024).
+//! stacked order queues, Plan B/C contingencies, tick-stamped order log, delivery transport enum,
+//! and live officer snapshots (ADR 0021 Part B, ADR 0024). The events they carry are in
+//! `officer_reports.rs`.
 
 use serde::{Deserialize, Serialize};
 
-use super::{FireDiscipline, Formation, Point, RoutePreference};
+use super::{
+    ComplianceEvent, ContingencyEvent, FireDiscipline, Formation, HandoverEvent, Point,
+    RoutePreference, UndeliveredOrder,
+};
 
 /// Officer command-experience tier scaling direct span, queue depth, contingency branches,
 /// and dispatch friction (ADR 0024 §1).
@@ -314,65 +317,6 @@ pub struct ActiveGroupOrderSnapshot {
     pub remaining_steps: Vec<OrderStep>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct HandoverEvent {
-    pub tick: u32,
-    pub previous_commander_id: u32,
-    pub new_commander_id: u32,
-    pub disruption_until_tick: u32,
-}
-
-/// Active soldier disobedience category emitted by the compliance gate (ADR 0024 §4).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub enum ComplianceEventKind {
-    RefusedDangerCloseFire,
-    /// A stressed soldier fired on an ordered zone despite a known friendly (blue-on-blue risk).
-    FiredDespiteFriendlies,
-    BalkedCharge,
-    /// A `Pinned` soldier in cover refused an ordered advance.
-    RefusedAdvance,
-    UnauthorizedFallback,
-    BrokeFireDiscipline,
-}
-
-/// Deduplicated active disobedience notice surfaced on `OfficerSnapshot` (ADR 0024 §4).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct ComplianceEvent {
-    pub tick: u32,
-    pub group_id: Option<u32>,
-    pub unit_id: u32,
-    pub kind: ComplianceEventKind,
-}
-
-/// One-shot Plan B / Plan C contingency activation notice (ADR 0024 §3).
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct ContingencyEvent {
-    pub tick: u32,
-    pub group_id: u32,
-    pub label: String,
-}
-
-/// A squad's report that it completed a main-plan step, sent to one squad waiting on it
-/// (ADR 0024 §2a). Native only for now: `Battle::recent_step_reports` (tests, `report1914`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StepReport {
-    /// Tick the reporting group completed the step.
-    pub completed_tick: u32,
-    pub from_group_id: u32,
-    pub step_index: u32,
-    pub to_group_id: u32,
-    /// Tick the word reaches the waiting group's acting leader.
-    pub deliver_tick: u32,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -396,4 +340,5 @@ pub struct OfficerSnapshot {
     pub active_group_orders: Vec<ActiveGroupOrderSnapshot>,
     pub recent_contingencies: Vec<ContingencyEvent>,
     pub recent_compliance: Vec<ComplianceEvent>,
+    pub recent_undelivered: Vec<UndeliveredOrder>,
 }

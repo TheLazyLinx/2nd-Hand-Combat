@@ -1,9 +1,10 @@
 //! Presentation-only formation cues for viewers (ADR 0018, ADR 0011): one `GroupSnapshot` per
 //! group the viewer may see.
 //!
-//! Invariant: read-only; never leaks an enemy group's formation under fog.
+//! Invariant: read-only; never leaks an enemy group's formation under fog. `ViewerFrame::groups`
+//! swaps in the last reported cue of a squad out of the Officer Mode commander's sight.
 
-use super::FormationSystem;
+use super::{FormationSystem, GroupFormationState};
 use crate::{types::*, unit::Unit};
 
 impl FormationSystem {
@@ -35,16 +36,28 @@ impl FormationSystem {
                     .ok()
                     .is_some_and(|idx| units[idx].placement.faction == g.faction),
             })
-            .map(|g| GroupSnapshot {
-                group_id: g.group_id,
-                formation: g.active_formation,
-                heading_rad: g.heading.1.atan2(g.heading.0),
-                leader_id: g
-                    .combat_effective_leader(units)
-                    .map(|idx| units[idx].placement.id),
-                reorganizing: tick < g.reorg_until_tick,
-                volley_active: g.volley.is_active(tick),
-            })
+            .map(|g| cue_of(g, units, tick))
             .collect()
+    }
+
+    /// Group `group_id`'s cue as it stands now, whoever may see it.
+    pub(crate) fn cue(&self, group_id: u32, units: &[Unit], tick: u32) -> Option<GroupSnapshot> {
+        self.groups
+            .iter()
+            .find(|g| g.group_id == group_id)
+            .map(|g| cue_of(g, units, tick))
+    }
+}
+
+fn cue_of(g: &GroupFormationState, units: &[Unit], tick: u32) -> GroupSnapshot {
+    GroupSnapshot {
+        group_id: g.group_id,
+        formation: g.active_formation,
+        heading_rad: g.heading.1.atan2(g.heading.0),
+        leader_id: g
+            .combat_effective_leader(units)
+            .map(|idx| units[idx].placement.id),
+        reorganizing: tick < g.reorg_until_tick,
+        volley_active: g.volley.is_active(tick),
     }
 }

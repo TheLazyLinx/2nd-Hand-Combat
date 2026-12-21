@@ -269,7 +269,18 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
             target_facing_rad,
             ready_tick,
         } => {
-            if seated && tick >= ready_tick {
+            if seated && m.must_relocate() {
+                // A new order takes the gun elsewhere: the crew stops, and packs up again only
+                // the part of the gun it has set up.
+                let setup = handling_ticks(m.spec.setup_seconds, trained);
+                let left = ready_tick.saturating_sub(tick).min(setup);
+                let pack = handling_ticks(m.spec.pack_seconds, trained);
+                let done = f64::from(setup - left) / f64::from(setup);
+                let dur = (f64::from(pack) * done).round().max(1.0) as u32;
+                m.state = MountState::Packing {
+                    ready_tick: tick.saturating_add(dur),
+                };
+            } else if seated && tick >= ready_tick {
                 m.facing_rad = normalize_angle(target_facing_rad);
                 m.state = MountState::Emplaced;
             }

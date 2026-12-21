@@ -13,7 +13,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-impl ViewerVisibility {
+impl ViewerVisibility<'_> {
     /// Computes the deduplicated union of living viewer units' current sightings, unexpired
     /// memories (`Seen` and `Reported`), and optional delayed commander reports, keeping the
     /// freshest entry per enemy ID.

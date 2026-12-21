@@ -5,7 +5,8 @@
    * overheated, reloading), bearing and traverse, rounds and heat, rounds fired, and its crew with
    * gunner and loader marked (a click inspects the crewman). Reads only the frame's
    * `EmplacedWeaponSnapshot`; when fog of war masks a hostile gun's internals it says so rather
-   * than showing blanks or zeroes, and when the gun drops out of sight it says that too.
+   * than showing blanks or zeroes, and when the gun drops out of sight it says that too. One of
+   * the officer's own guns out of his sight is shown as last reported, with the report's age.
    */
   import type { CompactSnapshotView } from '../lib/compact-snapshot';
   import { factionName, unitDefinition } from '../lib/factions';
@@ -16,6 +17,7 @@
     levelTone,
     MOUNT_STATE_LABELS,
   } from '../lib/live-status';
+  import { reportAgeSeconds, reportAgeText } from '../lib/report-age';
   import type { Catalog, Scenario } from '../lib/types';
   import Icon from './Icon.svelte';
   import StatMeter from './StatMeter.svelte';
@@ -33,6 +35,7 @@
   let { catalog, scenario, frame, gunId, onSelectUnit, onClose }: Props = $props();
 
   const gun = $derived(frame?.emplacedWeapons.find((m) => m.id === gunId) ?? null);
+  const reportAge = $derived(gun && frame ? reportAgeSeconds(gun.knownTick, frame.tick) : null);
   const definition = $derived(
     catalog.emplacedWeapons.find((d) => d.id === gun?.definitionId) ?? null,
   );
@@ -67,6 +70,11 @@
         <p class="live-sub" data-testid="gun-holder">
           {gun.faction === null ? 'Unclaimed' : factionName(scenario.factions, gun.faction)}
           {definition ? ` · ${definition.mountName}` : ''}{squad ? ` · ${squad}` : ''}
+        </p>
+      {/if}
+      {#if reportAge !== null}
+        <p class="live-sub" data-testid="gun-report-age">
+          Out of your sight. Last known {reportAgeText(reportAge)}.
         </p>
       {/if}
     </div>

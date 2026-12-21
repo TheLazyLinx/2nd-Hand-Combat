@@ -165,6 +165,7 @@
           squad={squadOf(scenario, selectedUnit)}
           posture={livePosture(battle.snapshot, selectedUnit.id)}
           inventoryPending={selectedInventoryPending}
+          reportAge={battle.snapshot?.unitSummary(selectedUnit.id)?.reportAge ?? null}
         />
       {:else}
         <p class="officer-empty" data-testid="inspect-empty">

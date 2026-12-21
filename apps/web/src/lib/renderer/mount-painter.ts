@@ -38,6 +38,7 @@ export function drawMounts(
       : (scenario.emplacedWeapons ?? []).map((p) => ({
           destroyed: false,
           id: p.id,
+          knownTick: 0,
           definitionId: p.definitionId,
           position: p.position,
           facingRad: p.facingRad,

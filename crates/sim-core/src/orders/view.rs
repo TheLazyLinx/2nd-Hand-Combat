@@ -204,6 +204,7 @@ impl OrderSystem {
                 .collect(),
             recent_contingencies,
             recent_compliance,
+            recent_undelivered: self.intel.reported_undelivered().to_vec(),
         })
     }
 }

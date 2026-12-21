@@ -4,7 +4,8 @@
 //! Layout (`COMPACT_UNIT_BYTES = 48` bytes per unit, little-endian, naturally aligned), in write
 //! order: `x`, `y`, `hp` (`f64`); `id`, `faction`, `shots_fired`, `target_id` (`u32`, target `0`
 //! when `None`; see `COMPACT_FLAG_HAS_TARGET`); then the `behavior`, `flags`, and `morale` bytes
-//! and 5 reserved zero bytes. The `morale` byte packs the morale state code (bits 0-2, `0` = none
+//! 1 reserved zero byte, and `known_tick` (`u32`: the tick the record describes, earlier than the
+//! frame's for a soldier shown as last reported to the Officer Mode commander). The `morale` byte packs the morale state code (bits 0-2, `0` = none
 //! or private), the prone bit, the injury state (bits 4-5), the bleeding bit, and the
 //! crewing-a-mount bit. The `flags` byte packs has-target, kneeling, supply-withheld,
 //! HP-withheld, and the crouched and ducked body bits (ADR 0027).
@@ -30,12 +31,13 @@ pub const COMPACT_OFFSET_TARGET_ID: usize = 36;
 pub const COMPACT_OFFSET_BEHAVIOR: usize = 40;
 pub const COMPACT_OFFSET_FLAGS: usize = 41;
 pub const COMPACT_OFFSET_MORALE: usize = 42;
-/// Zero bytes that pad the record to a multiple of 8; free for future per-frame fields.
+/// A zero byte that keeps `known_tick` aligned; free for a future per-frame field.
 pub const COMPACT_OFFSET_RESERVED: usize = 43;
-pub const COMPACT_RESERVED_BYTES: usize = 5;
+pub const COMPACT_RESERVED_BYTES: usize = 1;
+pub const COMPACT_OFFSET_KNOWN_TICK: usize = 44;
 
 /// Every field as `(wire name, offset, bytes)`, in write order.
-pub const COMPACT_FIELDS: [(&str, usize, usize); 11] = [
+pub const COMPACT_FIELDS: [(&str, usize, usize); 12] = [
     ("x", COMPACT_OFFSET_X, 8),
     ("y", COMPACT_OFFSET_Y, 8),
     ("hp", COMPACT_OFFSET_HP, 8),
@@ -47,6 +49,7 @@ pub const COMPACT_FIELDS: [(&str, usize, usize); 11] = [
     ("flags", COMPACT_OFFSET_FLAGS, 1),
     ("morale", COMPACT_OFFSET_MORALE, 1),
     ("reserved", COMPACT_OFFSET_RESERVED, COMPACT_RESERVED_BYTES),
+    ("knownTick", COMPACT_OFFSET_KNOWN_TICK, 4),
 ];
 
 // The fields tile the record in write order, each value naturally aligned (the reserved bytes

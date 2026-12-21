@@ -129,6 +129,11 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      # Chromium's packages come from Ubuntu. Microsoft's repository on the runner image is not needed
+      # and at times refuses requests, which fails the install before any test runs.
+      - name: Skip the runner's Microsoft package source
+        run: grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 

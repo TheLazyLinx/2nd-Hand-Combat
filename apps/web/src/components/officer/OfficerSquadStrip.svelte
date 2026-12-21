@@ -2,12 +2,14 @@
   /**
    * Officer Mode squad strip, above the order buttons: one row per squad of
    * the commander's in command order, with fit/total soldiers, a state pill whose colour always
-   * comes with its word (Steady, Shaken, Pinned, Broken), and its order line, then a pill for the
+   * comes with its word (Steady, Shaken, Pinned, Broken), how old that word is when the officer
+   * does not see the squad himself, and its order line, then a pill for the
    * soldiers within voice. A click makes a squad (or the voice) the order recipient, keeping the
    * Recipient select in step; Shift-click adds or removes a further squad; a double-click centres
    * the map on the squad. Presentation only; `OfficerOrders` holds the choice.
    */
   import type { StripRow } from '../../lib/officer-strip';
+  import { reportAgeText } from '../../lib/report-age';
 
   interface Props {
     rows: StripRow[];
@@ -54,9 +56,18 @@
                   : `${row.status.fit}/${row.status.total} · `}{row.status.label}
               </small>{/if}
           </span>
-          <small class="strip-order" data-testid={`squad-strip-order-${row.groupId}`}>
-            {row.order}
-          </small>
+          <span class="strip-head">
+            <small class="strip-order" data-testid={`squad-strip-order-${row.groupId}`}>
+              {row.order}
+            </small>
+            {#if row.status && row.status.reportAge !== null}<small
+                class="strip-age"
+                title="Out of your sight: as last seen or reported"
+                data-testid={`squad-strip-age-${row.groupId}`}
+              >
+                {reportAgeText(row.status.reportAge)}
+              </small>{/if}
+          </span>
         </button>
       </li>
     {/each}
