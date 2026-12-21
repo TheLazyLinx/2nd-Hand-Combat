@@ -7,6 +7,8 @@
 //! - Only mounts whose `assigned_group` is the ordered group are affected; single-mount
 //!   `RelocateEmplaced` orders never pace the squad.
 //! - A cancelled or held gun is never left stranded `Packed`: it sets up where it stands.
+//! - Moving with the squad never locks the gun's facing, and releases a lock from an earlier order:
+//!   once set up, the crew turns it onto the enemies it sees.
 //! - Pure state updates: no RNG, no reads of enemy state.
 
 use super::{crew::normalize_angle, MountRuntime};
@@ -29,7 +31,7 @@ pub(super) fn apply_group_order(m: &mut MountRuntime, payload: OrderPayload) -> 
             m.relocate_with_group = true;
             m.orient_order = None;
             m.beaten_zone_order = None;
-            m.locked_facing = true;
+            m.locked_facing = false;
             true
         }
         OrderPayload::Hold { position: None } => {
@@ -89,3 +91,7 @@ pub(super) fn pace_squads(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "group_move_tests.rs"]
+mod tests;

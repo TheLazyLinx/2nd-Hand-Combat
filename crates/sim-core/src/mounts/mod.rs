@@ -105,6 +105,14 @@ pub(crate) struct MountRuntime {
     pub next_round: u64,
 }
 
+impl MountRuntime {
+    /// True while the gun is ordered somewhere it must be packed up and dragged to.
+    fn must_relocate(&self) -> bool {
+        self.relocate_order
+            .is_some_and(|(dest, _)| self.position.distance(dest) > crew::RELOCATE_ARRIVAL_M)
+    }
+}
+
 /// Read-only movement/hold guidance handed to `decisions::decide_with` for a crewman.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MountDirective {
@@ -402,6 +410,7 @@ impl MountSystem {
                 } if m.id == mount_id => {
                     m.relocate_order = Some((destination, crew::normalize_angle(facing_rad)));
                     m.relocate_with_group = false;
+                    m.orient_order = None;
                     m.locked_facing = true;
                     m.beaten_zone_order = None;
                     matched = true;

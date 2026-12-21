@@ -215,7 +215,8 @@ pub(super) fn select_direct_target(
     if let Some(chosen) = fallback {
         return TargetDecision::Fire(chosen);
     }
-    if mount.locked_facing || threats_only {
+    // A gun about to pack up does not spend time turning first.
+    if mount.locked_facing || mount.must_relocate() || threats_only {
         return TargetDecision::None;
     }
     match threat_pivot.or(pivot) {

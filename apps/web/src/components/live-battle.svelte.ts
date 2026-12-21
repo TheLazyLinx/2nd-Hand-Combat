@@ -42,8 +42,6 @@ export interface LiveBattleOptions {
   onSecondaryClick?: (point: Point) => void;
   /** A new live frame arrived (e.g. to drop a selection that left the frame). */
   onFrame?: (frame: CompactSnapshotView) => void;
-  /** Keep the battle paused while the browser tab is hidden. */
-  pauseWhenHidden?: boolean;
   /** Show a command the battle refused as an order error instead of failing the screen. */
   refusalsAsOrderErrors?: boolean;
   /** The "Exact enemy health" option, read when a battle starts (default true). */
@@ -266,8 +264,9 @@ export class LiveBattle {
     }
   }
 
+  /** A battle never starts running in a hidden browser tab (see `pause-when-hidden.ts`). */
   private runOrPauseIfHidden() {
-    if (this.options.pauseWhenHidden && document.hidden) {
+    if (document.hidden) {
       this.client?.pause();
       this.phase = 'paused';
     } else {

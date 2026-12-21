@@ -20,6 +20,8 @@ pub(crate) const ASSIGNED_RECRUIT_RADIUS_M: f64 = 12.0;
 pub(crate) const OPPORTUNISTIC_RECRUIT_RADIUS_M: f64 = 2.5;
 pub(super) const CAPTURE_RADIUS_M: f64 = 2.5;
 pub(super) const SEAT_RADIUS_M: f64 = 1.5;
+/// A gun this close to its ordered destination has arrived.
+pub(super) const RELOCATE_ARRIVAL_M: f64 = 1.2;
 pub(super) const LOADER_ASSIST_RADIUS_M: f64 = 3.5;
 pub(super) const TAKEOVER_DELAY_SECONDS: f64 = 1.5;
 
@@ -275,7 +277,7 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
         }
         MountState::Packed => {
             if let Some((dest, target_facing)) = m.relocate_order {
-                if gunner.nav.position.distance(dest) <= 1.2 {
+                if gunner.nav.position.distance(dest) <= RELOCATE_ARRIVAL_M {
                     let dur = handling_ticks(m.spec.setup_seconds, trained);
                     m.state = MountState::SettingUp {
                         target_facing_rad: normalize_angle(target_facing),
@@ -285,14 +287,21 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
             }
         }
         MountState::Emplaced => {
-            if let Some((dest, _)) = m.relocate_order {
-                if seated && m.position.distance(dest) > 1.2 {
-                    let dur = handling_ticks(m.spec.pack_seconds, trained);
-                    m.state = MountState::Packing {
-                        ready_tick: tick.saturating_add(dur),
-                    };
-                    m.reloading_until_tick = None;
-                    return;
+            if seated && m.must_relocate() {
+                let dur = handling_ticks(m.spec.pack_seconds, trained);
+                m.state = MountState::Packing {
+                    ready_tick: tick.saturating_add(dur),
+                };
+                m.reloading_until_tick = None;
+                return;
+            }
+            // Already there: the order is done, bar turning to a facing it named. A squad's order
+            // names none, and so short a move gives no direction of travel to face.
+            if seated {
+                if let Some((_, target_facing)) = m.relocate_order.take() {
+                    if !m.relocate_with_group {
+                        m.orient_order.get_or_insert(target_facing);
+                    }
                 }
             }
             if let Some(target_facing) = m.orient_order.take() {

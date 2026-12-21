@@ -12,6 +12,7 @@
   import { onMount } from 'svelte';
   import { attachBattleKeyboard } from './battle-keyboard';
   import { LiveBattle } from './live-battle.svelte';
+  import { pauseWhenHidden } from './pause-when-hidden';
   import {
     defaultCommanderForFaction,
     officerMapHint,
@@ -214,8 +215,10 @@
       }),
       blocked: () => view.sheetOpen || battle.reportOpen,
     });
+    const detachVisibility = pauseWhenHidden(battle);
     open();
     return () => {
+      detachVisibility();
       detachKeys();
       battle.close();
     };
