@@ -10,7 +10,7 @@ use crate::{
     definitions::{
         weapon_spec,
         ww1::{DE_INFANTRY, FR_INFANTRY, WEAPON_GEWEHR_98, WEAPON_LEBEL},
-        UnitSpec, STEP,
+        UnitSpec, STEP, TUNING,
     },
     Battle,
 };
@@ -378,4 +378,34 @@ fn poorly_drilled_men_break_step_more_often_under_suppression() {
     assert!((probability(0.5, 60.0) - 0.8).abs() < 1e-9);
     assert!((probability(0.85, 0.0) - 0.15).abs() < 1e-9);
     assert_eq!(probability(0.0, 50.0), 1.0);
+}
+
+#[test]
+fn a_man_whose_aim_has_lapsed_is_not_ready_for_the_order() {
+    const MAN: u32 = 3;
+    let raw_squad = || {
+        let mut battle = squad_battle(&["fr-infantry-1914"]);
+        set_drill(&mut battle, FR_INFANTRY, 0.0);
+        battle
+    };
+    let orders = run(&mut raw_squad(), 30.0, |_, _| {}).orders;
+    let (order, next) = (orders[2], orders[3]);
+    // Without drill, a man who is not ready always breaks step and fires on his own.
+    let breaks_step = |left_for: u32| {
+        let mut battle = raw_squad();
+        let rec = run(&mut battle, f64::from(next - 1) * STEP, |b, _| {
+            if b.tick() + 1 == order {
+                let units = b.units_mut_for_test();
+                let man = units.iter_mut().find(|u| u.placement.id == MAN).unwrap();
+                assert!(man.combat.aim.target.is_some() && order >= man.combat.aim.aim_from_tick);
+                man.combat.aim.on_tick = order - left_for;
+            }
+        });
+        let mut his = rec.shots.iter().filter(|s| s.1 == MAN && s.0 >= order);
+        his.any(|&(t, _)| !rec.in_window(t))
+    };
+    let lapse = TUNING.sight_far_refresh_ticks;
+    assert!(!breaks_step(1), "he is lined up");
+    assert!(!breaks_step(lapse), "an aim lasts a far sample interval");
+    assert!(breaks_step(lapse + 1), "he has to line up again");
 }

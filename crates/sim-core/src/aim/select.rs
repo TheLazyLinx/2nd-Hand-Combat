@@ -199,10 +199,11 @@ fn in_the_open(target: AimTarget) -> bool {
 /// Whether an aim-skilled shooter keeps his aim on unit `id`, whom he can no longer shoot: his
 /// threat memory of him (his own sighting, or a friend's report that replaced it) is no older than
 /// `AIM_HOLD_SECONDS` and within range, he has not seen him fall, and he has waited no longer
-/// than `AIM_HOLD_SECONDS` with his aim complete. His aim itself began on a man he saw.
+/// than `AIM_HOLD_SECONDS` with his aim complete. His aim itself began on a man he saw. An aim he
+/// has left and let lapse is over: he cannot take it up again without seeing the man.
 fn holds_on(ctx: &AimContext<'_>, id: u32, max_range: f64) -> bool {
     let u = ctx.unit;
-    if u.def.aim.is_none() {
+    if u.def.aim.is_none() || u.combat.aim.current(ctx.tick).is_none() {
         return false;
     }
     let hold = (AIM_HOLD_SECONDS / STEP).round() as u32;

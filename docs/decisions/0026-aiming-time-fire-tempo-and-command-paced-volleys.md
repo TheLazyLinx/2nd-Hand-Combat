@@ -446,3 +446,27 @@ Hitchman's ordinary soldiers hit 21.5%. A man seeing the target for the first ti
 | Encounter | France 8 → 9 | 34.1 → 35.2 | 53.0 → 55.9 |
 | *La Ferté* | Germany 10 → 10 | 64.1 → 63.1 | 7.7 → 8.0 |
 | *Bois-le-Comte* | France 10 → 10 | 20.1 → 18.2 | 27.2 → 27.4 |
+
+## Amendment: a lapsed aim is over everywhere (21 December 2026)
+
+**Context.** Two more places read a man's aim without asking whether it had lapsed:
+
+- **Volleys (issue #115).** At the order to fire, a man whose aim had lapsed counted as ready. He never drew for breaking step (§6), although he had to line up again.
+- **Holding (issue #116).** A man who left his aim and came back within `AIM_HOLD_SECONDS` could hold it on someone still out of sight. Holding made the aim current again, so when the man showed he could be shot at without a new line-up.
+
+**Decision.** Both now use `AimState::current`, the one lapse rule:
+
+- A man with a lapsed aim is not ready for the volley. He holds for the next order or breaks step, like any other unready man.
+- A lapsed aim cannot be held. He lines up on someone he can shoot, or afresh on his old man once he shows.
+
+**Tests.** `formations/volley_tests.rs` and `aim/hold_tests.rs`: an aim left for a far sample interval still counts, and one left a tick longer does not. Both fail without the rule.
+
+**Consequences.** The volley rule changes nothing in the standard doctrine suite. The holding rule changes two of its fingerprints, `position_cover` and `position_balanced`, in which soldiers fight from behind a low wall. Over seeds 1–200 both move from 15.0% to 18.0% wins, and from 99.4 to 91.9 damage taken. The owner approved the change and the refresh of both (ADR 0007, checkpoint 3, 21 December 2026).
+
+The 1914 balance does not move (as authored, seeds 1–10, before → after):
+
+| Battle | Wins | French casualties | German casualties |
+| --- | --- | ---: | ---: |
+| Encounter | France 9 → 9 | 35.2 → 32.7 | 55.9 → 56.2 |
+| *La Ferté* | Germany 10 → 10 | 63.1 → 62.6 | 8.0 → 5.9 |
+| *Bois-le-Comte* | France 10 → 10 | 18.2 → 19.5 | 27.4 → 27.2 |
