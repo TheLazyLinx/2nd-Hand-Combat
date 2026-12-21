@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Stacked order plan builder (ADR 0024 §2–§3): records a step queue and Plan B/C contingency
-   * branches for one squad. Officer Mode sends the draft as one `OrderInput.plan` (`onSend`,
+   * branches. Officer Mode sends the draft to each selected squad as an `OrderInput.plan` (`onSend`,
    * capacity from the commander's experience); Map Maker edits a group's standing plan in place
    * (no `onSend`, engine capacity). Map clicks append steps while a slot is recording (wired by
    * the parent); this panel edits completions, triggers and labels. Rust validates every plan: the
@@ -46,6 +46,8 @@
     issues?: readonly string[];
     /** A check of the current draft is in flight; Send waits for it. */
     checking?: boolean;
+    /** How many squads Send reaches. */
+    recipients?: number;
     /** Sends the draft as an order; omitted where the draft is the document itself. */
     onSend?: () => void;
   }
@@ -63,6 +65,7 @@
     onRecordingChange,
     issues = [],
     checking = false,
+    recipients = 1,
     onSend,
   }: Props = $props();
   const hasObjectives = $derived(scenario.objectiveZones.length > 0);
@@ -287,7 +290,7 @@
         disabled={disabled || checking || issues.length > 0}
         onclick={onSend}
       >
-        Send plan
+        {recipients > 1 ? `Send plan to ${recipients} squads` : 'Send plan'}
       </button>
     {/if}
   {/if}

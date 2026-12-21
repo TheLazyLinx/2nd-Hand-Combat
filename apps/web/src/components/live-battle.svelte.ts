@@ -12,6 +12,7 @@ import { Battlefield, type PointerModifiers } from '../lib/battlefield';
 import { BattleClient, BattleRestartedError } from '../lib/client';
 import type { CompactSnapshotView } from '../lib/compact-snapshot';
 import { compactFrameFromMessage } from '../lib/live-frame';
+import { describeRefusals, type SquadOrder, type SquadRefusal } from '../lib/order-dispatch';
 import { listScenarios, type SavedScenario } from '../lib/scenario-library';
 import type {
   BattleResult,
@@ -43,8 +44,8 @@ export interface LiveBattleOptions {
   onFrame?: (frame: CompactSnapshotView) => void;
   /** Keep the battle paused while the browser tab is hidden. */
   pauseWhenHidden?: boolean;
-  /** Report Worker errors during a battle as order errors instead of failing the screen. */
-  liveErrorsAsOrderErrors?: boolean;
+  /** Show a command the battle refused as an order error instead of failing the screen. */
+  refusalsAsOrderErrors?: boolean;
   /** The "Exact enemy health" option, read when a battle starts (default true). */
   exactEnemyHp?: () => boolean;
 }
@@ -97,6 +98,8 @@ export class LiveBattle {
     this.close();
     this.phase = 'loading';
     this.error = '';
+    this.orderError = '';
+    this.orderNotice = '';
     const current = ++this.generationId;
     await tick();
     const element = host();
@@ -252,7 +255,7 @@ export class LiveBattle {
         this.finish(reply.result);
         break;
       case 'error':
-        if (this.live && this.options.liveErrorsAsOrderErrors) {
+        if (reply.refused && this.options.refusalsAsOrderErrors) {
           this.orderError = reply.message;
         } else {
           this.error = reply.message;
@@ -272,17 +275,24 @@ export class LiveBattle {
     }
   }
 
-  async issueOrder(order: OrderInput) {
-    if (!this.client || !this.live) return;
+  /** Sends `orders` in turn and reports every refusal; `true` when all were accepted. */
+  async issueOrders(orders: readonly SquadOrder[]): Promise<boolean> {
+    const client = this.client;
+    if (!client || !this.live) return false;
     this.orderError = '';
-    try {
-      const seq = await this.client.issueOrder(order);
-      this.orderNotice = `Order #${seq} dispatched.`;
-    } catch (e) {
-      // The battle the order targeted is gone; the new one has nothing to report.
-      if (e instanceof BattleRestartedError) return;
-      this.orderError = message(e);
+    const refusals: SquadRefusal[] = [];
+    for (const { order, squad } of orders) {
+      try {
+        const seq = await client.issueOrder(order);
+        this.orderNotice = `Order #${seq} dispatched.`;
+      } catch (e) {
+        // The battle the order targeted is gone; the new one has nothing to report.
+        if (e instanceof BattleRestartedError || client !== this.client) return false;
+        refusals.push({ squad, reason: message(e) });
+      }
     }
+    this.orderError = describeRefusals(refusals, orders.length).join(' ');
+    return refusals.length === 0;
   }
 
   /** Rust's refusal for `order` without sending it (`null` when it would be accepted). */

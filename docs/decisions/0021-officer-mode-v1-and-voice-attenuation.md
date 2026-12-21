@@ -84,7 +84,7 @@ pub struct OfficerModeConfig {
 ```
 
 - Pure Vanilla Doctrine Skirmish leaves `officer_mode: None` and sends zero live orders.
-- Officer Mode launches from its own entry in `App.svelte` (alongside Skirmish and Map Maker), loading either built-in 1914 scenarios or custom Map Maker scenarios and exposing the explicit **"Allow All-seeing viewer"** setup checkbox (unchecked by default, decision E7).
+- Officer Mode launches from its own entry in `App.svelte` (alongside Skirmish and Map Maker), loading either built-in 1914 scenarios or custom Map Maker scenarios and exposing the explicit **"Allow All-seeing viewer"** setup checkbox (unchecked by default, decision E7). A scenario whose `officerMode` block sets `allowAllSeeingViewer` starts with the checkbox as set there, and the player can still change it (amended 21 December 2026, #97).
 
 #### 4. Physical commander movement (zero delay for self)
 

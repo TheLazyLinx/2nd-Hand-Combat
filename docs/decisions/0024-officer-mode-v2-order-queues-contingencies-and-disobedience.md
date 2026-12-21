@@ -104,6 +104,7 @@ pub struct ContingencyBranch {
   - `OfficerContactLostSeconds`: elapsed seconds since last in-voice contact with commander or last delivered order exceeds `seconds` (in Vanilla Skirmish, measures loss of acting leader / parent commander).
   - `AmmoBelowPercent`: mean remaining weapon ammo fraction across living squad members `<= percent`.
   - `HeavyMgJammedOrLost`: squad's assigned emplaced weapon is `Jammed` (with no trained clearer), captured, or has lost its gunner after being crewed (a gun still waiting for its first crew at battle start is not lost).
+- **Several recipients:** with more squads Shift-selected, Send plan gives each of them the same plan as its own order. Send stays disabled while Rust would refuse it for any of them, and the refusal names the squad (21 December 2026, #96).
 - **One-shot priority:** Branches evaluate in order (`Plan B`, then `Plan C`); the first triggered branch replaces the remaining primary queue once and emits a `ContingencyEvent` (delivered to Commander POV with standard report delay in Officer Mode, or immediately visible in All-seeing view).
 - **Vanilla Doctrine standing plans:** `GroupDefinition.standing_plan: Option<OrderPlan>` (portable in schema v7) initializes the group's plan at tick 0 with zero live micromanagement, giving pure Doctrine Mode rich Plan A → Plan B/C tactical depth!
 

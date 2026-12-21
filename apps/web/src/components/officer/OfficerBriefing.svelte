@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * Officer Mode command briefing (ADR 0021 Part B, §12; ADR 0024 §1): scenario, command
-   * faction, starting commander and their experience, and the All-seeing viewer opt-in (off by
-   * default). Edits briefing choices only; `OfficerMode` folds them into the scenario for Rust.
+   * faction, starting commander and their experience, and the All-seeing viewer opt-in (starts
+   * as the scenario sets it, else off). Edits briefing choices only; `OfficerMode` folds them into the
+   * scenario for Rust.
    */
   import { unitDefinition } from '../../lib/factions';
   import { defaultCommanderForFaction } from '../../lib/officer-setup';
@@ -132,7 +133,7 @@
       checked={allowAllSeeingViewer}
       onchange={(e) => onAllowAllSeeing(e.currentTarget.checked)}
     />
-    Allow All-seeing viewer (off by default)
+    Allow All-seeing viewer
   </label>
 </section>
 

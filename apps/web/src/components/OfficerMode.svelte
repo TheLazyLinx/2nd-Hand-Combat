@@ -14,12 +14,12 @@
   import { LiveBattle } from './live-battle.svelte';
   import {
     defaultCommanderForFaction,
-    defaultSquadChoice,
     officerMapHint,
     withCommanderExperience,
     withOfficerConfig,
   } from '../lib/officer-setup';
   import { draftRouteStops } from '../lib/order-plan';
+  import { startBlocker } from '../lib/start-blocker';
   import type { Catalog, OfficerExperience, Scenario, Viewer } from '../lib/types';
   import { preferences } from './preferences.svelte';
   import StageHead from './StageHead.svelte';
@@ -61,7 +61,7 @@
     onMapClick: (x, y, modifiers) => orders.mapClick(x, y, modifiers),
     onHover: (x, y) => view.hover(x, y),
     onPointer: (point) => (view.pointer = point),
-    liveErrorsAsOrderErrors: true,
+    refusalsAsOrderErrors: true,
     exactEnemyHp: () => exactEnemyHp,
   });
   battle.changeSpeed(preferences.value.defaultSpeed);
@@ -97,13 +97,10 @@
     const fId = next.officerMode?.playerFaction ?? next.factions[0]?.id ?? 0;
     playerFaction = fId;
     commanderUnitId = next.officerMode?.commanderUnitId ?? defaultCommanderForFaction(next, fId);
-    allowAllSeeingViewer = false;
+    allowAllSeeingViewer = next.officerMode?.allowAllSeeingViewer ?? false;
     commanderExperience = null;
-    ({ target: orders.selectedTarget, followGroupId: orders.followGroupId } = defaultSquadChoice(
-      next,
-      fId,
-    ));
-    scenario = withOfficerConfig(next, fId, commanderUnitId, false);
+    orders.chooseDefaults(next, fId);
+    scenario = withOfficerConfig(next, fId, commanderUnitId, allowAllSeeingViewer);
   }
 
   function syncOfficerSetup() {
@@ -115,10 +112,7 @@
     if (!scenario || phase !== 'setup') return;
     playerFaction = nextFaction;
     commanderUnitId = defaultCommanderForFaction(scenario, nextFaction);
-    ({ target: orders.selectedTarget, followGroupId: orders.followGroupId } = defaultSquadChoice(
-      scenario,
-      nextFaction,
-    ));
+    orders.chooseDefaults(scenario, nextFaction);
     syncOfficerSetup();
   }
 
@@ -167,7 +161,7 @@
   $effect(() => {
     void planCheckKey;
     void orders.planDraft;
-    void orders.planGroupId;
+    void orders.targetGroups;
     if (battle.live) void orders.checkPlan();
   });
 
@@ -248,7 +242,13 @@
   {#if phase === 'loading' || phase === 'error'}
     <div class="loading">
       <p class="eyebrow">FIELD COMMAND</p>
-      <h2>{phase === 'loading' ? 'Preparing command post…' : 'Unable to start Officer Mode'}</h2>
+      <h2>
+        {phase === 'loading'
+          ? 'Preparing command post…'
+          : battle.snapshot
+            ? 'The battle stopped unexpectedly'
+            : 'Unable to start Officer Mode'}
+      </h2>
       {#if battle.error}<p role="alert">{battle.error}</p>
         <button onclick={open}>Retry</button>{/if}
       <button class="text-button" onclick={onBack}>Back to menu</button>
@@ -358,6 +358,7 @@
         {phase}
         busy={battle.busy}
         canStart={!!battle.analysis?.canStart && scenario !== null}
+        blockingIssue={startBlocker(battle.analysis)}
         hasStarting={!!battle.starting}
         speed={battle.playbackSpeed}
         pauseOnContact={battle.pauseOnContact}
