@@ -54,15 +54,15 @@
     planRecording: PlanSlot | null;
     planTool: ArmedOrderTool;
     analysis: ScenarioAnalysis | null;
-    onMoveSelected: (axis: 'x' | 'y', value: number) => void;
+    onMoveSelected: (axis: 'x' | 'y', input: HTMLInputElement) => void;
     onChangeFaction: (faction: number) => void;
     onRenameGroup: (groupId: number, input: HTMLInputElement) => void;
     onDeleteGroup: (groupId: number) => void;
     onUpdateObjective: (id: number, patch: Partial<ObjectiveZoneDefinition>) => void;
     onClearSelection: () => void;
     onRemoveSelected: () => void;
-    onSizeObstacle: (axis: 'width' | 'height', value: number) => void;
-    onObstacleHeight: (heightMetres: number) => void;
+    onSizeObstacle: (axis: 'width' | 'height', input: HTMLInputElement) => void;
+    onObstacleHeight: (input: HTMLInputElement) => void;
     onReorderPatrol: (direction: number) => void;
     onPlanRecording: (slot: PlanSlot | null) => void;
     onPlanTool: (tool: ArmedOrderTool) => void;
@@ -134,7 +134,7 @@
         type="number"
         step="0.5"
         value={selectedUnit?.position.x ?? selectedPatrol?.x ?? selectedObstacle?.x}
-        onchange={(e) => onMoveSelected('x', Number(e.currentTarget.value))}
+        onchange={(e) => onMoveSelected('x', e.currentTarget)}
       />
     </label><label>
       Y <input
@@ -142,7 +142,7 @@
         type="number"
         step="0.5"
         value={selectedUnit?.position.y ?? selectedPatrol?.y ?? selectedObstacle?.y}
-        onchange={(e) => onMoveSelected('y', Number(e.currentTarget.value))}
+        onchange={(e) => onMoveSelected('y', e.currentTarget)}
       />
     </label>
   </div>
@@ -250,7 +250,7 @@
         min="1"
         max={scenario.map.width - selectedObstacle.x}
         value={selectedObstacle.width}
-        onchange={(e) => onSizeObstacle('width', Number(e.currentTarget.value))}
+        onchange={(e) => onSizeObstacle('width', e.currentTarget)}
       />
     </label><label>
       Depth <input
@@ -259,7 +259,7 @@
         min="1"
         max={scenario.map.height - selectedObstacle.y}
         value={selectedObstacle.height}
-        onchange={(e) => onSizeObstacle('height', Number(e.currentTarget.value))}
+        onchange={(e) => onSizeObstacle('height', e.currentTarget)}
       />
     </label><label>
       Height (m) <input
@@ -268,7 +268,7 @@
         max={catalog.editorRules.maxObstacleHeight}
         step="0.1"
         value={selectedObstacle.heightMetres}
-        onchange={(e) => onObstacleHeight(Number(e.currentTarget.value))}
+        onchange={(e) => onObstacleHeight(e.currentTarget)}
       />
     </label><button onclick={onRemoveSelected}>Delete obstacle</button>
   </div>

@@ -35,6 +35,18 @@ export class MakerLibrary {
 
   constructor(private readonly m: MakerSession) {}
 
+  /** A rename, delete or unsaved-changes dialog is open. */
+  get dialogOpen(): boolean {
+    return this.renameId !== null || this.deleteId !== null || this.guardAction !== null;
+  }
+
+  /** Closes the open dialog without acting. */
+  cancelDialog() {
+    this.renameId = null;
+    this.deleteId = null;
+    this.guardAction = null;
+  }
+
   async refresh() {
     if (!this.m.catalog || this.m.disposed) return;
     try {

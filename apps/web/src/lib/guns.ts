@@ -1,8 +1,7 @@
 /**
  * Pure crew-served gun deployment helpers for Skirmish setup: setting a gun down for the deploying
  * faction (emplaced, facing the enemy, handed to the nearest friendly squad that can crew it),
- * finding the gun under the cursor, changing its crew squad or facing, moving and removing it,
- * and the starting ammunition a gun brings.
+ * finding the gun under the cursor, changing its crew squad or facing, moving and removing it.
  *
  * Crew rules are Rust's (`mounts/crew`): an assigned squad's soldiers within
  * `Catalog.gunCrewRadius` walk to the gun and crew it; a gun without a squad is taken up by any
@@ -10,6 +9,7 @@
  * Rust validates every placement.
  */
 import { copy } from './editor';
+import { startingAmmo } from './editor-entities';
 import { freeIds, round2 } from './squads';
 import type { Catalog, EmplacedWeaponPlacement, Point, Scenario } from './types';
 
@@ -64,13 +64,6 @@ export function defaultCrew(
   );
   const serving = new Set(gunsOf(scenario).map((m) => m.assignedGroup));
   return inReach.find((c) => !serving.has(c.groupId)) ?? inReach[0] ?? null;
-}
-
-/** Starting rounds for gun `definitionId`: what its gun team template carries, else one feed. */
-export function startingAmmo(catalog: Catalog, definitionId: string): number {
-  const team = catalog.squadTemplates.find((t) => t.gun?.definitionId === definitionId);
-  const def = catalog.emplacedWeapons.find((d) => d.id === definitionId);
-  return team?.gun?.ammoRounds ?? def?.feedCapacity ?? 0;
 }
 
 /**

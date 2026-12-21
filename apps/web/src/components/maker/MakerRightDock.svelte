@@ -161,15 +161,15 @@
       {planRecording}
       {planTool}
       analysis={m.analysis}
-      onMoveSelected={(axis, value) => edits.moveSelected(m, axis, value)}
+      onMoveSelected={(axis, input) => edits.moveSelected(m, axis, input)}
       onChangeFaction={(value) => edits.changeUnitFaction(m, value)}
       onRenameGroup={(id, input) => edits.rename(m, 'group', id, input)}
       onDeleteGroup={(id) => edits.removeGroup(m, id)}
       onUpdateObjective={(id, patch) => m.editScenario((s) => patchObjective(s, id, patch))}
       onClearSelection={() => m.select(null)}
       onRemoveSelected={() => edits.removeSelected(m)}
-      onSizeObstacle={(axis, value) => edits.sizeObstacle(m, axis, value)}
-      onObstacleHeight={(value) => edits.setObstacleHeight(m, value)}
+      onSizeObstacle={(axis, input) => edits.sizeObstacle(m, axis, input)}
+      onObstacleHeight={(input) => edits.setObstacleHeight(m, input)}
       onReorderPatrol={(direction) => edits.reorderPatrol(m, direction)}
       onPlanRecording={(slot) => (planRecording = slot)}
       onPlanTool={(tool) => (planTool = tool)}

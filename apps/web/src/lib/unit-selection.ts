@@ -8,7 +8,7 @@
  * every moved or reduced scenario before a screen keeps it.
  */
 import { copy } from './editor';
-import { deleteEmplaced, deleteGroup } from './editor-entities';
+import { deleteEmplaced, deleteGroup, dropMissingCommander } from './editor-entities';
 import type { Point, Scenario, UnitPlacement } from './types';
 
 /** Click radius (metres) for picking a placed soldier. */
@@ -141,6 +141,7 @@ export function withUnitsRemoved(scenario: Scenario, ids: readonly number[]): Sc
   for (const g of next.groups) {
     if (g.leader !== undefined && ids.includes(g.leader)) delete g.leader;
   }
+  dropMissingCommander(next);
   for (const id of emptied) {
     for (const m of next.emplacedWeapons ?? []) {
       if (m.assignedGroup === id) deleteEmplaced(next, m.id);

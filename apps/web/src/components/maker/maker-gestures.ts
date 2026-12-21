@@ -5,7 +5,7 @@
  * soldier / squad template / objective / heavy MG placement, standing-plan step recording, and
  * the keyboard "Apply at coordinates" equivalent. A gesture edits the session's document in
  * place and ends with one `commit`, so a whole stroke is a single undo step. Recording a standing
- * plan for the selected group takes priority over the active tool.
+ * plan for the selected group replaces the active tool for the whole gesture.
  */
 import { applyBrushStroke, copy, isBrushTool } from '../../lib/editor';
 import {
@@ -57,6 +57,8 @@ export class MakerGestures {
   private start: Point | null = null;
   private last: Point | null = null;
   private visited = new Set<string>();
+  /** This gesture records a plan step, so its drag and release leave the armed tool out. */
+  private recording = false;
   /** What a select-tool drag does: move the multi-selection, or box-select from empty ground. */
   private selectDrag: { kind: 'move'; ids: number[] } | { kind: 'box'; additive: boolean } | null =
     null;
@@ -78,6 +80,7 @@ export class MakerGestures {
     this.last = point;
     this.visited = new Set();
     const recordingGroup = session.selection?.kind === 'group' ? session.selection.index : null;
+    this.recording = tools.planRecording !== null && recordingGroup !== null;
     if (tools.planRecording !== null && recordingGroup !== null) {
       recordPlanStep(current, recordingGroup, tools.planRecording, tools.planTool, point);
     } else if (isBrushTool(session.tool)) {
@@ -123,7 +126,8 @@ export class MakerGestures {
       this.m.selectionBox = { a: this.start, b: point };
       return;
     }
-    if (!this.before || !this.m.session || !isBrushTool(this.m.session.tool)) return;
+    if (!this.before || !this.m.session || this.recording) return;
+    if (!isBrushTool(this.m.session.tool)) return;
     const from = this.last ?? point;
     const steps = Math.max(1, Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) * 2));
     for (let i = 1; i <= steps; i++) {
@@ -143,7 +147,9 @@ export class MakerGestures {
     this.selectDrag = null;
     this.m.selectionBox = null;
     const moved = Math.hypot(point.x - this.start.x, point.y - this.start.y) > 0.1;
-    if (session.tool === 'obstacle') {
+    if (this.recording) {
+      // The step was added on the press.
+    } else if (session.tool === 'obstacle') {
       const material = this.tools().roomMaterial;
       if (material === 'none') {
         const index = placeObstacle(current, this.start, point, this.tools().obstacleHeight);

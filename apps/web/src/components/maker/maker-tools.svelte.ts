@@ -77,6 +77,11 @@ export class MakerTools {
       faction: this.faction,
       unitDefinitionId: this.unitDefinitionId,
       squadTemplateId: this.squadTemplateId,
+      squadFormation: this.squadFormation,
+      emplacedDefinitionId: this.emplacedDefinitionId,
+      objectiveShape: this.objectiveShape,
+      objectiveRadius: this.objectiveRadius,
+      roomMaterial: this.roomMaterial,
       brushRadius: this.brushRadius,
       terrainOverlay: this.terrainOverlay,
     };
@@ -89,10 +94,15 @@ export class MakerTools {
     this.setValue = saved.setValue;
     this.obstacleHeight = saved.obstacleHeight;
     this.faction = saved.faction;
+    this.squadFormation = saved.squadFormation;
+    this.objectiveShape = saved.objectiveShape;
+    this.objectiveRadius = saved.objectiveRadius;
+    this.roomMaterial = saved.roomMaterial;
     this.brushRadius = saved.brushRadius;
     this.terrainOverlay = saved.terrainOverlay;
     if (saved.unitDefinitionId) this.unitDefinitionId = saved.unitDefinitionId;
     if (saved.squadTemplateId) this.squadTemplateId = saved.squadTemplateId;
+    if (saved.emplacedDefinitionId) this.emplacedDefinitionId = saved.emplacedDefinitionId;
   }
 
   /** Points the soldier and squad tools at entries the catalog has. */

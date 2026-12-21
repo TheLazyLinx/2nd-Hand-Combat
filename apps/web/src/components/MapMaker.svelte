@@ -142,10 +142,14 @@
     };
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battlefield,
-      onAction: makerShortcuts(m, {
-        open: () => shortcutsOpen,
-        setOpen: (open) => (shortcutsOpen = open),
-      }),
+      onAction: makerShortcuts(
+        m,
+        {
+          open: () => shortcutsOpen,
+          setOpen: (open) => (shortcutsOpen = open),
+        },
+        library,
+      ),
       blocked: () => shortcutsOpen,
     });
     window.addEventListener('beforeunload', beforeUnload);
@@ -252,12 +256,10 @@
     showDelete={library.deleteId !== null}
     showUnsavedGuard={library.guardAction !== null}
     onConfirmRename={() => library.confirmRename()}
-    onCancelRename={() => (library.renameId = null)}
     onConfirmDelete={() => library.confirmDelete()}
-    onCancelDelete={() => (library.deleteId = null)}
     onSaveAndContinue={() => library.saveAndContinue()}
     onDiscardAndContinue={() => library.continueGuarded()}
-    onCancelGuard={() => (library.guardAction = null)}
+    onCancel={() => library.cancelDialog()}
   />
   {#if shortcutsOpen}<ShortcutSheet
       sections={makerShortcutSections}
