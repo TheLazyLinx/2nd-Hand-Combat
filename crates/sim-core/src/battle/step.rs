@@ -21,7 +21,7 @@ impl Battle {
         self.sustain();
         timer.mark_sustainment();
         self.perceive();
-        self.terrain_changed = false;
+        self.sight_marks.changed().clear();
         timer.mark_perception();
         self.decide();
         timer.mark_decisions();
@@ -65,8 +65,7 @@ impl Battle {
                 world,
                 i,
                 &self.post_observations[i],
-                self.terrain_changed
-                    || perception::far_sample_due(self.units[i].placement.id, self.tick),
+                perception::far_sample_due(self.units[i].placement.id, self.tick),
                 &mut self.sight_marks,
                 &mut self.pre_observations[i],
             );
@@ -208,6 +207,7 @@ impl Battle {
                 &mut self.scenario.map,
                 &mut self.delta,
                 &self.scratch.combat.shells,
+                self.sight_marks.changed(),
             ) {
                 self.terrain
                     .refresh(&self.scenario.map, &self.scratch.combat.shells);
@@ -217,11 +217,7 @@ impl Battle {
                     &self.scratch.combat.shells,
                     tick,
                 );
-                for u in &mut self.units {
-                    u.nav.route.clear();
-                    u.needs_decision = true;
-                }
-                self.terrain_changed = true;
+                crate::changed_ground::wake(&mut self.units, self.sight_marks.changed());
             }
         }
         self.record_compliance();

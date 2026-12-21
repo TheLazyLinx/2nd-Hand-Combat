@@ -243,3 +243,26 @@ pub(super) fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<U
     }
     (groups, units)
 }
+
+/// The *Vaux-sur-Semois* preset with the report's Loose Skirmish control variant, seed 1.
+pub(super) fn vaux_loose_scenario() -> Scenario {
+    let mut scenario = crate::report1914::preset_scenario("encounter-1914");
+    let variant = crate::report1914::encounter_variants()
+        .into_iter()
+        .find(|v| v.name.starts_with("Loose Skirmish control"))
+        .expect("the Loose Skirmish control variant exists");
+    (variant.apply)(&mut scenario);
+    scenario.seed = 1;
+    scenario
+}
+
+/// Steps the quick run gives `VAUX_LOOSE_ROW`: past the first wide investigation searches, which
+/// are what the row measures (#100).
+pub(super) const VAUX_LOOSE_QUICK_STEPS: usize = 900;
+
+/// The mill hamlet preset as authored, seed 1.
+pub(super) fn hamlet_shelling_scenario() -> Scenario {
+    let mut scenario = crate::report1914::preset_scenario("hamlet-1914");
+    scenario.seed = 1;
+    scenario
+}

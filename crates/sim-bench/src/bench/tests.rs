@@ -72,3 +72,52 @@ fn vaux_loose_row_runs_the_loose_variant_of_the_preset() {
     );
     assert!(Battle::new(loose).is_ok());
 }
+
+#[test]
+fn accepted_rows_are_held_to_their_mean_p99_and_worst_limits() {
+    for (name, _, l) in ACCEPTED_LIMITS {
+        let row = |mean, p99, worst, over| evaluate_budget(&sample(name, mean, p99, worst, over));
+        assert!(
+            matches!(
+                row(l.mean_ms, l.p99_ms, l.worst_ms, 0),
+                BudgetStatus::AcceptedException(_)
+            ),
+            "{name}: at its limits"
+        );
+        for (missed, status) in [
+            ("mean", row(l.mean_ms + 0.1, l.p99_ms, l.worst_ms, 0)),
+            ("p99", row(l.mean_ms, l.p99_ms + 0.1, l.worst_ms, 0)),
+            ("worst", row(l.mean_ms, l.p99_ms, l.worst_ms + 0.1, 0)),
+            (">50ms", row(l.mean_ms, l.p99_ms, l.worst_ms, 1)),
+        ] {
+            let BudgetStatus::Fail(reason) = status else {
+                panic!("{name}: {missed} over its limit passes");
+            };
+            assert!(reason.starts_with(missed), "{name}: {reason}");
+        }
+    }
+}
+
+/// The row measures wide investigation searches, so its quick run must get past the first ones.
+#[test]
+fn quick_vaux_loose_run_reaches_the_first_investigations() {
+    let mut b = Battle::new(vaux_loose_scenario()).unwrap();
+    let first = (1..=VAUX_LOOSE_QUICK_STEPS).find(|_| {
+        b.step();
+        let units = b.snapshot().units;
+        units.iter().any(|u| u.behavior == Behavior::Investigating)
+    });
+    let first = first.expect("nobody investigates in the quick run");
+    assert!(first + 200 <= VAUX_LOOSE_QUICK_STEPS, "first at {first}");
+}
+
+#[test]
+fn hamlet_shelling_row_changes_the_ground_while_its_battery_fires() {
+    let mut b = Battle::new(hamlet_shelling_scenario()).unwrap();
+    for _ in 0..600 {
+        b.step();
+    }
+    let delta = b.viewer_frame(&Viewer::AllSeeing).terrain_delta().clone();
+    assert!(delta.revision >= 4, "{} terrain changes", delta.revision);
+    assert!(delta.walls.iter().any(|w| w.1 == 0), "a wall falls");
+}

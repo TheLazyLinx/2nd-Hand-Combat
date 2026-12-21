@@ -78,6 +78,7 @@ pub(crate) fn keeps_routing_route(unit: &Unit, tick: u32) -> bool {
         );
     unit.combat.behavior == Behavior::Routing
         && unit.nav.route.is_following(goal)
+        && !unit.nav.route.is_stale()
         && unit
             .morale
             .as_ref()
