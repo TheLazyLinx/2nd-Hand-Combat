@@ -10,6 +10,7 @@
 
 use super::{
     compliance::{report_deliver_tick, DelayedEventQueue},
+    friendly::FriendlyReports,
     transport,
 };
 use crate::{
@@ -78,6 +79,7 @@ pub(crate) struct CommanderIntel {
     contingencies: DelayedEventQueue<ContingencyEvent>,
     compliance: DelayedEventQueue<ComplianceEvent>,
     undelivered: DelayedEventQueue<UndeliveredOrder>,
+    pub(super) friendly: FriendlyReports,
 }
 
 impl CommanderIntel {
@@ -123,6 +125,7 @@ impl CommanderIntel {
             contingencies: DelayedEventQueue::default(),
             compliance: DelayedEventQueue::default(),
             undelivered: DelayedEventQueue::default(),
+            friendly: FriendlyReports::default(),
         }
     }
 

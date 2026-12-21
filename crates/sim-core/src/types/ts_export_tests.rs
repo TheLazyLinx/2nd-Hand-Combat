@@ -355,6 +355,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         &EmplacedWeaponSnapshot {
             destroyed: false,
             id: 1,
+            known_tick: 0,
             definition_id: "mg-08".into(),
             position: Point { x: 2.5, y: 2.5 },
             facing_rad: 0.0,

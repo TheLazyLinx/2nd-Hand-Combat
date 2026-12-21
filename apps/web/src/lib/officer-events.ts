@@ -5,6 +5,7 @@
  */
 import { unitDefinition } from './factions';
 import { formatDuration, formatFixed } from './format';
+import { STEP_SECONDS } from './report-age';
 import type {
   Catalog,
   ComplianceEvent,
@@ -22,8 +23,6 @@ export interface OfficerLogLine {
   tone: 'disobey' | 'plan' | 'undelivered';
   text: string;
 }
-
-const STEP_SECONDS = 0.05;
 
 /** What each disobedience kind means, phrased for the player (ADR 0024 §4 table). */
 const COMPLIANCE_TEXT: Record<ComplianceEventKind, string> = {

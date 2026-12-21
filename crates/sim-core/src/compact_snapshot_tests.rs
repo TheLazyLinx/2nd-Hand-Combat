@@ -81,7 +81,8 @@ fn compact_binary_encoding_matches_full_snapshot_and_tracks_inventory_changes() 
         assert_eq!(rec[40], encode_behavior(&u.behavior));
         assert_eq!(rec[41] & COMPACT_FLAG_SUPPLY_WITHHELD, 0);
         assert_eq!(rec[41] & COMPACT_FLAG_HP_WITHHELD, 0);
-        assert_eq!(rec[43..48], [0; 5], "reserved bytes stay zero");
+        assert_eq!(rec[43], 0, "the reserved byte stays zero");
+        assert_eq!(read_u32(rec, 44), battle.tick(), "seen now");
 
         // The inspector-only fields travel in the inspection, equal to the full snapshot's.
         let inspection = battle

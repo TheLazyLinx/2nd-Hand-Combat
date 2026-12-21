@@ -171,7 +171,13 @@ Under `Viewer::Commander`:
    - Squads within attenuated voice range relay enemy sightings to the commander via existing `sharing.rs` (`report_delay_seconds = 2.0 s`).
    - Squad `acting_leader`s **beyond** attenuated voice range periodically dispatch abstract messenger reports back to `active_commander_id` (provisional cadence every `COMMANDER_REPORT_INTERVAL_SECONDS = 15.0 s` when holding sightings fresher than their last report, plus an immediate report on first contact or heavy loss), using the **exact same `compute_delivery_ticks` messenger running-speed delay**!
    - **Important retention separation:** Because a 150 m messenger takes ~50 s to arrive (longer than an individual soldier's `10 s` `TUNING.memory_expiry_ticks`), `CommanderIntel` stores delivered commander-level enemy contact reports separately with `COMMANDER_REPORT_RETENTION_SECONDS = 90.0 s` (provisional) and feeds `fog::viewer_contacts` for `Viewer::Commander`. Individual soldiers' tactical `PerceptionMemory` remains `10 s`.
-3. **Zero leaks:** `Viewer::Commander` never reveals unseen enemies, distant squads' live targets, or unobserved objective contests (ADR 0020).
+3. **Friendly fog (owner decision, 21 December 2026):** the commander sees his own soldiers, squads and guns live only in his own line of sight (the same spotting check as for enemies). Beyond it he is shown the last he saw or heard of them (`orders/friendly.rs`), with its age:
+   - At the start of the battle he knows how his whole force stands.
+   - Every squad sends word of its men, formation and guns every `COMMANDER_REPORT_INTERVAL_SECONDS`, and at once when it has lost a quarter of its men since its last report, with the same voice or runner delay as its contact reports. A report carries the state when it was sent. The acting leader sends it, or the squad's first fit man when the leader is the commander or unfit; soldiers in no squad report together in the same way.
+   - A squad with nobody fit left sends nothing. It stays as last known until the commander sees it, or an order finds nobody there and the word of that comes back (§6).
+   - Hits on men out of his sight are not shown, nor where his unseen men fire from. How his squads get on with their orders (`active_group_orders`) is still shown live.
+   - It changes only what is shown: nothing in the simulation reads these reports.
+4. **Zero leaks:** `Viewer::Commander` never reveals unseen enemies, distant squads' live targets, or unobserved objective contests (ADR 0020).
 
 #### 9. Automatic 2IC handover
 
@@ -204,7 +210,7 @@ In-memory `v1–v5 → v6` migration in `apps/web/src/lib/scenario-library.ts` f
 
 #### 12. Wire contract & compact snapshot
 
-- `COMPACT_UNIT_BYTES = 72` remains unchanged.
+- `COMPACT_UNIT_BYTES = 72` remains unchanged. (Since 21 December 2026 the 48-byte record also carries `known_tick`, the tick it describes, in bytes that were reserved; `EmplacedWeaponSnapshot.known_tick` says the same of a gun.)
 - `Snapshot` and compact-snapshot replies gain an optional `officer: Option<OfficerSnapshot>` carrying `active_commander_id`, `effective_voice_range`, `handover_until_tick`, `follow_group_id`, `in_transit_orders`, and `active_group_orders` (small bounded list — a few orders per battle).
 
 ## Consequences
@@ -228,6 +234,6 @@ In-memory `v1–v5 → v6` migration in `apps/web/src/lib/scenario-library.ts` f
 
 ## Open Questions
 
-- Whether distant out-of-sight friendly squads should also render at their last reported position under Commander POV (stricter friendly fog) instead of live friendly markers. Deferred past v1 so Officer Mode remains readable while proving delayed enemy intel first.
+- ~~Whether distant out-of-sight friendly squads should also render at their last reported position under Commander POV.~~ Closed on 21 December 2026: they do (§8, friendly fog).
 - Whether `MESSENGER_RUN_SPEED_MPS` should later scale by terrain cost (road vs. mud/hill) between commander and squad before physical runner units arrive. Keep straight-line distance ÷ `3.1 m/s` in v1 for predictable player intuition and fast computation.
 - Whether whistle orders should generate a small acoustic cue or reveal signature; not modelled in v1.

@@ -20,6 +20,8 @@ mod coordination_checks;
 mod directive;
 mod dispatch;
 mod experience;
+mod friendly;
+mod friendly_scene;
 #[cfg(feature = "ts-export")]
 pub(crate) use experience::{
     CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS,
@@ -42,6 +44,8 @@ mod coordination_tests;
 #[cfg(test)]
 mod coordination_validation_tests;
 #[cfg(test)]
+mod friendly_tests;
+#[cfg(test)]
 mod recipients_tests;
 #[cfg(test)]
 mod route_tests;
@@ -51,6 +55,7 @@ mod tests;
 mod v2_tests;
 
 pub(crate) use directive::{propose as propose_order_decision, OrderDirective};
+pub(crate) use friendly::FriendlyReports;
 pub(crate) use hierarchy::validate_officer_mode;
 pub(crate) use intel::CommanderIntel;
 pub(crate) use pinned::lifts_pin as order_lifts_pin;
@@ -439,6 +444,7 @@ impl OrderSystem {
             }
             self.intel
                 .step(scenario, subj.units, cmd_idx, objectives, terrain, tick);
+            self.step_friendly_reports(scenario, subj, terrain);
         }
     }
 

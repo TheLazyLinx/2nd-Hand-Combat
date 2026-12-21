@@ -15,13 +15,13 @@ use crate::fog::ViewerVisibility;
 pub struct ViewerFrame<'a> {
     battle: &'a Battle,
     viewer: &'a Viewer,
-    vis: ViewerVisibility,
+    vis: ViewerVisibility<'a>,
 }
 
 impl Battle {
     /// Computes `viewer`'s visibility once; query every filtered part of a frame through it.
     pub fn viewer_frame<'a>(&'a self, viewer: &'a Viewer) -> ViewerFrame<'a> {
-        let vis = ViewerVisibility::compute(
+        let mut vis = ViewerVisibility::compute(
             &self.scenario,
             &self.units,
             &self.post_observations,
@@ -29,6 +29,9 @@ impl Battle {
             self.tick,
             viewer,
         );
+        if let Some(reports) = self.orders.friendly_reports(viewer, &self.units) {
+            vis = vis.with_reports(reports);
+        }
         ViewerFrame {
             battle: self,
             viewer,
@@ -69,9 +72,24 @@ impl ViewerFrame<'_> {
             .unwrap_or_default()
     }
 
-    /// Viewer-filtered group presentation cues (formation, heading, leader, reorg, volley).
+    /// Viewer-filtered group presentation cues (formation, heading, leader, reorg, volley); in
+    /// Commander view, as last reported for a squad whose leader the commander does not see.
     pub fn groups(&self) -> Vec<GroupSnapshot> {
-        self.battle.group_snapshots_for_viewer(self.viewer)
+        let b = self.battle;
+        let mut cues = b
+            .formations
+            .group_snapshots_for_viewer(self.viewer, &b.units, b.tick);
+        if self.vis.own_side_needs_sight() {
+            for cue in &mut cues {
+                let seen = cue
+                    .leader_id
+                    .is_some_and(|id| self.vis.is_id_visible(&b.units, id));
+                if let Some(known) = self.vis.reported_cue(cue.group_id).filter(|_| !seen) {
+                    *cue = known.clone();
+                }
+            }
+        }
+        cues
     }
 
     /// Viewer-filtered territorial objective snapshots (ADR 0020 §5).
@@ -131,6 +149,7 @@ impl ViewerFrame<'_> {
             &b.units,
             &self.vis,
             b.mounts.enabled().then_some(&b.mounts),
+            b.tick,
             out,
         )
     }
@@ -154,10 +173,10 @@ impl ViewerFrame<'_> {
         last_version: u32,
     ) -> Option<(u32, InventorySnapshot)> {
         let idx = self.unit_index(unit_id)?;
-        if !self.vis.is_index_visible(idx) || !self.vis.shows_supply(idx) {
+        if !self.vis.shows_supply(idx) {
             return None;
         }
-        let unit = &self.battle.units[idx];
+        let (unit, _) = self.vis.shown(&self.battle.units, idx, self.battle.tick)?;
         let version = unit.inventory.version();
         (version != last_version).then(|| (version, unit.inventory.snapshot()))
     }

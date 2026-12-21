@@ -4,7 +4,8 @@
 //!
 //! Invariant: purely read-only projection of immutable battle state using `ViewerVisibility`.
 //! A visible enemy's inventory, sustainment, and mobility are `None` (`shows_supply`), and so is
-//! its HP when the player turned exact enemy health off (`shows_hp`).
+//! its HP when the player turned exact enemy health off (`shows_hp`). A soldier of the Officer Mode
+//! commander's own side out of his sight is read as last reported (`ViewerVisibility::shown`).
 
 use crate::{
     compact_snapshot, fog::ViewerVisibility, map, sustainment, terrain::Terrain, types::*,
@@ -39,15 +40,15 @@ fn fieldwork(u: &Unit, tick: u32) -> Option<FieldworkSnapshot> {
     })
 }
 
-/// What the viewer may see of the ground under `units[idx]`: protection only for its own units.
-pub(crate) fn terrain_status(
+/// What the viewer may see of the ground under `u`, soldier `idx` as shown to it: protection only
+/// for its own units.
+fn terrain_status(
     units: &[Unit],
-    idx: usize,
+    (idx, u): (usize, &Unit),
     terrain: Terrain<'_>,
     tick: u32,
     vis: &ViewerVisibility,
 ) -> TerrainStatus {
-    let u = &units[idx];
     TerrainStatus {
         surface: map::surface(terrain.map, u.nav.position),
         elevation: terrain.cache.ground_height(terrain.map, u.nav.position),
@@ -72,16 +73,15 @@ pub(crate) fn terrain_status(
     }
 }
 
-/// `(sustainment, mobility factor)` of `units[idx]`, both `None` when its supply is withheld.
-pub(crate) fn supply_status(
-    units: &[Unit],
-    idx: usize,
+/// `(sustainment, mobility factor)` of `u`, soldier `idx` as shown to the viewer; both `None` when
+/// its supply is withheld.
+fn supply_status(
+    (idx, u): (usize, &Unit),
     vis: &ViewerVisibility,
 ) -> (Option<Sustainment>, Option<f64>) {
     if !vis.shows_supply(idx) {
         return (None, None);
     }
-    let u = &units[idx];
     let sustainment = Sustainment {
         nutrition: u.sustainment.nutrition,
         hydration: u.sustainment.hydration,
@@ -104,12 +104,9 @@ pub(crate) fn unit_inspection(
     tick: u32,
     vis: &ViewerVisibility,
 ) -> Option<UnitContactsUpdate> {
-    if !vis.is_index_visible(idx) {
-        return None;
-    }
-    let u = &units[idx];
+    let (u, _) = vis.shown(units, idx, tick)?;
     let private = vis.is_viewer_unit(idx);
-    let (sustainment, mobility_factor) = supply_status(units, idx, vis);
+    let (sustainment, mobility_factor) = supply_status((idx, u), vis);
     Some(UnitContactsUpdate {
         unit_id: u.placement.id,
         contacts: if private {
@@ -117,7 +114,7 @@ pub(crate) fn unit_inspection(
         } else {
             Vec::new()
         },
-        terrain: terrain_status(units, idx, terrain, tick, vis),
+        terrain: terrain_status(units, (idx, u), terrain, tick, vis),
         sustainment,
         mobility_factor,
         morale: u.morale.as_ref().filter(|_| private).map(|m| m.snapshot()),
@@ -137,14 +134,12 @@ pub(crate) fn build_unit_snapshots(
     tick: u32,
     vis: &ViewerVisibility,
 ) -> Vec<UnitSnapshot> {
-    units
-        .iter()
-        .enumerate()
-        .filter(|(idx, _)| vis.is_index_visible(*idx))
+    (0..units.len())
+        .filter_map(|idx| vis.shown(units, idx, tick).map(|(u, _)| (idx, u)))
         .map(|(idx, u)| {
             let hide_private = !vis.is_viewer_unit(idx);
             let show_supply = vis.shows_supply(idx);
-            let (sustainment, mobility_factor) = supply_status(units, idx, vis);
+            let (sustainment, mobility_factor) = supply_status((idx, u), vis);
             UnitSnapshot {
                 id: u.placement.id,
                 faction: u.placement.faction,
@@ -185,7 +180,7 @@ pub(crate) fn build_unit_snapshots(
                 } else {
                     fieldwork(u, tick)
                 },
-                terrain: terrain_status(units, idx, terrain, tick, vis),
+                terrain: terrain_status(units, (idx, u), terrain, tick, vis),
             }
         })
         .collect()

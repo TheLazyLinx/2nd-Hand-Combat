@@ -30,6 +30,8 @@ export interface UnitState {
   ducked: boolean;
   moraleState: MoraleStateKind | null;
   behavior: Behavior | null;
+  /** Out of the Officer Mode commander's sight: drawn where he was last seen or reported. */
+  reported: boolean;
 }
 
 /** The soldier's state in `compact`; at his placement, stateless, when it does not hold him. */
@@ -59,6 +61,7 @@ export function readUnitState(
       ducked: !down && compact.ducked(idx),
       moraleState: compact.moraleState(idx),
       behavior,
+      reported: compact.reportAge(idx) !== null,
     };
   }
   return {
@@ -77,6 +80,7 @@ export function readUnitState(
     ducked: false,
     moraleState: null,
     behavior: null,
+    reported: false,
   };
 }
 

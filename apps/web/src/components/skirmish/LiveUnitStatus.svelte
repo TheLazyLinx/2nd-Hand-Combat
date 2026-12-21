@@ -22,6 +22,7 @@
     terrainReadout,
     weaponReadout,
   } from '../../lib/live-status';
+  import { reportAgeText } from '../../lib/report-age';
   import type { Catalog, UnitPlacement, UnitSnapshot } from '../../lib/types';
   import InventoryDisplay from '../InventoryDisplay.svelte';
   import StatMeter from '../StatMeter.svelte';
@@ -35,6 +36,8 @@
     /** His live posture, `null` when the frame keeps it private or he is down. */
     posture?: Posture | null;
     inventoryPending?: boolean;
+    /** Seconds since he was last seen or reported; `null` when he is seen now. */
+    reportAge?: number | null;
   }
 
   let {
@@ -44,6 +47,7 @@
     squad = null,
     posture = null,
     inventoryPending = false,
+    reportAge = null,
   }: Props = $props();
 
   const vitals = $derived(state.vitals);
@@ -58,6 +62,11 @@
       {unitDefinition(catalog, unit.definitionId).name} <small class="live-id">#{unit.id}</small>
     </h3>
     {#if squad}<p class="live-sub" data-testid="unit-squad">{squad}</p>{/if}
+    {#if reportAge !== null}
+      <p class="live-sub" data-testid="unit-report-age">
+        Out of your sight. Last known {reportAgeText(reportAge)}.
+      </p>
+    {/if}
     <div class="badge-row">
       <span class="badge" data-testid="unit-behavior">
         <span class="sr-only">Status:</span>

@@ -11,6 +11,7 @@ import { behaviorLabel, factionName, unitDefinition } from './factions';
 import { formatWhole, formatHp } from './format';
 import { gunAt, gunsOf } from './guns';
 import { livePick } from './live-frame';
+import { reportAgeSeconds, reportAgeText } from './report-age';
 import { compassBearing, MORALE_LABELS, MOUNT_STATE_LABELS } from './live-status';
 import type { Catalog, EmplacedWeaponSnapshot, Point, Scenario } from './types';
 import { PICK_RADIUS_M, unitAt } from './unit-selection';
@@ -37,7 +38,7 @@ export function hoverCard(
     const pick = livePick(frame, point.x, point.y, PICK_RADIUS_M);
     if (pick?.kind === 'soldier') return soldierCard(scenario, catalog, frame, pick.id);
     const gun = pick && frame.emplacedWeapons.find((m) => m.id === pick.id);
-    return gun ? liveGunCard(scenario, catalog, gun) : null;
+    return gun ? liveGunCard(scenario, catalog, gun, frame.tick) : null;
   }
   const id = unitAt(scenario.units, point);
   if (id !== null) return soldierCard(scenario, catalog, null, id);
@@ -70,6 +71,7 @@ function soldierCard(
     if (live.hp !== null) state.push(`${formatHp(live.hp)}/${formatWhole(definition.maxHp)} HP`);
     if (live.morale && live.behavior !== 'dead') state.push(MORALE_LABELS[live.morale]);
     lines.push(state.join(' · '));
+    if (live.reportAge !== null) lines.push(`Last known ${reportAgeText(live.reportAge)}`);
   } else {
     lines.push(`${formatWhole(definition.maxHp)} HP`);
   }
@@ -98,7 +100,13 @@ function setupGunCard(scenario: Scenario, catalog: Catalog, id: number): HoverCa
   };
 }
 
-function liveGunCard(scenario: Scenario, catalog: Catalog, gun: EmplacedWeaponSnapshot): HoverCard {
+function liveGunCard(
+  scenario: Scenario,
+  catalog: Catalog,
+  gun: EmplacedWeaponSnapshot,
+  tick: number,
+): HoverCard {
+  const age = reportAgeSeconds(gun.knownTick, tick);
   const side = gun.faction === null ? 'Unclaimed' : factionName(scenario.factions, gun.faction);
   const state: string[] = [MOUNT_STATE_LABELS[gun.state]];
   if (gun.jammed) state.push(gun.clearingJam ? 'Clearing a jam' : 'Jammed');
@@ -114,6 +122,7 @@ function liveGunCard(scenario: Scenario, catalog: Catalog, gun: EmplacedWeaponSn
     lines: [
       `${side} · ${squadName(scenario, gun.assignedGroup)}`,
       `${state.join(' · ')} · crew ${gun.crewIds.length}${rounds}`,
+      ...(age === null ? [] : [`Last known ${reportAgeText(age)}`]),
     ],
   };
 }

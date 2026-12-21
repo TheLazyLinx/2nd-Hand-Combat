@@ -288,6 +288,7 @@ export type EmplacedWeaponPlacement = {
 export type EmplacedWeaponSnapshot = {
   destroyed: boolean;
   id: number;
+  knownTick: number;
   definitionId: string;
   position: Point;
   facingRad: number;
@@ -903,6 +904,7 @@ export const COMPACT_LAYOUT = {
     flags: 41,
     morale: 42,
     reserved: 43,
+    knownTick: 44,
   },
   flag: { hasTarget: 1, kneeling: 2, supplyWithheld: 4, hpWithheld: 8, crouched: 16, ducked: 32 },
   morale: {

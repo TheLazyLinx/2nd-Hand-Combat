@@ -24,6 +24,8 @@ import { bodySpriteStyle, drawUnitStatus, syncUnitVisibility, type UnitView } fr
 
 const DEAD_COLOR = 0x777368;
 const WIA_COLOR = 0x9b5d47;
+/** How strongly a soldier known only from a report is drawn. */
+const REPORTED_ALPHA = 0.5;
 const MAX_ALL_UNIT_LABELS = 64;
 
 /**
@@ -119,6 +121,7 @@ export class BattleLayer {
     let crouchedUnits = 0;
     let duckedUnits = 0;
     let hpBars = 0;
+    let reportedUnits = 0;
     const renderedIds: number[] = [];
     for (const view of this.units.values()) {
       if (view.hiddenByFog) continue;
@@ -129,6 +132,7 @@ export class BattleLayer {
       visibleUnits++;
       if (view.crouched) crouchedUnits++;
       if (view.ducked) duckedUnits++;
+      if (view.reported) reportedUnits++;
       renderedIds.push(view.id);
       if (drawUnitStatus(this.hpLayer, view, this.selectedIds.has(view.id), this.showHp)) hpBars++;
     }
@@ -144,6 +148,7 @@ export class BattleLayer {
     this.mapView.host.dataset.unitRoles = String(nonRifleRoles);
     this.mapView.host.dataset.crouchedUnits = String(crouchedUnits);
     this.mapView.host.dataset.duckedUnits = String(duckedUnits);
+    this.mapView.host.dataset.reportedUnits = String(reportedUnits);
     this.mapView.host.dataset.renderedHpBars = String(hpBars);
   }
 
@@ -243,7 +248,9 @@ export class BattleLayer {
         view.sprite.texture = this.unitTextures.get(textureColor, role);
       }
       view.role = role;
-      view.sprite.alpha = state.surrendered ? 0.65 : state.incapacitated ? 0.72 : 1;
+      view.sprite.alpha =
+        (state.surrendered ? 0.65 : state.incapacitated ? 0.72 : 1) *
+        (state.reported ? REPORTED_ALPHA : 1);
       const body = bodySpriteStyle(state);
       view.sprite.scale.set(body.scaleX, body.scaleY);
       view.sprite.tint = body.tint;
@@ -283,6 +290,7 @@ export class BattleLayer {
       view.ducked = state.ducked;
       view.moraleState = state.moraleState;
       view.behavior = state.behavior;
+      view.reported = state.reported;
       view.hiddenByFog = hiddenByFog;
       syncUnitVisibility(view, this.mapView, showLabels, this.selectedIds);
     }

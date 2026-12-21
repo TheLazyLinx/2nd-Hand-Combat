@@ -93,6 +93,8 @@ pub struct EmplacedWeaponPlacement {
 pub struct EmplacedWeaponSnapshot {
     pub destroyed: bool,
     pub id: u32,
+    // The tick this describes: earlier than the frame's when the gun is shown as last reported.
+    pub known_tick: u32,
     pub definition_id: String,
     pub position: Point,
     pub facing_rad: f64,

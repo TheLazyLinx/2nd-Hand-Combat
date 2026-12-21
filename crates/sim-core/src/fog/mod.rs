@@ -1,5 +1,5 @@
 //! Presentation-only fog-of-war snapshot filtering (ADR 0011); viewer contact
-//! deduplication lives in `contacts.rs`.
+//! deduplication lives in `contacts.rs`, impact filtering in `impacts.rs`.
 //!
 //! Invariant:
 //! - Every function here borrows battle state immutably (`&`); changing the `Viewer` can never
@@ -11,10 +11,15 @@
 //!   own faction (sibling groups included) keep them (`shows_supply`).
 //! - With the player's "Exact enemy health" option off, a visible enemy's HP is withheld too
 //!   (`shows_hp`).
+//! - The Officer Mode commander sees his own side live only in his own line of sight; beyond it
+//!   the soldiers, guns and squad cues shown are the last reported ones (`shown`).
 
 mod contacts;
+mod impacts;
 
-use crate::{map, perception::Sighting, terrain::Terrain, types::*, unit::Unit};
+use crate::{
+    map, orders::FriendlyReports, perception::Sighting, terrain::Terrain, types::*, unit::Unit,
+};
 
 /// Confirms whether a held sighting is currently physically detectable before exposing live
 /// enemy state to a non-omniscient viewer. Fresh sightings already passed `detectable_t`
@@ -48,7 +53,7 @@ fn sighting_visible_now(
         )
 }
 
-pub(crate) struct ViewerVisibility {
+pub(crate) struct ViewerVisibility<'a> {
     is_all_seeing: bool,
     viewer_units: Vec<usize>,
     viewer_unit_mask: Vec<bool>,
@@ -59,9 +64,12 @@ pub(crate) struct ViewerVisibility {
     currently_seen_enemy: Vec<bool>,
     /// Whether a visible enemy's HP is shown; the player's "Exact enemy health" option.
     exact_enemy_hp: bool,
+    /// Officer Mode's Commander view: what he knows of his own side beyond his sight. Set, only
+    /// the friendly units he sees himself are in `visible_unit`.
+    reports: Option<&'a FriendlyReports>,
 }
 
-impl ViewerVisibility {
+impl<'a> ViewerVisibility<'a> {
     pub(crate) fn compute(
         scenario: &Scenario,
         units: &[Unit],
@@ -79,6 +87,7 @@ impl ViewerVisibility {
                 friendly_unit: Vec::new(),
                 currently_seen_enemy: Vec::new(),
                 exact_enemy_hp: true,
+                reports: None,
             };
         }
 
@@ -107,6 +116,7 @@ impl ViewerVisibility {
                         friendly_unit: vec![false; units.len()],
                         currently_seen_enemy: vec![false; units.len()],
                         exact_enemy_hp: true,
+                        reports: None,
                     };
                 };
                 let vf = Some(root.faction);
@@ -152,6 +162,7 @@ impl ViewerVisibility {
                 visible_unit,
                 currently_seen_enemy,
                 exact_enemy_hp: true,
+                reports: None,
             };
         };
 
@@ -215,9 +226,59 @@ impl ViewerVisibility {
             friendly_unit,
             currently_seen_enemy,
             exact_enemy_hp: true,
+            reports: None,
         }
     }
 
+    /// Hides the commander's own side beyond his sight behind its last `reports`.
+    pub(crate) fn with_reports(mut self, reports: &'a FriendlyReports) -> Self {
+        for (idx, visible) in self.visible_unit.iter_mut().enumerate() {
+            if self.friendly_unit[idx] && !self.viewer_unit_mask[idx] {
+                *visible = reports.in_sight(idx);
+            }
+        }
+        self.reports = Some(reports);
+        self
+    }
+
+    /// True when even the viewer's own side is live only where he sees it (Commander view).
+    #[inline]
+    pub(crate) fn own_side_needs_sight(&self) -> bool {
+        self.reports.is_some()
+    }
+
+    /// Gun `id` as last reported to the commander.
+    pub(crate) fn reported_gun(&self, id: u32) -> Option<&EmplacedWeaponSnapshot> {
+        self.reports?.gun(id)
+    }
+
+    /// Squad `group_id`'s cue as last reported to the commander.
+    pub(crate) fn reported_cue(&self, group_id: u32) -> Option<&GroupSnapshot> {
+        self.reports?.cue(group_id)
+    }
+
+    /// Soldier `idx` as the viewer may know him, and the tick that describes: `units[idx]` now
+    /// while he is visible, else as last reported; `None` when the viewer knows nothing of him.
+    #[inline]
+    pub(crate) fn shown<'b>(
+        &'b self,
+        units: &'b [Unit],
+        idx: usize,
+        tick: u32,
+    ) -> Option<(&'b Unit, u32)> {
+        if self.is_index_visible(idx) {
+            return Some((&units[idx], tick));
+        }
+        self.reports?.soldier(idx)
+    }
+
+    /// True when `shown` has something to show.
+    #[inline]
+    pub(crate) fn is_shown(&self, idx: usize) -> bool {
+        self.is_index_visible(idx) || self.reports.is_some_and(|r| r.soldier(idx).is_some())
+    }
+
+    /// True while the viewer sees unit `idx` now.
     #[inline]
     pub(crate) fn is_index_visible(&self, idx: usize) -> bool {
         self.is_all_seeing || self.visible_unit.get(idx).copied().unwrap_or(false)
@@ -250,13 +311,9 @@ impl ViewerVisibility {
         self.exact_enemy_hp || self.shows_supply(idx)
     }
 
-    /// Number of units this viewer can see (all of them for `AllSeeing`).
-    pub(crate) fn visible_count(&self, unit_count: usize) -> usize {
-        if self.is_all_seeing {
-            unit_count
-        } else {
-            self.visible_unit.iter().filter(|&&v| v).count()
-        }
+    /// Number of units shown to this viewer (all of them for `AllSeeing`).
+    pub(crate) fn shown_count(&self, unit_count: usize) -> usize {
+        (0..unit_count).filter(|&idx| self.is_shown(idx)).count()
     }
 
     #[inline]
@@ -278,82 +335,5 @@ impl ViewerVisibility {
             .ok()
             .or_else(|| units.iter().position(|u| u.placement.id == unit_id));
         idx.is_some_and(|i| self.is_index_visible(i))
-    }
-
-    /// Filters impact events for this viewer: omits `origin` when the shooter is unseen,
-    /// clears `hit_unit_id` if the struck unit is hidden from the viewer, and drops unseen
-    /// melee events so hidden close-combat positions never leak in multi-faction fog of war.
-    pub(crate) fn filter_impacts(
-        &self,
-        impacts: &[ImpactEvent],
-        units: &[Unit],
-    ) -> Vec<ImpactEvent> {
-        if self.is_all_seeing {
-            return impacts.to_vec();
-        }
-        impacts
-            .iter()
-            .filter_map(|ev| {
-                let shooter_visible = self.is_id_visible(units, ev.shooter_id);
-                let hit_unit_id = ev.hit_unit_id.filter(|&id| self.is_id_visible(units, id));
-                if ev.source == ImpactSource::Melee && !shooter_visible && hit_unit_id.is_none() {
-                    return None;
-                }
-                Some(ImpactEvent {
-                    tick: ev.tick,
-                    shooter_id: ev.shooter_id,
-                    source: ev.source,
-                    origin: if shooter_visible { ev.origin } else { None },
-                    impact: ev.impact,
-                    kind: ev.kind,
-                    hit_unit_id,
-                    friendly_fire: if ev.source == ImpactSource::Blast {
-                        ev.friendly_blast_victims
-                            .iter()
-                            .any(|&i| self.is_index_visible(i))
-                    } else {
-                        ev.friendly_fire
-                    },
-                    friendly_blast_victims: Vec::new(),
-                })
-            })
-            .collect()
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn blast_colour_only_reports_visible_friendly_victims() {
-    let mut vis = ViewerVisibility {
-        is_all_seeing: false,
-        viewer_units: vec![],
-        viewer_unit_mask: vec![],
-        visible_unit: vec![false, true],
-        friendly_unit: vec![],
-        currently_seen_enemy: vec![],
-        exact_enemy_hp: false,
-    };
-    for origin in [None, Some(Point::default())] {
-        let mut blast = ImpactEvent {
-            tick: 1,
-            shooter_id: 0,
-            source: ImpactSource::Blast,
-            origin,
-            impact: Point::default(),
-            kind: ImpactKind::Blast,
-            hit_unit_id: None,
-            friendly_fire: true,
-            friendly_blast_victims: vec![0],
-        };
-        for (victims, expected) in [(vec![0], false), (vec![1], true), (vec![0, 1], true)] {
-            blast.friendly_blast_victims = victims;
-            let filtered = vis.filter_impacts(std::slice::from_ref(&blast), &[]);
-            assert_eq!(filtered[0].friendly_fire, expected);
-            assert!(filtered[0].friendly_blast_victims.is_empty());
-        }
-        vis.is_all_seeing = true;
-        blast.friendly_blast_victims = vec![0];
-        assert!(vis.filter_impacts(&[blast], &[])[0].friendly_fire);
-        vis.is_all_seeing = false;
     }
 }

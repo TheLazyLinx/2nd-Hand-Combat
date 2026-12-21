@@ -38,6 +38,8 @@ export interface UnitView {
   moraleState: MoraleStateKind | null;
   behavior: Behavior | null;
   hiddenByFog: boolean;
+  /** Out of the Officer Mode commander's sight: drawn faded where last seen or reported. */
+  reported: boolean;
   visible: boolean;
 }
 

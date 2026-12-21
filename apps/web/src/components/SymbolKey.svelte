@@ -70,6 +70,7 @@
       entries: [
         { label: 'Reported contact (hollow, with error ring)', color: '#8c907c', mark: 'hollow' },
         { label: 'Last seen here (fading with age)', color: '#8c907c', mark: 'dot' },
+        { label: 'Your own soldier, as last reported (faded)', icon: 'soldier' },
       ],
     },
   ];

@@ -1,7 +1,8 @@
 /**
  * A squad's state at a glance for the battle roster: how many of its soldiers are still fit to
  * fight, and one word for how it is holding up (from their live behaviour and morale). Soldiers
- * the viewer cannot see (fog of war) count as unknown, never as lost.
+ * the viewer cannot see (fog of war) count as unknown, never as lost. In Officer Mode's Commander
+ * view, soldiers out of the commander's sight count as last reported, with the report's age.
  *
  * Invariant: pure presentation over the live frame; it decides nothing.
  */
@@ -15,6 +16,8 @@ export interface SquadStatus {
   total: number;
   tone: SquadTone;
   label: string;
+  /** Seconds since the oldest word of any of its soldiers; `null` when all are seen now. */
+  reportAge: number | null;
 }
 
 /** Behaviours of a soldier no longer in the fight. */
@@ -48,5 +51,7 @@ export function squadStatus(
     else if (fit.some((s) => s.morale === 'shaken' || s.morale === 'pinned')) tone = 'shaken';
     else tone = 'steady';
   }
-  return { fit: fit.length, total, tone, label: LABELS[tone] };
+  const ages = seen.flatMap((s) => s.reportAge ?? []);
+  const reportAge = ages.length > 0 ? Math.max(...ages) : null;
+  return { fit: fit.length, total, tone, label: LABELS[tone], reportAge };
 }

@@ -4,6 +4,8 @@
 //! and delivery application out of `orders/mod.rs` to keep every submodule under 400 lines (F7).
 
 use super::{
+    compliance::report_deliver_tick,
+    friendly_scene::FriendlyScene,
     hierarchy,
     queue::{self, OrderSubjects},
     recipients::{listed_group_leader, voice_recipients},
@@ -179,9 +181,8 @@ impl OrderSystem {
                             &item.order,
                             Some(group_id),
                             scenario,
-                            subj.units,
+                            subj,
                             terrain,
-                            tick,
                         );
                     } else if let Some(plan) = item.order.plan {
                         self.install_group_plan(scenario, subj, group_id, plan);
@@ -207,14 +208,7 @@ impl OrderSystem {
                         .filter(|&idx| subj.units[idx].is_combat_effective())
                         .collect();
                     if heard.is_empty() {
-                        self.report_undelivered(
-                            &item.order,
-                            None,
-                            scenario,
-                            subj.units,
-                            terrain,
-                            tick,
-                        );
+                        self.report_undelivered(&item.order, None, scenario, subj, terrain);
                     }
                     subj.mounts.apply_order(
                         Receivers::Hearers(&heard),
@@ -259,17 +253,25 @@ impl OrderSystem {
         order: &CommandOrder,
         group_id: Option<u32>,
         scenario: &Scenario,
-        units: &[Unit],
+        subj: &OrderSubjects<'_>,
         terrain: Terrain<'_>,
-        tick: u32,
     ) {
+        let units = &*subj.units;
         let place = group_id
             .and_then(|g| listed_group_leader(scenario, units, g))
             .and_then(|id| units.binary_search_by_key(&id, |u| u.placement.id).ok())
             .map(|i| &units[i]);
         let commander = self.active_commander_idx(units).map(|i| &units[i]);
+        let arrives = report_deliver_tick(place, commander, terrain, subj.tick);
         self.intel
-            .queue_undelivered_report(order.seq, group_id, place, commander, terrain, tick);
+            .queue_undelivered_report(order.seq, group_id, place, commander, terrain, subj.tick);
+        if let (Some(group), Some(cfg)) = (group_id, &self.config) {
+            let groups = crate::groups::group_subtree_ids(&scenario.groups, group);
+            let scene = FriendlyScene::of(scenario, subj, terrain);
+            self.intel
+                .friendly
+                .found_nobody(scene, cfg.player_faction, &groups, arrives);
+        }
     }
 
     pub(super) fn install_group_plan(

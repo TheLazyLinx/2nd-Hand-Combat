@@ -11,8 +11,7 @@ use super::*;
 impl Battle {
     /// Viewer-filtered group presentation cues (formation, heading, leader, reorg, volley).
     pub fn group_snapshots_for_viewer(&self, viewer: &Viewer) -> Vec<GroupSnapshot> {
-        self.formations
-            .group_snapshots_for_viewer(viewer, &self.units, self.tick)
+        self.viewer_frame(viewer).groups()
     }
     /// Viewer-filtered territorial objective snapshots (ADR 0020 §5); read-only.
     pub fn objectives_for_viewer(&self, viewer: &Viewer) -> Vec<ObjectiveZoneSnapshot> {
