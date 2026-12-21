@@ -2,8 +2,7 @@
 //! Mode presentation snapshots (ADR 0021, ADR 0024). Mutating per-tick stages live in `plans.rs`.
 
 use super::{
-    compliance, experience, hierarchy, queue::GroupPlanRuntime, transport, CommanderSelfState,
-    OrderDirective, OrderSystem,
+    compliance, experience, hierarchy, transport, CommanderSelfState, OrderDirective, OrderSystem,
 };
 use crate::{terrain::Terrain, types::*, unit::Unit};
 
@@ -128,12 +127,14 @@ impl OrderSystem {
     }
 
     /// Presentation snapshot for Officer Mode HUD & map overlays, filtered by `viewer` so
-    /// Commander POV receives distant contingency/disobedience events with physical report delay.
+    /// Commander POV receives distant contingency/disobedience events with physical report delay,
+    /// and his squads' orders as he gave them or last saw or heard of them.
     pub(crate) fn snapshot_for_viewer(
         &self,
         viewer: &Viewer,
         scenario: &Scenario,
         units: &[Unit],
+        tick: u32,
     ) -> Option<OfficerSnapshot> {
         let cfg = self.config.as_ref()?;
         let cap = experience::profile(self.commander_experience);
@@ -161,6 +162,19 @@ impl OrderSystem {
             self.intel.delivered_compliance().to_vec()
         } else {
             self.events.compliance().to_vec()
+        };
+        let active_group_orders = match self.friendly_reports(viewer, units) {
+            Some(known) => known.orders().cloned().collect(),
+            None => self
+                .group_orders
+                .iter()
+                .filter(|g| {
+                    scenario
+                        .group(g.group_id)
+                        .is_some_and(|def| def.faction == cfg.player_faction)
+                })
+                .map(|g| g.to_snapshot(tick))
+                .collect(),
         };
         Some(OfficerSnapshot {
             player_faction: cfg.player_faction,
@@ -192,16 +206,7 @@ impl OrderSystem {
                     destination: t.destination,
                 })
                 .collect(),
-            active_group_orders: self
-                .group_orders
-                .iter()
-                .filter(|g| {
-                    scenario
-                        .group(g.group_id)
-                        .is_some_and(|def| def.faction == cfg.player_faction)
-                })
-                .map(GroupPlanRuntime::to_snapshot)
-                .collect(),
+            active_group_orders,
             recent_contingencies,
             recent_compliance,
             recent_undelivered: self.intel.reported_undelivered().to_vec(),

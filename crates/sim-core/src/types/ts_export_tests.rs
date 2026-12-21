@@ -553,6 +553,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         "ActiveGroupOrderSnapshot",
         &ActiveGroupOrderSnapshot {
             group_id: 1,
+            known_tick: 21,
             maneuver: Some(OrderPayload::Hold { position: None }),
             beaten_zone: None,
             beaten_zone_radius: None,

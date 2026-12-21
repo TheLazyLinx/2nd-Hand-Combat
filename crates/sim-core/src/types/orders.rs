@@ -307,6 +307,8 @@ pub struct InTransitOrderSnapshot {
 #[serde(rename_all = "camelCase")]
 pub struct ActiveGroupOrderSnapshot {
     pub group_id: u32,
+    // The tick this describes: earlier than the frame's when the commander has it from a report.
+    pub known_tick: u32,
     pub maneuver: Option<OrderPayload>,
     pub beaten_zone: Option<Point>,
     pub beaten_zone_radius: Option<f64>,

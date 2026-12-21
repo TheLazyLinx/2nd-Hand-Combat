@@ -96,6 +96,12 @@ impl OrderSystem {
                 let cmd = cmd_idx.map(|i| &subj.units[i]);
                 self.intel
                     .queue_contingency_report(ev, sender, cmd, terrain, tick);
+                self.intel
+                    .friendly
+                    .send_word(&crate::groups::group_subtree_ids(
+                        &scenario.groups,
+                        group_id,
+                    ));
             }
         }
     }

@@ -272,3 +272,175 @@ fn a_gun_taken_by_the_enemy_stays_his_until_the_squad_reports_it_lost() {
     run(&mut b, INTERVAL + 800);
     assert_eq!(held(&b), None, "no longer his, and out of sight");
 }
+
+/// Squad 10's orders as `viewer` is shown them.
+fn orders_seen(battle: &Battle, viewer: &Viewer) -> Option<ActiveGroupOrderSnapshot> {
+    let officer = battle
+        .officer_snapshot_for_viewer(viewer)
+        .expect("Officer Mode");
+    let mut orders = officer.active_group_orders.into_iter();
+    orders.find(|o| o.group_id == 10)
+}
+
+fn send(battle: &mut Battle, payload: OrderPayload, plan: Option<OrderPlan>) {
+    let order = OrderInput {
+        target: OrderTarget::Group { group_id: 10 },
+        payload,
+        plan,
+    };
+    battle.queue_order(order).expect("sent");
+}
+
+/// Steps to the tick on which the order on its way should have reached its squad.
+fn until_received(battle: &mut Battle) {
+    for _ in 0..4000 {
+        battle.step();
+        let officer = battle.officer_snapshot_for_viewer(&COMMANDER).unwrap();
+        if officer.in_transit_orders.is_empty() {
+            return;
+        }
+    }
+    panic!("the order never arrived");
+}
+
+const HOLD: OrderPayload = OrderPayload::Hold { position: None };
+
+fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
+    OrderStep {
+        payload,
+        advance_when,
+    }
+}
+
+/// Hold for 5 s, then hold on.
+fn two_holds() -> OrderPlan {
+    OrderPlan {
+        steps: vec![
+            step(HOLD, StepCompletion::AfterSeconds { seconds: 5.0 }),
+            step(HOLD, StepCompletion::Immediate),
+        ],
+        contingencies: vec![],
+    }
+}
+
+#[test]
+fn how_a_squad_out_of_sight_gets_on_with_its_orders_waits_for_its_report() {
+    let mut b = battle(110.5);
+    send(&mut b, HOLD, Some(two_holds()));
+    until_received(&mut b);
+    let given = orders_seen(&b, &COMMANDER).expect("the plan he sent");
+    assert_eq!((given.active_step_index, given.known_tick), (0, b.tick()));
+
+    let mut advanced = None;
+    for _ in 0..1500 {
+        b.step();
+        let live = orders_seen(&b, &Viewer::AllSeeing).unwrap();
+        if live.active_step_index == 1 {
+            advanced.get_or_insert(b.tick());
+        }
+        let known = orders_seen(&b, &COMMANDER).unwrap();
+        if known.active_step_index == 1 {
+            let advanced = advanced.expect("he never knows before it happens");
+            assert!(known.known_tick >= advanced, "a report sent after it");
+            // The runner needs some 34 s for the 100 m.
+            assert!(b.tick() - known.known_tick > 600);
+            return;
+        }
+    }
+    panic!("no report of the squad's progress arrived");
+}
+
+#[test]
+fn a_squad_in_sight_shows_how_it_gets_on_with_its_orders_at_once() {
+    let mut b = battle(25.5);
+    send(&mut b, HOLD, Some(two_holds()));
+    until_received(&mut b);
+    while orders_seen(&b, &Viewer::AllSeeing)
+        .unwrap()
+        .active_step_index
+        == 0
+    {
+        b.step();
+    }
+    run(&mut b, LOOK);
+    assert_eq!(orders_seen(&b, &COMMANDER).unwrap().active_step_index, 1);
+}
+
+#[test]
+fn an_order_shows_as_given_from_the_moment_it_should_arrive() {
+    let mut b = battle(110.5);
+    let beaten = OrderPayload::FireOnBeatenZone {
+        center: p(190.5, 30.5),
+        radius: 6.0,
+    };
+    let formation = OrderPayload::SetFormation {
+        formation: Formation::SkirmishLine,
+    };
+    let mut plan = two_holds();
+    plan.steps.swap(0, 1);
+    plan.steps[0].payload = formation;
+    let orders = [
+        (HOLD, None),
+        (beaten, None),
+        (formation, Some(plan)),
+        (formation, None),
+        (OrderPayload::CancelOrder, None),
+        (beaten, None),
+    ];
+    for (payload, plan) in orders {
+        send(&mut b, payload, plan);
+        until_received(&mut b);
+        let live = orders_seen(&b, &Viewer::AllSeeing);
+        assert_eq!(orders_seen(&b, &COMMANDER), live, "{payload:?}");
+        assert_eq!(live.is_none(), payload == OrderPayload::CancelOrder);
+        // Long enough for every report on its way to come in.
+        run(&mut b, INTERVAL + 800);
+    }
+}
+
+#[test]
+fn an_order_nobody_took_looks_received_until_the_word_of_it_comes_back() {
+    let mut b = battle(110.5);
+    run(&mut b, 20);
+    kill(&mut b, 3..=6);
+    send(&mut b, HOLD, None);
+    until_received(&mut b);
+    assert_eq!(orders_seen(&b, &Viewer::AllSeeing), None);
+    for _ in 0..4000 {
+        let officer = b.officer_snapshot_for_viewer(&COMMANDER).unwrap();
+        let told = !officer.recent_undelivered.is_empty();
+        assert_eq!(orders_seen(&b, &COMMANDER).is_none(), told);
+        if told {
+            return;
+        }
+        b.step();
+    }
+    panic!("the undelivered order was never reported");
+}
+
+#[test]
+fn a_squad_that_turns_to_plan_b_sends_word_of_it_at_once() {
+    let mut b = battle(110.5);
+    let mut plan = two_holds();
+    plan.contingencies.push(ContingencyBranch {
+        label: "Plan B".into(),
+        trigger: ContingencyTrigger::OfficerContactLostSeconds { seconds: 7.0 },
+        steps: vec![step(HOLD, StepCompletion::Immediate)],
+    });
+    send(&mut b, HOLD, Some(plan));
+    until_received(&mut b);
+    for _ in 0..1500 {
+        b.step();
+        let officer = b.officer_snapshot_for_viewer(&COMMANDER).unwrap();
+        let known = orders_seen(&b, &COMMANDER).unwrap();
+        assert_eq!(
+            known.active_branch.is_some(),
+            !officer.recent_contingencies.is_empty(),
+            "the squad's orders change with the report of it"
+        );
+        if known.active_branch.is_some() {
+            return;
+        }
+    }
+    panic!("the turn to Plan B was never reported");
+}

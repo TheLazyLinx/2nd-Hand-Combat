@@ -1,8 +1,8 @@
-//! What the commander knows of his own soldiers, squads and guns (ADR 0021 §8, "Friendly fog"):
+//! What the commander knows of his own soldiers, squads, guns and their orders (ADR 0021 §8, "Friendly fog"):
 //! live while he can see them himself, otherwise as last seen or last reported.
 //!
-//! Every squad sends word of its strength, places and guns every `COMMANDER_REPORT_INTERVAL_SECONDS`
-//! and at once on heavy loss, with the same voice or runner delay as its contact reports. A squad
+//! Every squad sends word of its strength, places, guns and orders every
+//! `COMMANDER_REPORT_INTERVAL_SECONDS`, and at once on heavy loss or on turning to a contingency plan, with the same voice or runner delay as its contact reports. A squad
 //! with nobody left to send word stays as last heard of until he sees it or an order finds it.
 //!
 //! Invariants:
@@ -13,6 +13,7 @@ use super::{
     compliance::report_deliver_tick,
     friendly_scene::{FriendlyScene, StatusReport},
     intel::COMMANDER_REPORT_INTERVAL_SECONDS,
+    known_orders::KnownOrders,
     OrderSubjects, OrderSystem,
 };
 use crate::{definitions::STEP, map, terrain::Terrain, types::*, unit::Unit};
@@ -43,6 +44,7 @@ pub(crate) struct FriendlyReports {
     in_sight: Vec<bool>,
     cues: BTreeMap<u32, Known<GroupSnapshot>>,
     guns: BTreeMap<u32, Known<Option<EmplacedWeaponSnapshot>>>,
+    orders: KnownOrders,
     pending: Vec<StatusReport>,
     next_look_tick: u32,
     watching: Option<usize>,
@@ -72,6 +74,31 @@ impl FriendlyReports {
     /// Gun `id` as last seen or reported in his own side's hands.
     pub(crate) fn gun(&self, id: u32) -> Option<&EmplacedWeaponSnapshot> {
         self.guns.get(&id)?.state.as_ref()
+    }
+
+    /// Every group's orders as he gave them, or last saw or heard of them.
+    pub(super) fn orders(&self) -> impl Iterator<Item = &ActiveGroupOrderSnapshot> {
+        self.orders.shown()
+    }
+
+    /// `order` to `group_id` should have reached it at `tick` (`KnownOrders::sent`).
+    pub(super) fn order_sent(
+        &mut self,
+        order: &CommandOrder,
+        group_id: u32,
+        subtree: &BTreeSet<u32>,
+        tick: u32,
+    ) {
+        self.orders.sent(order, group_id, subtree, tick);
+    }
+
+    /// The squads of `groups` have turned to another plan and send word of it at once.
+    pub(super) fn send_word(&mut self, groups: &BTreeSet<u32>) {
+        for squad in &mut self.squads {
+            if squad.group_id.is_some_and(|g| groups.contains(&g)) {
+                squad.next_report_tick = 0;
+            }
+        }
     }
 
     /// Takes in the reports that have arrived, what the commander sees, and sends due reports.
@@ -132,6 +159,13 @@ impl FriendlyReports {
             if let Some(cue) = scene.formations.cue(g.id, units, tick) {
                 put(&mut self.cues, g.id, cue, tick);
             }
+            self.learn_orders(scene.orders([g.id]), tick);
+        }
+    }
+
+    fn learn_orders(&mut self, orders: Vec<(u32, Option<ActiveGroupOrderSnapshot>)>, tick: u32) {
+        for (group_id, orders) in orders {
+            self.orders.learn(group_id, orders, tick);
         }
     }
 
@@ -161,6 +195,7 @@ impl FriendlyReports {
         for (id, gun) in report.guns {
             put(&mut self.guns, id, gun, tick);
         }
+        self.learn_orders(report.orders, tick);
     }
 
     /// Refreshes everything the commander himself can see.
@@ -200,6 +235,8 @@ impl FriendlyReports {
                 }
             }
         }
+        let led_in_sight = scene.groups_in_sight(faction, &self.in_sight);
+        self.learn_orders(scene.orders(led_in_sight), tick);
         let seen = |i: usize| self.in_sight[i];
         let watched = scene
             .mounts
@@ -230,13 +267,12 @@ impl FriendlyReports {
             }
             let arrives =
                 report_deliver_tick(Some(&units[sender]), Some(&units[cmd]), scene.terrain, tick);
-            self.pending.push(scene.report(
-                squad.group_id,
-                &squad.members,
-                faction,
-                arrives,
-                &|id| held(&self.guns, id, squad.group_id),
-            ));
+            self.pending.push(StatusReport {
+                orders: scene.orders(scene.chain(squad.group_id)),
+                ..scene.report(squad.group_id, &squad.members, faction, arrives, &|id| {
+                    held(&self.guns, id, squad.group_id)
+                })
+            });
         }
     }
 
@@ -254,13 +290,16 @@ impl FriendlyReports {
         }
         for squad in &self.squads {
             if squad.group_id.is_some_and(|g| groups.contains(&g)) {
-                self.pending.push(scene.report(
-                    squad.group_id,
-                    &squad.members,
-                    faction,
-                    deliver_tick,
-                    &|id| held(&self.guns, id, squad.group_id),
-                ));
+                self.pending.push(StatusReport {
+                    orders: scene.orders(groups.iter().copied()),
+                    ..scene.report(
+                        squad.group_id,
+                        &squad.members,
+                        faction,
+                        deliver_tick,
+                        &|id| held(&self.guns, id, squad.group_id),
+                    )
+                });
             }
         }
     }
@@ -294,7 +333,7 @@ impl OrderSystem {
             return;
         };
         let cmd = self.active_commander_idx(subj.units);
-        let scene = FriendlyScene::of(scenario, subj, terrain);
+        let scene = FriendlyScene::of(scenario, subj, &self.group_orders, terrain);
         self.intel.friendly.step(scene, faction, cmd);
     }
 }

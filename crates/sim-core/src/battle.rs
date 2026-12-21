@@ -275,7 +275,7 @@ impl Battle {
     /// Viewer-filtered Officer Mode snapshot (delays distant events for `Viewer::Commander`).
     pub fn officer_snapshot_for_viewer(&self, viewer: &Viewer) -> Option<OfficerSnapshot> {
         self.orders
-            .snapshot_for_viewer(viewer, &self.scenario, &self.units)
+            .snapshot_for_viewer(viewer, &self.scenario, &self.units, self.tick)
     }
     pub fn recent_compliance(&self) -> &[ComplianceEvent] {
         self.orders.recent_compliance()
