@@ -3,10 +3,11 @@
    * Map Maker heavy MG properties (schema v7, ADR 0022): weapon, position, facing, initial state
    * (packed or emplaced), whether its sector is ranged in (schema v8, ADR 0026 §4a; set with the
    * state, true when emplaced, and editable after), ammunition, holding faction and assigned
-   * squad, plus delete. Edits the draft through `onEdit`; Rust validates bounds, references and
-   * values.
+   * squad, plus delete. Another weapon comes with its own starting
+   * ammunition. Edits the draft through `onEdit`; Rust validates bounds, references and values.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
+  import { startingAmmo } from '../../lib/editor-entities';
   import { formatDecimal } from '../../lib/format';
   import type { Catalog, EmplacedWeaponPlacement, MountStateKind, Scenario } from '../../lib/types';
 
@@ -15,7 +16,7 @@
     scenario: Scenario;
     mount: EmplacedWeaponPlacement;
     onEdit: (change: (scenario: Scenario) => void) => void;
-    onMove: (axis: 'x' | 'y', value: number) => void;
+    onMove: (axis: 'x' | 'y', input: HTMLInputElement) => void;
     onRemove: () => void;
   }
 
@@ -56,7 +57,10 @@
       value={mount.definitionId}
       onchange={(e) => {
         const id = e.currentTarget.value;
-        update((m) => (m.definitionId = id));
+        update((m) => {
+          m.definitionId = id;
+          m.ammoRounds = startingAmmo(catalog, id);
+        });
       }}
     >
       {#each catalog.emplacedWeapons as def (def.id)}
@@ -70,7 +74,7 @@
       type="number"
       step="0.5"
       value={mount.position.x}
-      onchange={(e) => onMove('x', Number(e.currentTarget.value))}
+      onchange={(e) => onMove('x', e.currentTarget)}
     />
   </label>
   <label>
@@ -79,7 +83,7 @@
       type="number"
       step="0.5"
       value={mount.position.y}
-      onchange={(e) => onMove('y', Number(e.currentTarget.value))}
+      onchange={(e) => onMove('y', e.currentTarget)}
     />
   </label>
   <label>

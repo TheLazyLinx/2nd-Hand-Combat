@@ -4,9 +4,12 @@
  * zero Svelte/DOM/Worker imports. Hit-testing and selection edits live in `editor-selection.ts`;
  * entity placement and grouping in `editor-entities.ts`.
  */
+import { withCommanderIn } from './editor-entities';
 import type {
   ArenaMap,
   Catalog,
+  Formation,
+  Material,
   Point,
   Scenario,
   ScenarioDocument,
@@ -42,6 +45,12 @@ export interface EditorSettings {
   faction: number;
   unitDefinitionId?: string;
   squadTemplateId?: string;
+  /** `null` is open order. */
+  squadFormation: Formation | null;
+  emplacedDefinitionId?: string;
+  objectiveShape: 'circle' | 'rect';
+  objectiveRadius: number;
+  roomMaterial: Material | 'remove' | 'none';
   brushRadius: number;
   terrainOverlay: boolean;
 }
@@ -211,16 +220,7 @@ export function resizeScenario(scenario: Scenario, width: number, height: number
   const emplacedWeapons = (scenario.emplacedWeapons ?? []).filter(
     (m) => m.position.x >= 0 && m.position.y >= 0 && m.position.x < width && m.position.y < height,
   );
-  let officerMode = scenario.officerMode;
-  if (
-    officerMode &&
-    officerMode.commanderUnitId !== undefined &&
-    !surviving.has(officerMode.commanderUnitId)
-  ) {
-    const rest = { ...officerMode };
-    delete rest.commanderUnitId;
-    officerMode = rest;
-  }
+  const officerMode = withCommanderIn(scenario.officerMode, units);
   return {
     ...scenario,
     map: resizeMap(scenario.map, width, height),

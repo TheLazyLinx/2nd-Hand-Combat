@@ -5,6 +5,7 @@
    */
   import Batteries from './Batteries.svelte';
   import { unitDefinition } from '../../lib/factions';
+  import { describeResize, resizeLosses } from '../../lib/resize-preview';
   import type { Catalog, OfficerModeConfig, Scenario, ScenarioDocument } from '../../lib/types';
 
   interface Props {
@@ -46,6 +47,9 @@
       height >= catalog.editorRules.minDimension &&
       width <= catalog.editorRules.maxWidth &&
       height <= catalog.editorRules.maxHeight,
+  );
+  const losses = $derived(
+    resizePreview && resizeValid ? resizeLosses(scenario, width, height) : null,
   );
 </script>
 
@@ -105,17 +109,9 @@
     />
   </label><button disabled={!resizeValid} onclick={() => (resizePreview = true)}>
     Preview resize
-  </button>{#if resizePreview}<p>
-      Northwest anchor. {scenario.units.filter(
-        (u) => u.position.x >= width || u.position.y >= height,
-      ).length} soldiers and {scenario.map.patrol.filter((p) => p.x >= width || p.y >= height)
-        .length} patrol points removed; {scenario.map.obstacles.filter(
-        (o) => o.x + o.width > width || o.y + o.height > height,
-      ).length} obstacles clipped or removed. {scenario.map.battlefield?.rooms.filter(
-        (r) => r.x + 7 > width || r.y + 7 > height,
-      ).length ?? 0} rooms and {scenario.map.battlefield?.batteries.filter(
-        (a) => a.target.x >= width || a.target.y >= height,
-      ).length ?? 0} batteries removed.
+  </button>{#if resizePreview}<p data-testid="resize-losses">
+      Northwest anchor.
+      {losses ? describeResize(losses) : 'Enter a width and height the map can have.'}
     </p>
     <button disabled={!resizeValid} onclick={onApplyResize}>Apply resize</button><button
       onclick={() => (resizePreview = false)}

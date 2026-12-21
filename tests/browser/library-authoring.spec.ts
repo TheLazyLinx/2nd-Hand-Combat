@@ -16,7 +16,9 @@ test('shrinking clips authored objects and undo restores every scenario field', 
   await page.getByLabel('Width', { exact: true }).fill('4');
   await page.getByLabel('Height', { exact: true }).fill('4');
   await page.getByRole('button', { name: 'Preview resize' }).click();
-  await expect(page.getByText(/1 soldiers and 1 patrol points removed; 1 obstacles/)).toBeVisible();
+  await expect(
+    page.getByText(/Removes 1 soldier and 1 patrol point\. Clips 1 obstacle\./),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Apply resize' }).click();
   const resized = await exported(page, info.outputPath('resized.json'));
   expect(resized.scenario.map.surfaces).toHaveLength(16);

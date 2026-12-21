@@ -8,8 +8,10 @@ import type {
   Catalog,
   EmplacedWeaponPlacement,
   ObjectiveZoneShape,
+  OfficerModeConfig,
   Point,
   Scenario,
+  UnitPlacement,
 } from './types';
 
 /** Smallest positive integer not already in `used`. */
@@ -156,9 +158,16 @@ export function placeObstacle(
   return scenario.map.obstacles.length - 1;
 }
 
+/** Starting rounds for gun `definitionId`: what its gun team template carries, else one feed. */
+export function startingAmmo(catalog: Catalog, definitionId: string): number {
+  const team = catalog.squadTemplates.find((t) => t.gun?.definitionId === definitionId);
+  const def = catalog.emplacedWeapons.find((d) => d.id === definitionId);
+  return team?.gun?.ammoRounds ?? def?.feedCapacity ?? 0;
+}
+
 /**
- * Places a heavy MG of `definitionId` at `point`, packed, held by `faction`, with one full feed
- * of ammunition and facing the map centre. Returns its ID, or `null` for an unknown definition.
+ * Places a gun of `definitionId` at `point`, packed, held by `faction`, with its
+ * `startingAmmo` and facing the map centre. Returns its ID, or `null` for an unknown definition.
  */
 export function placeEmplaced(
   scenario: Scenario,
@@ -182,7 +191,7 @@ export function placeEmplaced(
     position,
     facingRad: Number(facingRad.toFixed(3)),
     initialState: 'packed',
-    ammoRounds: def.feedCapacity,
+    ammoRounds: startingAmmo(catalog, def.id),
     // A packed gun has not ranged its ground; Map Maker sets this with the starting state.
     rangedIn: false,
   };
@@ -196,6 +205,28 @@ export function deleteEmplaced(scenario: Scenario, id: number): void {
   scenario.emplacedWeapons = (scenario.emplacedWeapons ?? []).filter((m) => m.id !== id);
 }
 
+/**
+ * `config` without a starting commander who is not among `units` or not on the player's side, as
+ * after his removal; Officer Mode then picks one itself.
+ */
+export function withCommanderIn(
+  config: OfficerModeConfig | undefined,
+  units: readonly UnitPlacement[],
+): OfficerModeConfig | undefined {
+  const id = config?.commanderUnitId;
+  if (!config || id === undefined) return config;
+  if (units.some((u) => u.id === id && u.faction === config.playerFaction)) return config;
+  const rest = { ...config };
+  delete rest.commanderUnitId;
+  return rest;
+}
+
+/** Applies `withCommanderIn` to a draft whose soldiers changed. */
+export function dropMissingCommander(scenario: Scenario): void {
+  const config = withCommanderIn(scenario.officerMode, scenario.units);
+  if (config) scenario.officerMode = config;
+}
+
 /** Removes the selected soldier, obstacle, patrol point, objective zone or heavy MG. */
 export function removeSelectionFrom(scenario: Scenario, selection: EditorSelection): void {
   if (selection.kind === 'unit') {
@@ -203,6 +234,7 @@ export function removeSelectionFrom(scenario: Scenario, selection: EditorSelecti
     for (const g of scenario.groups) {
       if (g.leader === selection.index) delete g.leader;
     }
+    dropMissingCommander(scenario);
   } else if (selection.kind === 'obstacle') scenario.map.obstacles.splice(selection.index, 1);
   else if (selection.kind === 'patrol') scenario.map.patrol.splice(selection.index, 1);
   else if (selection.kind === 'objective') {

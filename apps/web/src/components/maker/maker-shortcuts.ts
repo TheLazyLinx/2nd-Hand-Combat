@@ -2,7 +2,8 @@
  * Map Maker keyboard shortcuts, given to the map keyboard controller (`battle-keyboard.ts`) as the
  * screen's own: "?" opens or closes the shortcut sheet and Escape closes it, or else clears the
  * selection; Delete removes the selection, G forms the selected soldiers into a squad, and
- * Ctrl/Cmd+Z / Ctrl/Cmd+Y (or Ctrl+Shift+Z) undo and redo. Keys are matched in
+ * Ctrl/Cmd+Z / Ctrl/Cmd+Y (or Ctrl+Shift+Z) undo and redo.
+ * Keys do nothing to the map while a dialog is open; Escape cancels it. Keys are matched in
  * `lib/battle-shortcuts.ts`, which ignores them while a text field or select has focus; Undo
  * goes by the letter Z, so on AZERTY Ctrl+Z still undoes rather than panning. `makerShortcutSections`
  * is the sheet's list; keep it in step with the handlers.
@@ -18,12 +19,25 @@ export interface ShortcutSheetState {
   setOpen: (open: boolean) => void;
 }
 
+/** Map Maker's modal dialogs (rename, delete, unsaved changes). */
+export interface DialogState {
+  dialogOpen: boolean;
+  cancelDialog: () => void;
+}
+
 /** The Map Maker session `m`'s own shortcuts; `true` when one handled `action`. */
 export function makerShortcuts(
   m: MakerSession,
   sheet: ShortcutSheetState,
+  dialogs: DialogState,
 ): (action: ShortcutAction, event: KeyboardEvent) => boolean {
   return (action, event) => {
+    if (dialogs.dialogOpen) {
+      if (action.kind === 'escape') dialogs.cancelDialog();
+      // The browser's own undo would change, and focus, a field behind the dialog.
+      if (action.kind === 'undo' || action.kind === 'redo') event.preventDefault();
+      return true;
+    }
     if (action.kind === 'help') {
       sheet.setOpen(!sheet.open());
       return true;

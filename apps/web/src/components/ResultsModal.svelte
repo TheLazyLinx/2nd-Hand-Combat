@@ -12,6 +12,7 @@
    * "Reset battle" resets as the action bar's Reset does. Presentation only.
    */
   import { onMount } from 'svelte';
+  import { trapTab } from '../lib/focus-trap';
   import type {
     BattleResult,
     FactionDefinition,
@@ -51,18 +52,7 @@
       close();
       return;
     }
-    if (e.key !== 'Tab' || !dialog) return;
-    const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled])')];
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (dialog) trapTab(e, dialog);
   }
 </script>
 

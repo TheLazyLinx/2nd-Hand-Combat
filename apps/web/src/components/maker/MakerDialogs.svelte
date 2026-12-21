@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Confirmation and rename modal dialogs for MapMaker library and unsaved-changes guards. */
+  import MakerDialog from './MakerDialog.svelte';
 
   interface Props {
     showRename: boolean;
@@ -7,12 +8,11 @@
     showDelete: boolean;
     showUnsavedGuard: boolean;
     onConfirmRename: () => void;
-    onCancelRename: () => void;
     onConfirmDelete: () => void;
-    onCancelDelete: () => void;
     onSaveAndContinue: () => void;
     onDiscardAndContinue: () => void;
-    onCancelGuard: () => void;
+    /** Closes whichever dialog is open. */
+    onCancel: () => void;
   }
 
   let {
@@ -21,46 +21,40 @@
     showDelete,
     showUnsavedGuard,
     onConfirmRename,
-    onCancelRename,
     onConfirmDelete,
-    onCancelDelete,
     onSaveAndContinue,
     onDiscardAndContinue,
-    onCancelGuard,
+    onCancel,
   }: Props = $props();
 </script>
 
 {#if showRename}
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Rename scenario">
-    <div>
-      <h2>Rename scenario</h2>
-      <label>Name <input bind:value={renameValue} maxlength="100" /></label><button
-        onclick={onConfirmRename}
-      >
-        Rename
-      </button><button onclick={onCancelRename}>Cancel</button>
-    </div>
-  </div>
+  <MakerDialog label="Rename scenario" {onCancel}>
+    <h2>Rename scenario</h2>
+    <label>Name <input bind:value={renameValue} maxlength="100" data-initial-focus /></label><button
+      onclick={onConfirmRename}
+    >
+      Rename
+    </button><button onclick={onCancel}>Cancel</button>
+  </MakerDialog>
 {/if}
 {#if showDelete}
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Delete scenario">
-    <div>
-      <h2>Delete scenario?</h2>
-      <p>This removes the saved copy from the library.</p>
-      <button onclick={onConfirmDelete}>Delete</button><button onclick={onCancelDelete}>
-        Cancel
-      </button>
-    </div>
-  </div>
+  <MakerDialog label="Delete scenario" {onCancel}>
+    <h2>Delete scenario?</h2>
+    <p>This removes the saved copy from the library.</p>
+    <button onclick={onConfirmDelete}>Delete</button><button onclick={onCancel} data-initial-focus>
+      Cancel
+    </button>
+  </MakerDialog>
 {/if}
 {#if showUnsavedGuard}
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Unsaved changes">
-    <div>
-      <h2>Unsaved changes</h2>
-      <p>Save this scenario before leaving?</p>
-      <button onclick={onSaveAndContinue}>Save</button><button onclick={onDiscardAndContinue}>
-        Discard
-      </button><button onclick={onCancelGuard}>Cancel</button>
-    </div>
-  </div>
+  <MakerDialog label="Unsaved changes" {onCancel}>
+    <h2>Unsaved changes</h2>
+    <p>Save this scenario before leaving?</p>
+    <button onclick={onSaveAndContinue} data-initial-focus>Save</button><button
+      onclick={onDiscardAndContinue}
+    >
+      Discard
+    </button><button onclick={onCancel}>Cancel</button>
+  </MakerDialog>
 {/if}

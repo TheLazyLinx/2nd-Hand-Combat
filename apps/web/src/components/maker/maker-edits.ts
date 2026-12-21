@@ -11,6 +11,7 @@ import {
   addGroup,
   assignUnitGroup,
   deleteGroup,
+  dropMissingCommander,
   removeFactionFrom,
   removeSelectionFrom,
 } from '../../lib/editor-entities';
@@ -24,9 +25,42 @@ export function editSelectedUnit(m: MakerSession, change: (s: Scenario, id: numb
   if (id !== undefined) m.editScenario((s) => change(s, id));
 }
 
-export function moveSelected(m: MakerSession, axis: 'x' | 'y', value: number) {
+/**
+ * Applies the number typed in `input` as one undoable edit. When `change` turns it down (or the
+ * field is empty) nothing changes: `refusal` is shown and the field goes back to `current`.
+ */
+function editNumber(
+  m: MakerSession,
+  input: HTMLInputElement,
+  current: number,
+  refusal: string,
+  change: (s: Scenario, value: number) => boolean,
+) {
+  const value = input.value.trim() === '' ? NaN : Number(input.value);
+  let accepted = false;
+  if (Number.isFinite(value)) m.editScenario((s) => (accepted = change(s, value)));
+  m.error = accepted ? '' : refusal;
+  if (!accepted) input.value = String(current);
+}
+
+/** Moves the selected soldier, gun, patrol point or obstacle to the coordinate in `input`. */
+export function moveSelected(m: MakerSession, axis: 'x' | 'y', input: HTMLInputElement) {
   const selection = m.session?.selection;
-  if (selection) m.editScenario((s) => moveSelectedAxis(s, selection, axis, value));
+  const at =
+    m.selectedUnit?.position ??
+    m.selectedEmplaced?.position ??
+    m.selectedPatrol ??
+    m.selectedObstacle;
+  if (!selection || !at || !m.scenario) return;
+  const { map } = m.scenario;
+  const limit = axis === 'x' ? map.width : map.height;
+  const obstacle = m.selectedObstacle;
+  const refusal = obstacle
+    ? `Obstacle ${axis.toUpperCase()} must be a whole number from 0 to ${limit - (axis === 'x' ? obstacle.width : obstacle.height)}.`
+    : `${axis.toUpperCase()} must be at least 0 and less than ${limit}.`;
+  editNumber(m, input, at[axis], refusal, (s, value) =>
+    moveSelectedAxis(s, selection, axis, value),
+  );
 }
 
 export function removeSelected(m: MakerSession) {
@@ -49,20 +83,38 @@ export function reorderPatrol(m: MakerSession, direction: number) {
   m.select({ kind: 'patrol', index: to });
 }
 
-export function sizeObstacle(m: MakerSession, axis: 'width' | 'height', value: number) {
+export function sizeObstacle(m: MakerSession, axis: 'width' | 'height', input: HTMLInputElement) {
   const sel = m.session?.selection;
-  if (sel?.kind === 'obstacle' && m.selectedObstacle)
-    m.editScenario((s) => resizeObstacleAxis(s, sel.index, axis, value));
+  const obstacle = m.selectedObstacle;
+  if (sel?.kind !== 'obstacle' || !obstacle || !m.scenario) return;
+  const { map } = m.scenario;
+  const max = axis === 'width' ? map.width - obstacle.x : map.height - obstacle.y;
+  const label = axis === 'width' ? 'width' : 'depth';
+  editNumber(
+    m,
+    input,
+    obstacle[axis],
+    `Obstacle ${label} must be a whole number from 1 to ${max}.`,
+    (s, value) => resizeObstacleAxis(s, sel.index, axis, value),
+  );
 }
 
-export function setObstacleHeight(m: MakerSession, value: number) {
+export function setObstacleHeight(m: MakerSession, input: HTMLInputElement) {
   const sel = m.session?.selection;
+  const obstacle = m.selectedObstacle;
   const max = m.catalog?.editorRules.maxObstacleHeight;
-  if (sel?.kind !== 'obstacle' || max === undefined) return;
-  if (!Number.isFinite(value) || value <= 0 || value > max) return;
-  m.editScenario((s) => {
-    s.map.obstacles[sel.index].heightMetres = value;
-  });
+  if (sel?.kind !== 'obstacle' || !obstacle || max === undefined) return;
+  editNumber(
+    m,
+    input,
+    obstacle.heightMetres,
+    `Obstacle height must be more than 0 and at most ${max} m.`,
+    (s, value) => {
+      if (value <= 0 || value > max) return false;
+      s.map.obstacles[sel.index].heightMetres = value;
+      return true;
+    },
+  );
 }
 
 /** Moves the selected soldier to faction `value`, leaving its group, within the faction cap. */
@@ -81,6 +133,7 @@ export function changeUnitFaction(m: MakerSession, value: number) {
     if (!target) return;
     assignUnitGroup(draft, id, undefined);
     target.faction = value;
+    dropMissingCommander(draft);
   });
 }
 
