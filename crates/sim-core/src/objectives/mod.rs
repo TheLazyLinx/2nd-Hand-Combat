@@ -407,7 +407,7 @@ fn unit_observes_zone(observer: &Unit, shape: ObjectiveZoneShape, terrain: Terra
     }
     let center = shape.center();
     let dist = observer.nav.position.distance(center);
-    if dist > observer.def.spotting_range + 1e-6 {
+    if dist > observer.spotting_range() + 1e-6 {
         return false;
     }
     map::visible_t(
@@ -422,7 +422,7 @@ fn unit_observes_zone(observer: &Unit, shape: ObjectiveZoneShape, terrain: Terra
         center,
         observer.body(),
         Body::upright(observer.standing_def),
-    ) <= observer.def.spotting_range + 1e-6
+    ) <= observer.spotting_range() + 1e-6
 }
 
 fn unit_observes_zone_or_occupant(

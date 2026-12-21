@@ -3,7 +3,7 @@
 //! the freshest entry per enemy ID.
 //!
 //! Invariant: reads only what the viewer's own units see or remember; never an unseen enemy's
-//! live position.
+//! live position. A remembered enemy stands where the soldier judges him to be (ADR 0030 §3).
 
 use super::ViewerVisibility;
 use crate::{
@@ -60,7 +60,7 @@ impl ViewerVisibility<'_> {
                 let candidate = ViewerContact {
                     enemy_id: mem.id,
                     faction: mem.faction,
-                    position: mem.position,
+                    position: mem.judged,
                     source: mem.source,
                     currently_seen: false,
                     observed_tick: mem.tick,
@@ -103,3 +103,7 @@ fn is_fresher(candidate: &ViewerContact, existing: &ViewerContact) -> bool {
     }
     candidate.hops < existing.hops
 }
+
+#[cfg(test)]
+#[path = "contacts_tests.rs"]
+mod tests;

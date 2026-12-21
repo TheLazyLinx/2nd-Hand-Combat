@@ -104,6 +104,77 @@ fn binoculars_spot_an_enemy_beyond_the_naked_eye() {
     )));
 }
 
+/// The French officer at (10.5, 10.5), and about 400 m off along the diagonal an objective and an
+/// unmanned German gun. A German behind a pillar, unseen, has taken the objective.
+fn distant_post(officer: UnitPlacement) -> Battle {
+    let post = pt(370.5, 184.5);
+    let mut map = ArenaMap::flat(384, 256);
+    map.patrol.clear();
+    map.obstacles.push(Obstacle {
+        x: 367,
+        y: 185,
+        width: 1,
+        height: 1,
+        height_metres: 4.0,
+    });
+    let mut battle = Battle::new(Scenario {
+        objective_zones: vec![ObjectiveZoneDefinition {
+            id: 1,
+            name: "Post".into(),
+            shape: ObjectiveZoneShape::Circle {
+                center: post,
+                radius: 3.0,
+            },
+            hold_seconds: 45.0,
+            initial_owner: None,
+        }],
+        emplaced_weapons: vec![EmplacedWeaponPlacement {
+            id: 1,
+            definition_id: "mg-08".into(),
+            position: pt(350.5, 200.5),
+            facing_rad: 0.0,
+            initial_state: MountStateKind::Emplaced,
+            initial_faction: Some(1),
+            ammo_rounds: 250,
+            assigned_group: None,
+            ranged_in: None,
+        }],
+        ..scenario(
+            map,
+            vec![
+                officer,
+                hold_soldier(2, 1, "de-infantry-1914", pt(369.5, 186.7), None),
+            ],
+        )
+    })
+    .unwrap();
+    for _ in 0..910 {
+        battle.step();
+    }
+    let officer = &battle.units_for_test()[0];
+    assert!(officer.perception.threats().is_empty(), "he stays unseen");
+    battle
+}
+
+#[test]
+fn binoculars_reach_objectives_and_guns_beyond_the_naked_eye() {
+    let viewer = Viewer::Faction { faction_id: 0 };
+    let owner = |b: &Battle, v: &Viewer| b.objectives_for_viewer(v)[0].owner;
+    let at = pt(10.5, 10.5);
+
+    let mut with = distant_post(hold_soldier(1, 0, "fr-officer-1914", at, None));
+    assert_eq!(owner(&with, &Viewer::AllSeeing), Some(1));
+    assert_eq!(owner(&with, &viewer), Some(1));
+    assert_eq!(with.mounts_for_viewer(&viewer).len(), 1);
+    with.units_mut_for_test()[0].perception.optics_range = 0.0;
+    assert!(with.mounts_for_viewer(&viewer).is_empty(), "glasses down");
+
+    let without = distant_post(officer_without_glasses(1, at));
+    assert_eq!(owner(&without, &Viewer::AllSeeing), Some(1));
+    assert_eq!(owner(&without, &viewer), None);
+    assert!(without.mounts_for_viewer(&viewer).is_empty());
+}
+
 /// A gunner with his eye lowered to 0.6 m, a 1 m wall 20 m ahead, and a burst strike 200 m out:
 /// the wall hides the strike from him, but not from a standing man's 1.6 m eye.
 fn strike_world(observer_at: Point, observer_faction: u32) -> (ArenaMap, Vec<Unit>, Point) {
