@@ -7,6 +7,7 @@ mod artillery;
 mod ballistics;
 mod battle;
 mod battle_timer;
+mod changed_ground;
 mod combat;
 mod compact_layout;
 mod compact_snapshot;
@@ -19,6 +20,7 @@ mod earthworks;
 mod fog;
 mod formations;
 mod groups;
+mod held_sight;
 #[cfg(test)]
 mod instant_fire_tests;
 mod inventory;

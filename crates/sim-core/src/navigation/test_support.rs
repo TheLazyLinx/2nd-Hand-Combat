@@ -40,6 +40,17 @@ impl Route {
         );
     }
 
+    /// Metres left to walk from `from`; 0 when there is no way.
+    pub(crate) fn length_for_test(&self, from: Point) -> f64 {
+        let mut at = from;
+        let mut left = 0.0;
+        for &p in &self.path[self.next..] {
+            left += at.distance(p);
+            at = p;
+        }
+        left
+    }
+
     pub(crate) fn advance(&mut self, map: &ArenaMap, position: Point, budget: f64) -> Point {
         let cache = TerrainCache::without_neighbors(map);
         self.advance_t(cache.view(map), position, budget, default_unit_spec().speed)

@@ -3,6 +3,7 @@
 use crate::{
     aim::FireContext,
     ballistics,
+    changed_ground::ChangedGround,
     dispersion::next_uniform,
     morale,
     types::*,
@@ -117,12 +118,24 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
     }
 }
 
-pub(crate) fn deform(map: &mut ArenaMap, delta: &mut TerrainDelta, shots: &[Strike]) -> bool {
+/// Damages the map and records it in `delta`; adds the ground each shell changed to `changed`.
+/// A fallen roof changes nothing for routes or sight, so it adds none.
+pub(crate) fn deform(
+    map: &mut ArenaMap,
+    delta: &mut TerrainDelta,
+    shots: &[Strike],
+    changed: &mut Vec<ChangedGround>,
+) -> bool {
     let mut dirty = false;
     for s in shots.iter().filter(|s| s.shell == Shell::He) {
         let x = (s.at.x.floor() as u32).min(map.width - 1);
         let y = (s.at.y.floor() as u32).min(map.height - 1);
         let center = y * map.width + x;
+        let mut ground: Option<ChangedGround> = None;
+        let mut change = |x, y, opened| {
+            let cell = ChangedGround::cell(x, y, opened);
+            ground = Some(ground.map_or(cell, |g| g.join(cell)));
+        };
         for cy in y.saturating_sub(3)..=(y + 3).min(map.height - 1) {
             for cx in x.saturating_sub(3)..=(x + 3).min(map.width - 1) {
                 let cell = cy * map.width + cx;
@@ -132,12 +145,14 @@ pub(crate) fn deform(map: &mut ArenaMap, delta: &mut TerrainDelta, shots: &[Stri
                 {
                     *surface = Surface::Open;
                     delta.cleared.push(cell);
+                    change(cx, cy, false);
                     dirty = true;
                 }
             }
         }
         if !delta.craters.contains(&center) {
             delta.craters.push(center);
+            change(x, y, false);
             map.surfaces[center as usize] = Surface::Mud;
             for dy in 0..=1 {
                 for dx in 0..=1 {
@@ -147,10 +162,7 @@ pub(crate) fn deform(map: &mut ArenaMap, delta: &mut TerrainDelta, shots: &[Stri
             }
             dirty = true;
         }
-        let Some(b) = &mut map.battlefield else {
-            continue;
-        };
-        for r in &mut b.rooms {
+        for r in map.battlefield.iter_mut().flat_map(|b| &mut b.rooms) {
             if x.abs_diff(r.x + 3) > 7 || y.abs_diff(r.y + 3) > 7 {
                 continue;
             }
@@ -179,6 +191,7 @@ pub(crate) fn deform(map: &mut ArenaMap, delta: &mut TerrainDelta, shots: &[Stri
                 let after = r.height(i);
                 if h != after {
                     let cell = cy * map.width + cx;
+                    change(cx, cy, after == 0);
                     if after == 0 {
                         map.surfaces[cell as usize] = Surface::Mud;
                     }
@@ -191,6 +204,7 @@ pub(crate) fn deform(map: &mut ArenaMap, delta: &mut TerrainDelta, shots: &[Stri
                 }
             }
         }
+        changed.extend(ground);
     }
     if dirty {
         delta.revision += 1;

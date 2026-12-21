@@ -42,6 +42,8 @@ pub(crate) struct Route {
     preference: Option<RoutePreference>,
     path: Vec<Point>,
     next: usize,
+    /// Shells changed ground this route depends on: plan it again (`note_changed`).
+    stale: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -258,6 +260,7 @@ impl SearchScratch {
             preference: Some(preference),
             path,
             next: 0,
+            stale: false,
         }
     }
 

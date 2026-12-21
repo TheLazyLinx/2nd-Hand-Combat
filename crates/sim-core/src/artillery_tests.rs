@@ -61,7 +61,7 @@ fn room_has_a_walkable_door_and_a_sill_and_a_breach_updates_routes() {
     let mut d = TerrainDelta::default();
     let shots = [shot(point(30.5, 12.5))];
     m.surfaces[12 * 80 + 31] = Surface::Woodland;
-    assert!(deform(&mut m, &mut d, &shots));
+    assert!(deform(&mut m, &mut d, &shots, &mut vec![]));
     cache.refresh(&m, &shots);
     assert!(!cache.occupied[12 * 80 + 30]);
     assert_eq!(m.surfaces[12 * 80 + 30], Surface::Mud);
@@ -87,13 +87,14 @@ fn stone_resists_a_hit_and_shrapnel_does_not_deform_the_map() {
         &[Strike {
             shell: Shell::Shrapnel,
             ..shot(at)
-        }]
+        }],
+        &mut vec![]
     ));
     assert_eq!(d.revision, 0);
-    assert!(deform(&mut m, &mut d, &[shot(at)]));
+    assert!(deform(&mut m, &mut d, &[shot(at)], &mut vec![]));
     assert_eq!(d.roofs.len(), 0);
     assert!(d.walls.contains(&(12 * 80 + 30, 110)));
-    assert!(deform(&mut m, &mut d, &[shot(at)]));
+    assert!(deform(&mut m, &mut d, &[shot(at)], &mut vec![]));
     assert!(d.walls.contains(&(12 * 80 + 30, 0)));
     assert_eq!(d.craters.len(), 1);
 }

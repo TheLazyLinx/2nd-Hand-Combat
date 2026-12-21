@@ -1,13 +1,15 @@
 //! Native simulation benchmarks with mean/p99/worst step latency and per-stage breakdown.
-//! `mod.rs` holds the config, budgets, results, and benchmark runs; `setup.rs` the benchmark
-//! maps and unit and group spawns; `table.rs` the Markdown results table.
+//! `mod.rs` holds the config, results, and benchmark runs; `budget.rs` the step-time limits;
+//! `setup.rs` the benchmark maps, scenarios and spawns; `table.rs` the Markdown results table.
 
 use sim_core::*;
 use std::collections::HashSet;
 use std::time::Instant;
 
+mod budget;
 mod setup;
 mod table;
+pub use budget::*;
 use setup::*;
 pub use table::*;
 
@@ -16,110 +18,6 @@ pub struct BenchConfig {
     pub quick: bool,
     pub max_secs_per_scenario: u64,
     pub show_sweep_plan: bool,
-}
-
-/// ADR 0001 native release proxy budgets (half of browser acceptance targets).
-pub const NATIVE_MEAN_BUDGET_MS: f64 = 2.5;
-pub const NATIVE_P99_BUDGET_MS: f64 = 10.0;
-pub const NATIVE_WORST_BUDGET_MS: f64 = 20.0;
-/// ADR 0016 §7 project-owner gate for the 80-soldier 384×256 1914 fixture (accepted 29 Nov 2026).
-pub const SCALE_1914_WORST_GATE_MS: f64 = 40.0;
-/// ADR 0001 project-owner gate for the *Vaux* Loose Skirmish row (accepted 6 Dec 2026): one wide
-/// investigation search per tick still costs about 30 ms, above the 20 ms native proxy.
-pub const VAUX_LOOSE_WORST_GATE_MS: f64 = 50.0;
-/// ADR 0001 / ADR 0016 §7 Map Maker analysis budget.
-pub const ANALYSIS_MEAN_BUDGET_MS: f64 = 100.0;
-
-/// Budgeted row for the *Vaux-sur-Semois* preset under the Loose Skirmish variant.
-pub const VAUX_LOOSE_ROW: &str = "1914-vaux-loose";
-
-/// The *Vaux-sur-Semois* preset with the report's Loose Skirmish control variant, seed 1.
-fn vaux_loose_scenario() -> Scenario {
-    let mut scenario = crate::report1914::preset_scenario("encounter-1914");
-    let variant = crate::report1914::encounter_variants()
-        .into_iter()
-        .find(|v| v.name.starts_with("Loose Skirmish control"))
-        .expect("the Loose Skirmish control variant exists");
-    (variant.apply)(&mut scenario);
-    scenario.seed = 1;
-    scenario
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BudgetStatus {
-    Pass,
-    AcceptedException(String),
-    Fail(String),
-}
-
-impl BudgetStatus {
-    pub fn label(&self) -> String {
-        match self {
-            Self::Pass => "PASS".into(),
-            Self::AcceptedException(note) => format!("ACCEPTED EXCEPTION ({note})"),
-            Self::Fail(reason) => format!("FAIL ({reason})"),
-        }
-    }
-
-    pub fn is_fail(&self) -> bool {
-        matches!(self, Self::Fail(_))
-    }
-}
-
-/// Evaluates a single benchmark row against ADR 0001 native proxy targets and documented
-/// ADR 0016 exceptions.
-pub fn evaluate_budget(r: &BenchResult) -> BudgetStatus {
-    if r.name.starts_with("sweep-") || r.name.starts_with("company-") {
-        return BudgetStatus::AcceptedException("scale trend sweep".into());
-    }
-    if r.name == "1914-fr48-vs-de32" {
-        if r.worst_ms <= SCALE_1914_WORST_GATE_MS && r.over_50ms == 0 {
-            return BudgetStatus::AcceptedException(format!(
-                "ADR 0016 <= {:.0} ms worst gate",
-                SCALE_1914_WORST_GATE_MS
-            ));
-        }
-        return BudgetStatus::Fail(format!(
-            "worst {:.2}>{:.0}ms",
-            r.worst_ms, SCALE_1914_WORST_GATE_MS
-        ));
-    }
-    if r.name == VAUX_LOOSE_ROW {
-        if r.worst_ms <= VAUX_LOOSE_WORST_GATE_MS && r.over_50ms == 0 {
-            return BudgetStatus::AcceptedException(format!(
-                "ADR 0001 <= {:.0} ms worst gate",
-                VAUX_LOOSE_WORST_GATE_MS
-            ));
-        }
-        return BudgetStatus::Fail(format!(
-            "worst {:.2}>{:.0}ms",
-            r.worst_ms, VAUX_LOOSE_WORST_GATE_MS
-        ));
-    }
-    let mut misses = Vec::new();
-    if r.mean_ms > NATIVE_MEAN_BUDGET_MS {
-        misses.push(format!(
-            "mean {:.3}>{:.1}ms",
-            r.mean_ms, NATIVE_MEAN_BUDGET_MS
-        ));
-    }
-    if r.p99_ms > NATIVE_P99_BUDGET_MS {
-        misses.push(format!("p99 {:.2}>{:.0}ms", r.p99_ms, NATIVE_P99_BUDGET_MS));
-    }
-    if r.worst_ms > NATIVE_WORST_BUDGET_MS {
-        misses.push(format!(
-            "worst {:.2}>{:.0}ms",
-            r.worst_ms, NATIVE_WORST_BUDGET_MS
-        ));
-    }
-    if r.over_50ms > 0 {
-        misses.push(format!(">50ms={}", r.over_50ms));
-    }
-    if misses.is_empty() {
-        BudgetStatus::Pass
-    } else {
-        BudgetStatus::Fail(misses.join(", "))
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -352,7 +250,18 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
     results.push(run_scenario(
         VAUX_LOOSE_ROW,
         vaux_loose_scenario(),
-        if config.quick { 300 } else { 1200 },
+        if config.quick {
+            VAUX_LOOSE_QUICK_STEPS
+        } else {
+            1200
+        },
+        config.max_secs_per_scenario,
+    ));
+    // Ten high-explosive shells, one every 100 ticks from tick 200, on and around a house.
+    results.push(run_scenario(
+        HAMLET_SHELLING_ROW,
+        hamlet_shelling_scenario(),
+        if config.quick { 600 } else { 1200 },
         config.max_secs_per_scenario,
     ));
 

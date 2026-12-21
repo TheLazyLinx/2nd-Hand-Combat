@@ -19,6 +19,7 @@ pub enum ReportTarget {
     Encounter,
     LaFerte,
     ChateauBois,
+    Hamlet,
     All,
 }
 
@@ -56,6 +57,7 @@ pub fn sections() -> Vec<Section> {
             scenario_id: "chateau-bois-1914",
             variants: chateau_bois_variants(),
         },
+        crate::report1914_hamlet::hamlet_section(),
         crate::report1914_dominance::dominance_section(),
     ]
 }

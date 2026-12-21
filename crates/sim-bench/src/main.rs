@@ -120,7 +120,7 @@ fn main() {
         }
         other => {
             eprintln!(
-                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|all] [--variant TEXT]\n  sim-bench fire1914 (same options as report1914)\n  sim-bench range1914 [--seeds N] [--threads N]\n  sim-bench advance1914 [--seeds N] [--threads N]\n  sim-bench hitchman1951 [--seeds N]"
+                "Unknown subcommand `{other}`. Usage:\n  sim-bench bench [--quick] [--max-secs N] [--sweep] [--check-budgets]\n  sim-bench report [--seeds N] [--update-fingerprints]\n  sim-bench report1914 [--seeds N] [--threads N] [--scenario bois-le-comte|encounter|la-ferte|chateau-bois|hamlet|all] [--variant TEXT]\n  sim-bench fire1914 (same options as report1914)\n  sim-bench range1914 [--seeds N] [--threads N]\n  sim-bench advance1914 [--seeds N] [--threads N]\n  sim-bench hitchman1951 [--seeds N]"
             );
             std::process::exit(2);
         }
@@ -155,6 +155,7 @@ fn scenario_report_args(
         Some("encounter") => ReportTarget::Encounter,
         Some("la-ferte") => ReportTarget::LaFerte,
         Some("chateau-bois") => ReportTarget::ChateauBois,
+        Some("hamlet") => ReportTarget::Hamlet,
         _ => ReportTarget::All,
     };
     (

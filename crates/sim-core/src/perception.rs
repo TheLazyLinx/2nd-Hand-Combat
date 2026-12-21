@@ -4,9 +4,11 @@
 //! is checked every pass. A farther hostile is checked fresh only on the observer's sample tick
 //! (every `TUNING.sight_far_refresh_ticks` ticks, staggered by observer ID) in the pre-movement
 //! pass. Otherwise it keeps the observer's last result for it: last tick's post-movement list
-//! before movement, this tick's pre-movement list after it. A revealed far hostile not currently
-//! seen is checked every pass, so muzzle flashes are noticed at once. An observer ducked behind
-//! cover between shots (ADR 0027) holds every pair, near ones included, until he is back up.
+//! before movement, this tick's pre-movement list after it. The tick after a shell, sight across
+//! the ground it changed is checked fresh as well (`changed_ground.rs`). A revealed far hostile
+//! not currently seen is checked every pass, so muzzle flashes are noticed at once. An observer
+//! ducked behind cover between shots (ADR 0027) holds every pair, near ones included, until he is
+//! back up.
 //!
 //! Three-state spotting (`recognition.rs`): a far hostile the observer detects is only a cue until
 //! he has watched him long enough to identify him; only identified men enter his sightings. Near
@@ -19,7 +21,9 @@
 //!   matches a full pairwise scan exactly, so legacy outcomes stay bit-identical.
 
 use crate::{
+    changed_ground::ChangedGround,
     definitions::TUNING,
+    held_sight::HeldMarks,
     map,
     recognition::{self, Cue, Recognition},
     types::is_hostile,
@@ -97,6 +101,11 @@ impl SightMarks {
         self.split(units).1[i].identify(j, position, tick);
     }
 
+    /// Ground that shells changed last tick; far sight across it is checked fresh on this one.
+    pub(crate) fn changed(&mut self) -> &mut Vec<ChangedGround> {
+        &mut self.held.changed
+    }
+
     fn split(&mut self, units: usize) -> (&mut HeldMarks, &mut [Recognition]) {
         if self.recognition.len() < units {
             let seed = self.seed;
@@ -104,38 +113,6 @@ impl SightMarks {
                 .resize_with(units, || Recognition::seeded(seed));
         }
         (&mut self.held, &mut self.recognition)
-    }
-}
-
-#[derive(Default)]
-struct HeldMarks {
-    stamp: Vec<u32>,
-    held: Vec<Option<Sighting>>,
-    current: u32,
-}
-
-impl HeldMarks {
-    fn load(&mut self, units: usize, previous: &[Sighting]) {
-        if self.stamp.len() < units {
-            self.stamp.resize(units, 0);
-            self.held.resize(units, None);
-        }
-        self.current = self.current.wrapping_add(1);
-        if self.current == 0 {
-            self.stamp.fill(0);
-            self.current = 1;
-        }
-        for &s in previous {
-            self.stamp[s.index] = self.current;
-            self.held[s.index] = Some(s);
-        }
-    }
-
-    #[inline]
-    fn get(&self, j: usize) -> Option<Sighting> {
-        (self.stamp[j] == self.current)
-            .then(|| self.held[j])
-            .flatten()
     }
 }
 
@@ -280,6 +257,7 @@ pub(crate) fn observe_all_with_grid(
     if !sample {
         marks.load(units.len(), previous);
     }
+    let look_again = !marks.changed.is_empty() && !me.combat.duck.ducked;
     let my_faction = me.placement.faction;
     let range = me.spotting_range();
     let query = range * crate::definitions::max_conspicuity();
@@ -288,7 +266,8 @@ pub(crate) fn observe_all_with_grid(
             return;
         }
         let j = entry.index();
-        let held = (!sample).then(|| marks.get(j));
+        let fresh = sample || (look_again && marks.crosses_changed(me, entry.position));
+        let held = (!fresh).then(|| marks.get(j));
         if let Some(s) = sight(
             world,
             me,

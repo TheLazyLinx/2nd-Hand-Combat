@@ -80,7 +80,7 @@ Known risks at this scale:
 Phase 16 adds a `384x256` open-map benchmark and a 1914 fixture to `sim-bench`, and reports mean, p99, and worst step, the stage breakdown, and Map Maker analysis time. **Stop and report options before adding any optimization machinery** if:
 
 - Map Maker analysis of a 384 × 256 map exceeds **100 ms**, or
-- the native worst step in the 1914 fixture exceeds **40 ms** (raised from 20 ms by the project owner on 29 November 2026; ADR 0001's browser worst-case target is also 40 ms, and browser steps run slower than native ones).
+- the native worst step in the 1914 fixture exceeds **40 ms** (raised from 20 ms by the project owner on 29 November 2026; ADR 0001's browser worst-case target is also 40 ms, and browser steps run slower than native ones). Since 21 December 2026 the fixture must also keep its mean within **4 ms** and its p99 within **10 ms** (ADR 0001).
 
 Candidate options to report, not pre-build: staggering perception for distant pairs, a larger inline `Cuts` buffer, per-chunk height bounds to skip open terrain (ADR 0012 §4), and a lower decision cadence for out-of-contact units.
 

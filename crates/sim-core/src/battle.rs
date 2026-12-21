@@ -32,7 +32,6 @@ pub struct Battle {
     scenario: Scenario,
     terrain: TerrainCache,
     delta: TerrainDelta,
-    terrain_changed: bool,
     spatial: SpatialGrid,
     /// Reused per-tick buffers and the search budgets (`battle/scratch.rs`).
     scratch: scratch::BattleScratch,
@@ -110,7 +109,6 @@ impl Battle {
             scenario,
             terrain,
             delta: TerrainDelta::default(),
-            terrain_changed: false,
             spatial,
             scratch,
             pre_observations: vec![Vec::new(); unit_count],

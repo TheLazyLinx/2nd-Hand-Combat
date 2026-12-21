@@ -2,6 +2,10 @@
 //! advancing along waypoints within a step budget.
 
 use super::*;
+use crate::changed_ground::ChangedGround;
+
+/// A way round a building passes close to it, so a fallen wall may shorten any route this near.
+const DETOUR_METRES: f64 = SIDE as f64;
 
 pub(crate) struct RouteRequest<'a> {
     pub from: Point,
@@ -61,6 +65,7 @@ impl Route {
             preference: Some(RoutePreference::Fastest),
             path: vec![goal],
             next: 0,
+            stale: false,
         })
     }
 
@@ -102,7 +107,7 @@ impl Route {
         if self.goal == Some(req.goal)
             && self.preference == Some(req.preference)
             && ((!req.allow_threat_replan && self.is_following(req.goal))
-                || (same_threat && self.revealed == req.revealed))
+                || (same_threat && self.revealed == req.revealed && !self.stale))
         {
             return;
         }
@@ -150,6 +155,34 @@ impl Route {
             }
         }
         position
+    }
+
+    /// Marks this route stale if `ground` can alter it for a man at `from`: the rest of his way
+    /// crosses it, a sight line that a protected way was planned around does, or a wall that came
+    /// down there may have opened a way.
+    pub(crate) fn note_changed(&mut self, from: Point, ground: &ChangedGround) {
+        if self.goal.is_none() {
+            return;
+        }
+        let near = ground.widened(if ground.opened { DETOUR_METRES } else { 0.0 });
+        let threats = match self.preference {
+            Some(RoutePreference::Protected) => self.threats.as_slice(),
+            _ => &[],
+        };
+        let mut at = from;
+        let crossed = self.path[self.next..].iter().any(|&p| {
+            let leg = near.crosses(at, p);
+            at = p;
+            leg || threats.iter().any(|&t| ground.crosses(t, p))
+        });
+        let unreachable = self.path.is_empty();
+        self.stale |= crossed || (unreachable && ground.opened);
+    }
+
+    /// Shells changed ground this route depends on since it was planned.
+    #[inline]
+    pub(crate) fn is_stale(&self) -> bool {
+        self.stale
     }
 
     pub(crate) fn clear(&mut self) {

@@ -27,6 +27,7 @@ pub mod report1914_dominance;
 pub mod report1914_fire_manoeuvre;
 pub mod report1914_flank;
 pub mod report1914_format;
+pub mod report1914_hamlet;
 #[cfg(test)]
 mod report1914_tests;
 pub mod report1914_variants;
