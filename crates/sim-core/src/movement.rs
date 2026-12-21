@@ -1,4 +1,5 @@
-//! Executes per-tick unit movement along cached routes and records which units changed position.
+//! Executes per-tick unit movement along cached routes and records which units changed position. A
+//! man standing still may shuffle a step aside to shoot past a friend (ADR 0019 §4).
 
 use crate::{
     navigation::{RouteRequest, SearchScratch},
@@ -19,6 +20,7 @@ pub(crate) fn execute_with(
     for (idx, (u, has_moved)) in units.iter_mut().zip(moved.iter_mut()).enumerate() {
         *has_moved = false;
         u.nav.movement_multiplier = 0.0;
+        let side_step = u.nav.side_step.take();
         if !u.can_act() {
             continue;
         }
@@ -94,6 +96,18 @@ pub(crate) fn execute_with(
             }
         } else {
             u.nav.route.clear();
+            if let Some(to) = side_step.filter(|&to| !crate::map::blocked_t(terrain, to)) {
+                let pace = crate::definitions::STEP
+                    * u.def.speed
+                    * crate::morale::movement_factor(u, tick)
+                    * crate::wounds::movement_factor(u);
+                let left = start.distance(to);
+                u.nav.position = if left <= pace {
+                    to
+                } else {
+                    crate::map::point(start, to, pace / left)
+                };
+            }
         }
         let dist = u.nav.position.distance(start);
         *has_moved = u.nav.position != start;

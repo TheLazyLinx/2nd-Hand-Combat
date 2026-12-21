@@ -137,7 +137,19 @@ pub(super) fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
             Some((WithholdReason::FriendlyInZone | WithholdReason::FriendlyInCorridor, target)),
         ) => (target, true),
         // Holding his aim on a man who has just gone out of sight (ADR 0026 §1).
-        _ => return choice.holding.then(|| aiming(None)),
+        // Or stepping past a friend in his way (ADR 0019 §4), if he is not on the move already.
+        _ => {
+            return match choice.side_step.filter(|_| u.nav.goal.is_none()) {
+                Some(to) => Some(ActionProposal {
+                    priority: ActionPriority::Fire,
+                    action: Action::StepAside {
+                        to,
+                        holding: choice.holding,
+                    },
+                }),
+                None => choice.holding.then(|| aiming(None)),
+            }
+        }
     };
     let aim_seconds = match u.def.aim {
         None => None,

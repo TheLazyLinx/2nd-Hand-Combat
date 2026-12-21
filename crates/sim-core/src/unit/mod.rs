@@ -43,6 +43,8 @@ pub(crate) struct NavigationState {
     /// Route preference an order set for the current goal, in place of doctrine (ADR 0021 §7).
     pub route_preference: Option<RoutePreference>,
     pub movement_multiplier: f64,
+    /// Where he steps on the next tick, if he stands, to shoot past a friend (ADR 0019 §4).
+    pub side_step: Option<Point>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -370,6 +372,7 @@ impl Unit {
                 route: Route::default(),
                 route_preference: None,
                 movement_multiplier: 0.0,
+                side_step: None,
             },
             perception: PerceptionMemory::default(),
             combat,

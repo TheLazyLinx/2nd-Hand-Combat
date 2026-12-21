@@ -293,3 +293,92 @@ fn emplaced_gun_fires_from_its_own_muzzle_over_a_parapet_that_hides_its_prone_cr
     );
     assert_eq!(over_high, 0, "a parapet above the muzzle obstructs the gun");
 }
+
+/// A friend in front of the muzzle (ADR 0019 §4, direct-fire amendment) keeps every gun silent
+/// until he has passed, and one who steps there stops the burst.
+#[test]
+fn a_gun_does_not_fire_through_a_friend_in_front_of_its_muzzle() {
+    let at = |x, y| Point { x, y };
+    let (blocking, aside) = (at(22.0, 30.5), at(22.0, 34.5));
+    for (gun, crew) in [("mg-08", "de-mg-crew-1914"), ("canon-75", "fr-gunner-1914")] {
+        let mount = EmplacedWeaponPlacement {
+            id: 1,
+            definition_id: gun.into(),
+            position: at(20.5, 30.5),
+            facing_rad: 0.0,
+            initial_state: MountStateKind::Emplaced,
+            initial_faction: Some(0),
+            ammo_rounds: 500,
+            assigned_group: None,
+            ranged_in: None,
+        };
+        let units = vec![
+            crew_unit(1, 0, crew, at(20.5, 30.5), None, vec![]),
+            crew_unit(2, 0, "test-dummy", blocking, None, vec![]),
+            crew_unit(10, 1, "test-dummy", at(140.5, 30.5), None, vec![]),
+        ];
+        let mut sc = mg_scenario(ArenaMap::flat(200, 60), 5, units, vec![], vec![mount], None);
+        sc.factions[1].doctrine.mission = Some(Mission::Hold);
+        let mut battle = Battle::new(sc).unwrap();
+        let mut run = |ticks, friend| {
+            for _ in 0..ticks {
+                for u in battle.units_mut_for_test() {
+                    (u.vitals.hp, u.vitals.max_hp) = (10_000.0, 10_000.0);
+                    if u.placement.id == 2 {
+                        u.nav.position = friend;
+                    }
+                }
+                battle.step();
+            }
+            battle.mounts_for_test()[0].shots_fired
+        };
+        assert_eq!(run(200, blocking), 0, "{gun} fired through its friend");
+        let mut fired = 0;
+        for _ in 0..200 {
+            fired = run(1, aside);
+            if fired > 0 {
+                break;
+            }
+        }
+        assert!(fired > 0, "{gun} fires once he has passed");
+        assert_eq!(run(100, blocking), fired, "{gun} stops when he is back");
+    }
+}
+
+/// With a friend in front of the nearer enemy, a machine gun takes the farther one, who is clear.
+#[test]
+fn a_gun_takes_another_target_while_a_friend_blocks_the_nearest() {
+    let at = |x, y| Point { x, y };
+    let units = vec![
+        crew_unit(1, 0, "de-mg-crew-1914", at(20.5, 30.5), None, vec![]),
+        crew_unit(2, 0, "test-dummy", at(23.0, 30.5), None, vec![]),
+        crew_unit(10, 1, "test-dummy", at(120.5, 30.5), None, vec![]),
+        crew_unit(11, 1, "test-dummy", at(130.5, 57.5), None, vec![]),
+    ];
+    let mount = EmplacedWeaponPlacement {
+        id: 1,
+        definition_id: "mg-08".into(),
+        position: at(20.5, 30.5),
+        facing_rad: 0.0,
+        initial_state: MountStateKind::Emplaced,
+        initial_faction: Some(0),
+        ammo_rounds: 500,
+        assigned_group: None,
+        ranged_in: None,
+    };
+    let map = ArenaMap::flat(200, 60);
+    let mut sc = mg_scenario(map, 5, units, vec![], vec![mount], None);
+    sc.factions[1].doctrine.mission = Some(Mission::Hold);
+    let mut battle = Battle::new(sc).unwrap();
+    battle.record_shots(true);
+    for _ in 0..200 {
+        // He stays there, though the crew would have him join it.
+        battle.units_mut_for_test()[1].nav.position = at(23.0, 30.5);
+        battle.step();
+        if let Some(shot) = battle.take_shot_records().first() {
+            assert_eq!(shot.intended_target_id, Some(11));
+            return;
+        }
+    }
+    panic!("the gun waited for the man behind its friend");
+}

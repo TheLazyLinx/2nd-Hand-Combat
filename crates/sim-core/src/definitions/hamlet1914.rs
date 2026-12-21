@@ -18,10 +18,12 @@ pub(super) fn hamlet() -> ScenarioPreset {
             .iter_mut()
             .find(|g| g.assigned_group == Some(group))
             .unwrap();
-        // The inherited MG sits inside the copse. Its 75 mm replacement needs an open
-        // muzzle lane, with the supporting crew still at the treeline north of the parapet.
+        // The inherited MG sits inside the copse at the crest's eastern edge, where a 75 has no
+        // open lane, and beside it was swept by rifles and the MG 08 in the first seconds. The 75
+        // stands hull-down at the western edge instead, laid on the middle of the ridge.
         if group == 6 {
-            gun.position = Point { x: 108.5, y: 121.5 };
+            gun.position = Point { x: 72.5, y: 76.0 };
+            gun.facing_rad = 0.31;
         }
         let spec = team.gun.unwrap();
         gun.definition_id = spec.definition_id;

@@ -18,7 +18,7 @@ A man with the plate between him and the shooter feels a tenth of the suppressio
 
 Turning a field gun takes 2 s for the smallest shift of the trail and rises with the angle to the full 6 s from a quarter turn on. Its carriage traverses only 3° or 4° to each side, so most turns are small. Machine guns keep one time for any turn ([ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md)).
 
-In the mill hamlet the 75 used to lose its crew in about ten seconds without firing. Now it fired in each of ten measured battles before the 77 wrecked it. All values are provisional.
+In the mill hamlet the 75 used to lose its crew in about ten seconds without firing. With these rules it fired in each of ten measured battles before the 77 wrecked it. The owner then had it moved from the crest's eastern edge, in full view of the ridge, to a hull-down place at the western edge. All values are provisional.
 
 ## Limits
 

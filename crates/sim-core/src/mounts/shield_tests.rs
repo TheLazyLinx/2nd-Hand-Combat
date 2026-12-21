@@ -161,15 +161,22 @@ fn a_small_trail_shift_is_quicker_than_swinging_the_gun_round() {
     assert_eq!(mg.turn_seconds(0.1), mg.pivot_seconds, "MGs are unchanged");
 }
 
-/// Issue #119: the mill hamlet's 75 lost its crew before it could fire a round.
+/// Issue #119: on the crest's eastern edge, where the mill hamlet's 75 first stood in full view of
+/// the ridge, it lost its crew before it could fire a round.
 #[test]
-fn the_mill_hamlets_75_gets_into_action() {
+fn a_75_in_full_view_of_the_ridge_gets_into_action() {
     let hamlet = catalog().scenarios.into_iter();
     let mut s = hamlet
         .filter(|p| p.id == "hamlet-1914")
         .map(|p| p.scenario)
         .next()
         .unwrap();
+    let gun = s.emplaced_weapons.iter_mut().find(|m| m.id == 3).unwrap();
+    let shift = pt(108.5 - gun.position.x, 121.5 - gun.position.y);
+    (gun.position, gun.facing_rad) = (pt(108.5, 121.5), 0.0);
+    for u in s.units.iter_mut().filter(|u| u.group == Some(6)) {
+        u.position = pt(u.position.x + shift.x, u.position.y + shift.y);
+    }
     let mut fired = 0;
     for seed in 1..=3 {
         s.seed = seed;
