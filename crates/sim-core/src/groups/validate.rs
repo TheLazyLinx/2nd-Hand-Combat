@@ -1,6 +1,7 @@
 //! Group tree validation (located errors) and non-blocking group warnings.
 
 use super::*;
+use crate::validation::{name_valid, NAME_MAX};
 
 /// Validates recoverable ADR 0010 group rules and returns draft errors via `add`.
 pub(crate) fn validate_groups(
@@ -26,10 +27,10 @@ pub(crate) fn validate_groups(
                 None,
             );
         }
-        if g.name.trim().is_empty() || g.name.len() > 64 {
+        if !name_valid(&g.name, NAME_MAX) {
             add(
                 IssueCode::InvalidGroupName,
-                "Group names must be non-empty and at most 64 characters.".into(),
+                format!("Group names must be non-empty and at most {NAME_MAX} characters."),
                 None,
             );
         }

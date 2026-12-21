@@ -43,10 +43,10 @@ pub fn validate_scenario_with_rules(
                 None,
             );
         }
-        if faction.name.trim().is_empty() || faction.name.len() > 64 {
+        if !name_valid(&faction.name, NAME_MAX) {
             add(
                 IssueCode::InvalidFactionName,
-                "Faction names must be non-empty and at most 64 characters.".into(),
+                format!("Faction names must be non-empty and at most {NAME_MAX} characters."),
                 None,
             );
         }
@@ -69,10 +69,10 @@ pub fn validate_scenario_with_rules(
     }
     let mut loadout_names = HashSet::new();
     for loadout in &s.loadouts {
-        if loadout.name.trim().is_empty() || loadout.name.len() > 64 {
+        if !name_valid(&loadout.name, NAME_MAX) {
             add(
                 IssueCode::InvalidLoadoutName,
-                "Loadout names must be non-empty and at most 64 characters.".into(),
+                format!("Loadout names must be non-empty and at most {NAME_MAX} characters."),
                 None,
             );
         } else if !loadout_names.insert(loadout.name.as_str()) {

@@ -5,6 +5,9 @@ pub mod advance1914_scenario;
 #[cfg(test)]
 mod advance1914_tests;
 pub mod bench;
+pub mod cli;
+#[cfg(test)]
+mod cli_tests;
 pub mod doctrine_suite;
 pub mod fire1914;
 pub mod fire1914_format;

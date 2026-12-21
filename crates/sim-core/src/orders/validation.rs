@@ -12,7 +12,7 @@ use super::{
         ENGINE_MAX_PLAN_STEPS,
     },
 };
-use crate::types::*;
+use crate::{types::*, validation::name_valid};
 
 fn validate_point(map: &ArenaMap, p: Point, label: &str) -> Result<(), String> {
     if !p.x.is_finite() || !p.y.is_finite() {
@@ -260,7 +260,7 @@ pub(crate) fn validate_order_plan(
         ));
     }
     for branch in &plan.contingencies {
-        if branch.label.trim().is_empty() || branch.label.len() > CONTINGENCY_LABEL_MAX {
+        if !name_valid(&branch.label, CONTINGENCY_LABEL_MAX) {
             return Err(format!(
                 "Contingency labels need 1–{CONTINGENCY_LABEL_MAX} characters."
             ));

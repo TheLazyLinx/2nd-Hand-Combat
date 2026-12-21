@@ -107,7 +107,12 @@ function liveGunCard(
   tick: number,
 ): HoverCard {
   const age = reportAgeSeconds(gun.knownTick, tick);
+  const lastKnown = age === null ? [] : [`Last known ${reportAgeText(age)}`];
   const side = gun.faction === null ? 'Unclaimed' : factionName(scenario.factions, gun.faction);
+  const title = gunName(catalog, gun.definitionId);
+  const holder = `${side} · ${squadName(scenario, gun.assignedGroup)}`;
+  // A wreck has no state, crew or rounds worth naming.
+  if (gun.destroyed) return { kind: 'gun', title, lines: [holder, 'Destroyed', ...lastKnown] };
   const state: string[] = [MOUNT_STATE_LABELS[gun.state]];
   if (gun.jammed) state.push(gun.clearingJam ? 'Clearing a jam' : 'Jammed');
   else if (gun.overheated) state.push('Overheated');
@@ -118,11 +123,7 @@ function liveGunCard(
       : ` · ${(gun.loadedRounds ?? 0) + (gun.reserveRounds ?? 0)} rounds`;
   return {
     kind: 'gun',
-    title: gunName(catalog, gun.definitionId),
-    lines: [
-      `${side} · ${squadName(scenario, gun.assignedGroup)}`,
-      `${state.join(' · ')} · crew ${gun.crewIds.length}${rounds}`,
-      ...(age === null ? [] : [`Last known ${reportAgeText(age)}`]),
-    ],
+    title,
+    lines: [holder, `${state.join(' · ')} · crew ${gun.crewIds.length}${rounds}`, ...lastKnown],
   };
 }

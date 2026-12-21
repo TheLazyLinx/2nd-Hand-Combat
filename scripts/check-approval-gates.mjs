@@ -43,6 +43,11 @@ const TEST_FILE = /(?:^|\/)(?:[^/]+_tests\.rs|tests\.rs)$|(?:^|\/)tests\/|\.spec
 /** Markdown files a branch may add without `approved:docs`. */
 const ALLOWED_DOCS =
   /^(?:README\.md|ASSETS\.md|(?:.*\/)?(?:AGENTS|CLAUDE)\.md|docs\/(?:decisions|sprints)\/[^/]+\.md|\.github\/.+\.md)$/;
+/** Art, audio, video and font files by extension; anything under `assets/` counts whatever its type. */
+const ASSET_FILE =
+  /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp|tiff?|psd|aseprite|mp3|wav|ogg|oga|opus|flac|m4a|aac|midi?|mp4|webm|mov|woff2?|ttf|otf|eot)$/i;
+/** Pictures of the game for the README: not assets of the game. */
+const ASSET_IGNORED = /^docs\/screenshots\//;
 const FINGERPRINTS = 'crates/sim-bench/fingerprints.json';
 const SCHEMA_FILES = {
   'apps/web/src/lib/scenario-document.ts': /SCENARIO_SCHEMA_VERSION\b[^=]*=\s*(\d+)/,
@@ -235,7 +240,12 @@ export function gateFindings(changes, before, after) {
   if (changed.includes('SCOPE.md')) add(5, 'SCOPE.md changed');
 
   for (const { status, path } of changes)
-    if (status === 'A' && path.startsWith('assets/')) add(6, `new asset ${path}`);
+    if (
+      status === 'A' &&
+      !ASSET_IGNORED.test(path) &&
+      (path.startsWith('assets/') || ASSET_FILE.test(path))
+    )
+      add(6, `new asset ${path}`);
 
   for (const { status, path } of changes) {
     if (LICENCE_IGNORED.test(path)) continue;

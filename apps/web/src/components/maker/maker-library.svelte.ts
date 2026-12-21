@@ -25,7 +25,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class MakerLibrary {
   saved = $state.raw<SavedScenario[]>([]);
-  /** Stored records from another version of the game: shown so they can be deleted. */
+  /** Stored records that cannot be opened: shown with the reason so they can be deleted. */
   unsupported = $state.raw<UnsupportedSavedScenario[]>([]);
   /** The action waiting on the unsaved-changes dialog, if it is open. */
   guardAction = $state.raw<(() => void) | null>(null);
