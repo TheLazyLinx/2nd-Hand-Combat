@@ -4,7 +4,7 @@
 //! its aim instead of all lining up on the nearest enemy.
 
 use super::*;
-use crate::Battle;
+use crate::{aim::timing::AimState, definitions::TUNING, Battle};
 
 /// Four French riflemen 2 m apart at x = 10.5 and two unarmed men 150 m and 152 m east, everyone
 /// holding; `limit` is the riflemen's `maxShootersPerTarget` (0 = no limit).
@@ -89,4 +89,108 @@ fn without_a_limit_every_rifleman_aims_at_the_nearest_enemy() {
 #[test]
 fn two_shooters_per_target_splits_the_squad_before_anyone_has_fired() {
     assert_eq!(aim_split(2), [2, 2]);
+}
+
+/// The riflemen's IDs with a limit of 2, once all four are lined up two on each enemy: the pair on
+/// enemy 50, then the pair on enemy 51.
+fn split_battle() -> (Battle, [u32; 2], [u32; 2]) {
+    let mut battle = two_target_battle(2);
+    for _ in 0..400 {
+        battle.step();
+        let on = |id| -> Vec<u32> {
+            battle
+                .units_for_test()
+                .iter()
+                .filter(|u| {
+                    u.combat.aim.target == Some(timing::AimKey::Unit(id))
+                        && battle.tick() >= u.combat.aim.aim_from_tick
+                })
+                .map(|u| u.placement.id)
+                .collect()
+        };
+        if let ([a, b], [c, d]) = (&on(50)[..], &on(51)[..]) {
+            return (battle, [*a, *b], [*c, *d]);
+        }
+    }
+    panic!("the riflemen never split two and two");
+}
+
+/// The enemy rifleman `id` picks on the next tick with both in his sight, after `change` has set
+/// the men's aims for that tick.
+fn picks(battle: &Battle, id: u32, change: impl Fn(&mut AimState, u32, u32)) -> u32 {
+    let tick = battle.tick() + 1;
+    let mut units = battle.units_for_test().to_vec();
+    for u in &mut units {
+        change(&mut u.combat.aim, u.placement.id, tick);
+    }
+    let index = |id| units.iter().position(|u| u.placement.id == id).unwrap();
+    let observed = [50, 51].map(|enemy| Sighting {
+        index: index(enemy),
+        position: units[index(enemy)].nav.position,
+        body: units[index(enemy)].body(),
+        observed_tick: tick,
+        fresh: true,
+        range_error: 0.0,
+        in_view_since: 0,
+    });
+    let map = ArenaMap::flat(200, 40);
+    let cache = crate::terrain::TerrainCache::new(&map);
+    let mut spatial = SpatialGrid::new(map.width, map.height);
+    spatial.rebuild(&units);
+    let shooter = &units[index(id)];
+    let target = select_fire(
+        &AimContext {
+            unit_idx: index(id),
+            unit: shooter,
+            units: &units,
+            spatial: &spatial,
+            terrain: cache.view(&map),
+            tick,
+            observed: &observed,
+        },
+        shooter.inventory.held_weapon_spec().unwrap(),
+        1.0,
+        true,
+        false,
+    );
+    match target {
+        Some(AimTarget::Unit { target_idx, .. }) => units[target_idx].placement.id,
+        other => panic!("he picks one of the two men, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_friend_who_has_left_his_aim_frees_his_place_on_the_target() {
+    let (battle, [friend, _], [chooser, _]) = split_battle();
+    let left_for = |ticks: u32| {
+        picks(&battle, chooser, |aim, id, tick| {
+            if id == friend {
+                aim.on_tick = tick - ticks;
+            } else if id == chooser {
+                aim.interrupt();
+            }
+        })
+    };
+    let lapse = TUNING.sight_far_refresh_ticks;
+    assert_eq!(left_for(1), 51, "both friends still aim at the nearer man");
+    assert_eq!(left_for(lapse), 51, "an aim lasts a far sample interval");
+    assert_eq!(left_for(lapse + 1), 50, "a lapsed aim holds no place");
+}
+
+#[test]
+fn a_man_back_from_a_lapsed_aim_takes_his_old_target_only_if_there_is_room() {
+    let (battle, [back, _], [moved, _]) = split_battle();
+    let after = |ticks: u32, place_taken: bool| {
+        picks(&battle, back, |aim, id, tick| {
+            if id == back {
+                aim.on_tick = tick - ticks;
+            } else if id == moved && place_taken {
+                aim.target = Some(timing::AimKey::Unit(50));
+            }
+        })
+    };
+    let lapsed = TUNING.sight_far_refresh_ticks + 1;
+    assert_eq!(after(1, true), 50, "a man still aiming keeps his target");
+    assert_eq!(after(lapsed, false), 50, "his place is still open");
+    assert_eq!(after(lapsed, true), 51, "a friend has taken his place");
 }

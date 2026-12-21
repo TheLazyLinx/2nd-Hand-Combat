@@ -47,7 +47,7 @@ fn event(
 }
 
 #[test]
-fn a_hit_is_counted_once_although_it_stays_in_the_log_for_six_ticks() {
+fn a_hit_is_counted_once_although_it_stays_in_the_log_for_several_ticks() {
     let (scenario, units) = two_sides();
     let mut tally = vec![ShotTally::default(); 2];
     let log = vec![event(5, 1, ImpactSource::Shot, Some(2), false)];

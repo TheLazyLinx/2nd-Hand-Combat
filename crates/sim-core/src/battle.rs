@@ -13,8 +13,10 @@ use crate::battle_timer::RealTimer;
 pub use crate::battle_timer::StepTimings;
 pub(crate) use crate::battle_timer::{NoopTimer, StepTimer};
 
-/// Rolling retention window (ticks) for impact events so 10 Hz / catch-up snapshots never miss shots.
-const IMPACT_RETENTION_TICKS: u32 = 6;
+/// Rolling retention window (ticks) for impact events. It covers the longest run of ticks the
+/// Worker can leave between two published frames, 12: 7 not yet published at 4× and a full
+/// 5-step catch-up (`apps/web/src/lib/worker-pacing.ts`, checked by `impact-delivery.spec.ts`).
+const IMPACT_RETENTION_TICKS: u32 = 12;
 /// Hard cap on retained impact events per battle to keep snapshots and memory strictly bounded.
 pub const MAX_RECENT_IMPACTS: usize = 256;
 

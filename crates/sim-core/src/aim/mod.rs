@@ -14,6 +14,7 @@ pub(crate) mod laid;
 mod round;
 mod safety;
 mod select;
+mod state;
 pub(crate) mod timing;
 
 pub(crate) use round::FireContext;

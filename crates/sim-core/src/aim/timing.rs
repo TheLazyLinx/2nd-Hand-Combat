@@ -2,8 +2,8 @@
 //!
 //! A shot by a soldier with an `AimSkill` takes three phases: the weapon cycle (the cooldown set
 //! when he fires), a line-up on the target, then aiming, which narrows his shooter spread from
-//! `snap` toward the floor. `AimState` keeps the phase he is in; combat execution writes it, and
-//! action selection reads it.
+//! `snap` toward the floor. `AimState` (`state.rs`) keeps the phase he is in; combat execution
+//! writes it, and action selection reads it.
 //!
 //! The hurried shot: a man the shooter has had in view for less than `FLEETING_SECONDS` when he
 //! starts to line up may drop out of sight before a full aim, so `aimed` and `deliberate` aim at
@@ -16,9 +16,10 @@
 //!   keep the legacy fire model, so the standard doctrine fingerprints are unchanged.
 
 pub(crate) use super::condition::{cycle_multiplier, line_up_stress};
+pub(crate) use super::state::{AimKey, AimStart, AimState};
 use super::{laid::Laid, AimContext, AimTarget};
 use crate::{
-    definitions::{AimSkill, WeaponSpec, STEP, TUNING},
+    definitions::{AimSkill, WeaponSpec, STEP},
     dispersion,
     types::*,
     unit::Unit,
@@ -46,76 +47,6 @@ const HIDDEN_LINE_UP_FACTOR: f64 = 0.5;
 const CONCEALMENT_LINE_UP_FACTOR: f64 = 0.25;
 /// Beaten-zone centres within one cell of this size count as the same target.
 const ZONE_KEY_CELL_M: f64 = 2.0;
-
-/// What a soldier is aiming at: a unit by ID, or a beaten zone by its centre's cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AimKey {
-    Unit(u32),
-    Zone(i32, i32),
-}
-
-/// A soldier's aim in progress (ADR 0026 §1). `target` is `None` while he is not aiming: after a
-/// shot, a reload, or before he has a target.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct AimState {
-    pub target: Option<AimKey>,
-    /// Tick the line-up ends and aiming begins.
-    pub aim_from_tick: u32,
-    /// Tick his tempo's aim is complete.
-    pub ready_tick: u32,
-    /// Target of his last shot: a follow-up shot on it takes the shorter line-up.
-    pub last_fired: Option<AimKey>,
-    /// Posture and movement when aiming began; a change starts the line-up again.
-    pub stance: Stance,
-    pub moving: bool,
-    /// Where his rifle is laid (`laid.rs`): kept after the shot, so a man showing there again is
-    /// lined up quickly.
-    pub laid: Option<Laid>,
-    /// Last tick his aim was on its man: begun, kept while lining up or aiming, or held while the
-    /// man is out of sight (`AIM_HOLD_SECONDS`). An aim on a man left longer than a far sample
-    /// interval has lapsed, and a man showing again is lined up afresh.
-    pub on_tick: u32,
-}
-
-/// A line-up starting this tick, chosen in action selection and written in execution.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct AimStart {
-    pub key: AimKey,
-    pub aim_from_tick: u32,
-    pub ready_tick: u32,
-    pub stance: Stance,
-    pub moving: bool,
-    pub laid: Laid,
-}
-
-impl AimState {
-    pub(crate) fn begin(&mut self, start: AimStart) {
-        self.target = Some(start.key);
-        self.aim_from_tick = start.aim_from_tick;
-        self.ready_tick = start.ready_tick;
-        self.stance = start.stance;
-        self.moving = start.moving;
-        self.laid = Some(start.laid);
-        self.on_tick = start.laid.tick;
-    }
-
-    /// His aim stays on its man this tick.
-    pub(crate) fn keep(&mut self, tick: u32) {
-        self.on_tick = tick;
-    }
-
-    /// The shot is away: the next one starts with a cycle, then a follow-up line-up.
-    pub(crate) fn fired(&mut self) {
-        if self.target.is_some() {
-            self.last_fired = self.target.take();
-        }
-    }
-
-    /// A reload or anything else that takes the rifle off the target.
-    pub(crate) fn interrupt(&mut self) {
-        self.target = None;
-    }
-}
 
 /// When a soldier may let his shot go, from his fire permission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -353,10 +284,7 @@ pub(crate) fn plan_shot(
     let key = key_of(target, units);
     let stance = stance_of(unit);
     let state = &unit.combat.aim;
-    // An aim on a man lapses once it has been left; ground cannot drop out of sight.
-    let lapsed = matches!(key, AimKey::Unit(_))
-        && tick.saturating_sub(state.on_tick) > TUNING.sight_far_refresh_ticks;
-    if state.target != Some(key) || lapsed || state.stance != stance || state.moving != moving {
+    if state.current(tick) != Some(key) || state.stance != stance || state.moving != moving {
         let from = unit.nav.position;
         // A follow-up on the man he last fired at, or a man showing where his rifle is laid.
         let follow_up = state.last_fired == Some(key)

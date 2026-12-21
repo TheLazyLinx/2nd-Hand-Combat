@@ -427,3 +427,22 @@ Hitchman's ordinary soldiers hit 21.5%. A man seeing the target for the first ti
 - **The advance fixture:** see the ADR 0014 casualty-threshold amendment, changed at the same time.
 - **La Ferté:** hits per direct rifle round stay at about 6–11% in the main variants.
 - **Fingerprints:** twelve change, together with the ADR 0014 threshold change: `fallback_high`, `fallback_none`, `fire_on_move_off`, `fire_on_move_on`, `grenades_any_safe`, `grenades_never`, `medical_low_health`, `medical_never`, `position_balanced`, `position_cover`, `route_fastest` and `route_protected`. The owner approved the change and the refresh (ADR 0007, checkpoint 3, 20 December 2026).
+
+## Amendment: a lapsed aim holds no place on a target (21 December 2026)
+
+**Context.** The fire-spreading and lapsing-aim amendments above disagreed (issue #84). A shooter's own aim lapsed once he had left it for longer than a far sample interval, but fire spreading still counted him as aiming at his man. A soldier who began to aim and then moved off could fill a `maxShootersPerTarget` place he was not using, and push a friend off a valid target.
+
+**Decision.** This is a fix that keeps the doctrine's meaning, not a new rule:
+
+- One rule, `AimState::current`, says what a man is aiming at now. The shot plan and the count of friends on a target both use it.
+- A man whose aim has lapsed goes back to his old target only if friends, whatever their IDs, have left room for him. Without a limit nothing changes for him.
+
+**Tests.** `aim/spread_tests.rs`: a friend's aim holds his place for a far sample interval and not one tick longer, and a man back from a lapsed aim yields to a friend who has taken his place.
+
+**Consequences.** The standard doctrine report is unchanged. Single 1914 battles, whose squads set a limit, play out differently, but the balance does not move (as authored, seeds 1–10, before → after):
+
+| Battle | Wins | French casualties | German casualties |
+| --- | --- | ---: | ---: |
+| Encounter | France 8 → 9 | 34.1 → 35.2 | 53.0 → 55.9 |
+| *La Ferté* | Germany 10 → 10 | 64.1 → 63.1 | 7.7 → 8.0 |
+| *Bois-le-Comte* | France 10 → 10 | 20.1 → 18.2 | 27.2 → 27.4 |

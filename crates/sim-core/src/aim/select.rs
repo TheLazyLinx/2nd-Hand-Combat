@@ -146,7 +146,8 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
     // A soldier already lining up or aiming on a unit stays on it while he can still shoot it
     // (ADR 0026 §1), rather than restarting as friends' fire shifts the spread. Men who saw the
     // enemy on the same tick all chose the nearest man, so while still lining up he gives way to
-    // friends ahead of him (lower ID) who already fill `maxShootersPerTarget` on it.
+    // friends ahead of him (lower ID) who already fill `maxShootersPerTarget` on it. Once his aim
+    // has lapsed his place may have gone to any friend, so he comes back to it only if there is room.
     let mut holding = false;
     if let Some(timing::AimKey::Unit(id)) = u.combat.aim.target {
         match ctx
@@ -156,8 +157,10 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
             .and_then(|&s| Some((s, direct_candidate(ctx, s, max_range)?)))
         {
             Some((s, kept)) => {
-                let lining_up = ctx.tick < u.combat.aim.aim_from_tick;
-                if !lining_up || limit == 0 || friends_on(ctx, s.index, Ahead::Only) < limit {
+                let lapsed = u.combat.aim.current(ctx.tick).is_none();
+                let settled = !lapsed && ctx.tick >= u.combat.aim.aim_from_tick;
+                let ahead = if lapsed { Ahead::Any } else { Ahead::Only };
+                if settled || limit == 0 || friends_on(ctx, s.index, ahead) < limit {
                     return Direct::Target(kept);
                 }
             }
@@ -263,8 +266,9 @@ enum Ahead {
 
 /// Friends within voice range who fired at unit `j` within `fire_target_memory_seconds`, or who
 /// are lining up or aiming at it now (ADR 0026: a man commits to his target seconds before he
-/// fires, so counting only shots let a whole squad pick the same man). Read from friendly state
-/// before this tick's fire (simultaneous resolution is kept).
+/// fires, so counting only shots let a whole squad pick the same man). An aim he has left and let
+/// lapse no longer counts (`AimState::current`). Read from friendly state before this tick's fire
+/// (simultaneous resolution is kept).
 fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
     let u = ctx.unit;
     let target_id = ctx.units[j].placement.id;
@@ -280,7 +284,7 @@ fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
                 && entry.position.distance(pos)
                     <= morale::noise::effective_voice_range(u, friend) + 1e-9
                 && friend.can_act()
-                && (friend.combat.aim.target == Some(timing::AimKey::Unit(target_id))
+                && (friend.combat.aim.current(ctx.tick) == Some(timing::AimKey::Unit(target_id))
                     || friend.combat.fire_target.is_some_and(|(id, t)| {
                         id == target_id && ctx.tick.saturating_sub(t) <= window
                     }))
