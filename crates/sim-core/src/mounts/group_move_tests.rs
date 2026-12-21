@@ -1,10 +1,11 @@
-//! A gun's facing after its squad is moved: free to turn onto enemies it sees, unlike a gun
-//! ordered to a facing, and orders too short to pack the gun up for (ADR 0022 §6–§7).
+//! Orders to an emplaced gun and its squad. A gun's facing after its squad is moved: free to turn onto enemies it sees, unlike a gun
+//! ordered to a facing, orders too short to pack the gun up for,
+//! and orders the crew cannot start at once (ADR 0022 §6–§7).
 
 use super::super::tests::{crew_unit, mg_scenario};
 use super::*;
 use crate::{
-    mounts::{crew, MountState},
+    mounts::{crew, MountRuntime, MountState},
     Battle,
 };
 use std::f64::consts::FRAC_PI_2;
@@ -14,7 +15,7 @@ const DEST: Point = Point { x: 62.5, y: 30.5 };
 
 /// An MG squad at `START` facing east with its gun's facing locked, and an enemy due south of
 /// `DEST` who holds his fire. With `screened`, a wall hides him from `START` but not from `DEST`.
-fn battle(screened: bool) -> Battle {
+fn scenario(screened: bool) -> Scenario {
     let mut map = ArenaMap::flat(140, 120);
     if screened {
         map.obstacles.push(Obstacle {
@@ -62,7 +63,15 @@ fn battle(screened: bool) -> Battle {
     let mut sc = mg_scenario(map, 19, units, groups, vec![mount], Some(officer));
     sc.factions[1].doctrine.mission = Some(Mission::Hold);
     sc.factions[1].doctrine.engagement_distance = Some(5.0);
-    let mut battle = Battle::new(sc).unwrap();
+    sc
+}
+
+fn battle(screened: bool) -> Battle {
+    start(scenario(screened))
+}
+
+fn start(scenario: Scenario) -> Battle {
+    let mut battle = Battle::new(scenario).unwrap();
     battle.identify_all_for_test();
     battle.mounts_mut_for_test()[0].locked_facing = true;
     battle.step();
@@ -226,4 +235,98 @@ fn a_gun_relocated_to_where_it_stands_turns_to_the_ordered_facing_and_keeps_it()
             m.facing_rad
         );
     }
+}
+
+/// Steps until the mount satisfies `reached`.
+fn run_until(battle: &mut Battle, what: &str, reached: impl Fn(&MountRuntime) -> bool) {
+    let done = (0..3000).any(|_| {
+        battle.step();
+        reached(&battle.mounts_for_test()[0])
+    });
+    assert!(done, "the gun never got to: {what}");
+}
+
+#[test]
+fn a_squad_order_given_while_its_gun_is_dragged_or_set_up_is_carried_out() {
+    let first = Point { x: 34.5, y: 30.5 };
+    let second = Point { x: 34.5, y: 20.5 };
+    for during in [MountStateKind::Packed, MountStateKind::SettingUp] {
+        for payload in [
+            OrderPayload::MoveAdvance {
+                destination: second,
+                route: None,
+            },
+            OrderPayload::Hold {
+                position: Some(second),
+            },
+        ] {
+            let mut battle = battle(true);
+            order(
+                &mut battle,
+                OrderPayload::MoveAdvance {
+                    destination: first,
+                    route: None,
+                },
+            );
+            run_until(&mut battle, "the first order", |m| m.state.kind() == during);
+            order(&mut battle, payload);
+            run_until(&mut battle, "the second order", |m| {
+                m.relocate_order.is_some_and(|(dest, _)| dest == second)
+            });
+            // The order arrived in the state under test.
+            assert_eq!(battle.mounts_for_test()[0].state.kind(), during);
+            run_until(&mut battle, "the second destination", |m| {
+                m.state.kind() == MountStateKind::Emplaced
+                    && m.position.distance(second) <= crew::RELOCATE_ARRIVAL_M
+            });
+            assert!(battle.mounts_for_test()[0].relocate_order.is_none());
+        }
+    }
+}
+
+/// The crew starts 8 m from the gun, which has been ordered to turn south before they reach it.
+fn turn_ordered_before_the_crew_arrives() -> Battle {
+    let mut sc = scenario(true);
+    for u in sc.units.iter_mut().filter(|u| u.group == Some(2)) {
+        u.position.x -= 8.0;
+    }
+    let mut battle = start(sc);
+    order(
+        &mut battle,
+        OrderPayload::OrientEmplaced {
+            mount_id: 7,
+            target_point: Point { x: 22.5, y: 55.5 },
+        },
+    );
+    run_until(&mut battle, "a waiting turn order", |m| {
+        m.orient_order.is_some()
+    });
+    battle
+}
+
+#[test]
+fn a_turn_ordered_while_the_gunner_is_away_waits_for_him() {
+    let mut battle = turn_ordered_before_the_crew_arrives();
+    run_until(&mut battle, "the ordered facing", |m| {
+        m.state.kind() == MountStateKind::Emplaced
+            && crew::angle_diff(m.facing_rad, FRAC_PI_2) < 0.01
+    });
+    let m = &battle.mounts_for_test()[0];
+    assert!(m.orient_order.is_none() && m.locked_facing);
+}
+
+#[test]
+fn a_fire_order_replaces_a_turn_still_waiting_for_the_gunner() {
+    let mut battle = turn_ordered_before_the_crew_arrives();
+    order(
+        &mut battle,
+        OrderPayload::FireOnBeatenZone {
+            center: Point { x: 90.5, y: 30.5 },
+            radius: 5.0,
+        },
+    );
+    run_until(&mut battle, "firing on the zone", |m| {
+        assert_ne!(m.state.kind(), MountStateKind::Pivoting);
+        m.shots_fired > 0
+    });
 }
