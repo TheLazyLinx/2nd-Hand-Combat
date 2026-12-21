@@ -110,7 +110,8 @@ fn can_member_attack_now(u: &Unit) -> bool {
     }
 }
 
-/// Weapon cycled, loaded, and (with an aiming skill) lined up: he can fire on the order.
+/// Weapon cycled, loaded, and (with an aiming skill) lined up: he can fire on the order. A man
+/// whose aim has lapsed has to line up again first (`AimState::current`).
 fn member_ready(u: &Unit, tick: u32) -> bool {
     let Some((entry_id, weapon_id)) = u.inventory.held_weapon_entry() else {
         return false;
@@ -118,7 +119,7 @@ fn member_ready(u: &Unit, tick: u32) -> bool {
     u.combat.weapon_ready(entry_id)
         && crate::magazine::can_fire(u, entry_id, weapon_spec(weapon_id))
         && (u.def.aim.is_none()
-            || (u.combat.aim.target.is_some() && tick >= u.combat.aim.aim_from_tick))
+            || (u.combat.aim.current(tick).is_some() && tick >= u.combat.aim.aim_from_tick))
 }
 
 /// Whether the member has something to fire at, regardless of his weapon's readiness. A man holding

@@ -256,3 +256,26 @@ fn a_holding_rifleman_takes_a_man_in_the_open() {
     }
     panic!("he kept holding on a hidden man while another stood in the open");
 }
+
+#[test]
+fn a_man_back_from_a_lapsed_aim_does_not_hold_it_on_a_hidden_man() {
+    let lapse = TUNING.sight_far_refresh_ticks;
+    // Whom the shooter aims at when he is back, `left` ticks after he left his aim.
+    let back_after = |left: u32| {
+        let mut b = battle();
+        until_aiming_at_first(&mut b);
+        put(&mut b, FIRST, HIDDEN_AT);
+        // Until his next look shows him that the man is gone.
+        for _ in 0..=lapse {
+            step_calm(&mut b);
+        }
+        let tick = b.tick() + 1;
+        let aim = &mut b.units_mut_for_test()[0].combat.aim;
+        assert_eq!(aim.target, Some(AimKey::Unit(FIRST)), "holding");
+        aim.on_tick = tick - left;
+        step_calm(&mut b);
+        unit(&b, SHOOTER).combat.aim.target
+    };
+    assert_eq!(back_after(lapse), Some(AimKey::Unit(FIRST)));
+    assert_eq!(back_after(lapse + 1), Some(AimKey::Unit(SECOND)));
+}
