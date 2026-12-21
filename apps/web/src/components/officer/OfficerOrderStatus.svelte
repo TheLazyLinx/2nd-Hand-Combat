@@ -1,11 +1,13 @@
 <script lang="ts">
   /**
    * Officer Mode order status: orders still in transit (recipient, payload, transport, ETA) and
-   * each squad's active order as reported in the Commander-POV `OfficerSnapshot`. Display only.
+   * each squad's active order as the commander gave it or last saw or heard of it, with its age
+   * (Commander-POV `OfficerSnapshot`). Display only.
    */
   import { formatDecimal } from '../../lib/format';
   import { secondsUntil } from '../../lib/officer-events';
   import { groupLabel as nameOfGroup, payloadLabel as describePayload } from '../../lib/order-plan';
+  import { reportAgeSeconds, reportAgeText } from '../../lib/report-age';
   import type { OfficerSnapshot, OrderPayload, OrderTarget, Scenario } from '../../lib/types';
 
   interface Props {
@@ -48,6 +50,7 @@
   {:else}
     <ul class="officer-list" data-testid="officer-active-orders">
       {#each officer.activeGroupOrders as active (active.groupId)}
+        {@const age = reportAgeSeconds(active.knownTick, tick)}
         <li>
           <strong>{groupLabel(active.groupId)}</strong>
           <span>
@@ -56,6 +59,7 @@
               ? ` + Beaten Zone (${formatDecimal(active.beatenZoneRadius ?? 8, 1)} m)`
               : ''}
           </span>
+          {#if age !== null && age >= 1}<small>Last known {reportAgeText(age)}</small>{/if}
         </li>
       {/each}
     </ul>

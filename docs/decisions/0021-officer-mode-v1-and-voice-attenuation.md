@@ -175,7 +175,8 @@ Under `Viewer::Commander`:
    - At the start of the battle he knows how his whole force stands.
    - Every squad sends word of its men, formation and guns every `COMMANDER_REPORT_INTERVAL_SECONDS`, and at once when it has lost a quarter of its men since its last report, with the same voice or runner delay as its contact reports. A report carries the state when it was sent. The acting leader sends it, or the squad's first fit man when the leader is the commander or unfit; soldiers in no squad report together in the same way.
    - A squad with nobody fit left sends nothing. It stays as last known until the commander sees it, or an order finds nobody there and the word of that comes back (§6).
-   - Hits on men out of his sight are not shown, nor where his unseen men fire from. How his squads get on with their orders (`active_group_orders`) is still shown live.
+   - Hits on men out of his sight are not shown, nor where his unseen men fire from.
+   - How his squads get on with their orders (`active_group_orders`, owner decision the same day) waits too (`orders/known_orders.rs`). When an order's journey ends he takes it as received and is shown it as he gave it. After that, the step a squad has reached or its turn to Plan B shows once he sees the squad's leader or a report arrives. A squad that turns to a contingency plan reports at once. An order nobody was left to take looks received until the word of that comes back (§6).
    - It changes only what is shown: nothing in the simulation reads these reports.
 4. **Zero leaks:** `Viewer::Commander` never reveals unseen enemies, distant squads' live targets, or unobserved objective contests (ADR 0020).
 

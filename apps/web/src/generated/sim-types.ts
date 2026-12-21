@@ -2,6 +2,7 @@
 
 export type ActiveGroupOrderSnapshot = {
   groupId: number;
+  knownTick: number;
   maneuver: OrderPayload | null;
   beatenZone: Point | null;
   beatenZoneRadius: number | null;

@@ -88,7 +88,7 @@ impl GroupPlanRuntime {
         }
     }
 
-    pub(crate) fn to_snapshot(&self) -> ActiveGroupOrderSnapshot {
+    pub(crate) fn to_snapshot(&self, tick: u32) -> ActiveGroupOrderSnapshot {
         let remaining_steps = if self.step_index < self.steps.len() {
             self.steps[self.step_index..].to_vec()
         } else {
@@ -96,6 +96,7 @@ impl GroupPlanRuntime {
         };
         ActiveGroupOrderSnapshot {
             group_id: self.group_id,
+            known_tick: tick,
             maneuver: self.maneuver,
             beaten_zone: self.beaten_zone.map(|(p, _)| p),
             beaten_zone_radius: self.beaten_zone.map(|(_, r)| r),

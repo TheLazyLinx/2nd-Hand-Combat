@@ -29,6 +29,7 @@ pub(crate) use experience::{
 };
 mod hierarchy;
 mod intel;
+mod known_orders;
 mod pinned;
 mod plans;
 mod queue;

@@ -174,6 +174,10 @@ impl OrderSystem {
             match item.order.target {
                 OrderTarget::CommanderSelf => {}
                 OrderTarget::Group { group_id } => {
+                    let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
+                    self.intel
+                        .friendly
+                        .order_sent(&item.order, group_id, &subtree, tick);
                     if hierarchy::combat_effective_group_leader(scenario, subj.units, group_id)
                         .is_none()
                     {
@@ -267,7 +271,7 @@ impl OrderSystem {
             .queue_undelivered_report(order.seq, group_id, place, commander, terrain, subj.tick);
         if let (Some(group), Some(cfg)) = (group_id, &self.config) {
             let groups = crate::groups::group_subtree_ids(&scenario.groups, group);
-            let scene = FriendlyScene::of(scenario, subj, terrain);
+            let scene = FriendlyScene::of(scenario, subj, &self.group_orders, terrain);
             self.intel
                 .friendly
                 .found_nobody(scene, cfg.player_faction, &groups, arrives);
