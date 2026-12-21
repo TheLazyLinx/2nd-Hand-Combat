@@ -66,6 +66,9 @@ pub(crate) struct CombatState {
     /// Height of the sights of the emplaced gun this soldier is seated at as gunner, refreshed
     /// each tick by the mount system (ADR 0027 Phase 2); `None` when not laying a gun.
     pub gun_sight: Option<f64>,
+    /// The steel shield of the field gun he is beside, refreshed each tick by the mount system
+    /// (ADR 0034): it stops rounds from the front before they reach him.
+    pub gun_shield: Option<crate::mounts::Plate>,
     pub duck: DuckState,
     /// Field dressing in progress (ADR 0031 §2): no other action until it is done.
     pub dressing: Option<crate::wounds::dressing::Dressing>,
@@ -104,6 +107,7 @@ impl CombatState {
             beaten_zone_order: None,
             aim: AimState::default(),
             gun_sight: None,
+            gun_shield: None,
             duck: DuckState::default(),
             dressing: None,
             scrape: None,

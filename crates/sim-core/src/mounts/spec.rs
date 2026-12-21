@@ -55,6 +55,9 @@ pub(crate) struct MountSpec {
 /// (ADR 0027 Phase 2).
 pub(crate) const GUN_SIGHT_ABOVE_BORE_M: f64 = 0.10;
 
+/// Shortest time to shift a field gun's trail, however small the change (s, provisional).
+const TRAIL_SHIFT_MIN_S: f64 = 2.0;
+
 impl MountSpec {
     pub(crate) fn field_gun(&self) -> bool {
         matches!(self.id, "canon-75" | "fk-77")
@@ -66,6 +69,18 @@ impl MountSpec {
         } else {
             WeaponProficiency::HeavyMg
         }
+    }
+
+    /// Seconds a trained crew takes to turn the mount by `angle_rad` (not negative). A field gun's
+    /// trail is shifted a little for a small change and carried round for a large one, which takes
+    /// the full `pivot_seconds` from a quarter turn on; a machine gun is lifted and set down
+    /// again whatever the angle.
+    pub(crate) fn turn_seconds(&self, angle_rad: f64) -> f64 {
+        if !self.field_gun() {
+            return self.pivot_seconds;
+        }
+        let share = (angle_rad / std::f64::consts::FRAC_PI_2).min(1.0);
+        TRAIL_SHIFT_MIN_S + (self.pivot_seconds - TRAIL_SHIFT_MIN_S) * share
     }
 
     /// Height of the gun's sights above the ground: where its gunner's eye must be to lay it.

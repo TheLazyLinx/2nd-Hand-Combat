@@ -9,7 +9,7 @@
 
 use super::{
     burst,
-    crew::{handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
+    crew::{angle_diff, handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
     spec::UNTRAINED_RELOAD_MULT,
     targeting::{
         holding_fire, publish_gun_state, select_beaten_zone_target, select_direct_target,
@@ -148,7 +148,8 @@ pub(super) fn step_combat(
         let target = match chosen {
             TargetDecision::Fire(t) => t,
             TargetDecision::PivotTo(bearing) => {
-                let dur = handling_ticks(mount.spec.pivot_seconds, trained);
+                let turn = angle_diff(mount.facing_rad, bearing);
+                let dur = handling_ticks(mount.spec.turn_seconds(turn), trained);
                 mount.state = MountState::Pivoting {
                     target_facing_rad: normalize_angle(bearing),
                     ready_tick: ctx.tick.saturating_add(dur),

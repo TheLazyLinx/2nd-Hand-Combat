@@ -227,6 +227,19 @@ pub(crate) fn trace_shot_from_muzzle(
             return;
         }
         let target = &units[idx];
+        // A soldier beside a field gun: a round from the front may meet the gun's shield first.
+        if let Some(t_plate) = target
+            .combat
+            .gun_shield
+            .and_then(|plate| plate_stop(terrain, ray, plate))
+        {
+            if t_plate < best_t {
+                best_t = t_plate;
+                best_kind = ImpactKind::Obstacle;
+                best_unit = None;
+                best_unit_id = u32::MAX;
+            }
+        }
         let g = terrain.cache.ground_height(terrain.map, entry.position);
         if collect && target.morale.is_some() && candidate_count < candidates.len() {
             if let Some((t_near, gap)) = closest_approach(ray, entry.position, g, target.body()) {

@@ -32,6 +32,7 @@ pub(crate) fn record_shot(ctx: &mut FireContext<'_>, shooter_idx: usize, trace: 
     let (spatial, terrain, pad) = (ctx.spatial, ctx.terrain, ctx.pads.shot);
     let near = &*ctx.near_misses;
     let scratch = &mut *ctx.suppression_scratch;
+    let from = units[shooter_idx].nav.position;
     scratch.clear();
     for nm in near {
         let Some(m) = units[nm.unit_idx].morale.as_ref() else {
@@ -42,7 +43,9 @@ pub(crate) fn record_shot(ctx: &mut FireContext<'_>, shooter_idx: usize, trace: 
             merge_max(
                 scratch,
                 nm.unit_idx,
-                m.spec.near_miss_suppression * (1.0 - nm.distance / r),
+                m.spec.near_miss_suppression
+                    * felt_share(&units[nm.unit_idx], from)
+                    * (1.0 - nm.distance / r),
             );
         }
     }
@@ -70,9 +73,25 @@ pub(crate) fn record_shot(ctx: &mut FireContext<'_>, shooter_idx: usize, trace: 
         {
             return;
         }
-        merge_max(scratch, idx, m.spec.impact_suppression * (1.0 - d / r));
+        merge_max(
+            scratch,
+            idx,
+            m.spec.impact_suppression * felt_share(u, from) * (1.0 - d / r),
+        );
     });
     apply(units, scratch);
+}
+
+/// Share of a round's suppression a soldier feels from a shooter at `from`: less when a gun
+/// shield stands between them.
+#[inline]
+fn felt_share(unit: &Unit, from: Point) -> f64 {
+    match unit.combat.gun_shield {
+        Some(plate) if plate.crossing(from, unit.nav.position).is_some() => {
+            crate::mounts::Plate::FELT_SHARE
+        }
+        _ => 1.0,
+    }
 }
 
 /// Records blast suppression for every morale-enabled unit within its spec's blast suppression
