@@ -125,7 +125,7 @@ The trace shows this directly. A Balle D gun at 380 m, ranged 120 m long, puts t
 - **What the error moves:** `ShotParams.range_factor` scales the range used for the sight setting and the aim-low hold (§3, §3a). The round still flies the true distance. A long estimate lands high and a short one low. At 200 m a ±25% error shifts the strike by roughly 5–15 cm, so a standing man is still hit, and a prone or walled one less often.
 - **Memory and reports:**
   - Memory keeps two points for a man he saw: where he saw him, and where he judges him to be. The judged point lies on the line of sight at the estimated range, clamped to the map.
-  - Suspected-area fire, his reports and the contact display use the judged point. A receiver ranges it from his own position.
+  - Suspected-area fire, his reports and the contact display use the judged point; so do remembered contacts under fog of war and the reports that reach the Officer Mode commander (#81, 21 December 2026). A receiver ranges it from his own position.
   - Morale (cover, flank, outnumbering) and decisions read where he saw the man, as before.
   - **Why:** a first version stored only the judged point. Morale then tested cover against phantom points moved up to 25% along the line of sight, into dips or past crests. In La Ferté without the MG 08, German rifle fire fell from 827 to 284 rounds and the French won every seed in about 140 s. With both points kept, German fire is back to 806 rounds.
 - **The leader's call:**

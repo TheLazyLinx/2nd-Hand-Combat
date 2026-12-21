@@ -260,7 +260,7 @@ impl CommanderIntel {
                 self.pending_contacts.push(PendingContactReport {
                     enemy_id: t.id,
                     faction: t.faction,
-                    position: t.position,
+                    position: t.judged,
                     observed_tick: t.tick,
                     hops: t.hops + 1,
                     error_radius: t.error_radius

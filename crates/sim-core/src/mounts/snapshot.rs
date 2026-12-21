@@ -177,7 +177,7 @@ fn mount_seen_by(m: &MountRuntime, u: &Unit, terrain: Terrain<'_>, tick: u32) ->
         return false;
     }
     let d = u.nav.position.distance(m.position);
-    if d > u.def.spotting_range {
+    if d > u.spotting_range() {
         return false;
     }
     let mount_height = m.spec.muzzle_height.max(0.45);
@@ -194,5 +194,5 @@ fn mount_seen_by(m: &MountRuntime, u: &Unit, terrain: Terrain<'_>, tick: u32) ->
         return true;
     }
     let spot_cost = map::spotting_cost_t(terrain, u.nav.position, m.position, u.body(), u.body());
-    spot_cost <= u.def.spotting_range + map::EPS
+    spot_cost <= u.spotting_range() + map::EPS
 }
