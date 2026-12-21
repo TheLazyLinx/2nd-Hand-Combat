@@ -2,7 +2,8 @@
 //!
 //! Owns `MountSystem` runtime state, crew assignment & capture (`crew/`), target choice &
 //! cooling/jams (`fire.rs`), bursts at the cyclic rate (`burst.rs`, ADR 0029), group movement
-//! orders that carry the gun (`group_move.rs`), catalog specs (`spec.rs`), fog-filtered
+//! orders that carry the gun (`group_move.rs`), which delivered orders reach which gun
+//! (`orders.rs`), catalog specs (`spec.rs`), fog-filtered
 //! snapshots (`snapshot.rs`), and scenario validation (`validation.rs`).
 //!
 //! Invariants:
@@ -16,6 +17,9 @@ mod crew;
 mod fire;
 mod group_move;
 pub(crate) mod lay;
+mod orders;
+#[cfg(test)]
+mod orders_tests;
 mod snapshot;
 mod spec;
 mod targeting;
@@ -29,6 +33,7 @@ mod team_tests;
 mod tests;
 
 pub(crate) use crew::{ASSIGNED_RECRUIT_RADIUS_M, OPPORTUNISTIC_RECRUIT_RADIUS_M};
+pub(crate) use orders::Receivers;
 pub(crate) use spec::{emplaced_weapon_definitions, mount_spec, MountSpec};
 
 use crate::{aim::FireContext, perception::Sighting, terrain::Terrain, types::*, unit::Unit};
@@ -372,64 +377,6 @@ impl MountSystem {
         }
         let m_idx = self.unit_crewing.get(unit_idx).copied().flatten()?;
         crew::unit_directive(&self.mounts[m_idx], unit_idx, units, terrain)
-    }
-
-    /// Applies a delivered squad/mount order (`OrientEmplaced`, `RelocateEmplaced`,
-    /// `FireOnBeatenZone`, and group movement orders via `group_move`) to matching emplaced
-    /// weapon(s) (ADR 0022 §6–§7).
-    pub(crate) fn apply_order(
-        &mut self,
-        group_id: Option<u32>,
-        faction: u32,
-        payload: OrderPayload,
-    ) -> bool {
-        if !self.enabled {
-            return false;
-        }
-        let mut matched = false;
-        for m in &mut self.mounts {
-            if m.destroyed || m.faction.is_some_and(|f| f != faction) {
-                continue;
-            }
-            match payload {
-                OrderPayload::OrientEmplaced {
-                    mount_id,
-                    target_point,
-                } if m.id == mount_id => {
-                    let bearing =
-                        (target_point.y - m.position.y).atan2(target_point.x - m.position.x);
-                    m.orient_order = Some(crew::normalize_angle(bearing));
-                    m.locked_facing = true;
-                    m.beaten_zone_order = None;
-                    matched = true;
-                }
-                OrderPayload::RelocateEmplaced {
-                    mount_id,
-                    destination,
-                    facing_rad,
-                } if m.id == mount_id => {
-                    m.relocate_order = Some((destination, crew::normalize_angle(facing_rad)));
-                    m.relocate_with_group = false;
-                    m.orient_order = None;
-                    m.locked_facing = true;
-                    m.beaten_zone_order = None;
-                    matched = true;
-                }
-                OrderPayload::FireOnBeatenZone { center, radius }
-                    if group_id.is_some() && m.assigned_group == group_id =>
-                {
-                    m.beaten_zone_order = Some((center, radius));
-                    m.orient_order = None;
-                    m.locked_facing = false;
-                    matched = true;
-                }
-                _ if group_id.is_some() && m.assigned_group == group_id => {
-                    matched |= group_move::apply_group_order(m, payload);
-                }
-                _ => {}
-            }
-        }
-        matched
     }
 
     /// True when any heavy MG assigned to `subtree` is captured, has lost its gunner, or is jammed

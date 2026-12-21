@@ -6,9 +6,10 @@
 use super::{
     hierarchy,
     queue::{self, OrderSubjects},
+    recipients::{listed_group_leader, voice_recipients},
     transport, CommanderSelfState, InTransitOrder, OrderSystem, UnitOrderOverride,
 };
-use crate::{definitions::STEP, terrain::Terrain, types::*, unit::Unit};
+use crate::{definitions::STEP, mounts::Receivers, terrain::Terrain, types::*, unit::Unit};
 
 impl OrderSystem {
     pub(super) fn dispatch_queued(
@@ -25,10 +26,6 @@ impl OrderSystem {
             self.queued.clear();
             return;
         };
-        let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) else {
-            self.queued.clear();
-            return;
-        };
         let disruption_lag = self.handover_disruption_until.saturating_sub(tick);
         let exp = self.commander_experience;
         let queued = std::mem::take(&mut self.queued);
@@ -39,8 +36,11 @@ impl OrderSystem {
                     units[cmd_idx].needs_decision = true;
                 }
                 OrderTarget::Group { group_id } => {
+                    // With nobody left to take it, the order still goes to where the squad's
+                    // leader is: the commander learns it failed only from the report.
                     let Some(leader_id) =
                         hierarchy::combat_effective_group_leader(scenario, units, group_id)
+                            .or_else(|| listed_group_leader(scenario, units, group_id))
                     else {
                         continue;
                     };
@@ -88,22 +88,7 @@ impl OrderSystem {
                 }
                 OrderTarget::NearbyVoice { radius_m } => {
                     let cmd = &units[cmd_idx];
-                    let recipients: Vec<u32> = units
-                        .iter()
-                        .filter(|u| {
-                            u.placement.id != cmd.placement.id
-                                && u.placement.faction == player_faction
-                                && u.is_combat_effective()
-                                && cmd.nav.position.distance(u.nav.position)
-                                    <= crate::morale::noise::effective_voice_range(cmd, u)
-                                        .min(radius_m)
-                                        + 1e-9
-                        })
-                        .map(|u| u.placement.id)
-                        .collect();
-                    if recipients.is_empty() {
-                        continue;
-                    }
+                    let recipients: Vec<u32> = voice_recipients(units, cmd, radius_m).collect();
                     let base = (transport::VOICE_ORDER_DELAY_SECONDS / STEP)
                         .round()
                         .max(1.0) as u32;
@@ -167,6 +152,7 @@ impl OrderSystem {
         scenario: &Scenario,
         subj: &mut OrderSubjects<'_>,
         player_faction: u32,
+        terrain: Terrain<'_>,
     ) {
         let tick = subj.tick;
         if self.in_transit.is_empty() {
@@ -186,7 +172,18 @@ impl OrderSystem {
             match item.order.target {
                 OrderTarget::CommanderSelf => {}
                 OrderTarget::Group { group_id } => {
-                    if let Some(plan) = item.order.plan {
+                    if hierarchy::combat_effective_group_leader(scenario, subj.units, group_id)
+                        .is_none()
+                    {
+                        self.report_undelivered(
+                            &item.order,
+                            Some(group_id),
+                            scenario,
+                            subj.units,
+                            terrain,
+                            tick,
+                        );
+                    } else if let Some(plan) = item.order.plan {
                         self.install_group_plan(scenario, subj, group_id, plan);
                     } else {
                         self.apply_single_group_payload(
@@ -199,42 +196,80 @@ impl OrderSystem {
                     }
                 }
                 OrderTarget::NearbyVoice { .. } => {
-                    subj.mounts
-                        .apply_order(None, player_faction, item.order.payload);
-                    for uid in item.voice_recipients {
-                        if let Ok(idx) = subj.units.binary_search_by_key(&uid, |u| u.placement.id) {
-                            if !subj.units[idx].is_combat_effective() {
-                                continue;
+                    let heard: Vec<usize> = item
+                        .voice_recipients
+                        .iter()
+                        .filter_map(|uid| {
+                            subj.units
+                                .binary_search_by_key(uid, |u| u.placement.id)
+                                .ok()
+                        })
+                        .filter(|&idx| subj.units[idx].is_combat_effective())
+                        .collect();
+                    if heard.is_empty() {
+                        self.report_undelivered(
+                            &item.order,
+                            None,
+                            scenario,
+                            subj.units,
+                            terrain,
+                            tick,
+                        );
+                    }
+                    subj.mounts.apply_order(
+                        Receivers::Hearers(&heard),
+                        subj.units,
+                        player_faction,
+                        item.order.payload,
+                    );
+                    for idx in heard {
+                        match item.order.payload {
+                            OrderPayload::FireOnBeatenZone { center, radius } => {
+                                subj.units[idx].combat.beaten_zone_order = Some((center, radius));
                             }
-                            match item.order.payload {
-                                OrderPayload::FireOnBeatenZone { center, radius } => {
-                                    subj.units[idx].combat.beaten_zone_order =
-                                        Some((center, radius));
-                                }
-                                OrderPayload::SetFireDiscipline { discipline } => {
-                                    subj.units[idx].doctrine.fire_discipline = discipline;
-                                }
-                                OrderPayload::CancelOrder => {
-                                    subj.units[idx].combat.beaten_zone_order = None;
-                                    self.unit_overrides[idx] = None;
-                                }
-                                OrderPayload::MoveAdvance { .. }
-                                | OrderPayload::Hold { .. }
-                                | OrderPayload::AssaultCharge { .. }
-                                | OrderPayload::FallBackRally { .. } => {
-                                    self.unit_overrides[idx] = Some(UnitOrderOverride {
-                                        payload: item.order.payload,
-                                        delivered_tick: tick,
-                                    });
-                                }
-                                _ => {}
+                            OrderPayload::SetFireDiscipline { discipline } => {
+                                subj.units[idx].doctrine.fire_discipline = discipline;
                             }
-                            subj.units[idx].needs_decision = true;
+                            OrderPayload::CancelOrder => {
+                                subj.units[idx].combat.beaten_zone_order = None;
+                                self.unit_overrides[idx] = None;
+                            }
+                            OrderPayload::MoveAdvance { .. }
+                            | OrderPayload::Hold { .. }
+                            | OrderPayload::AssaultCharge { .. }
+                            | OrderPayload::FallBackRally { .. } => {
+                                self.unit_overrides[idx] = Some(UnitOrderOverride {
+                                    payload: item.order.payload,
+                                    delivered_tick: tick,
+                                });
+                            }
+                            _ => {}
                         }
+                        subj.units[idx].needs_decision = true;
                     }
                 }
             }
         }
+    }
+
+    /// Tells the commander that `order` found nobody fit to take it, once the word can reach him:
+    /// from where the squad's leader is, by voice or runner. A shout nobody answers is known at once.
+    fn report_undelivered(
+        &mut self,
+        order: &CommandOrder,
+        group_id: Option<u32>,
+        scenario: &Scenario,
+        units: &[Unit],
+        terrain: Terrain<'_>,
+        tick: u32,
+    ) {
+        let place = group_id
+            .and_then(|g| listed_group_leader(scenario, units, g))
+            .and_then(|id| units.binary_search_by_key(&id, |u| u.placement.id).ok())
+            .map(|i| &units[i]);
+        let commander = self.active_commander_idx(units).map(|i| &units[i]);
+        self.intel
+            .queue_undelivered_report(order.seq, group_id, place, commander, terrain, tick);
     }
 
     pub(super) fn install_group_plan(

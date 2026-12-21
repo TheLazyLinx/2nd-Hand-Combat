@@ -574,6 +574,8 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
         },
         false,
     );
+    let lost = UndeliveredOrder::default();
+    assert_json_keys_match_ts(&decls, "UndeliveredOrder", &lost, false);
     assert_json_keys_match_ts(
         &decls,
         "ContingencyEvent",

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Officer Mode disobedience & contingency event log (ADR 0024 §3–§4): newest-first readable
+   * Officer Mode disobedience, contingency & undelivered-order event log (ADR 0024 §3–§4): newest-first readable
    * lines from the Commander-POV-delayed `OfficerSnapshot` events. Display only.
    */
   import { officerLogLines } from '../../lib/officer-events';
@@ -57,6 +57,9 @@
   }
   .log-list li.disobey {
     border-left-color: #9e3d28;
+  }
+  .log-list li.undelivered {
+    border-left-color: #b07d2b;
   }
   .log-list li.plan {
     border-left-color: #3f6b55;

@@ -559,6 +559,7 @@ export type OfficerSnapshot = {
   activeGroupOrders: Array<ActiveGroupOrderSnapshot>;
   recentContingencies: Array<ContingencyEvent>;
   recentCompliance: Array<ComplianceEvent>;
+  recentUndelivered: Array<UndeliveredOrder>;
 };
 export type OrderInput = { target: OrderTarget; payload: OrderPayload; plan?: OrderPlan };
 export type OrderPayload =
@@ -768,6 +769,7 @@ export type TerrainStatus = {
   revealed: boolean;
   protection: number | null;
 };
+export type UndeliveredOrder = { tick: number; seq: number; groupId: number | null };
 export type UnitContactsUpdate = {
   unitId: number;
   contacts: Array<ContactSnapshot>;

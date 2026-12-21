@@ -149,6 +149,7 @@ Delivery delay is computed deterministically in Rust inside a single transport f
   `delay_seconds = MESSENGER_DISPATCH_SECONDS + d / MESSENGER_RUN_SPEED_MPS`
   with provisional `MESSENGER_DISPATCH_SECONDS = 2.0 s` and `MESSENGER_RUN_SPEED_MPS = 3.1 m/s` (matching 1914 soldier charge/run speed `1.4 × 2.2 ≈ 3.08 m/s`). For example, an order sent to a squad `150 m` away arrives after `~50.4 s`.
 - If the target group's `acting_leader` changes while an order is in transit, delivery resolves to the group's current `acting_leader` at `deliver_tick` (or expires as `Undeliverable` if no combat-effective member remains).
+- **Orders nobody can receive (#83, 21 December 2026):** a refusal rests only on what the commander knows himself (`orders/recipients.rs`): a nearby-voice order with nobody fit to act in earshot, or a squad that never had soldiers. An order to a squad with nobody left to take it is still sent, because a refusal would tell the commander of losses he has not heard about. When it finds nobody, the word travels back with the ordinary report delay (voice or runner) and appears as `OfficerSnapshot.recent_undelivered`, in every view only once it has reached him.
 
 #### 7. Decision injection and `morale::gate` compliance
 

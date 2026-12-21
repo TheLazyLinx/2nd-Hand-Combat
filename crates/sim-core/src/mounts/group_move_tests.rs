@@ -273,14 +273,55 @@ fn a_squad_order_given_while_its_gun_is_dragged_or_set_up_is_carried_out() {
             run_until(&mut battle, "the second order", |m| {
                 m.relocate_order.is_some_and(|(dest, _)| dest == second)
             });
-            // The order arrived in the state under test.
-            assert_eq!(battle.mounts_for_test()[0].state.kind(), during);
+            // The crew stops setting up as soon as the order arrives.
+            let now = match during {
+                MountStateKind::SettingUp => MountStateKind::Packing,
+                _ => during,
+            };
+            assert_eq!(battle.mounts_for_test()[0].state.kind(), now);
             run_until(&mut battle, "the second destination", |m| {
                 m.state.kind() == MountStateKind::Emplaced
                     && m.position.distance(second) <= crew::RELOCATE_ARRIVAL_M
             });
             assert!(battle.mounts_for_test()[0].relocate_order.is_none());
         }
+    }
+}
+
+#[test]
+fn a_crew_that_stops_setting_up_packs_only_what_it_had_set_up() {
+    let first = Point { x: 34.5, y: 30.5 };
+    // The MG 08 takes 30 s to set up and 25 s to pack (ADR 0029).
+    let (setup_ticks, pack_ticks) = (600.0, 500.0);
+    for wait in [0, 200, 450] {
+        let mut battle = battle(true);
+        let move_to = |destination| OrderPayload::MoveAdvance {
+            destination,
+            route: None,
+        };
+        order(&mut battle, move_to(first));
+        run_until(&mut battle, "set-up", |m| {
+            m.state.kind() == MountStateKind::SettingUp
+        });
+        let began = battle.tick();
+        for _ in 0..wait {
+            battle.step();
+        }
+        order(&mut battle, move_to(START));
+        run_until(&mut battle, "packing up again", |m| {
+            m.state.kind() == MountStateKind::Packing
+        });
+        let stopped = battle.tick();
+        run_until(&mut battle, "packed", |m| {
+            m.state.kind() == MountStateKind::Packed
+        });
+        let expected = pack_ticks * f64::from(stopped - began) / setup_ticks;
+        let took = f64::from(battle.tick() - stopped);
+        assert!(
+            (took - expected).abs() <= 1.0,
+            "stopped after {} ticks: packed in {took}, expected {expected:.0}",
+            stopped - began
+        );
     }
 }
 

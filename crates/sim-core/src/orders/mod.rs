@@ -30,6 +30,7 @@ mod intel;
 mod pinned;
 mod plans;
 mod queue;
+mod recipients;
 mod transport;
 pub(crate) mod validation;
 mod view;
@@ -40,6 +41,8 @@ mod check_tests;
 mod coordination_tests;
 #[cfg(test)]
 mod coordination_validation_tests;
+#[cfg(test)]
+mod recipients_tests;
 #[cfg(test)]
 mod route_tests;
 #[cfg(test)]
@@ -323,6 +326,9 @@ impl OrderSystem {
             self.commander_experience,
             &|g| self.plan_steps_of(g),
         )?;
+        if let Some(i) = self.active_commander_idx(units) {
+            recipients::check(input.target, scenario, units, &units[i])?;
+        }
         Ok(issuer_unit_id)
     }
 
@@ -414,7 +420,7 @@ impl OrderSystem {
         if let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) {
             self.check_handover(scenario, subj.units, player_faction, tick);
             self.dispatch_queued(scenario, subj.units, terrain, tick);
-            self.deliver_due(scenario, subj, player_faction);
+            self.deliver_due(scenario, subj, player_faction, terrain);
         }
         self.step_group_plans(scenario, subj, terrain, objectives);
         self.wake_finished_hesitations(subj.units, tick);

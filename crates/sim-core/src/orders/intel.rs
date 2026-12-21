@@ -8,7 +8,10 @@
 //! - Stores delivered reports with `COMMANDER_REPORT_RETENTION_SECONDS` (90 s) separately from
 //!   soldiers' 10 s tactical memory so 150 m (~50 s) messengers arrive unexpired.
 
-use super::{compliance::DelayedEventQueue, transport};
+use super::{
+    compliance::{report_deliver_tick, DelayedEventQueue},
+    transport,
+};
 use crate::{
     definitions::STEP,
     morale::noise,
@@ -74,6 +77,7 @@ pub(crate) struct CommanderIntel {
     delivered_objective_owners: Vec<(u32, ObjectiveSight)>,
     contingencies: DelayedEventQueue<ContingencyEvent>,
     compliance: DelayedEventQueue<ComplianceEvent>,
+    undelivered: DelayedEventQueue<UndeliveredOrder>,
 }
 
 impl CommanderIntel {
@@ -118,6 +122,7 @@ impl CommanderIntel {
             delivered_objective_owners,
             contingencies: DelayedEventQueue::default(),
             compliance: DelayedEventQueue::default(),
+            undelivered: DelayedEventQueue::default(),
         }
     }
 
@@ -172,6 +177,7 @@ impl CommanderIntel {
         self.deliver_objectives(tick);
         self.contingencies.flush(tick);
         self.compliance.flush(tick);
+        self.undelivered.flush(tick);
 
         let Some(cmd_idx) = commander_idx else {
             return;
@@ -353,6 +359,29 @@ impl CommanderIntel {
     ) {
         self.compliance
             .push(event, sender, commander, terrain, tick);
+    }
+
+    /// Order `seq` found nobody fit to take it at `place`; the word reaches `commander` from there.
+    pub(crate) fn queue_undelivered_report(
+        &mut self,
+        seq: u32,
+        group_id: Option<u32>,
+        place: Option<&Unit>,
+        commander: Option<&Unit>,
+        terrain: Terrain<'_>,
+        tick: u32,
+    ) {
+        let event = UndeliveredOrder {
+            tick: report_deliver_tick(place, commander, terrain, tick),
+            seq,
+            group_id,
+        };
+        self.undelivered
+            .push(event, place, commander, terrain, tick);
+    }
+
+    pub(crate) fn reported_undelivered(&self) -> &[UndeliveredOrder] {
+        self.undelivered.delivered()
     }
 
     pub(crate) fn delivered_contingencies(&self) -> &[ContingencyEvent] {

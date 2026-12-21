@@ -296,7 +296,7 @@ fn trim_oldest<T>(items: &mut Vec<T>, cap: usize) {
 /// The tick a report sent by `sender` at `tick` reaches `commander`: `report_delay_seconds`
 /// within attenuated voice range, otherwise a runner (distance over running speed; terrain is
 /// not read yet, as for orders).
-fn report_deliver_tick(
+pub(super) fn report_deliver_tick(
     sender: Option<&Unit>,
     commander: Option<&Unit>,
     _terrain: crate::terrain::Terrain<'_>,

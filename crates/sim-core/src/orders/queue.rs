@@ -7,8 +7,13 @@
 //! (`coordination.rs`, ADR 0024 §2a); completing the final step never advances the plan.
 
 use crate::{
-    definitions::STEP, formations::FormationSystem, mounts::MountSystem,
-    objectives::ObjectiveSystem, terrain::Terrain, types::*, unit::Unit,
+    definitions::STEP,
+    formations::FormationSystem,
+    mounts::{MountSystem, Receivers},
+    objectives::ObjectiveSystem,
+    terrain::Terrain,
+    types::*,
+    unit::Unit,
 };
 use std::collections::BTreeSet;
 
@@ -125,7 +130,8 @@ pub(crate) fn apply_payload_to_group(
 ) {
     let tick = subj.tick;
     for &gid in subtree {
-        subj.mounts.apply_order(Some(gid), group_faction, payload);
+        subj.mounts
+            .apply_order(Receivers::Squad(gid), subj.units, group_faction, payload);
     }
     let member_indices: Vec<usize> = subj
         .units
