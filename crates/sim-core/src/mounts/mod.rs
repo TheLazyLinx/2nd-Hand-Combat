@@ -419,6 +419,7 @@ impl MountSystem {
                     if group_id.is_some() && m.assigned_group == group_id =>
                 {
                     m.beaten_zone_order = Some((center, radius));
+                    m.orient_order = None;
                     m.locked_facing = false;
                     matched = true;
                 }

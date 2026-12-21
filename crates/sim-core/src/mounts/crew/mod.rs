@@ -272,7 +272,6 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
             if seated && tick >= ready_tick {
                 m.facing_rad = normalize_angle(target_facing_rad);
                 m.state = MountState::Emplaced;
-                m.relocate_order = None;
             }
         }
         MountState::Packed => {
@@ -283,11 +282,15 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
                         target_facing_rad: normalize_angle(target_facing),
                         ready_tick: tick.saturating_add(dur),
                     };
+                    // Carried out: an order that arrives during set-up is a new one.
+                    m.relocate_order = None;
                 }
             }
         }
+        // Orders wait for the gunner to reach his gun.
+        MountState::Emplaced if !seated => {}
         MountState::Emplaced => {
-            if seated && m.must_relocate() {
+            if m.must_relocate() {
                 let dur = handling_ticks(m.spec.pack_seconds, trained);
                 m.state = MountState::Packing {
                     ready_tick: tick.saturating_add(dur),
@@ -297,15 +300,13 @@ fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
             }
             // Already there: the order is done, bar turning to a facing it named. A squad's order
             // names none, and so short a move gives no direction of travel to face.
-            if seated {
-                if let Some((_, target_facing)) = m.relocate_order.take() {
-                    if !m.relocate_with_group {
-                        m.orient_order.get_or_insert(target_facing);
-                    }
+            if let Some((_, target_facing)) = m.relocate_order.take() {
+                if !m.relocate_with_group {
+                    m.orient_order.get_or_insert(target_facing);
                 }
             }
             if let Some(target_facing) = m.orient_order.take() {
-                if seated && angle_diff(m.facing_rad, target_facing) > 0.05 {
+                if angle_diff(m.facing_rad, target_facing) > 0.05 {
                     let dur = handling_ticks(m.spec.pivot_seconds, trained);
                     m.state = MountState::Pivoting {
                         target_facing_rad: normalize_angle(target_facing),
