@@ -145,7 +145,7 @@ pub(super) fn publish_gun_state(
     duck.gun_holding_fire = holding;
 }
 
-/// Whether a friend stands right in front of the gun's muzzle on its line to a man at `at`
+/// Whether a friend the gunner knows of stands on the gun's line to a man at `at`
 /// (ADR 0019 §4, direct-fire amendment). The crew waits for him to pass or takes another target.
 pub(super) fn friend_at_muzzle(
     mount: &MountRuntime,

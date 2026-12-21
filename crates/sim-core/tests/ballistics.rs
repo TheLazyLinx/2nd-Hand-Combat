@@ -123,13 +123,13 @@ fn single_shot_outcome(
     (snap, impacts)
 }
 
+/// A friend he knows of on his line of fire (ADR 0019 §4, direct-fire amendments): he does not
+/// shoot through him. With nobody else to shoot he steps aside to see past him, and the friend
+/// comes to no harm. A friend's full rifle wound is checked in `melee/tests.rs`
+/// (`firing_into_a_melee_can_hit_a_friend`), where spread puts rounds into a friend.
 #[test]
-fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
-    let trials = 100u32;
-    let mut friendly_hits = 0usize;
-    let rifle_damage = catalog().weapons[0].damage;
-
-    for seed in 1..=trials {
+fn a_friend_on_the_line_of_fire_is_not_shot_through() {
+    for seed in 1..=20u32 {
         let map = ArenaMap::flat(20, 8);
         let units = vec![
             armed_unit(1, 0, pt(2.5, 4.5), static_doctrine(12.0)),
@@ -137,23 +137,22 @@ fn friendly_on_line_of_fire_can_be_hit_and_takes_weapon_damage() {
             unarmed_unit(3, 1, pt(10.5, 4.5), static_doctrine(12.0)),
         ];
         let (snap, impacts) = single_shot_outcome(map, units, seed);
-        assert_eq!(snap.units[0].shots_fired, 1);
-        assert_eq!(impacts.len(), 1);
-        if impacts[0].kind == ImpactKind::Soldier && impacts[0].hit_unit_id == Some(2) {
-            assert!(impacts[0].friendly_fire);
-            // The friendly takes a full rifle hit: exact ADR 0023 §3 trauma for the zone struck.
-            let wound = snap.units[1].vitals.as_ref().expect("infantry has wounds");
-            common::assert_first_hit(100.0, wound, rifle_damage, &format!("seed {seed}"));
-            assert_eq!(wound.condition, snap.units[1].hp.unwrap());
-            assert_eq!(snap.units[2].hp.unwrap(), 100.0);
-            friendly_hits += 1;
-        }
+        assert!(
+            impacts
+                .iter()
+                .all(|i| i.hit_unit_id != Some(2) && !i.friendly_fire),
+            "seed {seed}: the friend was shot"
+        );
+        assert_eq!(snap.units[1].hp.unwrap(), 100.0, "seed {seed}");
+        let shot = impacts
+            .first()
+            .unwrap_or_else(|| panic!("seed {seed}: he never fired past his friend"));
+        let from = shot.origin.expect("an all-seeing view shows the shooter");
+        assert!(
+            (from.y - 4.5).abs() > 0.3,
+            "seed {seed}: he fired from his place behind the friend, {from:?}"
+        );
     }
-
-    assert!(
-        friendly_hits > 60,
-        "expected friendly soldier directly on line of fire to be hit frequently, got {friendly_hits}/{trials}"
-    );
 }
 
 #[test]

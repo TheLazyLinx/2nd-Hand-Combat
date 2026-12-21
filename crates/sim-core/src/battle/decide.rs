@@ -33,11 +33,16 @@ impl InvestigationBudget {
     fn start_tick(&mut self, units: &[Unit]) {
         let n = units.len();
         self.waiting.resize(n, false);
+        // A soldier who broke or fell while waiting decides elsewhere, or never: he gives up his
+        // turn so it does not hold up everyone else's searches.
+        for (waiting, u) in self.waiting.iter_mut().zip(units) {
+            *waiting &= u.can_act() && !u.is_broken();
+        }
         self.left = INVESTIGATION_SEARCHES_PER_TICK;
         self.turn = None;
         let start = if n == 0 { 0 } else { self.cursor % n };
         for i in (0..n).map(|offset| (start + offset) % n) {
-            if self.waiting[i] && units[i].can_act() {
+            if self.waiting[i] {
                 self.turn = Some(i);
                 self.cursor = (i + 1) % n;
                 break;

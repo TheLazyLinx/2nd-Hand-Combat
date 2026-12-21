@@ -8,9 +8,9 @@
 //!   live position of an enemy he does not see.
 //! - Direct `AimTarget::Unit` fire keeps the legacy selection order, so soldiers without an
 //!   aiming skill (the reference doctrine suite) choose exactly as before.
-//! - Nobody takes a direct target through a friend right in front of his muzzle
-//!   (`way_past_friend`): the man counts as one he cannot shoot now, so he holds his aim on him or
-//!   takes another; with nobody else to shoot, he wants a step to the side.
+//! - Nobody takes a direct target through a friend he knows of on his line (`way_past_friend`): the
+//!   man counts as one he cannot shoot now, so he holds his aim on him or takes another; with
+//!   nobody else to shoot, he wants a step to the side when a short one clears the line.
 //! - A soldier with an aiming skill holds his aim on a man he can no longer shoot (ducked below
 //!   his cover or out of sight) while he knows of him from within `AIM_HOLD_SECONDS` (his own
 //!   look or a friend's report: his aim began on a man he saw himself) and has waited no
@@ -230,7 +230,7 @@ fn holds_on(ctx: &AimContext<'_>, id: u32, max_range: f64) -> bool {
 }
 
 /// `s` as a direct target if the shooter can shoot it now. When only a friend is in the way, the
-/// first such call notes the step past him in `side_step`.
+/// first such call with a step past him notes it in `side_step`.
 fn direct_candidate(
     ctx: &AimContext<'_>,
     s: Sighting,
@@ -259,7 +259,7 @@ fn direct_candidate(
         body,
         revealed,
     )?;
-    if let Some(past) = way_past_friend(
+    if let Some(way) = way_past_friend(
         u,
         ctx.unit_idx,
         ctx.world(),
@@ -267,7 +267,9 @@ fn direct_candidate(
         aim_pos,
         aim_height,
     ) {
-        side_step.get_or_insert(past);
+        if let Some(past) = way.step_to {
+            side_step.get_or_insert(past);
+        }
         return None;
     }
     Some(AimTarget::Unit {

@@ -227,9 +227,12 @@ fn disengaging_gives_the_adjacent_enemy_a_free_strike() {
     );
 }
 
+/// Spread puts some rounds into a friend locked in melee beside the target, and each takes a full
+/// rifle hit (ADR 0019 §4: a friend off the line of aim is a risk the shooter takes).
 #[test]
 fn firing_into_a_melee_can_hit_a_friend() {
     let mut friendly_hits = 0;
+    let mut checked_wounds = 0;
     let mut shots = 0;
     for seed in 1..=10 {
         let mut b = battle(
@@ -250,16 +253,35 @@ fn firing_into_a_melee_can_hit_a_friend() {
                 melee_soldier(10, 1, pt(12.5, 10.5), BayonetPolicy::Never),
             ],
         );
+        let damage = b.units_for_test()[0]
+            .inventory
+            .held_weapon_spec()
+            .expect("the shooter carries a rifle")
+            .damage;
         let mut last = 0;
         while b.tick() < (20.0 / STEP) as u32 && !b.is_finished() {
+            let before = b.units_for_test()[1].vitals.hp;
             b.step();
-            for e in b.impacts_since(last) {
+            let events = b.impacts_since(last);
+            for e in &events {
                 if e.source == ImpactSource::Shot && e.shooter_id == 1 {
                     shots += 1;
                     if e.hit_unit_id == Some(2) {
                         friendly_hits += 1;
                         assert!(e.friendly_fire);
                     }
+                }
+            }
+            // A shot that alone struck the friend this tick costs him the rifle's full damage.
+            let on_friend: Vec<_> = events.iter().filter(|e| e.hit_unit_id == Some(2)).collect();
+            if let [e] = on_friend[..] {
+                if e.source == ImpactSource::Shot && e.shooter_id == 1 {
+                    let after = b.units_for_test()[1].vitals.hp;
+                    assert!(
+                        (after - (before - damage).max(0.0)).abs() < 1e-9,
+                        "seed {seed}: hp {before} -> {after}, rifle damage {damage}"
+                    );
+                    checked_wounds += 1;
                 }
             }
             last = b.tick();
@@ -273,6 +295,7 @@ fn firing_into_a_melee_can_hit_a_friend() {
         friendly_hits >= 1,
         "no friendly hit in {shots} shots into the melee"
     );
+    assert!(checked_wounds >= 1, "no friendly hit came alone to check");
 }
 
 #[test]
