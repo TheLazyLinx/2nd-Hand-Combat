@@ -94,4 +94,11 @@ export type WorkerReply =
   | { type: 'performance'; battleId: number; behindRealTime: boolean }
   | { type: 'state'; battleId: number; state: 'running' | 'paused' | 'setup'; reason?: 'contact' }
   | { type: 'result'; battleId: number; result: BattleResult }
-  | { type: 'error'; battleId?: number; requestId?: number; message: string };
+  | {
+      type: 'error';
+      battleId?: number;
+      requestId?: number;
+      /** The battle turned a command down and carries on; any other error is fatal. */
+      refused?: true;
+      message: string;
+    };

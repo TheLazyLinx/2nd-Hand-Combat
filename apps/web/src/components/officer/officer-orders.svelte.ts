@@ -7,8 +7,8 @@
  * stops recording or returns to Move HQ. A click on a friendly soldier selects his squad and
  * inspects him; other map clicks become
  * a commander move, a soldier inspection, a plan step (while recording) or an immediate squad /
- * voice order, sent once to each selected squad. Dispatch goes through `LiveBattle.issueOrder`;
- * Rust re-validates every order and plan, and `checkPlan` shows Rust's refusal for the draft
+ * voice order. Orders and plans go once to each selected squad, through `LiveBattle.issueOrders`;
+ * Rust re-validates every order and plan, and `checkPlan` shows Rust's refusals for the draft
  * before it is sent.
  */
 import { livePick, nearestLiveUnit } from '../../lib/live-frame';
@@ -23,6 +23,8 @@ import {
   type PlanDraft,
   type PlanSlot,
 } from '../../lib/order-plan';
+import { defaultSquadChoice } from '../../lib/officer-setup';
+import { describeRefusals, type SquadOrder, type SquadRefusal } from '../../lib/order-dispatch';
 import type { PointerModifiers } from '../../lib/battlefield';
 import type { OrderInput, RoutePreference, Scenario } from '../../lib/types';
 import { PICK_RADIUS_M, soldiersOf } from '../../lib/unit-selection';
@@ -55,8 +57,8 @@ export class OfficerOrders {
   followDistance = $state(12);
   planDraft = $state.raw<PlanDraft>(EMPTY_PLAN);
   planRecording = $state<PlanSlot | null>(null);
-  /** Rust's refusal for the current draft (`null` when it would be accepted). */
-  planRefusal = $state<string | null>(null);
+  /** Rust's refusals for the current draft (empty when every selected squad would accept it). */
+  planRefusals = $state.raw<string[]>([]);
   /** A draft check is in flight; Send waits for it. */
   planChecking = $state(false);
   private planCheck = 0;
@@ -96,8 +98,16 @@ export class OfficerOrders {
     this.planRecording = null;
   }
 
+  /** The default recipient and follow target for a newly chosen scenario or side. */
+  chooseDefaults(scenario: Scenario, factionId: number) {
+    const { target, followGroupId } = defaultSquadChoice(scenario, factionId);
+    this.selectTarget(target);
+    this.followGroupId = followGroupId;
+  }
+
   /** Back to the defaults a new or reset battle starts with. */
   resetForBattle() {
+    this.extraGroups = [];
     this.selectedUnitId = null;
     this.selectedGunId = null;
     this.armedTool = 'commanderMove';
@@ -153,15 +163,25 @@ export class OfficerOrders {
     }
   }
 
+  /** One order per selected squad, naming the squads when there are several. */
+  private perSquad(orderFor: (groupId: number) => OrderInput): SquadOrder[] {
+    const groups = this.scenario()?.groups ?? [];
+    const several = this.targetGroups.length > 1;
+    return this.targetGroups.map((groupId) => ({
+      order: orderFor(groupId),
+      ...(several
+        ? { squad: groups.find((g) => g.id === groupId)?.name ?? `Squad #${groupId}` }
+        : {}),
+    }));
+  }
+
   /** Sends `order`; a squad order goes to every selected squad, one order each. */
   async issue(order: OrderInput) {
-    if (order.target.kind !== 'group' || this.extraGroups.length === 0) {
-      await this.battle.issueOrder(order);
-      return;
-    }
-    for (const groupId of this.targetGroups) {
-      await this.battle.issueOrder({ ...order, target: { kind: 'group', groupId } });
-    }
+    await this.battle.issueOrders(
+      order.target.kind === 'group'
+        ? this.perSquad((groupId) => ({ ...order, target: { kind: 'group', groupId } }))
+        : [{ order }],
+    );
   }
 
   /** The visible soldier of the commander's faction under `(x, y)`, if any. */
@@ -172,26 +192,29 @@ export class OfficerOrders {
     return unit && unit.faction === faction ? unit : null;
   }
 
-  /** Asks Rust whether the current draft would be accepted; a newer check supersedes this one. */
+  /** Asks Rust whether each selected squad would accept the draft; a newer check supersedes this. */
   async checkPlan() {
     const check = ++this.planCheck;
-    const groupId = this.planGroupId;
-    if (groupId === null) {
-      this.planRefusal = null;
-      this.planChecking = false;
-      return;
-    }
-    this.planChecking = true;
-    const refusal = await this.battle.checkOrder(planOrder(groupId, this.planDraft));
+    const draft = this.planDraft;
+    const orders = this.perSquad((groupId) => planOrder(groupId, draft));
+    this.planChecking = orders.length > 0;
+    const reasons = await Promise.all(orders.map(({ order }) => this.battle.checkOrder(order)));
     if (check !== this.planCheck) return;
-    this.planRefusal = refusal;
+    const refusals = reasons.flatMap((reason, i): SquadRefusal[] =>
+      reason === null ? [] : [{ squad: orders[i].squad, reason }],
+    );
+    this.planRefusals = describeRefusals(refusals, orders.length);
     this.planChecking = false;
   }
 
+  /** Sends the draft to every selected squad; it is kept if any of them refuses. */
   async sendPlan() {
-    if (this.planGroupId === null || this.planDraft.steps.length === 0) return;
-    await this.battle.issueOrder(planOrder(this.planGroupId, this.planDraft));
-    if (!this.battle.orderError) this.resetPlan();
+    const draft = this.planDraft;
+    if (this.planGroupId === null || draft.steps.length === 0) return;
+    const accepted = await this.battle.issueOrders(
+      this.perSquad((groupId) => planOrder(groupId, draft)),
+    );
+    if (accepted) this.resetPlan();
   }
 
   mapClick(x: number, y: number, modifiers: PointerModifiers = { additive: false }) {
@@ -218,7 +241,7 @@ export class OfficerOrders {
     }
     const pt = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
     if (this.armedTool === 'requestFire') {
-      void battle.issueOrder({
+      void this.issue({
         target: { kind: 'commanderSelf' },
         payload: { kind: 'requestFire', center: pt },
       });
@@ -226,7 +249,7 @@ export class OfficerOrders {
       return;
     }
     if (this.armedTool === 'commanderMove') {
-      void battle.issueOrder({
+      void this.issue({
         target: { kind: 'commanderSelf' },
         payload: { kind: 'commanderMove', destination: pt },
       });

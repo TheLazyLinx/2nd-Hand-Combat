@@ -35,6 +35,8 @@ import {
 import { readFrame, readInspection } from './lib/worker-frame';
 
 const VALID_SPEEDS = new Set<number>([0.5, 1, 2, 4]);
+/** Commands without a request ID that a sound battle may turn down. */
+const REFUSABLE = new Set<WorkerCommand['type']>(['setViewer', 'setSpeed', 'resume']);
 
 let initialized = false;
 let battle: WasmBattle | undefined;
@@ -343,8 +345,11 @@ self.onmessage = (event: MessageEvent<WorkerCommand>) => {
   queue = queue
     .then(() => command(message))
     .catch((error: unknown) => {
+      // A WASM trap leaves the battle unusable, whichever command hit it.
+      const refused = REFUSABLE.has(message.type) && !(error instanceof WebAssembly.RuntimeError);
       send({
         type: 'error',
+        ...(refused ? { refused } : {}),
         ...('battleId' in message ? { battleId: message.battleId } : {}),
         ...('requestId' in message ? { requestId: message.requestId } : {}),
         message: String(error),

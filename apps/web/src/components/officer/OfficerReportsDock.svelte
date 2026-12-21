@@ -138,8 +138,9 @@
           recording={orders.planRecording}
           onDraftChange={(d) => (orders.planDraft = d)}
           onRecordingChange={(slot) => (orders.planRecording = slot)}
-          issues={orders.planRefusal ? [orders.planRefusal] : []}
+          issues={orders.planRefusals}
           checking={orders.planChecking}
+          recipients={orders.targetGroups.length}
           onSend={() => void orders.sendPlan()}
         />
       {:else if orders.dockTab === 'events'}

@@ -14,6 +14,7 @@
   import { squadDoctrineMarks } from '../lib/doctrine-marks';
   import { gunsOf } from '../lib/guns';
   import { hoverCard } from '../lib/hover-card';
+  import { startBlocker } from '../lib/start-blocker';
   import type { ScenarioDocument } from '../lib/types';
   import { attachBattleKeyboard } from './battle-keyboard';
   import { LiveBattle } from './live-battle.svelte';
@@ -87,12 +88,6 @@
   const catalog = $derived(battle.catalog);
   const analysis = $derived(battle.analysis);
   const scenario = $derived(setup.scenario);
-  const setupBlockingIssue = $derived.by(() => {
-    if (!analysis || analysis.canStart) return '';
-    const errors = analysis.issues.filter((issue) => issue.severity === 'error');
-    if (errors.some((i) => i.code === 'emptyFaction' || i.code === 'tooFewFactions')) return '';
-    return errors[0]?.message ?? '';
-  });
   const inspected = $derived(
     analysisCell(scenario, analysis, setup.inspectX, setup.inspectY, battle.snapshot?.terrainDelta),
   );
@@ -349,7 +344,7 @@
         {phase}
         busy={battle.busy}
         canStart={!!analysis?.canStart}
-        blockingIssue={setupBlockingIssue}
+        blockingIssue={startBlocker(analysis)}
         hasStarting={!!battle.starting}
         speed={battle.playbackSpeed}
         pauseOnContact={battle.pauseOnContact}
