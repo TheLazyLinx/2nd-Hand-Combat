@@ -1,6 +1,9 @@
 //! Objective zone structural and gameplay validation (ADR 0020 §4).
 
-use crate::types::*;
+use crate::{
+    types::*,
+    validation::{name_valid, NAME_MAX},
+};
 use std::collections::HashSet;
 
 pub const ENGINE_MAX_OBJECTIVE_ZONES: usize = 32;
@@ -82,8 +85,7 @@ pub(crate) fn validate_objectives(
                     && y + height <= h + BOUNDS_EPS
             }
         };
-        if z.name.trim().is_empty()
-            || z.name.len() > 64
+        if !name_valid(&z.name, NAME_MAX)
             || !(MIN_OBJECTIVE_HOLD_SECONDS..=MAX_OBJECTIVE_HOLD_SECONDS).contains(&z.hold_seconds)
             || !shape_valid
         {

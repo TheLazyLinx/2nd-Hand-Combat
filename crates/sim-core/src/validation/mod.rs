@@ -28,6 +28,15 @@ pub const ENGINE_MAX_LOADOUT_ENTRIES: usize = 64;
 // Raised from 8 to 100 by the project owner on 29 November 2026 so built-in scenarios such as
 // Bois-le-Comte (49 vs 33) can start in the browser.
 pub const SKIRMISH_MAX_PER_FACTION: u32 = 100;
+/// Longest group, faction, loadout or objective name, counted by `name_valid`.
+pub(crate) const NAME_MAX: usize = 64;
+
+/// True when `name` is not blank and at most `max` characters long. Characters are UTF-16 units,
+/// as the browser counts them (`String.length`, an input's `maxlength`), so a name the client
+/// accepts is never refused here.
+pub(crate) fn name_valid(name: &str, max: usize) -> bool {
+    !name.trim().is_empty() && name.encode_utf16().count() <= max
+}
 
 /// Mode-level validation limits decoupled from core engine structural safety bounds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -138,5 +147,7 @@ fn loadout_error_message(error: InventoryError) -> &'static str {
 
 #[cfg(test)]
 mod analysis_tests;
+#[cfg(test)]
+mod name_tests;
 #[cfg(test)]
 mod tests;

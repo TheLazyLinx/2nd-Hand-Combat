@@ -18,8 +18,8 @@
     label: string;
     /** A ring or marker colour (CSS); absent for silhouette and posture entries. */
     color?: string;
-    /** Marker style: an outline ring (default), a filled dot, or a hollow double ring. */
-    mark?: 'ring' | 'dot' | 'hollow' | 'wedge';
+    /** Marker style: an outline ring (default), a filled dot, a hollow double ring or a crossed disc. */
+    mark?: 'ring' | 'dot' | 'hollow' | 'wedge' | 'cross';
     icon?: IconName;
     /** Posture: the sprite's relative height and width. */
     body?: { w: number; h: number; tint?: string };
@@ -63,6 +63,7 @@
         { label: 'Overheated (pale when hot)', color: '#e87b2e' },
         { label: 'Setting up, turning or packing', color: '#e0a243' },
         { label: 'Reloading', color: '#6ba7d6' },
+        { label: 'Destroyed (crossed out)', color: '#e4b697', mark: 'cross' },
       ],
     },
     {
@@ -157,6 +158,9 @@
                       {:else if entry.mark === 'wedge'}
                         <path d="M4 9 19 3 A16 16 0 0 1 19 15 Z" fill="none" stroke={entry.color} />
                         <circle cx="4" cy="9" r="2.5" fill="#4b5340" />
+                      {:else if entry.mark === 'cross'}
+                        <circle cx="11" cy="9" r="7" fill="#302b26" />
+                        <path d="M7.5 5.5 14.5 12.5 M7.5 12.5 14.5 5.5" stroke={entry.color} />
                       {:else if entry.mark === 'hollow'}
                         <circle cx="11" cy="9" r="7" fill="none" stroke={entry.color} />
                         <circle cx="11" cy="9" r="3.5" fill="none" stroke={entry.color} />

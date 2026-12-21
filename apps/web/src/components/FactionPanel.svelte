@@ -78,7 +78,12 @@
   );
   const unassigned = $derived(roster.filter((u) => u.group === undefined));
   /** Setup placements, or during a battle the guns the frame shows this faction holding. */
-  const guns: { id: number; definitionId: string; assignedGroup?: number | null }[] = $derived(
+  const guns: {
+    id: number;
+    definitionId: string;
+    assignedGroup?: number | null;
+    destroyed?: boolean;
+  }[] = $derived(
     !onSelectGun
       ? []
       : snapshot
@@ -256,7 +261,11 @@
           <span class="unit-icon"><Icon name="mg" size={14} /></span>
           <span>
             <strong>{def?.name ?? gun.definitionId}</strong><small>
-              {crew ? `Crew: ${crew.name}` : 'Crew: any soldier who reaches it'}
+              {gun.destroyed
+                ? `Destroyed${crew ? ` · ${crew.name}` : ''}`
+                : crew
+                  ? `Crew: ${crew.name}`
+                  : 'Crew: any soldier who reaches it'}
             </small>
           </span>
         </button>

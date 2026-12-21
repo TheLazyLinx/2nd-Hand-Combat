@@ -166,6 +166,7 @@ export function fieldworkReadout(work: FieldworkSnapshot): { text: string; tag: 
 /** A gun's live trouble, in the order the crew deals with it. */
 export function gunStatusPills(gun: EmplacedWeaponSnapshot): string[] {
   const pills: string[] = [];
+  if (gun.destroyed) return pills;
   if (gun.jammed) pills.push(gun.clearingJam ? 'Clearing jam' : 'Jammed');
   if (gun.overheated) pills.push('Overheated');
   if (gun.reloading) pills.push('Reloading');

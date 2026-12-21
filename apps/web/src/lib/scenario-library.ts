@@ -4,8 +4,8 @@
  *
  * Invariants:
  * - Stored records are never rewritten automatically, only by an explicit Save or Rename.
- * - A record saved by another version of the game is listed as unsupported, not opened, so it
- *   never hides the rest of the library and can still be deleted.
+ * - A record that cannot be opened (saved by another version of the game, or malformed) is listed
+ *   as unsupported with the reason, so it never hides the rest of the library and can be deleted.
  */
 
 import {
@@ -22,13 +22,17 @@ export interface SavedScenario {
   document: ScenarioDocument;
 }
 
-/** A stored record from another version of the game: listed so it can be deleted, never opened. */
+/**
+ * A stored record from another version of the game, or a malformed one: listed so it can be
+ * deleted, never opened.
+ */
 export interface UnsupportedSavedScenario {
   id: string;
+  /** Empty when the record has no usable date. */
   updatedAt: string;
   /** The record's name, when it has a usable one. */
   name: string;
-  /** Why it cannot open, naming the version found. */
+  /** Why it cannot open: the version found, or what is wrong with the record. */
   reason: string;
 }
 
@@ -128,26 +132,37 @@ async function transaction<T>(
 const newestFirst = (a: { id: string; updatedAt: string }, b: { id: string; updatedAt: string }) =>
   b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
 
-/** Every stored record, newest first; one from another version of the game is `unsupported`. */
+/** The entry for a record that failed to open with `error`, or `null` without an ID to delete by. */
+function unsupportedEntry(value: unknown, error: unknown): UnsupportedSavedScenario | null {
+  const entry = (value ?? {}) as Record<string, unknown>;
+  if (typeof entry.id !== 'string' || !entry.id) return null;
+  const name = (entry.document as { name?: unknown } | null | undefined)?.name;
+  const why = error instanceof Error ? error.message : String(error);
+  return {
+    id: entry.id,
+    updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : '',
+    name: typeof name === 'string' && name.trim() ? name.slice(0, 100) : 'Untitled scenario',
+    reason:
+      error instanceof UnsupportedScenarioVersionError
+        ? why
+        : `This saved scenario is damaged and cannot be opened: ${why}`,
+  };
+}
+
+/** Every stored record, newest first; one that cannot be opened is `unsupported`. */
 export async function listScenarios(): Promise<ScenarioLibrary> {
   const entries = await transaction<unknown[]>('readonly', (store) => store.getAll());
   const library: ScenarioLibrary = { saved: [], unsupported: [] };
   for (const value of entries) {
-    const entry = record(value, 'Saved scenario');
-    text(entry.id, 'Saved scenario ID', 100, true);
-    text(entry.updatedAt, 'Modification time', 100, true);
     try {
+      const entry = record(value, 'Saved scenario');
+      text(entry.id, 'Saved scenario ID', 100, true);
+      text(entry.updatedAt, 'Modification time', 100, true);
       const document = parseScenarioDocument(JSON.stringify(entry.document));
       library.saved.push({ id: entry.id, updatedAt: entry.updatedAt, document });
     } catch (error) {
-      if (!(error instanceof UnsupportedScenarioVersionError)) throw error;
-      const name = (entry.document as { name?: unknown } | undefined)?.name;
-      library.unsupported.push({
-        id: entry.id,
-        updatedAt: entry.updatedAt,
-        name: typeof name === 'string' && name.trim() ? name.slice(0, 100) : 'Untitled scenario',
-        reason: error.message,
-      });
+      const entry = unsupportedEntry(value, error);
+      if (entry) library.unsupported.push(entry);
     }
   }
   library.saved.sort(newestFirst);

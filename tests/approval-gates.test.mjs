@@ -108,6 +108,17 @@ before(() => {
       'ASSETS.md': '# Assets\nsprite.png: CC-BY 4.0\n',
     }),
   );
+  commits.assets = commitOnBranch('assets', () =>
+    write({
+      'assets/fonts/readme.txt': 'any new file here counts\n',
+      'apps/web/public/logo.SVG': '<svg/>\n',
+      'apps/web/src/lib/shot.mp3': 'mp3',
+      'apps/web/src/fonts/face.woff2': 'woff2',
+      'docs/screenshots/menu.png': 'png',
+      'docs/decisions/figure.png': 'png',
+      'apps/web/src/lib/png.ts': '// Not a picture.\n',
+    }),
+  );
   commits.docs = commitOnBranch('docs', () =>
     write({
       'notes/review.md': '# Review\n',
@@ -155,6 +166,22 @@ test('each checkpoint is reported from its seeded change', () => {
       [6, 'new asset assets/audio/shot.ogg'],
     ],
   );
+});
+
+test('new art, audio and fonts are flagged wherever they are added, except README screenshots', () => {
+  assert.deepEqual(
+    ci(commits.assets)
+      .map(({ checkpoint, detail }) => [checkpoint, detail])
+      .sort(),
+    [
+      [6, 'new asset apps/web/public/logo.SVG'],
+      [6, 'new asset apps/web/src/fonts/face.woff2'],
+      [6, 'new asset apps/web/src/lib/shot.mp3'],
+      [6, 'new asset assets/fonts/readme.txt'],
+      [6, 'new asset docs/decisions/figure.png'],
+    ],
+  );
+  assert.ok(ci(commits.assets, ['approved:cp6']).every((result) => result.approved));
 });
 
 test('in CI an approved:cp<N> label passes only its own checkpoint', () => {

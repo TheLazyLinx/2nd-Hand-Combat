@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * Map Maker inspector, Library tab: a new blank map, a copy of a built-in map or scenario, an
-   * imported file, and the saved scenarios (open, rename, duplicate, delete), with records from
-   * another version of the game that can only be deleted.
+   * imported file, and the saved scenarios (open, rename, duplicate, delete), with records that
+   * cannot be opened (another version of the game, or damaged), which can only be deleted.
    */
   import type { SavedScenario, UnsupportedSavedScenario } from '../../lib/scenario-library';
   import type { Catalog } from '../../lib/types';
@@ -10,7 +10,7 @@
   interface Props {
     catalog: Catalog;
     saved: SavedScenario[];
-    /** Stored records from another version of the game: they can only be deleted. */
+    /** Stored records that cannot be opened: they can only be deleted. */
     unsupported: UnsupportedSavedScenario[];
     onNewBlank: (width: number, height: number) => void;
     onCopyBuiltIn: (mapId: string) => void;
