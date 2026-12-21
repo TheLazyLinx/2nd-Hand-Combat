@@ -20,7 +20,7 @@
 use super::{
     fire::{start_reload, top_up_reserve_from_crew},
     spec::UNTRAINED_DISPERSION_MULT,
-    targeting::{holding_fire, BurstTarget},
+    targeting::{friend_at_muzzle, holding_fire, BurstTarget},
     MountRuntime,
 };
 use crate::{
@@ -229,7 +229,14 @@ fn must_halt(
         return true;
     }
     match b.target {
-        BurstTarget::Unit { target_idx, .. } => !ctx.units[target_idx].can_act(),
+        BurstTarget::Unit {
+            target_idx,
+            aim_height,
+        } => {
+            let target = &ctx.units[target_idx];
+            !target.can_act()
+                || friend_at_muzzle(mount, g_idx, ctx.view(), target.nav.position, aim_height)
+        }
         BurstTarget::BeatenZone { center, radius } => {
             if b.danger_close {
                 return false;

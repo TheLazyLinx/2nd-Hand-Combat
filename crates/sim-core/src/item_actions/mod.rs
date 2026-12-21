@@ -48,6 +48,11 @@ pub(crate) enum Action {
     },
     /// Lining up or aiming (ADR 0026 §1): `Some` starts a new line-up, `None` keeps aiming.
     Aim(Option<aim::timing::AimStart>),
+    /// Stepping aside to `to` to see past a friend, keeping his aim if `holding` (ADR 0019 §4).
+    StepAside {
+        to: Point,
+        holding: bool,
+    },
     /// Close-combat strike at an adjacent enemy (ADR 0015 §4); `free` = disengagement strike.
     Strike {
         target_idx: usize,

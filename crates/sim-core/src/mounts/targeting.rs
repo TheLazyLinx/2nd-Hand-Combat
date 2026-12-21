@@ -145,6 +145,20 @@ pub(super) fn publish_gun_state(
     duck.gun_holding_fire = holding;
 }
 
+/// Whether a friend stands right in front of the gun's muzzle on its line to a man at `at`
+/// (ADR 0019 §4, direct-fire amendment). The crew waits for him to pass or takes another target.
+pub(super) fn friend_at_muzzle(
+    mount: &MountRuntime,
+    g_idx: usize,
+    world: WorldView<'_>,
+    at: Point,
+    aim_height: f64,
+) -> bool {
+    let gunner = &world.units[g_idx];
+    let muzzle = mount.spec.muzzle_height;
+    aim::way_past_friend(gunner, g_idx, world, muzzle, at, aim_height).is_some()
+}
+
 pub(super) fn select_direct_target(
     mount: &MountRuntime,
     g_idx: usize,
@@ -196,6 +210,9 @@ pub(super) fn select_direct_target(
         ) else {
             continue;
         };
+        if friend_at_muzzle(mount, g_idx, world, target.nav.position, aim_height) {
+            continue;
+        }
         if in_arc {
             let chosen = BurstTarget::Unit {
                 target_idx: j,

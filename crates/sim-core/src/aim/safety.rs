@@ -1,4 +1,4 @@
-//! Immediate-muzzle obstruction, known-friendly safety reticence (beaten-zone margin, corridor,
+//! Immediate-muzzle obstruction (walls for area fire, friends for direct fire), known-friendly safety reticence (beaten-zone margin, corridor,
 //! and overhead clearance), and the fire-compliance seam (ADR 0019 §2.4, §4–§5).
 //!
 //! Invariant: `is_known_friendly` relies solely on direct sight (`map::detectable_t`) and voice
@@ -20,6 +20,10 @@ pub(crate) const MIN_CLEAR_MUZZLE_M: f64 = 3.0;
 pub(crate) const FRIENDLY_ZONE_MARGIN_M: f64 = 5.0;
 pub(crate) const FRIENDLY_CORRIDOR_MIN_M: f64 = 2.5;
 pub(crate) const FRIENDLY_OVERHEAD_CLEARANCE_M: f64 = 1.5;
+/// Room a direct shot needs past the body of a friend right in front of the muzzle.
+pub(crate) const FRIEND_CLEARANCE_M: f64 = 0.1;
+/// How much farther than just clear a man steps to see past a friend.
+const SIDE_STEP_SPARE_M: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FriendlySafety {
@@ -174,6 +178,76 @@ pub(crate) fn assess_friendly_safety(
     } else {
         FriendlySafety::Clear
     }
+}
+
+/// The spot from which the shooter would see past a friend who stands in the first
+/// `MIN_CLEAR_MUZZLE_M` of his line to `aim_height` metres above the ground at `aim_pos`, where a
+/// direct shot would strike the friend instead; `None` when no friend is in the way (ADR 0019 §4,
+/// direct-fire amendment). It is his own place when the friend is on the move: he waits for him to
+/// pass. (A squad leader who stepped past men still taking their slots, which follow him, would
+/// chase them sideways.) A friend lower than the line, or a step to the side of it, is no
+/// obstacle. The shooter always knows of a man this close (voice range). Farther friends stay a
+/// risk he takes (ADR 0009). `muzzle_height` is above his ground: his rifle's, or his gun's.
+pub(crate) fn way_past_friend(
+    shooter: &Unit,
+    shooter_idx: usize,
+    world: WorldView<'_>,
+    muzzle_height: f64,
+    aim_pos: Point,
+    aim_height: f64,
+) -> Option<Point> {
+    let (units, terrain) = (world.units, world.terrain);
+    let a = shooter.nav.position;
+    let faction = shooter.placement.faction;
+    let dist = a.distance(aim_pos);
+    if dist <= map::EPS {
+        return None;
+    }
+    let (ux, uy) = ((aim_pos.x - a.x) / dist, (aim_pos.y - a.y) / dist);
+    let reach = dist.min(MIN_CLEAR_MUZZLE_M);
+    let ground = |p| terrain.cache.ground_height(terrain.map, p);
+    let z0 = ground(a) + muzzle_height;
+    let dz_per_m = (ground(aim_pos) + aim_height - z0) / dist;
+    let mut past = None;
+    world
+        .spatial
+        .any_ally_in_radius(a, MIN_CLEAR_MUZZLE_M, faction, |entry| {
+            let idx = entry.index();
+            if idx == shooter_idx || is_hostile(faction, entry.faction) {
+                return false;
+            }
+            let (vx, vy) = (entry.position.x - a.x, entry.position.y - a.y);
+            let s = vx * ux + vy * uy;
+            if s <= 1e-6 || s >= reach {
+                return false;
+            }
+            let body = units[idx].body();
+            let off = vx * uy - vy * ux;
+            let room = body.body_radius() + FRIEND_CLEARANCE_M;
+            if off.abs() >= room
+                || z0 + dz_per_m * s
+                    >= ground(entry.position) + body.body_height() + FRIEND_CLEARANCE_M
+            {
+                return false;
+            }
+            if units[idx].nav.goal.is_some() {
+                past = Some(a);
+                return true;
+            }
+            // Away from the friend; past a man dead ahead, either side does.
+            let right = if off == 0.0 {
+                shooter.placement.id.is_multiple_of(2)
+            } else {
+                off < 0.0
+            };
+            let step = (room + SIDE_STEP_SPARE_M - off.abs()) * if right { 1.0 } else { -1.0 };
+            past = Some(Point {
+                x: a.x + uy * step,
+                y: a.y - ux * step,
+            });
+            true
+        });
+    past
 }
 
 /// Pure fire-compliance gate (ADR 0019 §5). Disobedience is decided in `orders::compliance`

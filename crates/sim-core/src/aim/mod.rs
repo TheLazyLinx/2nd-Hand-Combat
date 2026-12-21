@@ -6,8 +6,9 @@
 //! - Direct `AimTarget::Unit` fire keeps the exact legacy target-selection order, RNG draws,
 //!   and cooldown math so reference doctrine fingerprints stay bit-identical.
 //! - Friendly-fire safety and muzzle obstruction live in `safety.rs` and run before beaten-zone
-//!   fire commits.
+//!   fire commits. Direct fire only needs its first metres clear of friends.
 
+mod area;
 mod condition;
 pub(crate) mod hold_fire;
 pub(crate) mod laid;
@@ -27,6 +28,9 @@ pub(crate) use select::AIM_HOLD_SECONDS;
 mod tests;
 
 #[cfg(test)]
+mod muzzle_friend_tests;
+
+#[cfg(test)]
 #[path = "spread_tests.rs"]
 mod spread_tests;
 
@@ -36,7 +40,7 @@ mod observed_aim_tests;
 
 pub(crate) use safety::{
     assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, muzzle_clear_from,
-    FireCompliance, FriendlySafety, WithholdReason, BEATEN_ZONE_AIM_HEIGHT_M,
+    way_past_friend, FireCompliance, FriendlySafety, WithholdReason, BEATEN_ZONE_AIM_HEIGHT_M,
 };
 
 use crate::{
@@ -48,6 +52,7 @@ use crate::{
     terrain::Terrain,
     types::*,
     unit::Unit,
+    world::WorldView,
 };
 use std::f64::consts::PI;
 
@@ -104,6 +109,17 @@ pub(crate) struct AimContext<'a> {
     pub terrain: Terrain<'a>,
     pub tick: u32,
     pub observed: &'a [Sighting],
+}
+
+impl<'a> AimContext<'a> {
+    fn world(&self) -> WorldView<'a> {
+        WorldView {
+            units: self.units,
+            spatial: self.spatial,
+            terrain: self.terrain,
+            tick: self.tick,
+        }
+    }
 }
 
 pub(crate) struct FireRequest {

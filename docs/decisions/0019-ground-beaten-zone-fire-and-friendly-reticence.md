@@ -135,7 +135,7 @@ pub(crate) enum FireCompliance {
 
 ## Open Questions
 
-- Whether `Direct` (`AimTarget::Unit`) shots should also gain an optional friendly-corridor check in a future sprint (off in Sprint E to avoid altering direct-fire fingerprints and point-blank melee friendly fire tested in ADR 0015).
+- Whether `Direct` (`AimTarget::Unit`) shots should also gain an optional friendly-corridor check in a future sprint (off in Sprint E to avoid altering direct-fire fingerprints and point-blank melee friendly fire tested in ADR 0015). **Partly settled** by the direct-fire amendment below: the first 3 m only.
 - Whether beaten-zone suppression radius or `BEATEN_ZONE_AIM_HEIGHT_M` (`0.75 m`) should adjust automatically for prone vs. standing suspected targets; keep constant `0.75 m` in Sprint E so beaten-zone fire never inspects unseen target stance.
 
 ## Amendment: fire at a cue (19 December 2026, accepted by the owner the same day)
@@ -147,3 +147,11 @@ pub(crate) enum FireCompliance {
 **Tests.** `recognition_tests.rs`, `a_cue_permits_only_suspected_area_fire_under_the_existing_doctrine_and_recency_rules`. Without the doctrine a cue gives no target. With it, the beaten zone is centred on the cue with the base radius, and fire stops once the cue is older than the recency cap.
 
 **Consequences.** With `fire_at_suspected` off, nothing changes. Units that have it (the La Ferté and Château-Bois defenders) can now put area fire on a man they glimpsed but have not made out.
+
+## Amendment: a friend at the muzzle (21 December 2026)
+
+**Context.** §4 left direct fire unchecked. In close order that was no rare accident: in the 1914 encounter battle three rifle rounds struck friends for every four that struck enemies, most of them a man within three metres of the muzzle ([#120](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/120)).
+
+**Decision.** A soldier does not take a direct target while a friend stands in the first `MIN_CLEAR_MUZZLE_M` (3 m) of his line to it. The friend blocks it if his body, with 0.1 m to spare, reaches the line. A friend a step to the side, or lying below the line, does not. The enemy then counts as a man the shooter cannot shoot now, so the holding rule of ADR 0026 §1 applies: he keeps his aim while a friend passes, or takes another man who is clear. With nobody else to shoot, a standing man steps aside just far enough to see past a friend who stays put (less than 0.4 m). He waits for one on the move. Without this a squad leader, whose place in Line is behind his firing rank, could never fire. Farther friends on the line remain a risk he takes (ADR 0009), as do friends beside the target in a melee (ADR 0015). Machine guns and field guns follow the same rule from the height of their own muzzle, also between the rounds of a burst; the crew waits or takes another target, and never moves the gun for it.
+
+**Tests.** `aim/muzzle_friend_tests.rs`.

@@ -8,6 +8,9 @@
 //!   live position of an enemy he does not see.
 //! - Direct `AimTarget::Unit` fire keeps the legacy selection order, so soldiers without an
 //!   aiming skill (the reference doctrine suite) choose exactly as before.
+//! - Nobody takes a direct target through a friend right in front of his muzzle
+//!   (`way_past_friend`): the man counts as one he cannot shoot now, so he holds his aim on him or
+//!   takes another; with nobody else to shoot, he wants a step to the side.
 //! - A soldier with an aiming skill holds his aim on a man he can no longer shoot (ducked below
 //!   his cover or out of sight) while he knows of him from within `AIM_HOLD_SECONDS` (his own
 //!   look or a friend's report: his aim began on a man he saw himself) and has waited no
@@ -18,16 +21,14 @@
 //!   see, never where a hidden man is now.
 
 use super::{
-    assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, timing, AimContext, AimTarget,
-    BeatenZoneSource, FireCompliance, FriendlySafety, WithholdReason, MAX_BEATEN_RADIUS_M,
-    MIN_BEATEN_RADIUS_M, SUSPECTED_AMMO_RESERVE, SUSPECTED_BASE_RADIUS_M,
-    SUSPECTED_FIRE_MAX_AGE_SECONDS,
+    area::{check_beaten_zone, select_suspected_target},
+    timing, way_past_friend, AimContext, AimTarget, BeatenZoneSource, FireCompliance,
+    WithholdReason, MAX_BEATEN_RADIUS_M, MIN_BEATEN_RADIUS_M,
 };
 use crate::{
     definitions::{WeaponSpec, STEP, TUNING},
-    dispersion, map, morale,
+    map, morale,
     perception::Sighting,
-    world::WorldView,
 };
 
 /// How long a rifleman holds his aim on a man who has gone out of sight before giving him up
@@ -45,6 +46,8 @@ pub(crate) struct FireChoice {
     pub withheld: Option<(WithholdReason, AimTarget)>,
     /// No shot this tick, but he keeps his aim on a man who has just gone out of sight.
     pub holding: bool,
+    /// Where he would see past the friend who blocks the only man he could shoot.
+    pub side_step: Option<crate::types::Point>,
 }
 
 impl FireChoice {
@@ -53,14 +56,18 @@ impl FireChoice {
             target,
             withheld: None,
             holding: false,
+            side_step: None,
         }
     }
 }
 
 enum Direct {
     Target(AimTarget),
-    Holding,
-    None,
+    /// Nobody to shoot now: whether he holds his aim, and the step past a friend in his way.
+    Nobody {
+        holding: bool,
+        side_step: Option<crate::types::Point>,
+    },
 }
 
 /// Chooses a fire target for a weapon-ready soldier: explicit beaten-zone order first, then
@@ -107,7 +114,7 @@ pub(crate) fn select_fire_with_compliance(
                 FireCompliance::Withhold(reason) => FireChoice {
                     target: None,
                     withheld: Some((reason, target)),
-                    holding: false,
+                    ..FireChoice::target(None)
                 },
             };
         }
@@ -124,14 +131,14 @@ pub(crate) fn select_fire_with_compliance(
     };
     match select_direct_target(ctx, range_cap) {
         Direct::Target(direct) => return FireChoice::target(Some(direct)),
-        Direct::Holding => {
+        Direct::Nobody { holding, side_step } if holding || side_step.is_some() => {
             return FireChoice {
-                target: None,
-                withheld: None,
-                holding: true,
+                holding,
+                side_step,
+                ..FireChoice::target(None)
             }
         }
-        Direct::None => {}
+        Direct::Nobody { .. } => {}
     }
     if !degraded_self_defense && ctx.unit.doctrine.fire_at_suspected {
         return FireChoice::target(select_suspected_target(ctx, weapon, moving_multiplier));
@@ -149,12 +156,13 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
     // friends ahead of him (lower ID) who already fill `maxShootersPerTarget` on it. Once his aim
     // has lapsed his place may have gone to any friend, so he comes back to it only if there is room.
     let mut holding = false;
+    let mut side_step = None;
     if let Some(timing::AimKey::Unit(id)) = u.combat.aim.target {
         match ctx
             .observed
             .iter()
             .find(|s| ctx.units[s.index].placement.id == id)
-            .and_then(|&s| Some((s, direct_candidate(ctx, s, max_range)?)))
+            .and_then(|&s| Some((s, direct_candidate(ctx, s, max_range, &mut side_step)?)))
         {
             Some((s, kept)) => {
                 let lapsed = u.combat.aim.current(ctx.tick).is_none();
@@ -174,8 +182,8 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
             // `ctx.observed` is sorted by ascending observed distance (then unit ID).
             break;
         }
-        if let Some(candidate) =
-            direct_candidate(ctx, s, max_range).filter(|&c| !holding || in_the_open(c))
+        if let Some(candidate) = direct_candidate(ctx, s, max_range, &mut side_step)
+            .filter(|&c| !holding || in_the_open(c))
         {
             if limit == 0 || friends_on(ctx, j, Ahead::Any) < limit {
                 return Direct::Target(candidate);
@@ -185,8 +193,7 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
     }
     match saturated {
         Some(target) => Direct::Target(target),
-        None if holding => Direct::Holding,
-        None => Direct::None,
+        None => Direct::Nobody { holding, side_step },
     }
 }
 
@@ -222,8 +229,14 @@ fn holds_on(ctx: &AimContext<'_>, id: u32, max_range: f64) -> bool {
         })
 }
 
-/// `s` as a direct target if the shooter can shoot it now.
-fn direct_candidate(ctx: &AimContext<'_>, s: Sighting, max_range: f64) -> Option<AimTarget> {
+/// `s` as a direct target if the shooter can shoot it now. When only a friend is in the way, the
+/// first such call notes the step past him in `side_step`.
+fn direct_candidate(
+    ctx: &AimContext<'_>,
+    s: Sighting,
+    max_range: f64,
+    side_step: &mut Option<crate::types::Point>,
+) -> Option<AimTarget> {
     let u = ctx.unit;
     let target = &ctx.units[s.index];
     if u.nav.position.distance(s.position) > max_range {
@@ -246,6 +259,17 @@ fn direct_candidate(ctx: &AimContext<'_>, s: Sighting, max_range: f64) -> Option
         body,
         revealed,
     )?;
+    if let Some(past) = way_past_friend(
+        u,
+        ctx.unit_idx,
+        ctx.world(),
+        u.body().muzzle_height(),
+        aim_pos,
+        aim_height,
+    ) {
+        side_step.get_or_insert(past);
+        return None;
+    }
     Some(AimTarget::Unit {
         target_idx: s.index,
         aim_pos,
@@ -294,89 +318,6 @@ fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
             }
         });
     n
-}
-
-/// Opportunistic beaten-zone target from the shooter's own primary `ThreatMemory` (ADR 0019 §3),
-/// or, failing that, from his own freshest cue with the base radius.
-fn select_suspected_target(
-    ctx: &AimContext<'_>,
-    weapon: &'static WeaponSpec,
-    moving_multiplier: f64,
-) -> Option<AimTarget> {
-    let u = ctx.unit;
-    if crate::magazine::rounds_available(u) <= SUSPECTED_AMMO_RESERVE {
-        return None;
-    }
-    let max_dist = u.effective_engagement_distance();
-    let usable = |position: crate::types::Point, tick: u32| {
-        let age_ticks = ctx.tick.saturating_sub(tick);
-        let dist = u.nav.position.distance(position);
-        age_ticks <= TUNING.memory_expiry_ticks
-            && age_ticks as f64 * STEP <= SUSPECTED_FIRE_MAX_AGE_SECONDS + 1e-9
-            && dist > map::EPS
-            && dist <= max_dist
-    };
-    let (center, error_radius) = match u.perception.primary() {
-        Some(mem) if usable(mem.judged, mem.tick) => (mem.judged, mem.error_radius),
-        _ => {
-            let cue = u.perception.cue.filter(|c| usable(c.position, c.tick))?;
-            (cue.position, 0.0)
-        }
-    };
-    let radius = SUSPECTED_BASE_RADIUS_M
-        .max(error_radius)
-        .clamp(MIN_BEATEN_RADIUS_M, MAX_BEATEN_RADIUS_M);
-    let target = AimTarget::BeatenZone {
-        center,
-        radius,
-        source: BeatenZoneSource::SuspectedContact,
-    };
-    match check_beaten_zone(ctx, weapon, moving_multiplier, target) {
-        FireCompliance::Allow => Some(target),
-        FireCompliance::Withhold(_) => None,
-    }
-}
-
-fn check_beaten_zone(
-    ctx: &AimContext<'_>,
-    weapon: &'static WeaponSpec,
-    moving_multiplier: f64,
-    target: AimTarget,
-) -> FireCompliance {
-    let AimTarget::BeatenZone { center, radius, .. } = target else {
-        return FireCompliance::Allow;
-    };
-    let muzzle_ok = muzzle_clear(ctx.terrain, ctx.unit.nav.position, ctx.unit.body(), center);
-    if !muzzle_ok {
-        return evaluate_fire_compliance(ctx.unit, target, false, FriendlySafety::Clear);
-    }
-    // An aim-skilled soldier gives a beaten zone the short zone aim (ADR 0026 §1).
-    let shooter_moa = ctx
-        .unit
-        .def
-        .aim
-        .map_or(ctx.unit.def.marksmanship_moa, |skill| {
-            timing::shooter_moa(skill, weapon, timing::RAPID_AIM_SECONDS)
-        });
-    let sigma_rad = dispersion::total_sigma_rad(
-        weapon.dispersion_moa,
-        shooter_moa,
-        morale::shooter_modifiers(ctx.unit, moving_multiplier, ctx.tick),
-    );
-    let safety = assess_friendly_safety(
-        ctx.unit,
-        ctx.unit_idx,
-        WorldView {
-            units: ctx.units,
-            spatial: ctx.spatial,
-            terrain: ctx.terrain,
-            tick: ctx.tick,
-        },
-        center,
-        radius,
-        sigma_rad,
-    );
-    evaluate_fire_compliance(ctx.unit, target, true, safety)
 }
 
 #[cfg(test)]

@@ -134,3 +134,27 @@ fn field_training_beats_a_closer_mg_specialist_and_respects_overrides() {
     assert_eq!(gun.gunner_id, Some(73));
     assert_eq!(gun.loader_id, Some(74));
 }
+
+/// The mill hamlet's 75 stands hull-down behind the crest: it opens fire before the ridge can
+/// pin its crew, and is still in action half a minute later.
+#[test]
+fn the_hamlets_75_is_not_swept_from_its_place_at_the_start() {
+    let hamlet = crate::catalog().scenarios.into_iter();
+    let mut s = hamlet
+        .filter(|p| p.id == "hamlet-1914")
+        .map(|p| p.scenario)
+        .next()
+        .unwrap();
+    let mut in_action = 0;
+    for seed in 1..=3 {
+        s.seed = seed;
+        let mut b = Battle::new(s.clone()).unwrap();
+        for _ in 0..600 {
+            b.step();
+        }
+        let guns = b.snapshot().emplaced_weapons;
+        let gun = guns.iter().find(|m| m.id == 3).unwrap();
+        in_action += u32::from(gun.shots_fired >= 2 && gun.crew_ids.len() >= 4);
+    }
+    assert!(in_action >= 2, "in action in {in_action} of 3 battles");
+}
