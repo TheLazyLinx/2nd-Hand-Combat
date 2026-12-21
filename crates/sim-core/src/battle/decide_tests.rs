@@ -76,6 +76,20 @@ fn a_waiting_soldier_who_can_no_longer_act_loses_his_turn() {
 }
 
 #[test]
+fn a_waiting_soldier_who_breaks_gives_up_his_turn() {
+    let mut units = squad(3);
+    let mut budget = InvestigationBudget::default();
+    assert_eq!(tick(&mut budget, &units, &[0, 1]), [0]);
+    assert_eq!(budget.waiting, [false, true, false]);
+    units[1].morale.as_mut().expect("infantry has morale").band = crate::morale::Band::Broken;
+    // He routs instead of deciding, so another soldier searches on this tick.
+    budget.start_tick(&units);
+    assert_eq!(budget.turn, None);
+    assert!(budget.allows(2));
+    assert_eq!(budget.waiting, [false; 3]);
+}
+
+#[test]
 fn an_unused_turn_frees_the_budget_for_later_soldiers() {
     let units = squad(3);
     let mut budget = InvestigationBudget::default();

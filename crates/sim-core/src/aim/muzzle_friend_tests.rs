@@ -1,6 +1,6 @@
-//! A friend right in front of the muzzle (ADR 0019 §4, direct-fire amendment): a soldier does not
-//! shoot through him, keeps his aim while the friend passes, takes another man meanwhile if one is
-//! clear, and otherwise steps aside to see past him.
+//! A friend on the line of fire (ADR 0019 §4, direct-fire amendment): a soldier does not shoot
+//! through one he knows of, keeps his aim while the friend passes, takes another man meanwhile if
+//! one is clear, and otherwise steps aside to see past him when a short step clears the line.
 
 use super::{safety::*, timing::AimKey, *};
 use crate::{
@@ -25,12 +25,18 @@ fn pt(x: f64, y: f64) -> Point {
 /// Whether the friend, as `definition` at `at`, blocks a standing shooter's shot at a man's chest
 /// 40 m east.
 fn blocks(definition: &str, faction: u32, at: Point) -> bool {
+    friend_in_way(definition, faction, at, pt(50.5, 12.5)).is_some()
+}
+
+/// The friend in the way of a standing shooter's shot at a man's chest at `aim`, with the friend
+/// as `definition` at `at`.
+fn friend_in_way(definition: &str, faction: u32, at: Point, aim: Point) -> Option<FriendInWay> {
     let units = [
         hold_soldier(1, 0, "fr-infantry-1914", SHOOTER_AT, None),
         hold_soldier(2, faction, definition, at, None),
     ]
     .map(Unit::new);
-    let map = ArenaMap::flat(60, 24);
+    let map = ArenaMap::flat(1000, 24);
     let cache = TerrainCache::without_neighbors(&map);
     let mut spatial = SpatialGrid::new(map.width, map.height);
     spatial.rebuild(&units);
@@ -45,21 +51,55 @@ fn blocks(definition: &str, faction: u32, at: Point) -> bool {
         0,
         world,
         units[0].body().muzzle_height(),
-        pt(50.5, 12.5),
+        aim,
         1.2,
     )
-    .is_some()
 }
 
 #[test]
-fn only_a_friend_in_the_first_metres_of_the_line_blocks_the_shot() {
+fn a_friend_he_knows_of_on_the_line_blocks_the_shot() {
     let man = "fr-infantry-1914";
     assert!(blocks(man, 0, IN_THE_WAY));
     assert!(blocks(man, 0, pt(13.4, 12.6)), "just inside three metres");
-    assert!(!blocks(man, 0, pt(13.6, 12.5)), "farther on");
+    assert!(
+        blocks(man, 0, pt(13.6, 12.5)),
+        "farther on, within voice range"
+    );
+    assert!(blocks(man, 0, pt(40.5, 12.6)), "farther on, in sight");
+    assert!(!blocks(man, 0, pt(50.9, 12.5)), "past the man aimed at");
     assert!(!blocks(man, 0, pt(11.5, 13.1)), "a step to the side");
     assert!(!blocks(man, 0, pt(9.5, 12.5)), "behind him");
     assert!(!blocks(man, 1, IN_THE_WAY), "an enemy is no friend");
+}
+
+/// He steps aside only as far as `MAX_SIDE_STEP_M`: a step at the muzzle moves the line at the
+/// friend by its share `1 - s / dist`.
+#[test]
+fn he_steps_past_a_friend_only_where_a_short_step_clears_the_line() {
+    let man = "fr-infantry-1914";
+    let aim = pt(50.5, 12.5);
+    let step = |x| {
+        friend_in_way(man, 0, pt(x, 12.5), aim)
+            .expect("in the way")
+            .step_to
+    };
+    // Near him a step of under half a metre does; halfway to the man it takes twice as much.
+    let near = step(11.5).expect("a step").distance(SHOOTER_AT);
+    let halfway = step(30.5).expect("a step").distance(SHOOTER_AT);
+    assert!(
+        near < 0.4 && (halfway / near - 2.0 / 1.025).abs() < 0.01,
+        "{near} {halfway}"
+    );
+    assert_eq!(step(40.5), None, "close to the man no step clears it");
+}
+
+/// A friend beyond voice range and out of his sight stays a risk he takes (ADR 0009).
+#[test]
+fn a_friend_he_cannot_know_of_does_not_stop_him() {
+    let man = "fr-infantry-1914";
+    let aim = pt(990.5, 12.5);
+    assert!(friend_in_way(man, 0, pt(60.5, 12.5), aim).is_some());
+    assert_eq!(friend_in_way(man, 0, pt(900.5, 12.5), aim), None);
 }
 
 #[test]
@@ -200,6 +240,27 @@ fn he_steps_aside_to_shoot_past_a_friend_who_stays_in_the_way() {
         assert!(
             hits.iter().all(|i| i.hit_unit_id != Some(FRIEND)),
             "the friend at {off} m was hit"
+        );
+    }
+}
+
+#[test]
+fn he_steps_past_a_friend_standing_farther_along_his_line() {
+    // A squad leader's place in skirmish order is 4 m behind his men.
+    for ahead in [4.0, 8.0] {
+        let friend = pt(SHOOTER_AT.x + ahead, SHOOTER_AT.y);
+        let mut b = battle(friend, false);
+        for _ in 0..400 {
+            step(&mut b, friend);
+        }
+        assert!(shooter(&b).combat.shots >= 2, "friend {ahead} m ahead");
+        let moved = shooter(&b).nav.position.distance(SHOOTER_AT);
+        assert!(moved > 0.0 && moved < 0.5, "stepped {moved} m");
+        assert!(
+            b.impacts_since(0)
+                .iter()
+                .all(|i| i.hit_unit_id != Some(FRIEND)),
+            "the friend {ahead} m ahead was hit"
         );
     }
 }
