@@ -31,6 +31,9 @@ mod tests;
 mod muzzle_friend_tests;
 
 #[cfg(test)]
+mod friends_on_line_tests;
+
+#[cfg(test)]
 #[path = "spread_tests.rs"]
 mod spread_tests;
 
