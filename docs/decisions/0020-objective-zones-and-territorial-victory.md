@@ -156,6 +156,16 @@ Owner decision. The rule that decides the winner is unchanged; only the reported
 - Any other objective win (an immediate capture, or a time-limit win on a zone that was neutral, enemy-owned, or lost and retaken) stays `ResultReason::Objective` ("Objectives captured").
 - `ObjectiveSystem` records `changed_hands` on each zone when its owner is set. Tests: `objectives/result_tests.rs`.
 
+## Amendment: stalemate (issue #133, 22 December 2026)
+
+Owner decision. A battle in which nothing happens for 300 s ends itself, with or without a time limit; squads behave as before. In all 20 runs measured (five built-in battles, seeds 1–4) no lull longer than 45 s was followed by more fighting, while *Château-Bois* idled for about 25 minutes until its time limit.
+
+- The result is `ResultReason::Stalemate` (serialized `"stalemate"`; the results screen says "Fighting died out"). The winner is found as at the time limit: whoever owns more zones than every hostile side, otherwise a draw.
+- The 300 s start again whenever a soldier moves, a round or blast lands, a zone is contested or part-captured, a battery still has a fire mission it can shoot, an order is on its way, or an able squad's plan waits on a clock (`AfterSeconds`, a running pinned or out-of-contact count, word of another squad's step on its way).
+- A plan waiting on an event (an arrival, a capture, another squad's step) does not hold the ending off: with no one moving or firing, the event cannot come about.
+- In Officer Mode there is no stalemate while the player has an officer who can give orders. The player may be thinking, and decides when the battle is over.
+- Code and tests: `battle/stalemate.rs`, `battle/stalemate_tests.rs`.
+
 ## Open Questions
 
 - Whether multi-objective scenarios later need weighted `victory_points` or ticket-bleed mechanics (like *Company of Heroes* victory points). Not needed for Sprint E's 1–3 zone scenarios; adding an optional `#[serde(default)]` weight later is straightforward.

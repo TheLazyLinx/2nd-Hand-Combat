@@ -246,12 +246,14 @@ impl Battle {
         let terrain = self.terrain.view(&self.scenario.map);
         self.objectives
             .step(&self.units, terrain, &self.post_observations, self.tick);
+        let stalemate = self.watch_for_stalemate();
         self.result = crate::results::evaluate(
             &self.scenario,
             &self.units,
             &self.objectives,
             &self.shot_tally,
             self.tick,
+            stalemate,
         );
     }
 }

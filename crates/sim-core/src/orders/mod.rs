@@ -39,6 +39,7 @@ mod recipients;
 mod transport;
 pub(crate) mod validation;
 mod view;
+mod waiting;
 
 #[cfg(test)]
 mod check_tests;

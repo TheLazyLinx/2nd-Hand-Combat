@@ -18,6 +18,25 @@ pub(crate) struct Strike {
     pub shooter: Option<u32>,
 }
 
+/// Whether the battery holds its fire because its own men are near the target.
+fn lifted(a: &Battery, units: &[Unit]) -> bool {
+    a.lift_for_friendlies
+        && units.iter().any(|u| {
+            u.placement.faction == a.faction
+                && u.can_act()
+                && u.nav.position.distance(a.target) < 18.
+        })
+}
+
+/// Whether a battery has rounds left for a mission it may shoot, now or later.
+pub(crate) fn fire_pending(map: &ArenaMap, units: &[Unit]) -> bool {
+    map.battlefield.as_ref().is_some_and(|b| {
+        b.batteries
+            .iter()
+            .any(|a| a.rounds > 0 && !a.hold_for_orders && !lifted(a, units))
+    })
+}
+
 pub(crate) fn schedule(
     map: &mut ArenaMap,
     units: &[Unit],
@@ -34,13 +53,7 @@ pub(crate) fn schedule(
             continue;
         }
         a.start_seconds = tick.div_ceil(20) + a.interval_seconds;
-        if a.lift_for_friendlies
-            && units.iter().any(|u| {
-                u.placement.faction == a.faction
-                    && u.can_act()
-                    && u.nav.position.distance(a.target) < 18.
-            })
-        {
+        if lifted(a, units) {
             continue;
         }
         let angle = next_uniform(rng) * std::f64::consts::TAU;

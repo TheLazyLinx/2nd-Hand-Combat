@@ -197,5 +197,6 @@ fn reason_label(reason: sim_core::ResultReason) -> &'static str {
         Rout => "Rout",
         Objective => "Objective captured",
         ObjectiveHeld => "Objective held",
+        Stalemate => "Stalemate",
     }
 }

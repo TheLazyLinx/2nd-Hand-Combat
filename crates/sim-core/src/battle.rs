@@ -25,6 +25,7 @@ pub use frame::ViewerFrame;
 mod decide;
 mod frame;
 mod scratch;
+mod stalemate;
 mod step;
 mod views;
 
@@ -58,6 +59,7 @@ pub struct Battle {
     units: Vec<Unit>,
     tick: u32,
     rng: u64,
+    stalemate: stalemate::StalemateWatch,
     result: Option<BattleResult>,
 }
 impl Battle {
@@ -128,6 +130,7 @@ impl Battle {
             melee_radius,
             units,
             tick: 0,
+            stalemate: Default::default(),
             result: None,
         })
     }

@@ -4,8 +4,9 @@
 //! no two factions with living units remain hostile (`elimination`), when no two factions with
 //! combat-effective units remain hostile (`rout`, ADR 0014), when one faction secures territorial
 //! objectives (`objective`, ADR 0020; `objective_held` when a time-limit winner only kept zones
-//! it owned from the start), when `time_limit` is met (`timeout`), or when ended
-//! explicitly by the player (`stopped`).
+//! it owned from the start), when `time_limit` is met (`timeout`), when nothing has happened for
+//! long enough (`stalemate`, `battle/stalemate.rs`; whoever holds more objectives wins), or when
+//! ended explicitly by the player (`stopped`).
 //!
 //! Survivors are alive, present, and not surrendered; casualties are killed plus surrendered;
 //! fled units are counted separately. Without morale every survivor is combat-effective, so
@@ -106,6 +107,7 @@ pub(crate) fn evaluate(
     objectives: &ObjectiveSystem,
     tally: &[ShotTally],
     tick: u32,
+    stalemate: bool,
 ) -> Option<BattleResult> {
     let factions = faction_results(scenario, units, tally);
     // Elimination counts every non-casualty living unit (including fled and surrendered, excluding
@@ -147,12 +149,14 @@ pub(crate) fn evaluate(
         } else {
             (ResultReason::Timeout, None)
         }
+    } else if stalemate {
+        (ResultReason::Stalemate, objectives.timeout_winner(scenario))
     } else {
         return None;
     };
     let winner = if matches!(
         reason,
-        ResultReason::Objective | ResultReason::ObjectiveHeld
+        ResultReason::Objective | ResultReason::ObjectiveHeld | ResultReason::Stalemate
     ) {
         explicit_winner
     } else {

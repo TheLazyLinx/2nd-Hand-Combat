@@ -1,0 +1,248 @@
+//! A battle in which nothing happens for `STALEMATE_SECONDS` ends itself, crediting whoever holds
+//! more objectives, and never while someone moves or shoots or something is still due (#133).
+
+use super::*;
+use crate::{
+    test_builders::{hold_soldier, scenario},
+    types::*,
+};
+
+const GROUP: u32 = 5;
+
+fn pt(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+/// Two Frenchmen and a German who hold their ground with a high wall between the sides.
+fn idle_field() -> Scenario {
+    let mut map = ArenaMap::flat(80, 20);
+    map.obstacles.push(Obstacle {
+        x: 40,
+        y: 0,
+        width: 1,
+        height: 20,
+        height_metres: 3.0,
+    });
+    Scenario {
+        groups: vec![GroupDefinition {
+            id: GROUP,
+            name: "Squad".into(),
+            faction: 0,
+            parent: None,
+            leader: Some(1),
+            doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
+        }],
+        ..scenario(
+            map,
+            vec![
+                hold_soldier(1, 0, "fr-infantry-1914", pt(5.5, 8.5), Some(GROUP)),
+                hold_soldier(2, 0, "fr-infantry-1914", pt(5.5, 11.5), Some(GROUP)),
+                hold_soldier(3, 1, "de-infantry-1914", pt(75.5, 10.5), None),
+            ],
+        )
+    }
+}
+
+fn zone(id: u32, x: f64, owner: Option<u32>) -> ObjectiveZoneDefinition {
+    ObjectiveZoneDefinition {
+        id,
+        name: format!("Zone {id}"),
+        shape: ObjectiveZoneShape::Circle {
+            center: pt(x, 10.5),
+            radius: 3.0,
+        },
+        hold_seconds: 60.0,
+        initial_owner: owner,
+    }
+}
+
+fn with_plan(steps: Vec<OrderStep>, contingencies: Vec<ContingencyBranch>) -> Scenario {
+    let mut s = idle_field();
+    s.groups[0].standing_plan = Some(OrderPlan {
+        steps,
+        contingencies,
+    });
+    s
+}
+
+fn hold(advance_when: StepCompletion) -> OrderStep {
+    OrderStep {
+        payload: OrderPayload::Hold { position: None },
+        advance_when,
+    }
+}
+
+fn walk_to(x: f64, advance_when: StepCompletion) -> OrderStep {
+    OrderStep {
+        payload: OrderPayload::MoveAdvance {
+            destination: pt(x, 10.5),
+            route: Some(RoutePreference::Fastest),
+        },
+        advance_when,
+    }
+}
+
+/// Steps to the end, or to `seconds`; `None` when the battle was still going then.
+fn run(battle: &mut Battle, seconds: f64) -> Option<BattleResult> {
+    while !battle.is_finished() && battle.elapsed() < seconds {
+        battle.step();
+    }
+    battle.result().cloned()
+}
+
+fn start(s: Scenario) -> Battle {
+    Battle::new(s).expect("valid scenario")
+}
+
+#[test]
+fn an_idle_battle_without_objectives_ends_as_a_draw() {
+    let result = run(&mut start(idle_field()), 600.0).expect("ended");
+    assert_eq!(result.reason, ResultReason::Stalemate);
+    assert_eq!(result.winner, None);
+    assert!(result.elapsed >= STALEMATE_SECONDS && result.elapsed < STALEMATE_SECONDS + 30.0);
+}
+
+#[test]
+fn a_stalemate_credits_whoever_holds_more_objectives() {
+    let mut s = idle_field();
+    s.objective_zones = vec![
+        zone(1, 20.5, Some(1)),
+        zone(2, 60.5, Some(1)),
+        zone(3, 30.5, Some(0)),
+    ];
+    let result = run(&mut start(s), 600.0).expect("ended");
+    assert_eq!(result.reason, ResultReason::Stalemate);
+    assert_eq!(result.winner, Some(1));
+}
+
+#[test]
+fn equal_objectives_make_a_stalemate_a_draw() {
+    let mut s = idle_field();
+    s.objective_zones = vec![zone(1, 20.5, Some(0)), zone(2, 60.5, Some(1))];
+    let result = run(&mut start(s), 600.0).expect("ended");
+    assert_eq!(
+        (result.reason, result.winner),
+        (ResultReason::Stalemate, None)
+    );
+}
+
+#[test]
+fn the_time_limit_still_ends_a_shorter_battle() {
+    let mut s = idle_field();
+    s.time_limit = Some(120.0);
+    let result = run(&mut start(s), 600.0).expect("ended");
+    assert_eq!(result.reason, ResultReason::Timeout);
+}
+
+#[test]
+fn a_squad_waiting_on_a_timed_step_holds_the_ending_off_until_it_has_marched() {
+    let wait = STALEMATE_SECONDS + 100.0;
+    let mut battle = start(with_plan(
+        vec![
+            hold(StepCompletion::AfterSeconds { seconds: wait }),
+            walk_to(30.5, StepCompletion::OnArrival { radius_m: 3.0 }),
+        ],
+        vec![],
+    ));
+    assert_eq!(
+        run(&mut battle, wait + 5.0),
+        None,
+        "still waiting on its step"
+    );
+    let result = run(&mut battle, 1200.0).expect("ended");
+    assert_eq!(result.reason, ResultReason::Stalemate);
+    assert!(
+        battle.units_for_test()[0].nav.position.x > 25.0,
+        "it marched"
+    );
+    assert!(
+        result.elapsed > wait + STALEMATE_SECONDS,
+        "counted from the march"
+    );
+}
+
+#[test]
+fn a_plan_waiting_on_an_event_that_cannot_come_does_not_hold_the_ending_off() {
+    let mut s = with_plan(
+        vec![
+            hold(StepCompletion::OnObjectiveCaptured { objective_id: 1 }),
+            walk_to(30.5, StepCompletion::Immediate),
+        ],
+        vec![],
+    );
+    s.objective_zones = vec![zone(1, 60.5, Some(1))];
+    let result = run(&mut start(s), 600.0).expect("ended");
+    assert_eq!(
+        (result.reason, result.winner),
+        (ResultReason::Stalemate, Some(1))
+    );
+}
+
+#[test]
+fn a_timed_wait_of_a_squad_with_no_one_left_does_not_hold_the_ending_off() {
+    let mut s = with_plan(
+        vec![
+            hold(StepCompletion::AfterSeconds { seconds: 3000.0 }),
+            walk_to(30.5, StepCompletion::Immediate),
+        ],
+        vec![],
+    );
+    s.units
+        .push(hold_soldier(4, 0, "fr-infantry-1914", pt(5.5, 5.5), None));
+    let mut battle = start(s);
+    battle.step();
+    for u in &mut battle.units_mut_for_test()[..2] {
+        u.vitals.hp = 0.0;
+    }
+    let result = run(&mut battle, 900.0).expect("ended");
+    assert_eq!(result.reason, ResultReason::Stalemate);
+}
+
+#[test]
+fn one_shot_or_step_starts_the_count_again() {
+    let mut watch = StalemateWatch::default();
+    let window = (STALEMATE_SECONDS / STEP).round() as u32;
+    for tick in 1..window {
+        assert!(!watch.record(false, tick));
+    }
+    assert!(!watch.record(true, window));
+    assert!(!watch.record(false, 2 * window - 1));
+    assert!(watch.record(false, 2 * window));
+}
+
+#[test]
+fn a_battery_with_a_fire_mission_holds_the_ending_off_until_it_is_shot_out() {
+    let mut s = idle_field();
+    s.map.battlefield = Some(Battlefield {
+        rooms: vec![],
+        batteries: vec![Battery {
+            gun: "canon-75".into(),
+            faction: 0,
+            target: pt(60.5, 3.5),
+            rounds: 1,
+            interval_seconds: 5,
+            start_seconds: 400,
+            ..Default::default()
+        }],
+    });
+    let mut battle = start(s);
+    assert_eq!(run(&mut battle, 399.0), None, "the battery has yet to fire");
+    let result = run(&mut battle, 1200.0).expect("ended");
+    assert_eq!(result.reason, ResultReason::Stalemate);
+    assert!(
+        result.elapsed >= 400.0 + STALEMATE_SECONDS,
+        "counted from the shell"
+    );
+}
+
+#[test]
+fn a_quiet_officer_mode_battle_ends_when_the_player_says_so() {
+    let mut s = idle_field();
+    s.officer_mode = Some(OfficerModeConfig {
+        player_faction: 0,
+        commander_unit_id: Some(1),
+        allow_all_seeing_viewer: false,
+    });
+    assert_eq!(run(&mut start(s), STALEMATE_SECONDS * 2.0), None);
+}

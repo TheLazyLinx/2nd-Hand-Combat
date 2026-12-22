@@ -54,6 +54,8 @@ export function reasonLabel(result: BattleResult): string {
       return 'Objectives captured';
     case 'objective_held':
       return 'Objectives held to the time limit';
+    case 'stalemate':
+      return 'Fighting died out';
     case 'rout':
       return result.winner === null ? 'All sides routed' : 'Opposing forces routed';
     case 'elimination':
