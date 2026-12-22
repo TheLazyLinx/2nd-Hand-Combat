@@ -16,6 +16,7 @@ import {
   removeSelectionFrom,
 } from '../../lib/editor-entities';
 import { moveSelectedAxis, resizeObstacleAxis } from '../../lib/editor-selection';
+import { parseSeed, SEED_ERROR } from '../../lib/seed';
 import type { Scenario } from '../../lib/types';
 import type { MakerSession } from './maker-session.svelte';
 
@@ -207,14 +208,9 @@ export function changeNumber(
   const valid =
     input.value.trim() !== '' &&
     Number.isFinite(value) &&
-    (field === 'seed'
-      ? Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff
-      : value >= 1 && value <= 3600);
+    (field === 'seed' ? parseSeed(input.value) !== null : value >= 1 && value <= 3600);
   if (!valid) {
-    m.error =
-      field === 'seed'
-        ? 'Seed must be a whole number from 0 to 4294967295.'
-        : 'Time limit must be between 1 and 3600 seconds.';
+    m.error = field === 'seed' ? SEED_ERROR : 'Time limit must be between 1 and 3600 seconds.';
     input.value = s[field] === null ? '' : String(s[field]);
     return;
   }

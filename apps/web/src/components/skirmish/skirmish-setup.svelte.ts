@@ -12,6 +12,7 @@
  * requested them, and setup edits are refused while a request is in flight (`busy`).
  */
 import { livePick } from '../../lib/live-frame';
+import { SEED_ERROR } from '../../lib/seed';
 import {
   emptySkirmishScenario,
   skirmishRun,
@@ -261,6 +262,16 @@ export class SkirmishSetup {
     this.remember();
     this.lastNumericTimeLimit = seconds;
     this.scenario = { ...scenario, timeLimit: seconds };
+  }
+
+  /** Sets the battle's seed; `null` (not a seed) keeps the current one and says why. */
+  changeSeed(seed: number | null) {
+    const scenario = this.scenario;
+    if (!scenario || !this.editable) return;
+    this.battle.error = seed === null ? SEED_ERROR : '';
+    if (seed === null || seed === scenario.seed) return;
+    this.remember();
+    this.scenario = { ...scenario, seed };
   }
 
   toggleNoTimeLimit(unlimited: boolean) {

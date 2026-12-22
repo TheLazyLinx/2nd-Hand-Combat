@@ -11,6 +11,8 @@ import type { Scenario, ViewerContact } from '../types';
 import type { MapView } from './map-view';
 
 const MEMORY_WINDOW_SECONDS = 10;
+/** The least a marker measures across on screen, in pixels, so that it can be seen zoomed out. */
+const MIN_MARKER_PIXELS = 7;
 
 export class ContactsLayer {
   readonly graphics = new Graphics();
@@ -81,6 +83,7 @@ export class ContactsLayer {
     }
 
     const showLabels = this.mapView.scene.scale.x >= 8;
+    const grow = Math.max(1, MIN_MARKER_PIXELS / (0.6 * this.mapView.scene.scale.x));
     let labelIndex = 0;
     let rendered = 0;
     let reportedCount = 0;
@@ -105,17 +108,17 @@ export class ContactsLayer {
         }
         // Hollow marker indicating a reported (indirect) contact.
         this.graphics
-          .circle(x, y, 0.3)
-          .stroke({ color, width: 0.08, alpha: 0.9 * fade })
-          .circle(x, y, 0.21)
-          .stroke({ color: 0xf4ead0, width: 0.03, alpha: 0.7 * fade });
+          .circle(x, y, 0.3 * grow)
+          .stroke({ color, width: 0.08 * grow, alpha: 0.9 * fade })
+          .circle(x, y, 0.21 * grow)
+          .stroke({ color: 0xf4ead0, width: 0.03 * grow, alpha: 0.7 * fade });
       } else {
         ghostCount++;
         // Fading ghost marker for a last-known direct sighting no longer in line of sight.
         this.graphics
-          .circle(x, y, 0.28)
+          .circle(x, y, 0.28 * grow)
           .fill({ color, alpha: 0.52 * fade })
-          .stroke({ color: 0xf4ead0, width: 0.05, alpha: 0.65 * fade });
+          .stroke({ color: 0xf4ead0, width: 0.05 * grow, alpha: 0.65 * fade });
       }
 
       if (showLabels) {

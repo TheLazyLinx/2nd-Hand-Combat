@@ -1,12 +1,13 @@
 <script lang="ts">
   /**
    * Skirmish mission strip above the map: camera, map / scenario picker (with Open in Map Maker;
-   * the description shows as its tooltip and in the left dock), time limit, fog-of-war viewer and
-   * the map Layers popover. Presentation only.
+   * the description shows as its tooltip and in the left dock), time limit, seed, fog-of-war viewer
+   * and the map Layers popover. Presentation only.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import Icon from '../Icon.svelte';
   import LayersPopover from '../LayersPopover.svelte';
+  import SeedField from '../SeedField.svelte';
   import type { SavedScenario } from '../../lib/scenario-library';
   import type { Catalog, Scenario, Viewer } from '../../lib/types';
 
@@ -25,6 +26,7 @@
     onViewerChange: (viewer: Viewer) => void;
     onTimeLimitInput: (input: HTMLInputElement) => void;
     onToggleNoTimeLimit: (unlimited: boolean) => void;
+    onSeed: (seed: number | null) => void;
     /** Opens an unsaved Map Maker copy of the selected built-in scenario (absent: hidden). */
     onOpenInMaker?: () => void;
   }
@@ -44,6 +46,7 @@
     onViewerChange,
     onTimeLimitInput,
     onToggleNoTimeLimit,
+    onSeed,
     onOpenInMaker,
   }: Props = $props();
 
@@ -133,6 +136,7 @@
       onchange={(e) => onToggleNoTimeLimit(e.currentTarget.checked)}
     /> No limit
   </label>
+  <SeedField seed={scenario.seed} disabled={phase !== 'setup' || busy} {onSeed} />
   <label>
     Viewer <select
       aria-label="Viewer"

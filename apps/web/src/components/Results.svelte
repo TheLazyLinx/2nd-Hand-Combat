@@ -18,6 +18,8 @@
 
   interface Props {
     result: BattleResult;
+    /** The seed the battle ran on. */
+    seed?: number;
     factions: FactionDefinition[];
     /** The scenario's objective zones and their final state; no section without zones. */
     zones?: readonly ObjectiveZoneDefinition[];
@@ -27,7 +29,15 @@
     headingId?: string;
   }
 
-  let { result, factions, lastKnown, zones = [], zoneState = [], headingId }: Props = $props();
+  let {
+    result,
+    seed,
+    factions,
+    lastKnown,
+    zones = [],
+    zoneState = [],
+    headingId,
+  }: Props = $props();
 
   const holders = $derived(objectiveHolders(zones, zoneState));
 </script>
@@ -41,6 +51,9 @@
     {reasonLabel(result)} &middot;
     <span data-testid="result-duration">Duration {formatDuration(result.elapsed)}</span>
   </p>
+  {#if seed !== undefined}<p data-testid="result-seed">
+      Seed {seed}. The next battle keeps it unless you change it in the setup.
+    </p>{/if}
   <div class="result-sides">
     {#each result.factions as entry (entry.faction)}
       {@const def = factionById(factions, entry.faction)}

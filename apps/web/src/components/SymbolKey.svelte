@@ -18,8 +18,10 @@
     label: string;
     /** A ring or marker colour (CSS); absent for silhouette and posture entries. */
     color?: string;
-    /** Marker style: an outline ring (default), a filled dot, a hollow double ring or a crossed disc. */
-    mark?: 'ring' | 'dot' | 'hollow' | 'wedge' | 'cross';
+    /** Marker style: an outline ring (default), a filled dot, a hollow double ring, a crossed disc or a squad plate. */
+    mark?: 'ring' | 'dot' | 'hollow' | 'wedge' | 'cross' | 'plate';
+    /** The sign beside the strength on a squad plate. */
+    sign?: string;
     icon?: IconName;
     /** Posture: the sprite's relative height and width. */
     body?: { w: number; h: number; tint?: string };
@@ -53,6 +55,16 @@
         { label: 'Broken or routing', color: '#d94b3d' },
         { label: 'Charging or in melee', color: '#eef4fa' },
         { label: 'Surrendered (faded soldier)', color: '#f4f0e4' },
+      ],
+    },
+    {
+      title: 'Squads, zoomed out',
+      entries: [
+        { label: 'Steady: soldiers fit to fight', color: '#4b5340', mark: 'plate', sign: '9' },
+        { label: 'Shaken', color: '#d9a74a', mark: 'plate', sign: '~' },
+        { label: 'Pinned', color: '#e08b36', mark: 'plate', sign: '▾' },
+        { label: 'Broken', color: '#d94b3d', mark: 'plate', sign: '!' },
+        { label: 'Out of action', color: '#777368', mark: 'plate', sign: '×' },
       ],
     },
     {
@@ -161,6 +173,13 @@
                       {:else if entry.mark === 'cross'}
                         <circle cx="11" cy="9" r="7" fill="#302b26" />
                         <path d="M7.5 5.5 14.5 12.5 M7.5 12.5 14.5 5.5" stroke={entry.color} />
+                      {:else if entry.mark === 'plate'}
+                        <rect x="2" y="3" width="18" height="12" fill="#f4efdf" />
+                        <rect x="2" y="3" width="4" height="12" fill="#4b5340" />
+                        <rect x="2" y="3" width="18" height="12" fill="none" stroke={entry.color} />
+                        <text x="13" y="12.5" font-size="10" text-anchor="middle" fill="#262b20">
+                          {entry.sign}
+                        </text>
                       {:else if entry.mark === 'hollow'}
                         <circle cx="11" cy="9" r="7" fill="none" stroke={entry.color} />
                         <circle cx="11" cy="9" r="3.5" fill="none" stroke={entry.color} />
