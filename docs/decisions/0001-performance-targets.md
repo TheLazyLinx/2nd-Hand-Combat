@@ -62,7 +62,7 @@ What 4× should achieve in the built-in battles, on a quiet development machine:
 | *Château-Bois* | 4.0× | 3.9× |
 | Mill hamlet | 3.7× | 3.7× |
 
-Measured on 22 December 2026, one run each, headless Chromium, production build. The review behind #134 measured 2.0–3.9× over 3 s stretches, counting the start of the battle.
+Measured on 22 December 2026, one run each, headless Chromium, production build. Repeat runs of *Bois-le-Comte* the same day, with the changes for #133 and #137 included, averaged 3.0–3.6×; the 3.0× came straight after a long test run. The review behind #134 measured 2.0–3.9× over 3 s stretches, counting the start of the battle.
 
 `tests/browser/stress-playback-speed.spec.ts` (@stress) reports both figures for each battle. It fails only if a battle averages no better than 1×, because the speed depends on the machine.
 
