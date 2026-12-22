@@ -144,7 +144,7 @@ test('the right dock is a keyboard tablist and a map pick opens Inspect', async 
   await expect(page.getByTestId('unit-terrain-status')).toBeVisible();
 });
 
-test('keys 1–7 arm the order tools, Esc returns to Move HQ and ? opens the sheet', async ({
+test('keys 1–7 arm the order tools, Esc returns to Inspect and ? opens the sheet', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -165,7 +165,7 @@ test('keys 1–7 arm the order tools, Esc returns to Move HQ and ? opens the she
     await armed(id);
   }
   await page.keyboard.press('Escape');
-  await armed('tool-commander-move');
+  await armed('tool-inspect-unit');
   await expect(page.getByTestId('order-beaten-zone')).not.toHaveClass(/active-tool/);
 
   // `?` opens the Officer Mode sheet; while it is open digits arm nothing; Esc closes it.
@@ -174,11 +174,42 @@ test('keys 1–7 arm the order tools, Esc returns to Move HQ and ? opens the she
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('Arm Fire Beaten Zone');
   await page.keyboard.press('3');
-  await armed('tool-commander-move');
+  await armed('tool-inspect-unit');
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await page.getByTestId('open-shortcuts').click();
   await expect(sheet).toBeVisible();
+});
+
+test('a stray click on open ground does not move the officer; key 1 and a click do', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await startPaused(page);
+  await blur(page);
+  const sent = () =>
+    page.evaluate(() =>
+      window.observedWorkers
+        .at(-1)!
+        .sent.flatMap((m) => (m.type === 'issueOrder' ? [m.order.payload.kind] : [])),
+    );
+  const inspect = page.getByTestId('tool-inspect-unit');
+  await expect(inspect).toHaveClass(/active-tool/);
+  await clickMap(page, 140, 128);
+  await expect(inspect).toHaveClass(/active-tool/);
+  expect(await sent()).toEqual([]);
+
+  await page.keyboard.press('1');
+  await clickMap(page, 140, 128);
+  await expect(page.getByTestId('officer-order-notice')).toContainText('dispatched');
+  // One click, one move: the next stray click is harmless again.
+  await expect(inspect).toHaveClass(/active-tool/);
+  await clickMap(page, 150, 128);
+  // After any other order too.
+  await page.keyboard.press('3');
+  await clickMap(page, 140, 128);
+  await clickMap(page, 150, 128);
+  await expect.poll(sent).toEqual(['commanderMove', 'moveAdvance']);
 });
 
 test('the hover card respects Commander fog and the top bar reads the terrain', async ({

@@ -56,7 +56,8 @@ test(
     });
     expect(firstSnap).toEqual({ tick: 0, unitCount: 61 });
 
-    // Default armed tool is Commander Move (zero delay): click map east of French HQ.
+    // Move HQ (zero delay): click map east of French HQ.
+    await page.getByTestId('tool-commander-move').click();
     await clickMap(page, 52, 128);
     await expect(page.getByTestId('officer-order-notice')).toContainText('Order #1 dispatched');
     await expect(page.getByTestId('officer-status')).toContainText('Moving to');

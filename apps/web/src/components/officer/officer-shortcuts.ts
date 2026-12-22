@@ -1,7 +1,7 @@
 /**
  * Officer Mode keyboard shortcuts, given to the map keyboard controller
  * (`battle-keyboard.ts`) as the screen's own: "?" opens or closes the shortcut sheet; Escape
- * closes it, else stops recording a plan or returns to the Move HQ tool; during the battle the
+ * closes it, else stops recording a plan or returns to the Inspect tool; during the battle the
  * unmodified digit row's `1`–`7` (or `Numpad1`–`Numpad7`, by position, so AZERTY players press the
  * same keys without Shift) arm Move HQ, Inspect, Move / Advance, Hold at Point, Assault / Charge,
  * Fall Back / Rally and Beaten Zone. Keys are matched in `lib/battle-shortcuts.ts`.
@@ -33,9 +33,10 @@ export function officerShortcutSections(key: (code: string) => string): {
       items: [
         ...TOOL_NAMES.map((name, i) => ({ keys: key(`Digit${i + 1}`), action: `Arm ${name}` })),
         { keys: 'Click a soldier of yours', action: 'Order his squad and inspect him' },
+        { keys: `${key('Digit1')}, then click`, action: 'Move the officer there' },
         { keys: 'Shift + click', action: 'Add or remove a squad to order' },
         { keys: 'Double-click a squad row', action: 'Centre the map on the squad' },
-        { keys: 'Esc', action: 'Stop recording a plan, or back to Move HQ' },
+        { keys: 'Esc', action: 'Stop recording a plan, or back to Inspect' },
       ],
     },
     {

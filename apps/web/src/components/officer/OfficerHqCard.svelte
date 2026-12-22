@@ -106,7 +106,7 @@
       {disabled}
       onclick={() => onSelectTool('commanderMove')}
     >
-      Click map: Move HQ
+      {armedTool === 'commanderMove' ? 'Click map: Move HQ' : 'Move HQ'}
     </button>
     <button
       class:active-tool={armedTool === 'inspect'}
