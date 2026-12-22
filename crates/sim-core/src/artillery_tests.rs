@@ -249,3 +249,51 @@ fn crew_fires_a_single_field_round_that_changes_the_ground() {
         );
     }
 }
+
+/// The burst the player sees is the one that harms: the published radius reaches the farthest man
+/// hurt and nobody outside it is.
+#[test]
+fn a_shell_publishes_the_radius_within_which_it_harms() {
+    for (shell, expected) in [(Shell::He, 7.), (Shell::Shrapnel, 12.)] {
+        let mut s = fixture();
+        s.map = ArenaMap::flat(80, 40);
+        s.map.battlefield = Some(Battlefield {
+            rooms: vec![],
+            batteries: vec![Battery {
+                gun: "canon-75".into(),
+                rounds: 1,
+                start_seconds: 1,
+                interval_seconds: 5,
+                shell,
+                target: point(40., 20.),
+                ..Default::default()
+            }],
+        });
+        s.units = (0..45)
+            .map(|i| hold_soldier(i + 1, 0, "infantry", point(10.5 + f64::from(i), 20.5), None))
+            .collect();
+        s.units
+            .push(hold_soldier(99, 1, "infantry", point(78.5, 38.5), None));
+        // Only the shell may hurt anyone.
+        for u in &mut s.units {
+            u.doctrine.fire_discipline = Some(FireDiscipline::HoldFire);
+        }
+        let mut b = Battle::new(s).unwrap();
+        let burst = (0..40).find_map(|_| {
+            b.step();
+            let mut impacts = b.impacts_since(0).into_iter();
+            impacts.find(|e| e.source == ImpactSource::Blast)
+        });
+        let burst = burst.expect("the shell bursts within two seconds");
+        assert_eq!(burst.blast_radius, Some(expected), "{shell:?}");
+        let mut farthest = 0f64;
+        for u in &b.snapshot().units {
+            let d = u.position.distance(burst.impact);
+            if u.hp.is_some_and(|hp| hp < 100.) {
+                assert!(d < expected, "{shell:?} hurt a man {d} m away");
+                farthest = farthest.max(d);
+            }
+        }
+        assert!(farthest > expected - 1.5, "{shell:?} reached {farthest} m");
+    }
+}

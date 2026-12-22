@@ -28,6 +28,35 @@ test('an order called out with nobody in earshot is refused', async ({ page }) =
   await expect(page.getByTestId('officer-order-notice')).toHaveCount(0);
 });
 
+test('a refused order does not leave the last order’s "dispatched" on screen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-officer-mode').click();
+  await page.getByTestId('start-battle').click();
+  await page.getByTestId('pause-battle').click();
+  await expect(page.getByTestId('officer-battle-status')).toHaveText('PAUSED');
+  const notice = page.getByTestId('officer-order-notice');
+  await page.getByTestId('order-hold-here').click();
+  await expect(notice).toContainText('dispatched');
+
+  // Point the next order at an enemy group, so that the real battle refuses it.
+  await page.evaluate(() => {
+    const { worker, sent } = window.observedWorkers.at(-1)!;
+    const start = sent.findLast((m) => m.type === 'start');
+    if (start?.type !== 'start') throw new Error('No battle start was sent.');
+    const { groups, officerMode } = start.scenario;
+    const enemy = groups.find((g) => g.faction !== officerMode?.playerFaction)!;
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (message) => {
+      const target = message.type === 'issueOrder' ? message.order.target : null;
+      if (target?.kind === 'group') target.groupId = enemy.id;
+      post(message);
+    };
+  });
+  await page.getByTestId('order-hold-here').click();
+  await expect(page.getByTestId('officer-order-error')).toContainText('friendly group');
+  await expect(notice).toHaveCount(0);
+});
+
 test('undelivered orders are listed with the other reports, newest first', () => {
   const officer = {
     recentCompliance: [],

@@ -55,6 +55,25 @@ export function withCommanderExperience(
   };
 }
 
+/**
+ * `s` as the player's officer knows it before the battle: without the other factions' soldiers and
+ * guns. For drawing only; Rust always gets the whole scenario.
+ */
+export function withoutEnemyDeployment(s: Scenario): Scenario {
+  const player = s.officerMode?.playerFaction;
+  if (player === undefined) return s;
+  const theirs = new Set(s.groups.filter((g) => g.faction !== player).map((g) => g.id));
+  return {
+    ...s,
+    units: s.units.filter((u) => u.faction === player),
+    emplacedWeapons: s.emplacedWeapons?.filter(
+      (m) =>
+        (m.initialFaction ?? player) === player &&
+        (m.assignedGroup === undefined || !theirs.has(m.assignedGroup)),
+    ),
+  };
+}
+
 /** The faction's first squad as the default order recipient and follow target. */
 export function defaultSquadChoice(
   s: Scenario,

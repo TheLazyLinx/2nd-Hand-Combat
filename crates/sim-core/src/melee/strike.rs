@@ -52,6 +52,7 @@ pub(crate) fn resolve_strike(ctx: &mut FireContext<'_>, i: usize, target_idx: us
         },
         hit_unit_id: hit.then_some(target.placement.id),
         friendly_fire: false,
+        blast_radius: None,
         friendly_blast_victims: Vec::new(),
     });
 }

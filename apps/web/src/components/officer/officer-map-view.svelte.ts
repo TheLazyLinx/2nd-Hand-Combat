@@ -1,14 +1,17 @@
 /**
  * Officer Mode map readouts (parity with Skirmish): the terrain under the
  * cursor for the map header, the hover card for the soldier or heavy MG under the pointer, the
- * squad strip's rows, centring the camera on a squad, and whether the shortcut sheet is open.
+ * squad strip's rows, centring the camera on a squad, whether the shortcut sheet is open, and the
+ * scenario the map draws.
  *
  * Invariant: presentation only. During the battle the hover card and the squad strip read only
  * the Commander-POV frame and `OfficerSnapshot`, so fog of war hides exactly what it hides on the
- * map; no card is shown in the briefing, where the scenario would show every enemy.
+ * map. In the briefing no card is shown, and the map leaves the enemy out unless the player allows
+ * the All-seeing viewer.
  */
 import { analysisCell, cellReadout } from '../../lib/factions';
 import { hoverCard } from '../../lib/hover-card';
+import { withoutEnemyDeployment } from '../../lib/officer-setup';
 import { officerStripRows } from '../../lib/officer-strip';
 import { rosterPoint } from '../../lib/roster-focus';
 import type { Point, Scenario } from '../../lib/types';
@@ -21,6 +24,18 @@ export class OfficerMapView {
   /** The pointer's map position (`null` off the map). */
   pointer = $state.raw<Point | null>(null);
   sheetOpen = $state(false);
+
+  /** The briefing shows both sides: the player has allowed the All-seeing viewer. */
+  readonly briefingAllSeeing = $derived.by(
+    () => this.battle.phase === 'setup' && !!this.scenario()?.officerMode?.allowAllSeeingViewer,
+  );
+
+  /** What the map draws. Until the first frame brings its own fog, that is the player's side. */
+  readonly drawn = $derived.by(() => {
+    const scenario = this.scenario();
+    if (!scenario || this.battle.snapshot || this.briefingAllSeeing) return scenario;
+    return withoutEnemyDeployment(scenario);
+  });
 
   readonly terrainReadout: string = $derived.by(() =>
     cellReadout(

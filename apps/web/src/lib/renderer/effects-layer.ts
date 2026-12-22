@@ -13,6 +13,16 @@ import type { MapView } from './map-view';
 const MAX_ACTIVE_EFFECTS = 256;
 const SHOT_EFFECT_MS = 250;
 const BLAST_EFFECT_MS = 400;
+/** The share of its life a blast ring grows for; it then fades at full size. */
+const BLAST_GROWTH = 0.4;
+
+/**
+ * Ring radius in metres of a blast `age` (0 to 1) through its life. It reaches the simulation's
+ * harm radius while still bright, so the player sees who was inside it.
+ */
+export function blastRingRadius(blastRadius: number, age: number): number {
+  return blastRadius * Math.min(1, 0.25 + (0.75 * age) / BLAST_GROWTH);
+}
 
 interface ActiveImpact {
   origin: Point | null;
@@ -20,6 +30,8 @@ interface ActiveImpact {
   source: ImpactSource;
   kind: ImpactKind;
   friendlyFire: boolean;
+  /** Harm radius in metres; 0 when nothing burst. */
+  blastRadius: number;
   startedAt: number;
   expiresAt: number;
 }
@@ -60,6 +72,7 @@ export class ImpactEffectsLayer {
         source: ev.source,
         kind: ev.kind,
         friendlyFire: ev.friendlyFire,
+        blastRadius: ev.blastRadius ?? 0,
         startedAt: now,
         expiresAt: now + ttl,
       });
@@ -90,18 +103,18 @@ export class ImpactEffectsLayer {
       this.active[write++] = e;
       if (
         !(e.origin !== null && this.mapView.inView(e.origin.x, e.origin.y)) &&
-        !this.mapView.inView(e.impact.x, e.impact.y)
+        !this.mapView.inView(e.impact.x, e.impact.y, e.blastRadius)
       ) {
         continue;
       }
       const alpha = Math.max(0, Math.min(1, (e.expiresAt - now) / (e.expiresAt - e.startedAt)));
       if (e.source === 'blast') {
-        const radius = 0.35 + 1.15 * (1 - alpha);
+        const radius = blastRingRadius(e.blastRadius, 1 - alpha);
         const color = e.friendlyFire ? 0xff4f3d : 0xff9b42;
         this.graphics
           .circle(e.impact.x, e.impact.y, radius)
           .fill({ color, alpha: 0.22 * alpha })
-          .stroke({ color, width: 0.1, alpha: 0.9 * alpha });
+          .stroke({ color, width: Math.max(0.1, 0.03 * e.blastRadius), alpha: 0.9 * alpha });
         continue;
       }
       if (e.source === 'melee') {

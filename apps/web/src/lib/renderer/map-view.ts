@@ -209,9 +209,11 @@ export class MapView implements CameraHost {
     this.zoomAt(factor, this.host.clientWidth / 2, this.host.clientHeight / 2);
   }
 
-  inView(x: number, y: number): boolean {
+  inView(x: number, y: number, margin = 0): boolean {
     const b = this.viewBounds;
-    return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
+    return (
+      x >= b.minX - margin && x <= b.maxX + margin && y >= b.minY - margin && y <= b.maxY + margin
+    );
   }
 
   isPointNearViewport(point: Point): boolean {

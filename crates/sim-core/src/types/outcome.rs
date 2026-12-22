@@ -118,6 +118,8 @@ pub struct ImpactEvent {
     pub kind: ImpactKind,
     pub hit_unit_id: Option<u32>,
     pub friendly_fire: bool,
+    // How far from `impact` a blast can harm a soldier, in metres; `None` when nothing burst.
+    pub blast_radius: Option<f64>,
     /// Stable battle indices for viewer-specific blast colouring. Never sent to the client.
     #[serde(skip)]
     #[cfg_attr(feature = "ts-export", ts(skip))]

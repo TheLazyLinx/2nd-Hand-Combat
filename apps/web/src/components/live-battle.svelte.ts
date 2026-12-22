@@ -278,7 +278,9 @@ export class LiveBattle {
   async issueOrders(orders: readonly SquadOrder[]): Promise<boolean> {
     const client = this.client;
     if (!client || !this.live) return false;
+    // Both messages describe this send only.
     this.orderError = '';
+    this.orderNotice = '';
     const refusals: SquadRefusal[] = [];
     for (const { order, squad } of orders) {
       try {

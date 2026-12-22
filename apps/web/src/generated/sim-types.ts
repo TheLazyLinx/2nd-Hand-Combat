@@ -379,6 +379,7 @@ export type ImpactEvent = {
   kind: ImpactKind;
   hitUnitId: number | null;
   friendlyFire: boolean;
+  blastRadius: number | null;
 };
 export type ImpactKind =
   'soldier' | 'obstacle' | 'ground' | 'vegetation' | 'maxRange' | 'blast' | 'parried';

@@ -134,9 +134,9 @@
 
   $effect(() => {
     const { battlefield, catalog } = battle;
-    if (!battlefield || !scenario || !catalog) return;
+    if (!battlefield || !view.drawn || !catalog) return;
     battlefield.update(
-      scenario,
+      view.drawn,
       battle.snapshot,
       orders.highlighted,
       phase === 'running',
@@ -337,7 +337,7 @@
         running={phase === 'running'}
         behindRealTime={battle.behindRealTime}
         playbackSpeed={battle.playbackSpeed}
-        {viewerMode}
+        viewerMode={view.briefingAllSeeing ? 'allSeeing' : viewerMode}
         allowAllSeeing={!!officer?.allowAllSeeingViewer}
         hint={mapHint}
         terrainReadout={view.terrainReadout}
