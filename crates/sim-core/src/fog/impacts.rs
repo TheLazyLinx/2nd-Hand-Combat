@@ -45,6 +45,7 @@ impl ViewerVisibility<'_> {
                     } else {
                         ev.friendly_fire
                     },
+                    blast_radius: ev.blast_radius,
                     friendly_blast_victims: Vec::new(),
                 })
             })
@@ -75,6 +76,7 @@ fn blast_colour_only_reports_visible_friendly_victims() {
             kind: ImpactKind::Blast,
             hit_unit_id: None,
             friendly_fire: true,
+            blast_radius: Some(7.),
             friendly_blast_victims: vec![0],
         };
         for (victims, expected) in [(vec![0], false), (vec![1], true), (vec![0, 1], true)] {
@@ -82,6 +84,7 @@ fn blast_colour_only_reports_visible_friendly_victims() {
             let filtered = vis.filter_impacts(std::slice::from_ref(&blast), &[]);
             assert_eq!(filtered[0].friendly_fire, expected);
             assert!(filtered[0].friendly_blast_victims.is_empty());
+            assert_eq!(filtered[0].blast_radius, Some(7.));
         }
         vis.is_all_seeing = true;
         blast.friendly_blast_victims = vec![0];
@@ -102,6 +105,7 @@ fn commander_view_drops_a_hit_on_a_man_out_of_his_sight() {
         kind: ImpactKind::Soldier,
         hit_unit_id: Some(7),
         friendly_fire: false,
+        blast_radius: None,
         friendly_blast_victims: vec![],
     };
     let miss = ImpactEvent {

@@ -113,6 +113,7 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
             impact: s.at,
             hit_unit_id: None,
             friendly_fire: !friendly_blast_victims.is_empty(),
+            blast_radius: Some(radius),
             friendly_blast_victims,
         });
     }

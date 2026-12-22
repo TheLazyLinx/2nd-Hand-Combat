@@ -205,6 +205,7 @@ pub(crate) fn execute_grenade(
         kind: ImpactKind::Blast,
         hit_unit_id: None,
         friendly_fire: !friendly_blast_victims.is_empty(),
+        blast_radius: Some(BLAST_RADIUS),
         friendly_blast_victims,
     });
 }

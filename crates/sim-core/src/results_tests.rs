@@ -42,6 +42,7 @@ fn event(
         },
         hit_unit_id: hit,
         friendly_fire: ff,
+        blast_radius: None,
         friendly_blast_victims: Vec::new(),
     }
 }

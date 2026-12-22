@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { catalog_json, initSync, WasmBattle } from '../../apps/web/src/generated/wasm/sim_wasm.js';
 import type { Catalog, ImpactEvent, PlaybackSpeed } from '../../apps/web/src/lib/types';
+import { blastRingRadius } from '../../apps/web/src/lib/renderer/effects-layer';
 import {
   accrue,
   MAX_CATCHUP_STEPS,
@@ -141,3 +142,37 @@ test(
     for (const { name, sent } of readers) expect(sent, name).toEqual(all);
   },
 );
+
+test('a blast is drawn out to the radius the simulation harms within', () => {
+  const { scenario } = catalog.scenarios.find((s) => s.id === 'bois-le-comte-1914')!;
+  const candidate = structuredClone(scenario);
+  const center = { x: candidate.map.width / 2, y: candidate.map.height / 2 };
+  const radii = (['he', 'shrapnel'] as const).map((shell) => {
+    candidate.map.battlefield = {
+      rooms: [],
+      batteries: [
+        {
+          faction: 0,
+          gun: 'canon-75',
+          target: center,
+          shell,
+          rounds: 1,
+          startSeconds: 1,
+          intervalSeconds: 5,
+          liftForFriendlies: false,
+          holdForOrders: false,
+        },
+      ],
+    };
+    const battle = new WasmBattle(JSON.stringify(candidate));
+    for (let tick = 0; tick < 30; tick++) battle.advance(1);
+    const blast = publish(battle, 0).find((e) => e.source === 'blast');
+    battle.free();
+    return blast?.blastRadius;
+  });
+  expect(radii).toEqual([7, 12]);
+  // Full size while the ring is still more than half bright, and never beyond the harm radius.
+  expect(blastRingRadius(7, 0.4)).toBeCloseTo(7);
+  expect(blastRingRadius(7, 1)).toBeCloseTo(7);
+  expect(blastRingRadius(7, 0)).toBeLessThan(2);
+});
