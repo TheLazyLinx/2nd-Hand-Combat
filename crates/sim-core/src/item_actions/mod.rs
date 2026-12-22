@@ -22,6 +22,9 @@ use crate::{
 mod proposals;
 use proposals::*;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
     Medical(ItemId),
@@ -108,7 +111,7 @@ fn can_attack(unit: &Unit, tick: u32) -> bool {
             unit.doctrine.fire_while_moving
         }
         // Pinned soldiers fire from where they lie; crawling to cover follows the moving rule.
-        Behavior::Pinned => unit.nav.goal.is_none() || unit.doctrine.fire_while_moving,
+        Behavior::Pinned => !unit.en_route() || unit.doctrine.fire_while_moving,
         // Charging soldiers do not stop to fire; melee uses `propose_melee` instead.
         Behavior::Searching
         | Behavior::Dead
@@ -128,7 +131,7 @@ fn can_fire_order(unit: &Unit, tick: u32) -> bool {
     }
     can_attack(unit, tick)
         || (unit.combat.behavior == Behavior::Searching
-            && (unit.nav.goal.is_none() || unit.doctrine.fire_while_moving))
+            && (!unit.en_route() || unit.doctrine.fire_while_moving))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -154,6 +154,16 @@ impl Unit {
         self.is_present() && self.morale.as_ref().is_none_or(|m| !m.surrendered)
     }
 
+    /// On his way somewhere: he has a goal and is farther from it than `advance_arrive_distance`.
+    /// A man who has reached his goal keeps it until his next decision (#129); from the tick he
+    /// arrives he no longer counts as moving.
+    #[inline]
+    pub(crate) fn en_route(&self) -> bool {
+        self.nav.goal.is_some_and(|g| {
+            g.distance(self.nav.position) > crate::definitions::TUNING.advance_arrive_distance
+        })
+    }
+
     #[inline]
     pub(crate) fn is_surrendered(&self) -> bool {
         self.morale.as_ref().is_some_and(|m| m.surrendered)

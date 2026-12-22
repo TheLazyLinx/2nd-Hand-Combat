@@ -96,7 +96,7 @@ fn can_member_attack_now(u: &Unit) -> bool {
     }
     if u.combat.beaten_zone_order.is_some()
         && u.combat.behavior == Behavior::Searching
-        && (u.nav.goal.is_none() || u.doctrine.fire_while_moving)
+        && (!u.en_route() || u.doctrine.fire_while_moving)
     {
         return true;
     }
@@ -105,7 +105,7 @@ fn can_member_attack_now(u: &Unit) -> bool {
         Behavior::Advancing | Behavior::FallingBack | Behavior::Investigating => {
             u.doctrine.fire_while_moving
         }
-        Behavior::Pinned => u.nav.goal.is_none() || u.doctrine.fire_while_moving,
+        Behavior::Pinned => !u.en_route() || u.doctrine.fire_while_moving,
         _ => false,
     }
 }

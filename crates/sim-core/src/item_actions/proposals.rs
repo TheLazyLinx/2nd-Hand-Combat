@@ -139,7 +139,7 @@ pub(super) fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
         // Holding his aim on a man who has just gone out of sight (ADR 0026 §1).
         // Or stepping past a friend in his way (ADR 0019 §4), if he is not on the move already.
         _ => {
-            return match choice.side_step.filter(|_| u.nav.goal.is_none()) {
+            return match choice.side_step.filter(|_| !u.en_route()) {
                 Some(to) => Some(ActionProposal {
                     priority: ActionPriority::Fire,
                     action: Action::StepAside {
