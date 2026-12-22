@@ -10,8 +10,10 @@
 //! - Zero RNG is consumed by formation geometry or volley cadence.
 
 mod corridor;
+mod escort;
 mod halt;
 mod slots;
+mod succession;
 mod view;
 mod volley;
 mod volley_target;
@@ -63,6 +65,8 @@ struct GroupFormationState {
     group_id: u32,
     faction: u32,
     parent_id: Option<u32>,
+    /// A command group: its leader goes with one of its squads (`escort`).
+    commands_squads: bool,
     designated_leader_idx: Option<usize>,
     /// Indices into `Battle::units`, sorted in ascending unit-ID order.
     members: Vec<usize>,
@@ -72,6 +76,8 @@ struct GroupFormationState {
     heading_initialized: bool,
     reorg_until_tick: u32,
     last_leader_idx: Option<usize>,
+    /// Patrol waypoint the squad is making for (`succession`).
+    waypoint: Option<usize>,
     succession_until_tick: u32,
     auto_deployed: bool,
     volley: VolleyState,
@@ -153,6 +159,7 @@ impl FormationSystem {
                     group_id: g.id,
                     faction: g.faction,
                     parent_id: g.parent,
+                    commands_squads: false,
                     designated_leader_idx: g
                         .leader
                         .and_then(|uid| unit_idx_by_id.get(&uid).copied()),
@@ -163,6 +170,7 @@ impl FormationSystem {
                     heading_initialized: false,
                     reorg_until_tick: 0,
                     last_leader_idx: None,
+                    waypoint: None,
                     succession_until_tick: 0,
                     auto_deployed: false,
                     volley: VolleyState::default(),
@@ -183,6 +191,7 @@ impl FormationSystem {
         for g in &mut groups {
             g.last_leader_idx = g.combat_effective_leader(units);
         }
+        escort::mark_command_groups(&mut groups);
 
         let enabled = units.iter().any(|u| {
             u.placement.group.is_some()
@@ -319,16 +328,7 @@ impl FormationSystem {
                 continue;
             }
             let leader_idx = g.combat_effective_leader(units);
-            if let Some(prev) = g.last_leader_idx {
-                if leader_idx != Some(prev) {
-                    let stall = (LEADER_SUCCESSION_STALL_SECONDS / STEP).round() as u32;
-                    g.succession_until_tick = tick.saturating_add(stall);
-                    for &idx in &g.members {
-                        units[idx].needs_decision = true;
-                    }
-                }
-            }
-            g.last_leader_idx = leader_idx;
+            succession::update(g, units, leader_idx, tick);
 
             let Some(lidx) = leader_idx else {
                 continue;
@@ -447,6 +447,7 @@ impl FormationSystem {
             }
             self.unit_speed_mult[lidx] = leader_mult;
         }
+        self.place_officers(units, terrain);
     }
 
     /// Read-only formation & initiative guidance for `decisions::decide_with`.
@@ -481,21 +482,19 @@ impl FormationSystem {
         });
 
         let hold_in_place = is_low_init && (succession_stalled || !leader_in_voice);
-        let wait_on_leader = is_low_init && !is_leader && !hold_in_place;
-        let (leader_charging, leader_moving) = leader_idx.map_or((false, false), |lidx| {
-            let l = &units[lidx];
-            (
-                matches!(l.combat.behavior, Behavior::Charging | Behavior::Melee),
-                l.en_route(),
-            )
-        });
+        let escorted = self.escorted_leader(unit_idx, units);
+        let wait_on_leader = is_low_init && (!is_leader || escorted.is_some()) && !hold_in_place;
+        let (leader_charging, leader_moving) =
+            escorted.or(leader_idx).map_or((false, false), |lidx| {
+                let l = &units[lidx];
+                (
+                    matches!(l.combat.behavior, Behavior::Charging | Behavior::Melee),
+                    l.en_route(),
+                )
+            });
 
         Some(FormationDirective {
-            slot: if in_formation && !is_leader {
-                self.unit_slots[unit_idx]
-            } else {
-                None
-            },
+            slot: self.unit_slots[unit_idx].filter(|_| in_formation),
             formation_over_cover: in_formation && u.doctrine.formation_over_cover,
             hold_in_place,
             wait_on_leader,
