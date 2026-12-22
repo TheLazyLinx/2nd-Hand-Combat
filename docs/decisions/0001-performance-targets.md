@@ -48,6 +48,24 @@ Measured on a quiet development machine. The CI runner takes about half as long.
 - `1914-vaux-loose` (*Vaux-sur-Semois* under the Loose Skirmish variant): the worst-step limit was accepted on 6 Dec 2026 (Sprint G PERF-1). The mean and p99 limits were added on 21 Dec 2026 (#99). One wide investigation search costs about 30 ms at 1914 scale, so a tick that runs one cannot meet the 20 ms proxy. Investigation searches are capped at one per tick. The quick run plays 900 steps, past the first of these searches ([#100](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/100)).
 - `1914-hamlet-shelling` (the mill hamlet as authored, 115 soldiers): ten high-explosive shells change the ground during a battle ([#98](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/98)). Before a shell woke only the soldiers near its ground (ADR 0033), the row measured 6.2 / 42 / 126–131 ms.
 
+### Faster playback (amendment, issue #134, 22 December 2026)
+
+Owner decision: 4× is an upper limit, not a promise. The budgets above are for 1×. At 4× a step has 12.5 ms, and when steps take longer the battle runs slower than 4× and the map shows "Behind 4× target". Outcomes do not depend on the speed reached.
+
+What 4× should achieve in the built-in battles, on a quiet development machine: at least 3× on average over the first 15 s of real time. A 3 s stretch of heavy fighting may drop to about 2×.
+
+| Battle at 4× | Mean over 15 s | Lowest 3 s |
+| --- | ---: | ---: |
+| *Bois-le-Comte* | 3.6× | 3.3× |
+| *Encounter* | 3.5× | 2.8× |
+| *La Ferté* | 3.7× | 3.7× |
+| *Château-Bois* | 4.0× | 3.9× |
+| Mill hamlet | 3.7× | 3.7× |
+
+Measured on 22 December 2026, one run each, headless Chromium, production build. Repeat runs of *Bois-le-Comte* the same day, with the changes for #133 and #137 included, averaged 3.0–3.6×; the 3.0× came straight after a long test run. The review behind #134 measured 2.0–3.9× over 3 s stretches, counting the start of the battle.
+
+`tests/browser/stress-playback-speed.spec.ts` (@stress) reports both figures for each battle. It fails only if a battle averages no better than 1×, because the speed depends on the machine.
+
 ### Larger unit counts
 
 Targets for 100, 1,000, and 5,000 units ([SCALE.md](../../SCALE.md)) will be established after Phase 6 measurements once unit caps are decoupled from Skirmish mode limits.
