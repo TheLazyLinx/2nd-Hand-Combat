@@ -167,6 +167,80 @@ fn identification_time_follows_distance_conspicuity_and_a_lowered_body() {
     assert!(time(&prone) > 1.5 * time(&german), "a prone man is slower");
 }
 
+/// Seconds the observer at 10.5 m needs for a German rifleman standing at 210.5 m just behind a
+/// wall `wall_m` high (none for 0).
+fn time_behind_a_wall(wall_m: f64) -> f64 {
+    let mut map = ArenaMap::flat(260, 20);
+    if wall_m > 0.0 {
+        map.obstacles.push(Obstacle {
+            x: 208,
+            y: 0,
+            width: 1,
+            height: 20,
+            height_metres: wall_m,
+        });
+    }
+    let cache = TerrainCache::without_neighbors(&map);
+    let me = soldier(1, 0, "de-infantry-1914", 10.5);
+    let man = soldier(2, 1, "de-infantry-1914", 210.5);
+    id_seconds(
+        cache.view(&map),
+        &me,
+        me.spotting_range(),
+        &man,
+        man.nav.position,
+    )
+}
+
+#[test]
+fn a_wall_slows_identification_by_the_share_of_the_man_it_hides() {
+    // His body samples stand at 0.4, 0.9 and 1.4 m, his eyes at about 1.6 m.
+    let open = time_behind_a_wall(0.0);
+    let times = |wall_m: f64| time_behind_a_wall(wall_m) / open;
+    assert!((times(0.2) - 1.0).abs() < 1e-9, "a kerb hides nothing");
+    assert!(
+        (times(0.7) - 1.5).abs() < 1e-9,
+        "legs hidden: {}",
+        times(0.7)
+    );
+    assert!(
+        (times(1.1) - 3.0).abs() < 1e-9,
+        "to the chest: {}",
+        times(1.1)
+    );
+    assert!(
+        (times(1.5) - MAX_WALL_COVER).abs() < 1e-9,
+        "eyes only: {}",
+        times(1.5)
+    );
+}
+
+#[test]
+fn a_far_man_behind_a_wall_is_listed_later_than_one_in_the_open() {
+    let samples = |wall: bool| {
+        let mut map = ArenaMap::flat(260, 20);
+        if wall {
+            map.obstacles.push(Obstacle {
+                x: 208,
+                y: 0,
+                width: 1,
+                height: 20,
+                height_metres: 1.1,
+            });
+        }
+        let units = [
+            soldier(1, 0, "de-infantry-1914", 10.5),
+            soldier(2, 1, "de-infantry-1914", 210.5),
+        ];
+        let mut marks = SightMarks::default();
+        (0..40u32)
+            .find(|k| !pass(&map, &units, &mut marks, k * N).is_empty())
+            .expect("identified in the end")
+    };
+    let (open, walled) = (samples(false), samples(true));
+    assert!(walled >= 2 * open, "open {open}, behind a wall {walled}");
+}
+
 /// One perception pass at `tick` for observer index 0, keeping `marks` across passes.
 fn pass(map: &ArenaMap, units: &[Unit], marks: &mut SightMarks, tick: u32) -> Vec<Sighting> {
     let cache = TerrainCache::without_neighbors(map);

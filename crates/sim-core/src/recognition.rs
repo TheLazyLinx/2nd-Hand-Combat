@@ -6,8 +6,8 @@
 //!
 //! Identification takes `ID_SECONDS_AT_FULL_RANGE` at the observer's full spotting budget against
 //! this man (`spotting_range × conspicuity`), proportionally less closer in: about a second per
-//! 100 m for a 300 m observer and a man standing in the open. A lowered body and vegetation along
-//! the line slow it; a man moving, or one whose shot has drawn the eye, is identified twice as
+//! 100 m for a 300 m observer and a man standing in the open. A lowered body, vegetation along
+//! the line and a wall or crest hiding part of him slow it; a man moving, or one whose shot has drawn the eye, is identified twice as
 //! fast. Watching counts only on consecutive checks (the far sample cadence, or every pass while
 //! a shot reveals him). An identified man who drops out of view is recognised at once if he
 //! shows again within `AIM_HOLD_SECONDS` near where he was; otherwise half the earlier progress
@@ -48,6 +48,9 @@ pub(crate) const MOVING_ID_RATE: f64 = 2.0;
 const MOVING_M: f64 = 0.3;
 /// Vegetation slows identification by its spotting cost per metre, up to this factor.
 const MAX_CONCEALMENT: f64 = 4.0;
+/// A wall or crest slows identification by the share of the man it hides (a third in view takes
+/// three times as long), up to this factor when only his eyes show.
+const MAX_WALL_COVER: f64 = 4.0;
 /// An identified man showing again within the hold window is recognised within this distance.
 pub(crate) const RECOGNISE_WITHIN_M: f64 = 3.0;
 /// Progress kept toward re-identifying a man who was identified but lost for too long.
@@ -242,7 +245,8 @@ pub(crate) fn range_error(seed: u32, observer: u32, target: u32, tick: u32, glas
 }
 
 /// Seconds for observer `me` (spotting range `range` this tick) to identify `target`, detected at
-/// `position`: the share of his budget the distance uses, a lowered body, and vegetation.
+/// `position`: the share of his budget the distance uses, a lowered body, vegetation, and how much
+/// of him a wall or crest hides.
 pub(crate) fn id_seconds(
     terrain: Terrain<'_>,
     me: &Unit,
@@ -258,7 +262,15 @@ pub(crate) fn id_seconds(
         .sqrt();
     let cost = map::spotting_cost_t(terrain, me.nav.position, position, me.body(), body);
     let concealment = (cost / distance.max(1e-6)).clamp(1.0, MAX_CONCEALMENT);
-    ID_SECONDS_AT_FULL_RANGE * distance / budget.max(1e-6) * lowered * concealment
+    let in_view = map::body_in_view_t(
+        terrain,
+        me.nav.position,
+        position,
+        me.body().eye_height(),
+        body,
+    );
+    let behind_wall = (1.0 / in_view).min(MAX_WALL_COVER);
+    ID_SECONDS_AT_FULL_RANGE * distance / budget.max(1e-6) * lowered * concealment * behind_wall
 }
 
 #[cfg(test)]

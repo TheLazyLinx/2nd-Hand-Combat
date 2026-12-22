@@ -168,6 +168,21 @@ Gewehr 98 fires 5 then clip-reloads, Lebel fires 8 then reloads per round, and 6
 - Whether the French and German entries should differ in marksmanship or discipline, or stay symmetric apart from conspicuity and equipment so doctrine and morale carry the comparison.
 - Verified bayonet and rifle dimensions (blade length, overall length) for the final `reach_m` values.
 
+## Amendment: walls slow recognition (issue #137, 22 December 2026)
+
+**Context.** Identification time counted a lowered body and vegetation, but not a wall. In *Bois-le-Comte* the French officer had identified all 28 Germans behind the farm wall within 3.2 s, before a shot was fired, almost exactly as fast as with every wall removed. The owner chose that walls slow spotting, and that there is no limit for now on how many men an observer can watch at once.
+
+**Decision.** Identification time is also divided by the share of the man the observer can see past walls and the ground: how many of his three body sample heights are clear from the observer's eyes. Two in view take 1.5 times as long and one takes three times. When only his eyes show it takes four times as long (`MAX_WALL_COVER`, provisional, the cap vegetation has). The factor multiplies the others. Detection, near sight, recognition within the hold window and the doubled rate for movement and shots are unchanged.
+
+**Tests.** `recognition_tests.rs`: the time for walls of 0.2, 0.7, 1.1 and 1.5 m against open ground, and a man behind a wall listed at least twice as late as one in the open.
+
+**Consequences.**
+
+- *Bois-le-Comte*, seed as authored: the French officer knows 1 German at 5 s, 13 at 10 s and all 28 at 13.7 s (before: all 28 at 3.2 s). The French, who start in the open, are known as fast as before.
+- No standard doctrine fingerprint changes.
+- Battle results, 360 s at most: the winner is the same in every *Bois-le-Comte* and *La Ferté* seed that finished both before and after (10 seeds each); all six *Château-Bois* seeds were still running at 360 s. In *Encounter* (34 seeds) the French win 13 instead of 17; 12 seeds change winner, 8 of them towards the Germans, which chance alone would often produce.
+- One existing test (`aim/hold_tests.rs`) now has the shooter know the man behind the wall when it starts; its assertions are unchanged.
+
 ## Amendment: recognition, three-state spotting (19 December 2026, accepted by the owner the same day)
 
 **Context.** Sight was binary: any enemy an observer could detect (`map::detectable_t`) was at once fully seen. He was shown to the viewer, entered threat memory, was reported to friends and could be shot. A shot revealed the firer, as an instant full sighting, to every enemy in range, even through vegetation. At 1914 ranges this let a rifleman engage a man the moment he showed.

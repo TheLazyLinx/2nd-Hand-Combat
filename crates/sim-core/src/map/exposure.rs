@@ -61,6 +61,29 @@ pub(crate) fn exposed_t(
     exposed_walk(t, a, b, shooter, target, revealed, false)
 }
 
+/// Share of `target`'s body, standing at `b`, that an observer whose eyes are at `observer_eye`
+/// above the ground at `a` can see past walls and the ground: the clear body samples out of three.
+/// Vegetation is not counted (`spotting_cost_t`).
+pub(crate) fn body_in_view_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    observer_eye: f64,
+    target: Body,
+) -> f64 {
+    let ga = t.cache.ground_height(t.map, a);
+    let gb = t.cache.ground_height(t.map, b);
+    let open = eval_rays_chunked_t(
+        t,
+        a,
+        b,
+        [ga + observer_eye; 3],
+        target.target_heights().map(|h| gb + h),
+        RayExit::Exhausted,
+    );
+    open.into_iter().filter(|ok| *ok).count() as f64 / 3.0
+}
+
 /// `exposed_t`, testing the cover nearest `b` first: the same verdict, found sooner when what
 /// hides `b` lies close to it, as when a wide search asks from thousands of cells whether an enemy
 /// gone to ground behind his own crest can be seen.
