@@ -89,8 +89,8 @@
       <h2>How to command</h2>
       <p>
         Click a soldier of yours to select his squad; Shift-click adds more squads, and each order
-        goes to all of them. Click open ground to walk your officer there, or arm an order and click
-        its target.
+        goes to all of them. To walk your officer somewhere, choose Move HQ and click the place;
+        other orders work the same way.
       </p>
     </div>
   {:else if battle.catalog && scenario}

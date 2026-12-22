@@ -101,7 +101,7 @@ export function officerMapHint(
     case 'commanderMove':
       return 'CLICK MAP TO MOVE COMMANDER (ZERO DELAY)';
     case 'inspect':
-      return 'CLICK A VISIBLE SOLDIER TO INSPECT';
+      return 'CLICK A SOLDIER TO INSPECT · PRESS 1 OR MOVE HQ TO MOVE YOUR OFFICER';
     case 'moveAdvance':
       return 'CLICK MAP FOR SQUAD MOVE / ADVANCE DESTINATION';
     case 'holdAtPoint':

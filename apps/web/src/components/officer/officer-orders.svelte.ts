@@ -4,7 +4,8 @@
  * route and beaten-zone options, follow settings, the stacked-plan draft with its recording
  * slot, and the right dock's open tab (Plan, Events or Inspect; a map click that picks a
  * soldier or heavy MG opens Inspect). Keys `1`–`7` arm the tools in `TOOL_KEYS` order, and Esc
- * stops recording or returns to Move HQ. A click on a friendly soldier selects his squad and
+ * stops recording or returns to Inspect, the resting tool: every order given returns to it, so a
+ * stray click never sends the officer walking. A click on a friendly soldier selects his squad and
  * inspects him; other map clicks become
  * a commander move, a soldier inspection, a plan step (while recording) or an immediate squad /
  * voice order. Orders and plans go once to each selected squad, through `LiveBattle.issueOrders`;
@@ -44,11 +45,14 @@ export const TOOL_KEYS: readonly ArmedOrderTool[] = [
   'beatenZone',
 ];
 
+/** The tool armed when no order is being given: a click only selects and inspects. */
+const RESTING_TOOL: ArmedOrderTool = 'inspect';
+
 /** The tabs of the Officer Mode right dock. */
 export type DockTab = 'plan' | 'events' | 'inspect';
 
 export class OfficerOrders {
-  armedTool = $state<ArmedOrderTool>('commanderMove');
+  armedTool = $state<ArmedOrderTool>(RESTING_TOOL);
   /** `nearby` (voice range) or `group:<id>`. */
   selectedTarget = $state('nearby');
   moveRoute = $state<RoutePreference | 'doctrine'>('doctrine');
@@ -110,7 +114,7 @@ export class OfficerOrders {
     this.extraGroups = [];
     this.selectedUnitId = null;
     this.selectedGunId = null;
-    this.armedTool = 'commanderMove';
+    this.armedTool = RESTING_TOOL;
     this.dockTab = 'plan';
     this.resetPlan();
   }
@@ -123,14 +127,14 @@ export class OfficerOrders {
     return true;
   }
 
-  /** Esc: stop recording a plan, else go back to Move HQ; `false` when there was nothing to do. */
+  /** Esc: stop recording a plan, else go back to Inspect; `false` when there was nothing to do. */
   escape(): boolean {
     if (this.planRecording !== null) {
       this.planRecording = null;
       return true;
     }
-    if (this.armedTool === 'commanderMove') return false;
-    this.armedTool = 'commanderMove';
+    if (this.armedTool === RESTING_TOOL) return false;
+    this.armedTool = RESTING_TOOL;
     return true;
   }
 
@@ -184,10 +188,10 @@ export class OfficerOrders {
     );
   }
 
-  /** The visible soldier of the commander's faction under `(x, y)`, if any. */
-  private friendlyAt(x: number, y: number) {
+  /** The visible soldier of the commander's faction within `radius` of `(x, y)`, if any. */
+  private friendlyAt(x: number, y: number, radius: number) {
     const faction = this.battle.officer?.playerFaction;
-    const id = nearestLiveUnit(this.battle.snapshot, x, y, PICK_RADIUS_M);
+    const id = nearestLiveUnit(this.battle.snapshot, x, y, radius);
     const unit = id === null ? null : this.scenario()?.units.find((u) => u.id === id);
     return unit && unit.faction === faction ? unit : null;
   }
@@ -227,7 +231,7 @@ export class OfficerOrders {
       this.inspectOnMap(null, pick.id);
       return;
     }
-    const friend = this.friendlyAt(x, y);
+    const friend = this.friendlyAt(x, y, radius);
     const selecting = modifiers.additive || inspecting;
     if (friend && friend.group !== undefined && selecting && this.planRecording === null) {
       if (modifiers.additive) this.toggleSquad(friend.group);
@@ -245,7 +249,7 @@ export class OfficerOrders {
         target: { kind: 'commanderSelf' },
         payload: { kind: 'requestFire', center: pt },
       });
-      this.armedTool = 'commanderMove';
+      this.armedTool = RESTING_TOOL;
       return;
     }
     if (this.armedTool === 'commanderMove') {
@@ -253,6 +257,7 @@ export class OfficerOrders {
         target: { kind: 'commanderSelf' },
         payload: { kind: 'commanderMove', destination: pt },
       });
+      this.armedTool = RESTING_TOOL;
       return;
     }
     const payload = payloadForTool(this.armedTool, pt, {
@@ -278,6 +283,6 @@ export class OfficerOrders {
             radiusM: Math.max(5, battle.officer?.effectiveVoiceRange ?? 30),
           } as const);
     void this.issue({ target, payload });
-    this.armedTool = 'commanderMove';
+    this.armedTool = RESTING_TOOL;
   }
 }
