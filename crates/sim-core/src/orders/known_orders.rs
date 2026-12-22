@@ -46,9 +46,17 @@ impl KnownOrders {
     ) {
         let before = self.0.remove(&group_id).and_then(|(_, orders)| orders);
         let now = as_given(before, order, group_id, tick);
-        if now.is_none() {
+        // A cancel, a plan or a manoeuvre also replaces what the squads under it were told before.
+        if now.is_none() || order.plan.is_some() || order.payload.is_maneuver() {
             for &group in subtree {
                 self.0.insert(group, (tick, None));
+            }
+        } else if matches!(order.payload, OrderPayload::FireOnBeatenZone { .. }) {
+            for (group, (_, orders)) in &mut self.0 {
+                if let Some(orders) = orders.as_mut().filter(|_| subtree.contains(group)) {
+                    orders.beaten_zone = None;
+                    orders.beaten_zone_radius = None;
+                }
             }
         }
         self.0.insert(group_id, (tick, now));
@@ -77,7 +85,7 @@ fn as_given(
     now.known_tick = tick;
     let steps = match &order.plan {
         Some(plan) => plan.steps.clone(),
-        None if is_maneuver(order.payload) => vec![OrderStep {
+        None if order.payload.is_maneuver() => vec![OrderStep {
             payload: order.payload,
             advance_when: StepCompletion::Immediate,
         }],
@@ -111,21 +119,13 @@ fn take(orders: &mut ActiveGroupOrderSnapshot, payload: OrderPayload, tick: u32)
             orders.beaten_zone = Some(center);
             orders.beaten_zone_radius = Some(radius);
         }
-        p if is_maneuver(p) => {
+        p if p.is_maneuver() => {
             orders.maneuver = Some(p);
+            orders.beaten_zone = None;
+            orders.beaten_zone_radius = None;
             orders.delivered_tick = tick;
         }
         _ => {}
     }
     true
-}
-
-fn is_maneuver(payload: OrderPayload) -> bool {
-    matches!(
-        payload,
-        OrderPayload::MoveAdvance { .. }
-            | OrderPayload::Hold { .. }
-            | OrderPayload::AssaultCharge { .. }
-            | OrderPayload::FallBackRally { .. }
-    )
 }

@@ -99,7 +99,8 @@ fn effective_voice_range_attenuates_with_noise_and_decays_to_quiet() {
 
 #[test]
 fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_control() {
-    // Observer 1 at (15.5, 10.5) sees enemy 10 at (35.5, 10.5).
+    // Observer 1 at (15.5, 10.5) sees enemy 10 at (38.0, 10.5), who is over 25 m from the riflemen
+    // making the noise, so he does not draw their fire off their ordered zone (ADR 0019).
     // Teammate 2 sits behind a solid wall at (15.5, 36.5) — 26.0 m south of observer 1
     // (inside quiet 30.0 m voice_range, outside attenuated range whenever local_noise > 21).
     let run = |with_gunfire: bool| -> (bool, f64) {
@@ -108,7 +109,7 @@ fn intense_nearby_gunfire_blocks_borderline_contact_sharing_compared_to_quiet_co
         let mut units = vec![
             hold_unit(1, 0, "infantry", pt(15.5, 10.5), Some(1), false),
             hold_unit(2, 0, "infantry", pt(15.5, 36.5), Some(1), false),
-            hold_unit(10, 1, "infantry", pt(35.5, 10.5), None, false),
+            hold_unit(10, 1, "infantry", pt(38.0, 10.5), None, false),
         ];
         if with_gunfire {
             // Single rank of 20 riflemen 3 m west of observer 1 firing due west into an empty

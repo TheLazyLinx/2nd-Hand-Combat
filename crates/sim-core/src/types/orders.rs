@@ -141,6 +141,19 @@ pub enum OrderPayload {
     CancelOrder,
 }
 
+impl OrderPayload {
+    /// A squad's march, hold, charge or withdrawal: a new one replaces the last (ADR 0021 §5).
+    pub(crate) fn is_maneuver(self) -> bool {
+        matches!(
+            self,
+            Self::MoveAdvance { .. }
+                | Self::Hold { .. }
+                | Self::AssaultCharge { .. }
+                | Self::FallBackRally { .. }
+        )
+    }
+}
+
 /// Condition that advances a multi-step squad order queue to its next `OrderStep` (ADR 0024 §2).
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(

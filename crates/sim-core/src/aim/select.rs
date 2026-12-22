@@ -1,5 +1,5 @@
-//! Fire target selection (ADR 0019, ADR 0026 §1): an explicit beaten-zone order first, then a
-//! direct target the shooter has identified, spread by `maxShootersPerTarget`, then opportunistic
+//! Fire target selection (ADR 0019, ADR 0026 §1): under a beaten-zone order an enemy who threatens
+//! the shooter, then the zone; otherwise a direct target the shooter has identified, spread by `maxShootersPerTarget`, then opportunistic
 //! fire at a suspected contact: his primary threat memory, else his freshest cue (a far man he
 //! detected but has not identified, `recognition.rs`).
 //!
@@ -22,7 +22,7 @@
 
 use super::{
     area::{check_beaten_zone, select_suspected_target},
-    timing, way_past_friend, AimContext, AimTarget, BeatenZoneSource, FireCompliance,
+    hold_fire, timing, way_past_friend, AimContext, AimTarget, BeatenZoneSource, FireCompliance,
     WithholdReason, MAX_BEATEN_RADIUS_M, MIN_BEATEN_RADIUS_M,
 };
 use crate::{
@@ -70,8 +70,8 @@ enum Direct {
     },
 }
 
-/// Chooses a fire target for a weapon-ready soldier: explicit beaten-zone order first, then
-/// direct observed enemy (when `can_attack_direct`), then opportunistic suspected-contact fire.
+/// Chooses a fire target for a weapon-ready soldier: explicit beaten-zone order first (unless an
+/// enemy threatens him), then direct observed enemy (when `can_attack_direct`), then opportunistic suspected-contact fire.
 /// The target only, for tests; combat and volleys read the whole `FireChoice`.
 #[cfg(test)]
 pub(crate) fn select_fire(
@@ -100,6 +100,11 @@ pub(crate) fn select_fire_with_compliance(
 ) -> FireChoice {
     if !degraded_self_defense {
         if let Some((center, raw_radius)) = ctx.unit.combat.beaten_zone_order {
+            if can_attack_direct {
+                if let Some(threat) = select_threat(ctx, weapon.range) {
+                    return FireChoice::target(Some(threat));
+                }
+            }
             let dist = ctx.unit.nav.position.distance(center);
             if dist <= map::EPS || dist > weapon.range {
                 return FireChoice::target(None);
@@ -144,6 +149,36 @@ pub(crate) fn select_fire_with_compliance(
         return FireChoice::target(select_suspected_target(ctx, weapon, moving_multiplier));
     }
     FireChoice::target(None)
+}
+
+/// An enemy the shooter must answer before he fires on his ordered zone (ADR 0019, amendment): one
+/// who has just fired on him or is close, by the rule that releases held fire (`hold_fire`). He
+/// finishes a shot he has begun on a man, which can take longer than that memory lasts, but does not
+/// wait for one to show again; with nobody he can shoot now, he fires on the zone.
+fn select_threat(ctx: &AimContext<'_>, max_range: f64) -> Option<AimTarget> {
+    let u = ctx.unit;
+    let aiming_at = u.combat.aim.current(ctx.tick);
+    let threats: Vec<Sighting> = ctx
+        .observed
+        .iter()
+        .copied()
+        .filter(|s| {
+            let enemy = &ctx.units[s.index];
+            aiming_at == Some(timing::AimKey::Unit(enemy.placement.id))
+                || hold_fire::threatens(enemy, u.nav.position, |id| id == u.placement.id, ctx.tick)
+        })
+        .collect();
+    if threats.is_empty() {
+        return None;
+    }
+    let only_threats = AimContext {
+        observed: &threats,
+        ..*ctx
+    };
+    match select_direct_target(&only_threats, max_range) {
+        Direct::Target(threat) => Some(threat),
+        Direct::Nobody { .. } => None,
+    }
 }
 
 /// Direct-fire target selection across `ctx.observed` with `maxShootersPerTarget` spread.
@@ -321,6 +356,10 @@ fn friends_on(ctx: &AimContext<'_>, j: usize, ahead: Ahead) -> u32 {
         });
     n
 }
+
+#[cfg(test)]
+#[path = "ordered_zone_tests.rs"]
+mod ordered_zone_tests;
 
 #[cfg(test)]
 #[path = "hold_tests.rs"]

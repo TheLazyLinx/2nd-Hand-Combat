@@ -140,6 +140,23 @@ pub(crate) fn pick_handover_successor(
         .map(|u| u.placement.id)
 }
 
+/// The combat-effective designated leader of `group_id`, else its lowest-ID combat-effective direct
+/// member.
+pub(crate) fn combat_effective_own_leader(
+    scenario: &Scenario,
+    units: &[Unit],
+    group_id: u32,
+) -> Option<u32> {
+    let fit = |u: &&Unit| u.placement.group == Some(group_id) && u.is_combat_effective();
+    let listed = scenario.group(group_id)?.leader;
+    units
+        .iter()
+        .filter(fit)
+        .find(|u| Some(u.placement.id) == listed)
+        .or_else(|| units.iter().find(fit))
+        .map(|u| u.placement.id)
+}
+
 /// Returns the combat-effective designated/acting leader of `group_id` (falling back to the
 /// lowest-ID combat-effective member in its subtree if `group_id` has no direct effective members).
 pub(crate) fn combat_effective_group_leader(
@@ -147,19 +164,8 @@ pub(crate) fn combat_effective_group_leader(
     units: &[Unit],
     group_id: u32,
 ) -> Option<u32> {
-    let g = scenario.group(group_id)?;
-    if let Some(uid) = g.leader {
-        if units.iter().any(|u| {
-            u.placement.id == uid && u.placement.group == Some(group_id) && u.is_combat_effective()
-        }) {
-            return Some(uid);
-        }
-    }
-    if let Some(u) = units
-        .iter()
-        .find(|u| u.placement.group == Some(group_id) && u.is_combat_effective())
-    {
-        return Some(u.placement.id);
+    if let Some(uid) = combat_effective_own_leader(scenario, units, group_id) {
+        return Some(uid);
     }
     let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
     units

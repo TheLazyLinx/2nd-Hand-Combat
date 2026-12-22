@@ -17,6 +17,7 @@ pub(crate) mod compliance;
 mod contingency;
 mod coordination;
 mod coordination_checks;
+mod deliver;
 mod directive;
 mod dispatch;
 mod experience;
@@ -30,6 +31,7 @@ pub(crate) use experience::{
 mod hierarchy;
 mod intel;
 mod known_orders;
+mod overtaken;
 mod pinned;
 mod plans;
 mod queue;
@@ -47,9 +49,13 @@ mod coordination_validation_tests;
 #[cfg(test)]
 mod friendly_tests;
 #[cfg(test)]
+mod overtaken_tests;
+#[cfg(test)]
 mod recipients_tests;
 #[cfg(test)]
 mod route_tests;
+#[cfg(test)]
+mod subgroup_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -117,6 +123,8 @@ pub(crate) struct OrderSystem {
     order_log: Vec<CommandOrder>,
     queued: Vec<CommandOrder>,
     in_transit: Vec<InTransitOrder>,
+    /// Orders carried out ahead of an older one still in transit.
+    applied: overtaken::AppliedOrders,
     commander_self: CommanderSelfState,
     group_orders: Vec<GroupPlanRuntime>,
     pending_standing_plans: Vec<(u32, OrderPlan)>,
@@ -146,6 +154,7 @@ impl OrderSystem {
                 order_log: Vec::new(),
                 queued: Vec::new(),
                 in_transit: Vec::new(),
+                applied: overtaken::AppliedOrders::default(),
                 commander_self: CommanderSelfState::None,
                 group_orders: Vec::new(),
                 pending_standing_plans,
@@ -168,6 +177,7 @@ impl OrderSystem {
             order_log: Vec::new(),
             queued: Vec::new(),
             in_transit: Vec::new(),
+            applied: overtaken::AppliedOrders::default(),
             commander_self: CommanderSelfState::None,
             group_orders: Vec::new(),
             pending_standing_plans,
@@ -290,85 +300,6 @@ impl OrderSystem {
         false
     }
 
-    /// Checks a live order exactly as `queue_order` would, without queuing it, and returns the
-    /// issuing commander's unit ID. The browser shows this result while a plan is drafted.
-    pub(crate) fn check_order(
-        &self,
-        input: &OrderInput,
-        scenario: &Scenario,
-        units: &[Unit],
-    ) -> Result<u32, String> {
-        let Some(cfg) = &self.config else {
-            return Err("Live orders require Officer Mode.".into());
-        };
-        let Some(issuer_unit_id) = self
-            .active_commander_idx(units)
-            .filter(|&i| units[i].is_combat_effective())
-            .map(|i| units[i].placement.id)
-        else {
-            return Err("No combat-effective commander remains to issue orders.".into());
-        };
-        if let OrderPayload::RequestFire { center } = input.payload {
-            if !matches!(input.target, OrderTarget::CommanderSelf)
-                || input.plan.is_some()
-                || !(0.0..scenario.map.width as f64).contains(&center.x)
-                || !(0.0..scenario.map.height as f64).contains(&center.y)
-            {
-                return Err("Select an on-map target for a direct commander request.".into());
-            }
-            if !scenario.map.battlefield.as_ref().is_some_and(|b| {
-                b.batteries
-                    .iter()
-                    .any(|a| a.faction == cfg.player_faction && a.rounds > 0)
-            }) {
-                return Err("No battery with ammunition available.".into());
-            }
-            return Ok(issuer_unit_id);
-        }
-        validation::validate_order_input(
-            input,
-            scenario,
-            cfg.player_faction,
-            self.commander_experience,
-            &|g| self.plan_steps_of(g),
-        )?;
-        if let Some(i) = self.active_commander_idx(units) {
-            recipients::check(input.target, scenario, units, &units[i])?;
-        }
-        Ok(issuer_unit_id)
-    }
-
-    /// Validates and enqueues a live order at the current tick boundary (ADR 0021 §10, ADR 0024).
-    pub(crate) fn queue_order(
-        &mut self,
-        input: OrderInput,
-        scenario: &Scenario,
-        tick: u32,
-        units: &[Unit],
-    ) -> Result<u32, String> {
-        let issuer_unit_id = self.check_order(&input, scenario, units)?;
-        let seq = self.next_seq;
-        self.next_seq = self.next_seq.saturating_add(1);
-        let payload = input
-            .plan
-            .as_ref()
-            .and_then(|p| p.steps.first().map(|s| s.payload))
-            .unwrap_or(input.payload);
-        let order = CommandOrder {
-            seq,
-            issued_tick: tick,
-            issuer_unit_id,
-            target: input.target,
-            payload,
-            plan: input.plan,
-        };
-        self.order_log.push(order.clone());
-        if !matches!(order.payload, OrderPayload::RequestFire { .. }) {
-            self.queued.push(order);
-        }
-        Ok(seq)
-    }
-
     /// Records an active disobedience occurrence, deduplicating per `(group_id, kind)` over 5 s
     /// and forwarding to Commander POV intel with voice/messenger delay in Officer Mode.
     pub(crate) fn record_compliance(
@@ -420,7 +351,8 @@ impl OrderSystem {
         if !self.pending_standing_plans.is_empty() {
             let standing = std::mem::take(&mut self.pending_standing_plans);
             for (gid, plan) in standing {
-                self.install_group_plan(scenario, subj, gid, plan);
+                let subtree = crate::groups::group_subtree_ids(&scenario.groups, gid);
+                self.install_group_plan(scenario, subj, gid, &subtree, plan);
             }
         }
         if let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) {
@@ -429,7 +361,7 @@ impl OrderSystem {
             self.deliver_due(scenario, subj, player_faction, terrain);
         }
         self.step_group_plans(scenario, subj, terrain, objectives);
-        self.wake_finished_hesitations(subj.units, tick);
+        self.wake_finished_hesitations(scenario, subj.units, tick);
         self.settle_pinned_verdicts(scenario, subj.units, terrain, pre_observations);
         if self.enabled() {
             self.update_commander_follow(scenario, subj.units, terrain, subj.formations);

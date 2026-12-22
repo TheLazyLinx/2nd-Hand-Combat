@@ -106,7 +106,14 @@ impl OrderSystem {
         }
     }
 
-    pub(super) fn wake_finished_hesitations(&self, units: &mut [Unit], tick: u32) {
+    /// Asks shaken soldiers for a decision on the tick their hesitation ends, in the ordered group and
+    /// in every squad under it.
+    pub(super) fn wake_finished_hesitations(
+        &self,
+        scenario: &Scenario,
+        units: &mut [Unit],
+        tick: u32,
+    ) {
         let hesitation_ticks = (transport::SHAKEN_ORDER_HESITATION_SECONDS / STEP).round() as u32;
         for (idx, ov) in self.unit_overrides.iter().enumerate() {
             if let Some(o) = ov {
@@ -117,8 +124,11 @@ impl OrderSystem {
         }
         for g in &self.group_orders {
             if g.maneuver.is_some() && g.delivered_tick.saturating_add(hesitation_ticks) == tick {
+                let subtree = crate::groups::group_subtree_ids(&scenario.groups, g.group_id);
                 for u in units.iter_mut() {
-                    if u.placement.group == Some(g.group_id) && u.is_combat_effective() {
+                    if u.placement.group.is_some_and(|id| subtree.contains(&id))
+                        && u.is_combat_effective()
+                    {
                         u.needs_decision = true;
                     }
                 }
