@@ -60,11 +60,16 @@
     {
       title: 'Squads, zoomed out',
       entries: [
-        { label: 'Steady: soldiers fit to fight', color: '#4b5340', mark: 'plate', sign: '9' },
-        { label: 'Shaken', color: '#d9a74a', mark: 'plate', sign: '~' },
-        { label: 'Pinned', color: '#e08b36', mark: 'plate', sign: '▾' },
-        { label: 'Broken', color: '#d94b3d', mark: 'plate', sign: '!' },
-        { label: 'Out of action', color: '#777368', mark: 'plate', sign: '×' },
+        {
+          label: 'Squad steady, with its fit soldiers',
+          color: '#4b5340',
+          mark: 'plate',
+          sign: '9',
+        },
+        { label: 'Squad shaken', color: '#d9a74a', mark: 'plate', sign: '~' },
+        { label: 'Squad pinned', color: '#e08b36', mark: 'plate', sign: '▾' },
+        { label: 'Squad broken', color: '#d94b3d', mark: 'plate', sign: '!' },
+        { label: 'Squad out of action', color: '#777368', mark: 'plate', sign: '×' },
       ],
     },
     {
