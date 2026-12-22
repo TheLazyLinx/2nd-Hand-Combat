@@ -264,6 +264,8 @@ fn a_man_back_from_a_lapsed_aim_does_not_hold_it_on_a_hidden_man() {
     let back_after = |left: u32| {
         let mut b = battle();
         until_aiming_at_first(&mut b);
+        // He knows the man behind the wall too, who takes longer to make out (`recognition.rs`).
+        b.identify_for_test(SHOOTER, SECOND);
         put(&mut b, FIRST, HIDDEN_AT);
         // Until his next look shows him that the man is gone.
         for _ in 0..=lapse {
