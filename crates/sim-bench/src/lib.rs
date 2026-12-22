@@ -31,6 +31,7 @@ pub mod report1914_fire_manoeuvre;
 pub mod report1914_flank;
 pub mod report1914_format;
 pub mod report1914_hamlet;
+mod report1914_mirror;
 #[cfg(test)]
 mod report1914_tests;
 pub mod report1914_variants;

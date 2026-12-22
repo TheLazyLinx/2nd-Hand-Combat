@@ -2,8 +2,8 @@
 //! a fictional 384 × 256 m August 1914 meeting engagement inspired by Ardennes vanguard clashes.
 //!
 //! French and German columns advance from opposite sides of twin low hill crests in fog of war,
-//! converging on a neutral stone bridge and crossroads objective (`hold_seconds: 30`), testing
-//! recon under fog, `Column -> SkirmishLine` deployment inertia, beaten-zone suppression,
+//! each under orders to take a neutral stone bridge and crossroads objective (`hold_seconds: 30`),
+//! testing recon under fog, `Column -> SkirmishLine` deployment inertia, beaten-zone suppression,
 //! territorial capture, and Officer Mode command.
 
 use super::{
@@ -116,6 +116,80 @@ fn vanguard_doctrine() -> DoctrineOverrides {
     }
 }
 
+/// The bridge, and distances from it at which both sides' plans happen. They are the same for both,
+/// so neither side has the better orders.
+const BRIDGE: Point = Point { x: 192.5, y: 128.5 };
+/// Where columns shake out: on the reverse slope, out of each other's sight.
+const DEPLOY_M: f64 = 76.0;
+/// The top of each side's own crest, where the following squads cover the leading ones.
+const COVER_M: f64 = 60.0;
+/// Where the leading squads fix bayonets and charge the bridge.
+const CHARGE_M: f64 = 34.0;
+/// The near end of the bridge, for the squads that follow.
+const NEAR_BANK_M: f64 = 6.0;
+/// How long the following squads take to line the crest and fire before they go down too.
+const COVER_SECONDS: f64 = 90.0;
+
+/// Gives `squads`, in march order, their side's orders. The leading half shakes out astride the
+/// road and goes straight for the bridge; the following half shakes out wider, covers it from the
+/// crest, then goes down to the bridge as well. `toward_home` is `-1.0` for the French (west).
+fn vanguard_plans(squads: &mut [GroupDefinition], toward_home: f64) {
+    let leading = squads.len() / 2;
+    for (k, squad) in squads.iter_mut().enumerate() {
+        let (leads, place) = (k < leading, k % leading);
+        // Alternately north and south of the road, later pairs filling in beside the first.
+        let side = if place % 2 == 0 { -1.0 } else { 1.0 };
+        let pair = f64::from((place / 2) as u32);
+        let off_road = if leads {
+            7.0 + 6.0 * pair
+        } else {
+            38.0 - 13.0 * pair
+        };
+        let advance = |from_bridge: f64, off_road: f64, advance_when| OrderStep {
+            payload: OrderPayload::MoveAdvance {
+                destination: Point {
+                    x: BRIDGE.x + toward_home * from_bridge,
+                    y: BRIDGE.y + side * off_road,
+                },
+                route: Some(RoutePreference::Fastest),
+            },
+            advance_when,
+        };
+        let there = StepCompletion::OnArrival { radius_m: 8.0 };
+        let mut steps = vec![
+            advance(DEPLOY_M, off_road, there),
+            OrderStep {
+                payload: OrderPayload::SetFormation {
+                    formation: Formation::SkirmishLine,
+                },
+                advance_when: StepCompletion::OnFormationReady,
+            },
+        ];
+        if leads {
+            steps.push(advance(CHARGE_M, off_road, there));
+            steps.push(OrderStep {
+                payload: OrderPayload::AssaultCharge {
+                    target_point: Point {
+                        x: BRIDGE.x,
+                        y: BRIDGE.y + side * 4.0,
+                    },
+                },
+                advance_when: StepCompletion::Immediate,
+            });
+        } else {
+            let covered = StepCompletion::AfterSeconds {
+                seconds: COVER_SECONDS,
+            };
+            steps.push(advance(COVER_M, off_road, covered));
+            steps.push(advance(NEAR_BANK_M, 7.0, there));
+        }
+        squad.standing_plan = Some(OrderPlan {
+            steps,
+            contingencies: vec![],
+        });
+    }
+}
+
 pub(crate) fn encounter_1914() -> ScenarioPreset {
     let map = encounter_map();
     let factions = vec![
@@ -151,6 +225,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_cols,
     );
+    vanguard_plans(&mut groups[1..], -1.0);
     // Every escouade, the rear support one included, gives controlled aimed fire at will once
     // deployed (`vanguard_doctrine`; no synchronized volleys, ADR 0032 §4).
     if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
@@ -164,7 +239,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         .iter()
         .map(|&head| road_column(head, 1.0, 9))
         .collect();
-    let (de_groups, mut de_units) = command(
+    let (mut de_groups, mut de_units) = command(
         1,
         100,
         200,
@@ -183,6 +258,7 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         "de-infantry-1914",
         &de_cols,
     );
+    vanguard_plans(&mut de_groups[1..], 1.0);
     if let Some(lt) = de_units.iter_mut().find(|u| u.id == 200) {
         lt.doctrine.engagement_distance = Some(25.0);
     }
@@ -194,8 +270,9 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         id: "encounter-1914".into(),
         name: "Vaux-sur-Semois, 22 August 1914 (Encounter)".into(),
         description: "French and German vanguards march in road columns from opposite sides of \
-                      twin hill crests into fog of war, deploying under inertia to seize and hold \
-                      the Vaux crossroads stone bridge. Fictional; playable in Skirmish or Officer \
+                      twin hill crests into fog of war. On each side the leading squads shake out \
+                      and charge for the Vaux crossroads stone bridge while the rest cover \
+                      them from the crest, then follow. Fictional; playable in Skirmish or Officer \
                       Mode."
             .into(),
         scenario: Scenario {

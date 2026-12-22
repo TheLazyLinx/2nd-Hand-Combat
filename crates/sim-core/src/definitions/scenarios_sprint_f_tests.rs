@@ -53,6 +53,19 @@ fn la_ferte_mg_08s_fire_grazing_bursts_into_the_french_assault() {
     assert!(analysis.can_start, "{:?}", analysis.issues);
 
     let mut battle = Battle::new(s.clone()).unwrap();
+    // The attack comes when the flank is down the sunken lane (issue #155); the St-Étienne's
+    // first rounds open it, and the MG 08s have 80 s from then.
+    let attack_opened = |battle: &Battle| {
+        battle
+            .snapshot()
+            .emplaced_weapons
+            .iter()
+            .any(|m| m.definition_id == "st-etienne-1907" && m.shots_fired > 0)
+    };
+    while !attack_opened(&battle) {
+        assert!(battle.elapsed() < 300.0, "the St-Étienne never opened fire");
+        battle.step();
+    }
     let mut french_pinned = false;
     for tick in 0..1600 {
         battle.step();

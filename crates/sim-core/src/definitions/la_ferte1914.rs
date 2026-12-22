@@ -3,9 +3,9 @@
 //!
 //! Two German MG 08 teams on the upper terrace cross their beaten zones over the open wheat slope,
 //! with a Halbzug of riflemen on the terrace walls. A French section of four escouades
-//! advances in Skirmish Line from a wood hidden behind the western crest, supported by a
-//! St-Étienne Mle 1907 section on a knoll atop that crest. A sunken lane on the northern flank
-//! offers dead ground for turning the guns. Tests grazing lanes, jam friction, flanking capture
+//! attacks from a wood hidden behind the western crest, supported by a St-Étienne Mle 1907
+//! section on a knoll atop that crest. A sunken lane on the northern flank offers dead ground for
+//! turning the guns; the section's orders (`la_ferte_orders1914`) use it. Tests grazing lanes, jam friction, flanking capture
 //! of emplaced guns, and wound stabilization.
 
 use super::{
@@ -76,9 +76,6 @@ const LANE_DEPTH_M: f64 = 3.0;
 /// Bank grade, under the 0.60 passability limit so the lane's ends can be walked out of.
 const LANE_BANK_GRADE: f64 = 0.55;
 const ST_ETIENNE_PARAPET_M: f64 = 0.6;
-/// How long the St-Étienne stays silent before opening fire: about the time the section takes
-/// to reach the crest.
-const ST_ETIENNE_SILENT_SECONDS: f64 = 40.0;
 
 /// Cuts `SUNKEN_LANE` into the map: full depth across the floor, tapering over banks of grade
 /// `LANE_BANK_GRADE` (wider where the cutting is deeper). The floor is road; the banks are
@@ -151,6 +148,13 @@ fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
 }
 
 pub(crate) fn la_ferte_1914() -> ScenarioPreset {
+    let mut preset = la_ferte_without_orders();
+    super::la_ferte_orders1914::give(&mut preset.scenario.groups);
+    preset
+}
+
+/// The ground and both sides' forces with no French orders, for scenarios that give their own.
+pub(super) fn la_ferte_without_orders() -> ScenarioPreset {
     let map = la_ferte_map();
     let factions = vec![
         FactionDefinition {
@@ -205,8 +209,8 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         &fr_files,
     );
     // St-Étienne Mle 1907 section emplaced in the crest copse behind its parapet, crew prone.
-    // It stays silent and concealed while the section crosses the crest, then sweeps the
-    // 1. Gruppe's wall with a beaten zone (a gun that opened at once was killed within 5 s).
+    // It stays silent and concealed until its orders say otherwise (a gun that opened at once was
+    // killed within 5 s).
     let st_etienne_at = Point { x: 104.5, y: 128.5 };
     let (mut st_group, st_units) = mg_team(
         0,
@@ -222,34 +226,6 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
     // either side), so nobody stands up to change places in view of the MG 08s.
     st_group.doctrine.fire_posture = Some(FirePosture::Prone);
     st_group.doctrine.fire_discipline = Some(FireDiscipline::HoldFire);
-    let st_step = |payload, advance_when| OrderStep {
-        payload,
-        advance_when,
-    };
-    st_group.standing_plan = Some(OrderPlan {
-        steps: vec![
-            st_step(
-                OrderPayload::Hold { position: None },
-                StepCompletion::AfterSeconds {
-                    seconds: ST_ETIENNE_SILENT_SECONDS,
-                },
-            ),
-            st_step(
-                OrderPayload::SetFireDiscipline {
-                    discipline: FireDiscipline::AtWill,
-                },
-                StepCompletion::Immediate,
-            ),
-            st_step(
-                OrderPayload::FireOnBeatenZone {
-                    center: Point { x: 250.5, y: 92.5 },
-                    radius: 10.0,
-                },
-                StepCompletion::Immediate,
-            ),
-        ],
-        contingencies: vec![],
-    });
     groups.push(st_group);
     units.extend(st_units);
     let st_etienne = emplaced(
@@ -300,8 +276,9 @@ pub(crate) fn la_ferte_1914() -> ScenarioPreset {
         name: "La Ferté Ridge, September 1914".into(),
         description: "A French section, backed by a St-Étienne machine-gun section on a crest, \
                       assaults a terraced ridge held by a German Halbzug with two MG 08 whose beaten \
-                      zones cross over the open slope. A sunken lane on the northern flank offers \
-                      a covered approach for turning the guns. Fictional; playable in Skirmish \
+                      zones cross over the open slope. Two escouades turn the guns through a \
+                      sunken lane on the northern flank while the rest cover them from the crest. \
+                      Fictional; playable in Skirmish \
                       or Officer Mode."
             .into(),
         scenario: Scenario {

@@ -3,9 +3,9 @@
 //!
 //! A German Halbzug holds a walled château (north) and its home farm (south), with an emplaced
 //! MG 08 in the park wood between them. A French section counterattacks from the west under fog
-//! of war: each escouade carries a standing plan (march, deploy, close and assault, or a fire
-//! base) with Plan B / Plan C contingencies for pinning, casualties, a captured objective, or low
-//! ammunition.
+//! of war: each escouade carries a standing plan (march, deploy, charge from behind a fold, or a
+//! fire base on it) with Plan B / Plan C contingencies for pinning, casualties, a captured
+//! objective, or low ammunition.
 
 use super::{
     mg_teams1914::{emplaced, mg_team},
@@ -18,6 +18,18 @@ const CHATEAU: u32 = 1;
 const FARM: u32 = 2;
 const CHATEAU_AT: Point = Point { x: 306.0, y: 70.0 };
 const FARM_AT: Point = Point { x: 306.0, y: 188.0 };
+/// The walls the Germans hold in front of the château and the farm, where the fire base aims.
+const CHATEAU_WALL: Point = Point { x: 287.0, y: 62.0 };
+const FARM_WALL: Point = Point { x: 287.0, y: 188.0 };
+/// The top of the fold, the first ground that sees the estate.
+const FOLD_CREST_X_M: f64 = 186.5;
+/// The two support escouades' groups (the 2e and the 4e).
+const NORTH_BASE: u32 = 3;
+const SOUTH_BASE: u32 = 5;
+/// Just short of it, still in dead ground: where the assault escouades start their charge.
+const CHARGE_FROM_X_M: f64 = 182.0;
+/// The support plan's step that ends on the crest; the assault waits for word of it.
+const BASE_ON_CREST_STEP: u32 = 2;
 
 fn chateau_bois_map() -> ArenaMap {
     let mut m = ArenaMap::flat(W, H);
@@ -74,10 +86,18 @@ fn advance(x: f64, y: f64, radius_m: f64) -> OrderStep {
     )
 }
 
-/// An assault escouade's plan: march to the hedgerow, deploy into Skirmish Line, close to the
-/// wall, and charge its objective. Plan B suppresses the objective when pinned; Plan C falls back
-/// to the hedgerow after heavy losses.
-fn assault_plan(hedge_y: f64, objective: Point) -> OrderPlan {
+/// An assault escouade's plan: march to the hedgerow, deploy into Skirmish Line and wait there for
+/// word that `base` is on the crest and firing, come up behind the crest, and charge its objective
+/// from there. (Advancing over the open slope beyond at a walk, the escouades were stopped on the
+/// crest at their first losses and never crossed it.) Plan B suppresses the objective when pinned,
+/// then charges again; Plan C falls back to the hedgerow after heavy losses.
+fn assault_plan(hedge_y: f64, objective: Point, base: u32) -> OrderPlan {
+    let charge = step(
+        OrderPayload::AssaultCharge {
+            target_point: objective,
+        },
+        StepCompletion::Immediate,
+    );
     OrderPlan {
         steps: vec![
             advance(160.5, hedge_y, 8.0),
@@ -85,27 +105,28 @@ fn assault_plan(hedge_y: f64, objective: Point) -> OrderPlan {
                 OrderPayload::SetFormation {
                     formation: Formation::SkirmishLine,
                 },
-                StepCompletion::OnFormationReady,
-            ),
-            advance(262.5, objective.y, 8.0),
-            step(
-                OrderPayload::AssaultCharge {
-                    target_point: objective,
+                StepCompletion::OnGroupStepCompleted {
+                    group_id: base,
+                    step_index: BASE_ON_CREST_STEP,
                 },
-                StepCompletion::Immediate,
             ),
+            advance(CHARGE_FROM_X_M, objective.y, 8.0),
+            charge,
         ],
         contingencies: vec![
             ContingencyBranch {
-                label: "Plan B (Pinned: suppress)".into(),
+                label: "Plan B (Pinned: suppress, then charge)".into(),
                 trigger: ContingencyTrigger::PinnedForSeconds { seconds: 20.0 },
-                steps: vec![step(
-                    OrderPayload::FireOnBeatenZone {
-                        center: objective,
-                        radius: 10.0,
-                    },
-                    StepCompletion::AfterSeconds { seconds: 30.0 },
-                )],
+                steps: vec![
+                    step(
+                        OrderPayload::FireOnBeatenZone {
+                            center: objective,
+                            radius: 10.0,
+                        },
+                        StepCompletion::AfterSeconds { seconds: 30.0 },
+                    ),
+                    charge,
+                ],
             },
             ContingencyBranch {
                 label: "Plan C (Losses: fall back)".into(),
@@ -124,29 +145,24 @@ fn assault_plan(hedge_y: f64, objective: Point) -> OrderPlan {
     }
 }
 
-/// A support escouade's plan: a fire base in Line astride the avenue at `base_y`, firing at will
-/// (ADR 0032 §4) into the park wood (the MG 08), then Plan B reinforces the farm once the château
-/// falls; Plan C holds when low on ammunition.
-fn support_plan(base_y: f64, mg: Point) -> OrderPlan {
+/// A support escouade's plan: form Line at `base_y` in the dead ground behind the fold, step up to
+/// its crest, and fire at will (ADR 0032 §4) on the wall the assault beside it will charge. Plan B
+/// reinforces the farm once the château falls; Plan C holds when low on ammunition.
+fn support_plan(base_y: f64, wall: Point) -> OrderPlan {
     OrderPlan {
         steps: vec![
-            advance(190.5, base_y, 8.0),
+            advance(172.0, base_y, 8.0),
             step(
                 OrderPayload::SetFormation {
                     formation: Formation::Line,
                 },
                 StepCompletion::OnFormationReady,
             ),
-            step(
-                OrderPayload::SetFireDiscipline {
-                    discipline: FireDiscipline::AtWill,
-                },
-                StepCompletion::Immediate,
-            ),
+            advance(FOLD_CREST_X_M, base_y, 5.0),
             step(
                 OrderPayload::FireOnBeatenZone {
-                    center: mg,
-                    radius: 8.0,
+                    center: wall,
+                    radius: 12.0,
                 },
                 StepCompletion::OnObjectiveCaptured {
                     objective_id: CHATEAU,
@@ -231,10 +247,10 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
     let mg_at = Point { x: 296.5, y: 128.5 };
     for g in groups.iter_mut() {
         g.standing_plan = match g.id {
-            2 => Some(assault_plan(80.5, CHATEAU_AT)),
-            3 => Some(support_plan(110.5, mg_at)),
-            4 => Some(assault_plan(176.5, FARM_AT)),
-            5 => Some(support_plan(146.5, mg_at)),
+            2 => Some(assault_plan(80.5, CHATEAU_AT, NORTH_BASE)),
+            NORTH_BASE => Some(support_plan(110.5, CHATEAU_WALL)),
+            4 => Some(assault_plan(176.5, FARM_AT, SOUTH_BASE)),
+            SOUTH_BASE => Some(support_plan(146.5, FARM_WALL)),
             _ => None,
         };
     }
@@ -293,7 +309,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         name: "Château-Bois Counterattack, September 1914".into(),
         description: "A French section counterattacks a German Halbzug holding a walled château \
                       and its home farm, with an MG 08 in the park wood between them. Each \
-                      escouade follows a pre-authored plan (march, deploy, close and assault, or a \
+                      escouade follows a pre-authored plan (march, deploy, charge from the fold, or a \
                       fire base) with Plan B and Plan C contingencies, under fog of war. Fictional; \
                       playable in Skirmish or Officer Mode."
             .into(),

@@ -370,5 +370,8 @@ pub(crate) fn scenario_presets() -> Vec<ScenarioPreset> {
 mod scenarios_tests;
 
 #[cfg(test)]
+#[path = "scenarios_orders_tests.rs"]
+mod scenarios_orders_tests;
+#[cfg(test)]
 #[path = "scenarios_sprint_f_tests.rs"]
 mod scenarios_sprint_f_tests;

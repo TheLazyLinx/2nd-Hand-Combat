@@ -39,10 +39,13 @@ fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
 }
 
 /// The 1re escouade (group 2) turns the guns through the sunken lane while the other escouades
-/// hold the crest.
+/// hold where they are. Their authored orders, which send the 2e escouade down the lane as well,
+/// are taken away; the St-Étienne keeps its own, which wait for the 1re escouade.
 pub fn apply(s: &mut Scenario) {
     for g in s.groups.iter_mut().filter(|g| CREST.contains(&g.id)) {
         g.doctrine.mission = Some(Mission::Hold);
+        g.doctrine.formation = None;
+        g.standing_plan = None;
     }
     // One step per straight leg of the lane (`SUNKEN_LANE` in `la_ferte1914.rs`), ending on the
     // assault line at the lane's eastern end.

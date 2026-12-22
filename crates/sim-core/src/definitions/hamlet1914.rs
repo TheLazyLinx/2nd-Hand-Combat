@@ -1,9 +1,9 @@
 //! Separate combined-arms variant. The original fixture remains the calibration baseline.
-use super::la_ferte1914::la_ferte_1914;
+use super::la_ferte1914::la_ferte_without_orders;
 use crate::types::*;
 
 pub(super) fn hamlet() -> ScenarioPreset {
-    let mut preset = la_ferte_1914();
+    let mut preset = la_ferte_without_orders();
     preset.id = "hamlet-1914".into();
     preset.name = "The mill hamlet, September 1914".into();
     preset.description = "A French 75 and scheduled HE support an advance past two cottages. A German 77 and an MG 08 guard the ridge. Watch the first shells fall at 10 seconds, or redirect your battery in Officer Mode.".into();
@@ -57,7 +57,6 @@ pub(super) fn hamlet() -> ScenarioPreset {
         match g.id {
             6 => {
                 g.name = "Section de 75".into();
-                g.standing_plan = None;
                 g.doctrine.fire_discipline = Some(FireDiscipline::AtWill);
             }
             106 => g.name = "Feldkanone Süd".into(),
