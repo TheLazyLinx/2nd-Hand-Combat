@@ -88,6 +88,28 @@ fn set_loose_skirmish(s: &mut Scenario) {
         g.doctrine.fire_discipline = None;
         g.doctrine.initiative = None;
     }
+    for f in 0..2 {
+        without_formation_orders(s, f);
+    }
+}
+
+/// Takes the formation changes out of `faction`'s standing plans, for variants that set its
+/// formation themselves. No built-in plan waits on another squad's step in a plan this shortens.
+fn without_formation_orders(s: &mut Scenario, faction: u32) {
+    for g in s.groups.iter_mut().filter(|g| g.faction == faction) {
+        g.doctrine.formation = None;
+        if let Some(plan) = &mut g.standing_plan {
+            plan.steps
+                .retain(|step| !matches!(step.payload, OrderPayload::SetFormation { .. }));
+        }
+    }
+}
+
+/// Doctrine alone: nobody has standing orders, as these presets were before issues #154 and #155.
+fn without_standing_plans(s: &mut Scenario) {
+    for g in &mut s.groups {
+        g.standing_plan = None;
+    }
 }
 
 fn without_mounts(s: &mut Scenario, definition_id: &str) {
@@ -240,10 +262,14 @@ pub fn encounter_variants() -> Vec<Variant> {
                 fr.fire_discipline = Some(FireDiscipline::AtWill);
                 fr.initiative = Some(Initiative::High);
                 for g in s.groups.iter_mut().filter(|g| g.faction == 0) {
-                    g.doctrine.formation = None;
                     g.doctrine.fire_discipline = None;
                 }
+                without_formation_orders(s, 0);
             },
+        },
+        Variant {
+            name: "no standing plans (doctrine only)",
+            apply: without_standing_plans,
         },
         Variant {
             name: "both sides Synchronized Volley",
@@ -255,45 +281,26 @@ pub fn encounter_variants() -> Vec<Variant> {
         },
         Variant {
             name: "map mirrored north-south (flank balance check, BAL-3)",
-            apply: mirror_north_south,
+            apply: crate::report1914_mirror::mirror_north_south,
         },
     ]
-}
-
-/// Mirrors terrain, obstacles, the patrol route, soldiers, and objectives about the map's
-/// east-west centre line, so each side's flanks swap. Cell diagonals keep their NW-SE direction,
-/// so smooth slopes are mirrored to within the triangulation.
-fn mirror_north_south(s: &mut Scenario) {
-    let (w, h) = (s.map.width as usize, s.map.height as usize);
-    let flip_y = |p: &mut Point| p.y = h as f64 - p.y;
-    let cells: Vec<Surface> = s.map.surfaces.clone();
-    for y in 0..h {
-        let row = &cells[(h - 1 - y) * w..(h - y) * w];
-        s.map.surfaces[y * w..(y + 1) * w].clone_from_slice(row);
-    }
-    let vertices = s.map.elevations.clone();
-    for y in 0..=h {
-        let row = &vertices[(h - y) * (w + 1)..(h - y + 1) * (w + 1)];
-        s.map.elevations[y * (w + 1)..(y + 1) * (w + 1)].copy_from_slice(row);
-    }
-    for o in &mut s.map.obstacles {
-        o.y = h as u32 - o.y - o.height;
-    }
-    s.map.patrol.iter_mut().for_each(flip_y);
-    s.units.iter_mut().for_each(|u| flip_y(&mut u.position));
-    for z in &mut s.objective_zones {
-        match &mut z.shape {
-            ObjectiveZoneShape::Circle { center, .. } => flip_y(center),
-            ObjectiveZoneShape::Rect { y, height, .. } => *y = h as f64 - *y - *height,
-        }
-    }
 }
 
 pub fn la_ferte_variants() -> Vec<Variant> {
     vec![
         Variant {
-            name: "as authored (two MG 08 vs Skirmish Line + St-Étienne support)",
+            name: "as authored (sunken-lane flank covered from the crest by rifles and St-Étienne)",
             apply: |_| {},
+        },
+        Variant {
+            name: "no standing plans (doctrine only: frontal Skirmish Line, St-Étienne at will)",
+            apply: |s| {
+                without_standing_plans(s);
+                for g in s.groups.iter_mut().filter(|g| g.faction == 0) {
+                    g.doctrine.formation = None;
+                    g.doctrine.fire_discipline = None;
+                }
+            },
         },
         Variant {
             name: "no MG 08 (German riflemen and crews only)",
@@ -309,6 +316,7 @@ pub fn la_ferte_variants() -> Vec<Variant> {
                 let fr = french(s);
                 fr.formation = Some(Formation::Line);
                 fr.fire_discipline = Some(FireDiscipline::Volley);
+                without_formation_orders(s, 0);
             },
         },
         Variant {
@@ -345,11 +353,7 @@ pub fn chateau_bois_variants() -> Vec<Variant> {
         },
         Variant {
             name: "no standing plans (doctrine only)",
-            apply: |s| {
-                for g in &mut s.groups {
-                    g.standing_plan = None;
-                }
-            },
+            apply: without_standing_plans,
         },
         Variant {
             name: "no MG 08 in the park",

@@ -30,6 +30,7 @@ mod encounter1914;
 mod firearms;
 mod hamlet1914;
 mod la_ferte1914;
+mod la_ferte_orders1914;
 mod melee;
 mod mg_teams1914;
 mod morale;

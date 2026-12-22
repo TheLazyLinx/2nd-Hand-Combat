@@ -4,7 +4,7 @@
   "crates/sim-core/src/types/ts_export_tests.rs": 1130,
   "crates/sim-core/src/orders/tests.rs": 1011,
   "crates/sim-core/src/oracles.rs": 922,
-  "crates/sim-core/src/formations/mod.rs": 534,
+  "crates/sim-core/src/formations/mod.rs": 533,
   "crates/sim-core/src/melee/mod.rs": 502,
   "crates/sim-core/src/spatial.rs": 481
 }

@@ -185,3 +185,38 @@ A decision that would move him on (Advancing, Searching, Investigating with a go
 - a leader halts while a third of his men are pinned, and moves on once they recover.
 
 **Consequences.** The 15 standard doctrine fingerprints are unchanged: the reference scenarios do not move in formation under fire. Measured with `report1914`: The *Château-Bois* fire base now goes down and fires short of its avenue: it reaches its Line base at 221.6 s instead of before 200 s, and German casualties rise (as authored 6.4 → 10.2; French 3:1 DE 8 → FR 5, DE 3). No charge reaches contact yet.
+
+## Amendment: an officer goes with his squads, and a new leader keeps the squad's way (22 December 2026, both rules requested by the owner; numbers provisional)
+
+**Context.** A check of the 1914 scenarios' orders (#152, #153) found two faults in how leaders move without orders. At *Château-Bois* the French lieutenant walked up the avenue on his own, some 60 m ahead of his four squads, and was the first Frenchman to fall in six battles of six. In the Vaux encounter he walked through his own firing line to get within pistol range. Separately, every soldier starts with a patrol waypoint picked from his unit ID, so a squad whose leader fell could turn round and make for the waypoint behind it.
+
+**Decision.**
+
+- **Officers** (`formations/escort.rs`). The leader of a command group, one with fewer men of its own than any squad directly under it, no longer patrols alone. On the Patrol mission, in any formation but Loose, he takes a slot `BEHIND_SQUAD_M` = 5 m behind the rearmost men of the nearest squad that is advancing, or of the nearest squad if all hold. If that squad is lost he joins another; with none left he stays where he is. The slot obeys the usual slot rules, so he charges only when the squad's leader does. Orders come first, including the player's to his own officer. An officer on Hold keeps his post, and a squad leader with a team attached still leads his own men.
+- **New leaders** (`formations/succession.rs`). A squad in any formation but Loose keeps its patrol waypoint when its leader changes. Loose soldiers patrol as individuals and keep their own.
+
+**Tests.** `formations/escort_tests.rs` and `formations/succession_tests.rs`; the tests of the new behaviour fail without its rule.
+
+**Consequences.** The standard doctrine fingerprints are unchanged: those scenarios have no command groups. With the old scenarios otherwise untouched, the French won the Vaux encounter in 15 battles of 20 with the officer rule alone, 6 with the waypoint rule alone, and 6 with neither.
+
+## Amendment: the 1914 attackers have orders to attack with (22 December 2026, requested by the owner; numbers provisional)
+
+**Context.** Three built-in scenarios set a mission that their squads were never ordered to carry out (#154, #155, #156). In the Vaux encounter nobody had orders for the bridge, and no Frenchman came within 52 m of it. At *La Ferté* the section walked at two MG 08 across open wheat and nobody used the sunken lane; no rifleman got farther east than the St-Étienne on the crest. At *Château-Bois* the fire base and the assault crossed the fold together, uncovered.
+
+**Decision.** Standing plans only (ADR 0024); no change to forces, ground, or doctrine except where noted.
+
+- **Vaux.** Both sides get the same plan, mirrored. The leading half of the squads shakes out behind its own crest and charges the bridge from 34 m; the other half covers it from the crest for 90 s, then follows.
+- **La Ferté** (`definitions/la_ferte_orders1914.rs`). The 1re and 2e escouades file down the lane, now in Column, and charge the northern MG 08 and the end of the terrace wall. The 3e and 4e and the St-Étienne wait for word that the 1re is over the crest, then open fire as it nears the lane's end. A halt anywhere in the lane is fatal: a halted squad spreads up the banks into view. *The mill hamlet* shares this ground and is unchanged.
+- **Château-Bois.** The fire base forms Line behind the fold, steps up to its crest, and fires on the walls. The assault waits for word that it is there, then charges from behind the fold; ordered to walk over it, the squads stopped on the crest at their first losses. After Plan B (pinned: suppress) they charge again.
+
+**Consequences.** Seeds 1 to 20 each, before and after both amendments of this date. The distance is how near a Frenchman gets to an objective, the median of the 20 battles.
+
+| Scenario | French victories | Nearest approach |
+|---|---|---|
+| Vaux encounter | 6 → 12 | 60 → 8 m; the bridge is in dispute in all 20 battles, before in none |
+| La Ferté | 0 → 10 | 212 (the St-Étienne's crew) → 84 m |
+| Château-Bois | 0 → 0 | 113 → 68 m |
+
+*Château-Bois* remains a defeat: its fire base hits with about one round in 40, and the charge is shot down some 40 m beyond the fold. That is a question of fire effect and charges (#139), not of orders.
+
+**Tests.** `definitions/scenarios_orders_tests.rs`. The `report1914` variants that set formations or their own plans clear the new orders first, and "no standing plans" controls were added for Vaux and La Ferté.
