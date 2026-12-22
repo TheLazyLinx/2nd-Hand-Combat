@@ -189,15 +189,16 @@ pub(crate) fn assess_friendly_safety(
 /// him (ADR 0019 §4, direct-fire amendment).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FriendInWay {
-    /// Where he steps to clear the line: his own place when the friend is on the move (he waits
-    /// for him to pass; a squad leader who stepped past men still taking their slots, which follow
-    /// him, would chase them sideways), `None` when no step of at most `MAX_SIDE_STEP_M` clears it.
+    /// Where he steps to clear the line of every friend he knows of: his own place when one is
+    /// on the move within `MIN_CLEAR_MUZZLE_M` (he waits for him to pass), `None` when no single
+    /// step of at most `MAX_SIDE_STEP_M` clears them all.
     pub(crate) step_to: Option<Point>,
 }
 
-/// The nearest friend the shooter knows of (`is_known_friendly`: within voice range, or in sight)
-/// standing on his line to `aim_height` metres above the ground at `aim_pos`, short of it, where a
-/// direct shot would strike the friend instead; `None` when no such friend is in the way. Within
+/// Whether a friend the shooter knows of (`is_known_friendly`: within voice range, or in sight)
+/// stands on his line to `aim_height` metres above the ground at `aim_pos`, short of it, where a
+/// direct shot would strike the friend instead; `None` when no such friend is in the way. The step
+/// past them clears every friend he knows of on or beside the line, not only the nearest. Within
 /// `MIN_CLEAR_MUZZLE_M` every friend counts, being within voice range. A friend lower than the
 /// line, or a step to the side of it, is no obstacle, and one he does not know of stays a risk he
 /// takes (ADR 0009). `muzzle_height` is above his ground: his rifle's, or his gun's.
@@ -220,12 +221,14 @@ pub(crate) fn way_past_friend(
     let ground = |p| terrain.cache.ground_height(terrain.map, p);
     let z0 = ground(a) + muzzle_height;
     let dz_per_m = (ground(aim_pos) + aim_height - z0) / dist;
-    // The nearest friend in the way: his distance along the line, index, offset and room.
-    let mut nearest: Option<(f64, usize, f64, f64)> = None;
+    // Every friend he knows of on the line, or near enough beside it that a step of at most
+    // `MAX_SIDE_STEP_M` could put the line on him. A step `d` at the muzzle moves the line at a
+    // friend `s` metres along it by its share `k = 1 - s / dist`, to the friend's `off - d * k`.
+    let mut near: Vec<NearLine> = Vec::new();
     world.spatial.query_segment(
         a,
         aim_pos,
-        MAX_BODY_RADIUS_M + FRIEND_CLEARANCE_M,
+        MAX_BODY_RADIUS_M + FRIEND_CLEARANCE_M + MAX_SIDE_STEP_M,
         |entry| {
             let idx = entry.index();
             if idx == shooter_idx || is_hostile(faction, entry.faction) {
@@ -233,45 +236,77 @@ pub(crate) fn way_past_friend(
             }
             let (vx, vy) = (entry.position.x - a.x, entry.position.y - a.y);
             let s = vx * ux + vy * uy;
-            if s <= 1e-6 || s >= dist || nearest.is_some_and(|(near, ..)| near <= s) {
+            if s <= 1e-6 || s >= dist {
                 return;
             }
             let friend = &units[idx];
             let body = friend.body();
             let off = vx * uy - vy * ux;
             let room = body.body_radius() + FRIEND_CLEARANCE_M;
-            if off.abs() >= room
+            let k = 1.0 - s / dist;
+            if (off.abs() - room) / k >= MAX_SIDE_STEP_M
                 || z0 + dz_per_m * s
                     >= ground(entry.position) + body.body_height() + FRIEND_CLEARANCE_M
                 || (s >= MIN_CLEAR_MUZZLE_M && !is_known_friendly(terrain, shooter, friend))
             {
                 return;
             }
-            nearest = Some((s, idx, off, room));
+            // On the move: walking under an order, and he moved last tick.
+            let moving = friend.nav.goal.is_some() && friend.nav.movement_multiplier > 0.0;
+            near.push(NearLine {
+                s,
+                off,
+                room,
+                k,
+                moving,
+            });
         },
     );
-    let (s, idx, off, room) = nearest?;
-    if units[idx].nav.goal.is_some() {
+    let in_way = |f: &&NearLine| f.off.abs() < f.room;
+    if !near.iter().any(|f| in_way(&f)) {
+        return None;
+    }
+    // A man crossing just in front of the muzzle: he waits for him to pass. (A squad leader who
+    // stepped past men still taking their slots, which follow him, would chase them sideways.)
+    if near
+        .iter()
+        .filter(in_way)
+        .any(|f| f.moving && f.s < MIN_CLEAR_MUZZLE_M)
+    {
         return Some(FriendInWay { step_to: Some(a) });
     }
-    // A step at the muzzle moves the line at the friend by its share (1 - s / dist) of it.
-    let step = (room + SIDE_STEP_SPARE_M - off.abs()) / (1.0 - s / dist);
-    if step > MAX_SIDE_STEP_M {
-        return Some(FriendInWay { step_to: None });
+    // The shortest step that clears every one of them, just past one friend's edge. Past a man
+    // dead ahead, either side does.
+    let right = shooter.placement.id.is_multiple_of(2);
+    let clear = |d: f64| near.iter().all(|f| (f.off - d * f.k).abs() >= f.room);
+    let mut best: Option<f64> = None;
+    for f in &near {
+        for edge in [f.room + SIDE_STEP_SPARE_M, -(f.room + SIDE_STEP_SPARE_M)] {
+            let d = (f.off + edge) / f.k;
+            let better = best
+                .is_none_or(|b| d.abs() < b.abs() || (d.abs() == b.abs() && (d > 0.0) == right));
+            if d.abs() <= MAX_SIDE_STEP_M && better && clear(d) {
+                best = Some(d);
+            }
+        }
     }
-    // Away from the friend; past a man dead ahead, either side does.
-    let right = if off == 0.0 {
-        shooter.placement.id.is_multiple_of(2)
-    } else {
-        off < 0.0
-    };
-    let step = if right { step } else { -step };
     Some(FriendInWay {
-        step_to: Some(Point {
-            x: a.x + uy * step,
-            y: a.y - ux * step,
+        step_to: best.map(|d| Point {
+            x: a.x + uy * d,
+            y: a.y - ux * d,
         }),
     })
+}
+
+/// A friend on or beside the line of a direct shot (`way_past_friend`): his distance `s` along it,
+/// his offset to the right of it, the room the line must leave him, the share `k` of a step at the
+/// muzzle that moves the line at him, and whether he is on the move.
+struct NearLine {
+    s: f64,
+    off: f64,
+    room: f64,
+    k: f64,
+    moving: bool,
 }
 
 /// Pure fire-compliance gate (ADR 0019 §5). Disobedience is decided in `orders::compliance`
