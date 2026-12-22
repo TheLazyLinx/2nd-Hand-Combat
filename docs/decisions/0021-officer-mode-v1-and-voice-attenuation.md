@@ -134,6 +134,8 @@ pub struct CommandOrder {
 
 - Orders targeting an enemy group or invalid faction are rejected explicitly by `Battle::queue_order` (never panicking).
 - Issuing a new movement/combat order (`MoveAdvance`, `Hold`, `AssaultCharge`, `FallBackRally`, `CancelOrder`) to a group replaces its previous active maneuver order upon delivery; `SetFormation`, `SetFireDiscipline`, and `FireOnBeatenZone` update those orthogonal standing channels cleanly (e.g., a squad can `Hold` in `Line` with `Volley` on a `BeatenZone`).
+  - **Amendment (22 December 2026, #132, owner decision):** a new `MoveAdvance`, `Hold`, `AssaultCharge` or `FallBackRally` ends a fire-zone order given before it. A zone ordered after a `Hold` still stands beside it.
+  - **Amendment (22 December 2026, #131):** orders count in the order they were issued, not the order they arrive. A runner sent before a whistle signal can come in after it (`orders/overtaken.rs`): his order is dropped if the newer one replaces it, and otherwise applied without undoing what the newer one set. A formation or fire-discipline order outlasts a later cancel, as it does when both arrive in turn. A manoeuvre, plan or cancel for a section also replaces the orders its squads had before; until now a squad kept its own older manoeuvre.
 
 #### 6. Physical command delay model (swappable transport seam)
 

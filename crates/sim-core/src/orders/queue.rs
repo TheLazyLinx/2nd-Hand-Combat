@@ -109,11 +109,9 @@ impl GroupPlanRuntime {
     }
 }
 
-/// Applies one squad `OrderPayload` to all combat-effective members in `subtree` and updates
-/// `plan`'s active maneuver / beaten-zone state.
 /// The soldiers and the formation and gun systems an order acts on at `tick` as it is delivered,
-/// installed, or advanced, borrowed together so the order paths take one argument. Per-unit order overrides stay with `OrderSystem` and
-/// travel beside it.
+/// installed, or advanced, borrowed together so the order paths take one argument. Per-unit order
+/// overrides stay with `OrderSystem` and travel beside it.
 pub(crate) struct OrderSubjects<'a> {
     pub units: &'a mut [Unit],
     pub formations: &'a mut FormationSystem,
@@ -121,6 +119,8 @@ pub(crate) struct OrderSubjects<'a> {
     pub tick: u32,
 }
 
+/// Applies one squad `OrderPayload` to all combat-effective members in `subtree` and updates
+/// `plan`'s active maneuver / beaten-zone state.
 pub(crate) fn apply_payload_to_group(
     plan: &mut GroupPlanRuntime,
     subtree: &BTreeSet<u32>,
@@ -166,8 +166,8 @@ pub(crate) fn apply_payload_to_group(
             plan.beaten_zone = Some((center, radius));
         }
         OrderPayload::CancelOrder => {
+            end_zone_fire(subj.units, subtree);
             for &idx in &member_indices {
-                subj.units[idx].combat.beaten_zone_order = None;
                 subj.units[idx].needs_decision = true;
                 if let Some(slot) = unit_overrides.get_mut(idx) {
                     *slot = None;
@@ -183,8 +183,12 @@ pub(crate) fn apply_payload_to_group(
         | OrderPayload::Hold { .. }
         | OrderPayload::AssaultCharge { .. }
         | OrderPayload::FallBackRally { .. } => {
+            // A new manoeuvre ends the fire on a zone (ADR 0019 amendment); a zone ordered after it
+            // stands beside it.
             plan.maneuver = Some(payload);
+            plan.beaten_zone = None;
             plan.delivered_tick = tick;
+            end_zone_fire(subj.units, subtree);
             for &idx in &member_indices {
                 if let Some(slot) = unit_overrides.get_mut(idx) {
                     *slot = None;
@@ -200,6 +204,16 @@ pub(crate) fn apply_payload_to_group(
         OrderPayload::RequestFire { .. }
         | OrderPayload::CommanderMove { .. }
         | OrderPayload::CommanderFollow { .. } => {}
+    }
+}
+
+/// Ends an ordered fire on a zone for every soldier of `subtree`, broken ones too: a man who rallies
+/// does not go back to a zone the squad has left.
+fn end_zone_fire(units: &mut [Unit], subtree: &BTreeSet<u32>) {
+    for u in units {
+        if u.placement.group.is_some_and(|g| subtree.contains(&g)) {
+            u.combat.beaten_zone_order = None;
+        }
     }
 }
 

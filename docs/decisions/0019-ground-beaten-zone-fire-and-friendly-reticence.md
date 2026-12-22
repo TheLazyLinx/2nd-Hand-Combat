@@ -44,7 +44,7 @@ pub(crate) enum AimTarget {
 
 - When `AimTarget::Unit` is chosen, `aim.rs` executes the exact existing `shot_aim_height_t` and `ShotParams` path with the exact same RNG draws, keeping Phase 21a reference fingerprints bit-identical.
 - `AimTarget::BeatenZone` is selected only when:
-  1. No higher-priority `AimTarget::Unit` shot is taken (unless an explicit `FireOnBeatenZone` order locks the squad onto the sector), AND
+  1. No higher-priority `AimTarget::Unit` shot is taken (unless an explicit `FireOnBeatenZone` order locks the squad onto the sector; since 22 December 2026 only until an enemy threatens the shooter, see the last amendment), AND
   2. Either the unit/group has an active `FireOnBeatenZone` order (Phase 24), OR `doctrine.fire_at_suspected == true` and the unit has a qualifying unexpired `ThreatMemory`.
 
 ### 2. Swept beaten-zone sampling and 3D `ballistics::trace_shot`
@@ -173,3 +173,19 @@ pub(crate) enum FireCompliance {
 **Decision.** The side step is the shortest one, at most `MAX_SIDE_STEP_M`, that clears every friend he knows of on the line or beside it, so it never moves the line onto a friend who stood clear of it. Where no single step does, he takes another man or waits. He waits in place only for a friend in the way who is on the move (with a goal, and moving last tick) within `MIN_CLEAR_MUZZLE_M`. Past that distance, or for a friend who has stopped, he steps aside like for any other friend. A single friend in the way gets the same step as before.
 
 **Tests.** `aim/muzzle_friend_tests.rs`: one step clears two friends on either side of the line; a step that would put the line on a friend beside it goes the other way; a friend on the move far along the line, or one stopped with a goal, gets a step aside; one on the move close in front still makes him wait.
+
+## Amendment: a squad firing on a zone defends itself (22 December 2026, owner decision, #132)
+
+**Context.** An explicit `FireOnBeatenZone` order came before every direct target, and only a cancel or another zone ended it. A squad ordered onto a zone let the enemy shoot it down without answering, also when the zone was out of range or fire on it was withheld, and still did so after an order to hold or charge.
+
+**Decision.**
+
+- **He answers an enemy who threatens him.** The rule is the one that releases held fire (`aim/hold_fire.rs`): the enemy has fired on him within `fire_target_memory_seconds` (5 s), or is within `HOLD_FIRE_CLOSE_RANGE_M` (25 m). Each soldier judges for himself, so the men nobody shoots at keep up the fire on the zone. Other enemies in view do not draw his fire.
+- **He finishes the shot he has begun on such a man**, because lining up and aiming can take longer than the 5 s. With no threat he can shoot now, he fires on the zone; he does not hold his aim for a man to show again.
+- **A new manoeuvre ends the zone** (`MoveAdvance`, `Hold`, `AssaultCharge`, `FallBackRally`), for riflemen and for the squad's emplaced gun. A zone ordered after a hold stands beside it. In a standing plan the same holds for each step.
+
+An emplaced gun's own self-defence is unchanged: its crew already answers an enemy in its arc who fires on it (ADR 0022).
+
+**Tests.** `aim/ordered_zone_tests.rs`.
+
+**Consequences.** Fire on a zone thins out while the enemy shoots back. Standing plans that hold or fire on a zone and then advance now stop firing on it when they move.

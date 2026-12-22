@@ -129,6 +129,11 @@ impl CommanderIntel {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn contact_on_its_way(&self) -> bool {
+        !self.pending_contacts.is_empty()
+    }
+
     /// Delivers matured reports, expires stale commander intel (> 90 s), and dispatches new
     /// squad reports back to `commander_idx` on first contact, heavy loss, or every 15 s.
     pub(crate) fn step(
@@ -193,7 +198,7 @@ impl CommanderIntel {
 
         for tracker in &mut self.trackers {
             let Some(leader_id) =
-                crate::groups::acting_leader(&scenario.groups, units, tracker.group_id)
+                super::hierarchy::combat_effective_own_leader(scenario, units, tracker.group_id)
             else {
                 continue;
             };
@@ -204,9 +209,6 @@ impl CommanderIntel {
                 continue;
             }
             let leader = &units[leader_idx];
-            if !leader.is_combat_effective() {
-                continue;
-            }
             let effective_now = units
                 .iter()
                 .filter(|u| u.placement.group == Some(tracker.group_id) && u.is_combat_effective())

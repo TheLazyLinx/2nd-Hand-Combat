@@ -291,6 +291,11 @@ impl Battle {
         &self.units
     }
     #[cfg(test)]
+    pub(crate) fn orders_mut_for_test(&mut self) -> &mut OrderSystem {
+        &mut self.orders
+    }
+
+    #[cfg(test)]
     pub(crate) fn units_mut_for_test(&mut self) -> &mut [Unit] {
         &mut self.units
     }

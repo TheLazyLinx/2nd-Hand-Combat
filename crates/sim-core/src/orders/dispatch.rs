@@ -1,19 +1,93 @@
-//! Order dispatch & delivery helpers for `OrderSystem` (ADR 0021 §6, ADR 0024 §1–§2).
-//!
-//! Splits physical voice/whistle/messenger dispatch, experience friction/overload calculation,
-//! and delivery application out of `orders/mod.rs` to keep every submodule under 400 lines (F7).
+//! Order issue and dispatch for `OrderSystem` (ADR 0021 §6, ADR 0024 §1–§2): checks, physical voice, whistle and
+//! messenger delays and experience friction/overload. Delivery is in `deliver.rs`.
 
 use super::{
-    compliance::report_deliver_tick,
-    friendly_scene::FriendlyScene,
     hierarchy,
-    queue::{self, OrderSubjects},
-    recipients::{listed_group_leader, voice_recipients},
-    transport, CommanderSelfState, InTransitOrder, OrderSystem, UnitOrderOverride,
+    recipients::{self, listed_group_leader, voice_recipients},
+    transport, validation, CommanderSelfState, InTransitOrder, OrderSystem,
 };
-use crate::{definitions::STEP, mounts::Receivers, terrain::Terrain, types::*, unit::Unit};
+use crate::{definitions::STEP, terrain::Terrain, types::*, unit::Unit};
 
 impl OrderSystem {
+    /// Checks a live order exactly as `queue_order` would, without queuing it, and returns the
+    /// issuing commander's unit ID. The browser shows this result while a plan is drafted.
+    pub(crate) fn check_order(
+        &self,
+        input: &OrderInput,
+        scenario: &Scenario,
+        units: &[Unit],
+    ) -> Result<u32, String> {
+        let Some(cfg) = &self.config else {
+            return Err("Live orders require Officer Mode.".into());
+        };
+        let Some(issuer_unit_id) = self
+            .active_commander_idx(units)
+            .filter(|&i| units[i].is_combat_effective())
+            .map(|i| units[i].placement.id)
+        else {
+            return Err("No combat-effective commander remains to issue orders.".into());
+        };
+        if let OrderPayload::RequestFire { center } = input.payload {
+            if !matches!(input.target, OrderTarget::CommanderSelf)
+                || input.plan.is_some()
+                || !(0.0..scenario.map.width as f64).contains(&center.x)
+                || !(0.0..scenario.map.height as f64).contains(&center.y)
+            {
+                return Err("Select an on-map target for a direct commander request.".into());
+            }
+            if !scenario.map.battlefield.as_ref().is_some_and(|b| {
+                b.batteries
+                    .iter()
+                    .any(|a| a.faction == cfg.player_faction && a.rounds > 0)
+            }) {
+                return Err("No battery with ammunition available.".into());
+            }
+            return Ok(issuer_unit_id);
+        }
+        validation::validate_order_input(
+            input,
+            scenario,
+            cfg.player_faction,
+            self.commander_experience,
+            &|g| self.plan_steps_of(g),
+        )?;
+        if let Some(i) = self.active_commander_idx(units) {
+            recipients::check(input.target, scenario, units, &units[i])?;
+        }
+        Ok(issuer_unit_id)
+    }
+
+    /// Validates and enqueues a live order at the current tick boundary (ADR 0021 §10, ADR 0024).
+    pub(crate) fn queue_order(
+        &mut self,
+        input: OrderInput,
+        scenario: &Scenario,
+        tick: u32,
+        units: &[Unit],
+    ) -> Result<u32, String> {
+        let issuer_unit_id = self.check_order(&input, scenario, units)?;
+        let seq = self.next_seq;
+        self.next_seq = self.next_seq.saturating_add(1);
+        let payload = input
+            .plan
+            .as_ref()
+            .and_then(|p| p.steps.first().map(|s| s.payload))
+            .unwrap_or(input.payload);
+        let order = CommandOrder {
+            seq,
+            issued_tick: tick,
+            issuer_unit_id,
+            target: input.target,
+            payload,
+            plan: input.plan,
+        };
+        self.order_log.push(order.clone());
+        if !matches!(order.payload, OrderPayload::RequestFire { .. }) {
+            self.queued.push(order);
+        }
+        Ok(seq)
+    }
+
     pub(super) fn dispatch_queued(
         &mut self,
         scenario: &Scenario,
@@ -146,236 +220,6 @@ impl OrderSystem {
                 self.commander_self = CommanderSelfState::None;
             }
             _ => {}
-        }
-    }
-
-    pub(super) fn deliver_due(
-        &mut self,
-        scenario: &Scenario,
-        subj: &mut OrderSubjects<'_>,
-        player_faction: u32,
-        terrain: Terrain<'_>,
-    ) {
-        let tick = subj.tick;
-        if self.in_transit.is_empty() {
-            return;
-        }
-        let mut due = Vec::new();
-        let mut keep = Vec::with_capacity(self.in_transit.len());
-        for item in self.in_transit.drain(..) {
-            if item.deliver_tick <= tick {
-                due.push(item);
-            } else {
-                keep.push(item);
-            }
-        }
-        self.in_transit = keep;
-        for item in due {
-            match item.order.target {
-                OrderTarget::CommanderSelf => {}
-                OrderTarget::Group { group_id } => {
-                    let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
-                    self.intel
-                        .friendly
-                        .order_sent(&item.order, group_id, &subtree, tick);
-                    if hierarchy::combat_effective_group_leader(scenario, subj.units, group_id)
-                        .is_none()
-                    {
-                        self.report_undelivered(
-                            &item.order,
-                            Some(group_id),
-                            scenario,
-                            subj,
-                            terrain,
-                        );
-                    } else if let Some(plan) = item.order.plan {
-                        self.install_group_plan(scenario, subj, group_id, plan);
-                    } else {
-                        self.apply_single_group_payload(
-                            scenario,
-                            subj,
-                            player_faction,
-                            group_id,
-                            item.order.payload,
-                        );
-                    }
-                }
-                OrderTarget::NearbyVoice { .. } => {
-                    let heard: Vec<usize> = item
-                        .voice_recipients
-                        .iter()
-                        .filter_map(|uid| {
-                            subj.units
-                                .binary_search_by_key(uid, |u| u.placement.id)
-                                .ok()
-                        })
-                        .filter(|&idx| subj.units[idx].is_combat_effective())
-                        .collect();
-                    if heard.is_empty() {
-                        self.report_undelivered(&item.order, None, scenario, subj, terrain);
-                    }
-                    subj.mounts.apply_order(
-                        Receivers::Hearers(&heard),
-                        subj.units,
-                        player_faction,
-                        item.order.payload,
-                    );
-                    for idx in heard {
-                        match item.order.payload {
-                            OrderPayload::FireOnBeatenZone { center, radius } => {
-                                subj.units[idx].combat.beaten_zone_order = Some((center, radius));
-                            }
-                            OrderPayload::SetFireDiscipline { discipline } => {
-                                subj.units[idx].doctrine.fire_discipline = discipline;
-                            }
-                            OrderPayload::CancelOrder => {
-                                subj.units[idx].combat.beaten_zone_order = None;
-                                self.unit_overrides[idx] = None;
-                            }
-                            OrderPayload::MoveAdvance { .. }
-                            | OrderPayload::Hold { .. }
-                            | OrderPayload::AssaultCharge { .. }
-                            | OrderPayload::FallBackRally { .. } => {
-                                self.unit_overrides[idx] = Some(UnitOrderOverride {
-                                    payload: item.order.payload,
-                                    delivered_tick: tick,
-                                });
-                            }
-                            _ => {}
-                        }
-                        subj.units[idx].needs_decision = true;
-                    }
-                }
-            }
-        }
-    }
-
-    /// Tells the commander that `order` found nobody fit to take it, once the word can reach him:
-    /// from where the squad's leader is, by voice or runner. A shout nobody answers is known at once.
-    fn report_undelivered(
-        &mut self,
-        order: &CommandOrder,
-        group_id: Option<u32>,
-        scenario: &Scenario,
-        subj: &OrderSubjects<'_>,
-        terrain: Terrain<'_>,
-    ) {
-        let units = &*subj.units;
-        let place = group_id
-            .and_then(|g| listed_group_leader(scenario, units, g))
-            .and_then(|id| units.binary_search_by_key(&id, |u| u.placement.id).ok())
-            .map(|i| &units[i]);
-        let commander = self.active_commander_idx(units).map(|i| &units[i]);
-        let arrives = report_deliver_tick(place, commander, terrain, subj.tick);
-        self.intel
-            .queue_undelivered_report(order.seq, group_id, place, commander, terrain, subj.tick);
-        if let (Some(group), Some(cfg)) = (group_id, &self.config) {
-            let groups = crate::groups::group_subtree_ids(&scenario.groups, group);
-            let scene = FriendlyScene::of(scenario, subj, &self.group_orders, terrain);
-            self.intel
-                .friendly
-                .found_nobody(scene, cfg.player_faction, &groups, arrives);
-        }
-    }
-
-    pub(super) fn install_group_plan(
-        &mut self,
-        scenario: &Scenario,
-        subj: &mut OrderSubjects<'_>,
-        group_id: u32,
-        plan: OrderPlan,
-    ) {
-        let tick = subj.tick;
-        let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
-        let idx = self.ensure_group_entry(group_id, scenario, subj.units, tick);
-        let entry = &mut self.group_orders[idx];
-        entry.contingencies = plan.contingencies;
-        entry.active_branch = None;
-        entry.contingency_fired = false;
-        entry.last_officer_contact_tick = tick;
-        entry.start_main_plan();
-        queue::install_steps(
-            entry,
-            plan.steps,
-            scenario,
-            &subtree,
-            &mut self.unit_overrides,
-            subj,
-        );
-    }
-
-    fn apply_single_group_payload(
-        &mut self,
-        scenario: &Scenario,
-        subj: &mut OrderSubjects<'_>,
-        player_faction: u32,
-        group_id: u32,
-        payload: OrderPayload,
-    ) {
-        let tick = subj.tick;
-        let subtree = crate::groups::group_subtree_ids(&scenario.groups, group_id);
-        if matches!(payload, OrderPayload::CancelOrder) {
-            let mut dummy = queue::GroupPlanRuntime::new(group_id, scenario, subj.units, tick);
-            queue::apply_payload_to_group(
-                &mut dummy,
-                &subtree,
-                player_faction,
-                payload,
-                &mut self.unit_overrides,
-                subj,
-            );
-            self.group_orders.retain(|g| !subtree.contains(&g.group_id));
-            return;
-        }
-        let idx = self.ensure_group_entry(group_id, scenario, subj.units, tick);
-        let entry = &mut self.group_orders[idx];
-        entry.last_officer_contact_tick = tick;
-        if matches!(
-            payload,
-            OrderPayload::MoveAdvance { .. }
-                | OrderPayload::Hold { .. }
-                | OrderPayload::AssaultCharge { .. }
-                | OrderPayload::FallBackRally { .. }
-        ) {
-            entry.steps = vec![OrderStep {
-                payload,
-                advance_when: StepCompletion::Immediate,
-            }];
-            entry.step_index = 0;
-            entry.step_started_tick = tick;
-            entry.contingencies.clear();
-            entry.active_branch = None;
-            entry.contingency_fired = false;
-            entry.start_main_plan();
-        }
-        queue::apply_payload_to_group(
-            entry,
-            &subtree,
-            player_faction,
-            payload,
-            &mut self.unit_overrides,
-            subj,
-        );
-    }
-
-    fn ensure_group_entry(
-        &mut self,
-        group_id: u32,
-        scenario: &Scenario,
-        units: &[Unit],
-        tick: u32,
-    ) -> usize {
-        if let Some(pos) = self
-            .group_orders
-            .iter()
-            .position(|g| g.group_id == group_id)
-        {
-            pos
-        } else {
-            self.group_orders.push(queue::GroupPlanRuntime::new(
-                group_id, scenario, units, tick,
-            ));
-            self.group_orders.len() - 1
         }
     }
 }

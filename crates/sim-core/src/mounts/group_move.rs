@@ -7,6 +7,7 @@
 //! - Only mounts whose `assigned_group` is the ordered group are affected; single-mount
 //!   `RelocateEmplaced` orders never pace the squad.
 //! - A cancelled or held gun is never left stranded `Packed`: it sets up where it stands.
+//! - Every manoeuvre order to the squad ends the gun's fire on a zone, as it does the riflemen's.
 //! - Moving with the squad never locks the gun's facing, and releases a lock from an earlier order:
 //!   once set up, the crew turns it onto the enemies it sees.
 //! - Pure state updates: no RNG, no reads of enemy state.
@@ -33,7 +34,11 @@ pub(super) fn apply_group_order(m: &mut MountRuntime, payload: OrderPayload) {
             m.locked_facing = false;
         }
         OrderPayload::Hold { position: None } => {
+            m.beaten_zone_order = None;
             set_up_in_place(m);
+        }
+        OrderPayload::AssaultCharge { .. } | OrderPayload::FallBackRally { .. } => {
+            m.beaten_zone_order = None;
         }
         OrderPayload::CancelOrder => {
             m.beaten_zone_order = None;
