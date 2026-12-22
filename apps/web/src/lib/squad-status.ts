@@ -6,8 +6,7 @@
  *
  * Invariant: pure presentation over the live frame; it decides nothing.
  */
-import type { CompactSnapshotView } from './compact-snapshot';
-import type { Behavior } from './types';
+import { OUT_OF_ACTION, type CompactSnapshotView } from './compact-snapshot';
 
 export type SquadTone = 'steady' | 'shaken' | 'pinned' | 'broken' | 'out' | 'unknown';
 
@@ -19,9 +18,6 @@ export interface SquadStatus {
   /** Seconds since the oldest word of any of its soldiers; `null` when all are seen now. */
   reportAge: number | null;
 }
-
-/** Behaviours of a soldier no longer in the fight. */
-const OUT: ReadonlySet<Behavior> = new Set(['dead', 'incapacitated', 'surrendered', 'fled']);
 
 const LABELS: Record<SquadTone, string> = {
   steady: 'Steady',
@@ -38,7 +34,7 @@ export function squadStatus(
   memberIds: readonly number[],
 ): SquadStatus {
   const seen = memberIds.flatMap((id) => snapshot.unitSummary(id) ?? []);
-  const fit = seen.filter((s) => !OUT.has(s.behavior));
+  const fit = seen.filter((s) => !OUT_OF_ACTION.has(s.behavior));
   const total = memberIds.length;
   let tone: SquadTone;
   if (seen.length === 0) tone = 'unknown';

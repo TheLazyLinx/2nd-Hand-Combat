@@ -20,6 +20,7 @@
     withOfficerConfig,
   } from '../lib/officer-setup';
   import { draftRouteStops } from '../lib/order-plan';
+  import { SEED_ERROR } from '../lib/seed';
   import { startBlocker } from '../lib/start-blocker';
   import type { Catalog, OfficerExperience, Scenario, Viewer } from '../lib/types';
   import { preferences } from './preferences.svelte';
@@ -31,6 +32,7 @@
   import { OfficerMapView } from './officer/officer-map-view.svelte';
   import { OfficerOrders } from './officer/officer-orders.svelte';
   import { officerShortcuts, officerShortcutSections } from './officer/officer-shortcuts';
+  import OrderMessages from './officer/OrderMessages.svelte';
   import ResultsModal from './ResultsModal.svelte';
   import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
@@ -115,6 +117,11 @@
     commanderUnitId = defaultCommanderForFaction(scenario, nextFaction);
     orders.chooseDefaults(scenario, nextFaction);
     syncOfficerSetup();
+  }
+
+  function changeSeed(seed: number | null) {
+    battle.error = seed === null ? SEED_ERROR : '';
+    if (scenario && seed !== null && phase === 'setup') scenario = { ...scenario, seed };
   }
 
   function changeScenarioKey(key: string) {
@@ -276,6 +283,7 @@
           {allowAllSeeingViewer}
           {commanderExperience}
           onScenarioKey={changeScenarioKey}
+          onSeed={changeSeed}
           onFaction={changePlayerFaction}
           onCommander={(id) => {
             commanderUnitId = id;
@@ -349,13 +357,7 @@
         onSwitchViewer={switchViewer}
       />
 
-      {#if battle.orderNotice}<p class="order-notice" data-testid="officer-order-notice">
-          {battle.orderNotice}
-        </p>{/if}
-      {#if battle.orderError}<p class="error" role="alert" data-testid="officer-order-error">
-          {battle.orderError}
-        </p>{/if}
-      {#if battle.error}<p class="error" role="alert">{battle.error}</p>{/if}
+      <OrderMessages {battle} />
 
       <SkirmishActionBar
         {phase}
@@ -382,6 +384,7 @@
   </div>
   {#if battle.result && battle.reportOpen}<ResultsModal
       result={battle.result}
+      seed={battle.starting?.seed}
       factions={scenario?.factions ?? []}
       zones={scenario?.objectiveZones}
       zoneState={battle.snapshot?.objectives}

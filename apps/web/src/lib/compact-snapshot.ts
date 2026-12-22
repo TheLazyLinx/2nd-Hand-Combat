@@ -37,6 +37,14 @@ const BEHAVIORS: readonly Behavior[] = COMPACT_LAYOUT.behaviors;
 const MORALE_STATES: readonly (MoraleStateKind | null)[] = COMPACT_LAYOUT.moraleStates;
 const INJURY_STATES: readonly InjuryState[] = COMPACT_LAYOUT.injuryStates;
 
+/** Behaviours of a soldier no longer in the fight. */
+export const OUT_OF_ACTION: ReadonlySet<Behavior> = new Set([
+  'dead',
+  'incapacitated',
+  'surrendered',
+  'fled',
+]);
+
 /** Whether any of the first `unitCount` records has a target (read before the buffer is sent). */
 export function compactHasAnyTarget(bytes: Uint8Array, unitCount: number): boolean {
   for (let i = 0; i < unitCount; i++) {
@@ -164,6 +172,23 @@ export class CompactSnapshotView {
       }
     }
     return bestId;
+  }
+
+  /** Soldier `id` is in the viewer's frame. */
+  has(id: number): boolean {
+    return this.idToIndex.has(id);
+  }
+
+  /** Soldier `id` is in the frame and still in the fight. */
+  isFit(id: number): boolean {
+    const index = this.idToIndex.get(id);
+    return index !== undefined && !OUT_OF_ACTION.has(this.behavior(index));
+  }
+
+  /** Soldier `id` is in the frame as an enemy whose particulars fog of war withholds. */
+  isWithheld(id: number): boolean {
+    const index = this.idToIndex.get(id);
+    return index !== undefined && this.supplyWithheld(index);
   }
 
   unitSummary(id: number): {

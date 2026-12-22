@@ -2,7 +2,7 @@
  * Battle presentation layer: texture-batched unit sprites, batched HP/selection overlay,
  * engagement range indicator, interpolation, and camera viewport culling (per-soldier state from
  * `unit-state.ts`); composes the tactical,
- * officer, contacts and impact-effects (`effects-layer.ts`) layers.
+ * officer, contacts, squad-marker and impact-effects (`effects-layer.ts`) layers.
  *
  * Invariant: consumes compact frames (`CompactSnapshotView`) read-only; never changes state.
  */
@@ -17,6 +17,7 @@ import { ContactsLayer } from './contacts-layer';
 import { ImpactEffectsLayer } from './effects-layer';
 import type { MapView } from './map-view';
 import { OfficerLayer } from './officer-layer';
+import { SquadMarkersLayer } from './squad-markers-layer';
 import { TacticalLayer } from './tactical-layer';
 import { UnitTextureCache, type UnitRole } from './unit-textures';
 import { readUnitState, unitRoleSets } from './unit-state';
@@ -35,7 +36,7 @@ const MAX_ALL_UNIT_LABELS = 64;
 export interface LayerVisibility {
   /** Terrain grid and contours. */
   readonly terrainOverlay: boolean;
-  /** Squad cohesion links and formation cues. */
+  /** Squad markers when zoomed out, cohesion links and formation cues. */
   readonly showSquadCues: boolean;
   /** Heavy MG traverse arcs. */
   readonly showMgArcs: boolean;
@@ -53,6 +54,7 @@ export class BattleLayer {
   readonly unitsLayer = new Container();
   readonly hpLayer = new Graphics();
   readonly labelsLayer = new Container();
+  readonly squadMarkers: SquadMarkersLayer;
   readonly impactEffects: ImpactEffectsLayer;
 
   private readonly unitTextures: UnitTextureCache;
@@ -68,6 +70,7 @@ export class BattleLayer {
     this.tacticalLayer = new TacticalLayer(mapView);
     this.contactsLayer = new ContactsLayer(mapView);
     this.officerLayer = new OfficerLayer(mapView);
+    this.squadMarkers = new SquadMarkersLayer(mapView, this.lookupUnitPos);
     this.impactEffects = new ImpactEffectsLayer(mapView);
   }
 
@@ -80,6 +83,7 @@ export class BattleLayer {
       this.unitsLayer,
       this.hpLayer,
       this.labelsLayer,
+      ...this.squadMarkers.layers,
       this.impactEffects.graphics,
     ];
   }
@@ -161,6 +165,7 @@ export class BattleLayer {
     this.tacticalLayer.redraw();
     this.officerLayer.redraw(this.activeCommanderPos());
     this.contactsLayer.redraw();
+    this.squadMarkers.redraw();
   }
 
   update(
@@ -177,6 +182,7 @@ export class BattleLayer {
     this.showHp = layers.showHp;
     this.tacticalLayer.setVisibility(layers.showSquadCues, layers.showMgArcs);
     this.contactsLayer.shown = layers.showContacts;
+    this.squadMarkers.shown = layers.showSquadCues;
     if (!this.mapView.ready) return;
 
     const live = new Set(scenario.units.map((unit) => unit.id));
@@ -323,6 +329,7 @@ export class BattleLayer {
       this.lookupUnitPos,
       snapshot ? snapshot.emplacedWeapons : null,
     );
+    this.squadMarkers.update(scenario, snapshot, selected);
     if (!snapshot) {
       this.contactsLayer.clear();
       this.officerLayer.clear();
@@ -346,6 +353,7 @@ export class BattleLayer {
     }
     this.drawUnitOverlays();
     this.tacticalLayer.redraw();
+    this.squadMarkers.redraw();
     this.officerLayer.redraw(this.activeCommanderPos());
     this.impactEffects.draw(now);
   };

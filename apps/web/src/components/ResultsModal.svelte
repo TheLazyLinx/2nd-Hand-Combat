@@ -23,6 +23,8 @@
 
   interface Props {
     result: BattleResult;
+    /** The seed the battle ran on. */
+    seed?: number;
     factions: FactionDefinition[];
     zones?: readonly ObjectiveZoneDefinition[];
     lastKnown: boolean;
@@ -31,7 +33,7 @@
     onReset: () => void;
   }
 
-  let { result, factions, lastKnown, zones, zoneState, onClose, onReset }: Props = $props();
+  let { result, seed, factions, lastKnown, zones, zoneState, onClose, onReset }: Props = $props();
 
   let dialog = $state<HTMLDivElement>();
   let inspect = $state<HTMLButtonElement>();
@@ -73,7 +75,7 @@
     tabindex="-1"
     onkeydown={keydown}
   >
-    <Results {lastKnown} {result} {factions} {zones} {zoneState} headingId="aar-heading" />
+    <Results {lastKnown} {result} {seed} {factions} {zones} {zoneState} headingId="aar-heading" />
     <div class="aar-actions">
       <button bind:this={inspect} data-testid="aar-inspect" onclick={close}>
         Inspect battlefield

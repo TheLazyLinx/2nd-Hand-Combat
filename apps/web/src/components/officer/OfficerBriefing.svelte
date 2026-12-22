@@ -7,6 +7,7 @@
    */
   import { unitDefinition } from '../../lib/factions';
   import { defaultCommanderForFaction } from '../../lib/officer-setup';
+  import SeedField from '../SeedField.svelte';
   import type { SavedScenario } from '../../lib/scenario-library';
   import type { Catalog, OfficerExperience, Scenario } from '../../lib/types';
 
@@ -20,6 +21,7 @@
     allowAllSeeingViewer: boolean;
     commanderExperience: OfficerExperience | null;
     onScenarioKey: (key: string) => void;
+    onSeed: (seed: number | null) => void;
     onFaction: (factionId: number) => void;
     onCommander: (unitId: number | null) => void;
     onAllowAllSeeing: (allow: boolean) => void;
@@ -36,6 +38,7 @@
     allowAllSeeingViewer,
     commanderExperience,
     onScenarioKey,
+    onSeed,
     onFaction,
     onCommander,
     onAllowAllSeeing,
@@ -135,9 +138,24 @@
     />
     Allow All-seeing viewer
   </label>
+  <div class="seed">
+    <SeedField seed={scenario.seed} {onSeed} />
+    <small>
+      The same seed, setup and orders give the same battle. It is kept until you change it.
+    </small>
+  </div>
 </section>
 
 <style>
+  .seed {
+    display: grid;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .seed small {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
   .opt-check {
     display: flex;
     align-items: center;

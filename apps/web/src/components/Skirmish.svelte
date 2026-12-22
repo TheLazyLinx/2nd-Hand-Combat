@@ -313,6 +313,7 @@
             onViewerChange={(next) => setup.changeViewer(next)}
             onTimeLimitInput={(input) => setup.changeTimeLimitMinutes(input)}
             onToggleNoTimeLimit={(unlimited) => setup.toggleNoTimeLimit(unlimited)}
+            onSeed={(seed) => setup.changeSeed(seed)}
           />
         {/if}
       </StageHead>
@@ -368,6 +369,7 @@
   {#if shortcutsOpen}<ShortcutSheet onClose={() => (shortcutsOpen = false)} />{/if}
   {#if battle.result && battle.reportOpen}<ResultsModal
       result={battle.result}
+      seed={battle.starting?.seed}
       factions={scenario?.factions ?? []}
       zones={scenario?.objectiveZones}
       zoneState={battle.snapshot?.objectives}
