@@ -252,7 +252,7 @@ pub(crate) fn way_past_friend(
                 return;
             }
             // On the move: walking under an order, and he moved last tick.
-            let moving = friend.nav.goal.is_some() && friend.nav.movement_multiplier > 0.0;
+            let moving = friend.en_route() && friend.nav.movement_multiplier > 0.0;
             near.push(NearLine {
                 s,
                 off,

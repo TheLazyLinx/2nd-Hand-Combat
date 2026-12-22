@@ -218,3 +218,27 @@ fn the_inspector_shows_digging_progress_then_the_finished_pit() {
         battle.step();
     }
 }
+
+#[test]
+fn a_man_on_the_spot_he_was_sent_to_digs_in_one_still_on_his_way_does_not() {
+    let map = ArenaMap::flat(20, 20);
+    let cache = TerrainCache::without_neighbors(&map);
+    let here = pt(5.5, 10.5);
+    let mut placement = hold_soldier(1, 0, "fr-infantry-1914", here, None);
+    placement.loadout = Some(UnitLoadout::Inline {
+        entries: vec![LoadoutEntry {
+            item_id: "entrenching-tool".into(),
+            quantity: 1,
+        }],
+    });
+    let mut u = Unit::new(placement);
+    u.doctrine.entrench_on_hold = true;
+    u.combat.behavior = Behavior::Defending;
+    let mut digs = |goal| {
+        u.nav.goal = goal;
+        can_dig(&u, cache.view(&map))
+    };
+    assert!(digs(None));
+    assert!(digs(Some(here)), "arrived, his goal not yet cleared");
+    assert!(!digs(Some(pt(7.5, 10.5))), "still on his way");
+}

@@ -433,7 +433,7 @@ impl FormationSystem {
                 self.unit_speed_mult[idx] = mult;
             }
 
-            let mut leader_mult = if units[lidx].nav.goal.is_some() {
+            let mut leader_mult = if units[lidx].en_route() {
                 slots::leader_pace_factor(&mut self.lags_scratch)
             } else {
                 1.0
@@ -486,7 +486,7 @@ impl FormationSystem {
             let l = &units[lidx];
             (
                 matches!(l.combat.behavior, Behavior::Charging | Behavior::Melee),
-                l.nav.goal.is_some(),
+                l.en_route(),
             )
         });
 

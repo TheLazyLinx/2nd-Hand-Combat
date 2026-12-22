@@ -21,7 +21,7 @@
 //! - Pure functions of unit state, terrain, and tick: no RNG.
 
 use crate::{
-    definitions::{UnitSpec, STEP, TUNING},
+    definitions::{UnitSpec, STEP},
     map,
     morale::posture_def,
     terrain::Terrain,
@@ -188,9 +188,7 @@ fn stopped_to_fight(u: &Unit, moved: bool) -> bool {
                 | Behavior::Advancing
                 | Behavior::Pinned
         )
-        && u.nav
-            .goal
-            .is_none_or(|g| g.distance(u.nav.position) <= TUNING.advance_arrive_distance)
+        && !u.en_route()
 }
 
 /// The fitted fire posture `u` should hold this tick, given the one it is in or moving to

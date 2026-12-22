@@ -80,7 +80,7 @@ pub(crate) fn can_dig(u: &Unit, terrain: Terrain<'_>) -> bool {
             Behavior::Searching => u.doctrine.mission == Mission::Hold,
             _ => false,
         }
-        && u.nav.goal.is_none()
+        && !u.en_route()
         && diggable(map::surface(terrain.map, u.nav.position))
         && u.inventory.count_item(ITEM_ENTRENCHING_TOOL) > 0
 }
