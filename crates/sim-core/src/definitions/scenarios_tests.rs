@@ -34,12 +34,12 @@ fn bois_le_comte_fields_a_french_section_against_a_german_halbzug() {
     let count = |faction: u32| s.units.iter().filter(|u| u.faction == faction).count();
     assert_eq!(
         (count(0), count(1)),
-        (61, 28),
-        "lieutenant + 4 escouades of 15 v leader + 3 Gruppen of 9 (H6 paper strength)"
+        (61, 37),
+        "lieutenant + 4 escouades of 15 v leader + 4 Gruppen of 9 (H6 paper strength)"
     );
     assert_eq!((s.map.width, s.map.height), (384, 256));
     assert_eq!(s.time_limit, Some(1800.0));
-    for (faction, root, sections, per) in [(0, 1, 4, 15), (1, 100, 3, 9)] {
+    for (faction, root, sections, per) in [(0, 1, 4, 15), (1, 100, 4, 9)] {
         let roots: Vec<_> = s
             .groups
             .iter()
