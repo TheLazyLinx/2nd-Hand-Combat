@@ -1,6 +1,6 @@
 # ADR 0022: Crew-Served Heavy Machine Guns, Real Mounts, Malfunctions, and Weapon Proficiencies
 
-- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes). Amended 2026-12-05: §7 group movement orders carry the gun (owner decision). Amended 2026-12-24: §3 and §7, who mans a gun and how it moves (#171, #172, #175, #176, #178).
+- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes). Amended 2026-12-05: §7 group movement orders carry the gun (owner decision). Amended 2026-12-24: §3 and §7, who mans a gun and how it moves (#171, #172, #175, #176, #178); §1 and §6, how a gun keeps to an area order and how often the St-Étienne cools (#174, #179).
 - **Target phase:** Sprint F Phase 29 (simulation & presentation) & Phase 31 (schema v7 portability & Map Maker authoring)
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
 
@@ -27,7 +27,7 @@ Add static `MountSpec` definitions to `crates/sim-core/src/mounts/spec.rs` (expo
 | Muzzle / gunner silhouette | `0.45 m` (prone sled) | `0.70 m` (low tripod) | Gunner inherits low posture protection. Amended by [ADR 0027](0027-fitted-cover-postures-and-ducking.md): the gunner's eye is at the sights, muzzle + 0.10 m (MG 08 0.55 m, St-Étienne 0.80 m), and he ducks below them while the gun cannot fire |
 | Traverse half-arc | `±25°` (`50°` cone) | `±30°` (`60°` cone) | Targets outside arc require `Pivoting` |
 | Reload (solo / with loader) | `7.5 s` / `4.5 s` | `3.5 s` / `2.0 s` | Frequent 24-round strips make loader vital on St-Étienne |
-| Cooling & heat / burst | Water-cooled (`+2.5` heat / burst, `-3.0`/s cool) | Air-cooled (`+10.0` heat / burst, `-1.8`/s cool, `4.0 s` pause at `heat >= 95`) | Provisional `0..=100` heat scale calibrated in Phase 29 `mg-study` |
+| Cooling & heat / burst | Water-cooled (`+2.5` heat / burst, `-3.0`/s cool) | Air-cooled (`+6.5` heat / burst since 24 December 2026, `+10.0` before; `-1.8`/s cool, `4.0 s` pause at `heat >= 95`) | Provisional `0..=100` heat scale calibrated in Phase 29 `mg-study` |
 | Jam chance (cool / hot ≥ 70) | `0.2%` / `1.2%` per burst | `1.5%` / `8.0%` per burst | Captures MG 08 reliability vs. St-Étienne friction |
 | Clear jam (trained only) | `3.5 s` | `6.0 s` | Untrained soldiers **cannot** clear jams |
 | Setup / Pack / Pivot | `6.0 s` / `5.0 s` / `4.0 s` | `5.0 s` / `4.0 s` / `3.5 s` | Trained times; untrained × `1.8` |
@@ -100,6 +100,11 @@ Extend `OrderPayload` with mount-aware squad orders:
 - `OrientEmplaced { mount_id, target_point }` (pivots mount toward new firing sector and locks that sector facing against automatic direct-fire repivoting until canceled, captured, or superseded by `FireOnBeatenZone`).
 - `RelocateEmplaced { mount_id, destination, facing_rad }` (packs, drags with crew, sets up facing `facing_rad`, and locks the ordered sector facing).
 - Existing `FireOnBeatenZone` issued to a group with an emplaced MG automatically pivots (if needed) and lays grazing MG bursts across the target zone.
+- **Keeping to an area order (#174, amendment, 24 December 2026, `mounts/zone.rs`):**
+  - A crew under fire answers first, and now turns the gun if the men firing on it are outside its arc. It goes back to its area once nobody has fired on it for `10 s` (provisional).
+  - After `75 s` (provisional) ready to fire with no enemy seen in the area or within `15 m` of it, by the crew's own eyes or by word that reached them, the gun goes quiet. It then takes ordinary targets, as a gun without an order does, and it fires on the area again as soon as an enemy is seen there.
+  - Every new order to fire on an area starts at once, one that repeats the last included.
+- **The St-Étienne waits to cool half as long (#179, owner decision, 23 December 2026):** each burst heats it by `6.5`, not `10`. A shorter pause does not do it: the barrel hardly cools in it, so the next burst overheats the gun again.
 
 ### 7. Group movement orders carry the gun (amendment, 2026-12-05)
 

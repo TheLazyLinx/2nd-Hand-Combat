@@ -161,7 +161,8 @@ pub(crate) const ST_ETIENNE_1907: MountSpec = MountSpec {
     reload_solo_seconds: 3.5,
     reload_with_loader_seconds: 2.0,
     water_cooled: false,
-    heat_per_burst: 10.0,
+    // Owner decision (#179): heated so that it waits to cool about half as long as at 10.0.
+    heat_per_burst: 6.5,
     cool_per_second: 1.8,
     overheat_threshold: Some(95.0),
     overheat_pause_seconds: 4.0,

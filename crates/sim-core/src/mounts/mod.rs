@@ -26,6 +26,7 @@ mod snapshot;
 mod spec;
 mod targeting;
 pub(crate) mod validation;
+mod zone;
 
 #[cfg(test)]
 mod gun_laying_tests;
@@ -111,6 +112,7 @@ pub(crate) struct MountRuntime {
     pub orient_order: Option<f64>,
     pub locked_facing: bool,
     pub beaten_zone_order: Option<(Point, f64)>,
+    pub zone_watch: zone::ZoneWatch,
     /// Lay, ranging error, and ranged-in facings (ADR 0026 §4, §4a).
     pub lay: lay::GunLay,
     /// The burst being fired over these ticks, if any (ADR 0029).
@@ -224,6 +226,7 @@ impl MountSystem {
                     orient_order: None,
                     locked_facing: false,
                     beaten_zone_order: None,
+                    zone_watch: zone::ZoneWatch::default(),
                     lay: lay::GunLay::new(p.position, facing, ranged_in),
                     burst: None,
                     next_round: 0,

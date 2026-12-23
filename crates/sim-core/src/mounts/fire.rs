@@ -12,10 +12,9 @@ use super::{
     crew::{angle_diff, handling_ticks, normalize_angle, LOADER_ASSIST_RADIUS_M, SEAT_RADIUS_M},
     spec::UNTRAINED_RELOAD_MULT,
     targeting::{
-        holding_fire, publish_gun_state, select_beaten_zone_target, select_direct_target,
-        BurstTarget, TargetDecision,
+        holding_fire, publish_gun_state, select_direct_target, BurstTarget, TargetDecision,
     },
-    MountRuntime, MountState,
+    zone, MountRuntime, MountState,
 };
 use crate::{
     aim::{self, FireContext},
@@ -50,6 +49,7 @@ pub(super) fn step_combat(
             burst::end(mount, ctx);
             continue;
         };
+        zone::watch(mount, g_idx, ctx.units, observations, ctx.tick);
         publish_gun_state(mount, g_idx, ctx.units, &observations[g_idx], ctx.tick);
         mount.lay.settle(mount.position, mount.facing_rad, ctx.tick);
         if mount.burst.is_some() {
@@ -111,10 +111,6 @@ pub(super) fn step_combat(
         }
 
         // Pick target inside traverse arc, or pivot toward out-of-arc target.
-        let half_arc = mount.spec.traverse_half_arc_rad();
-        let active_bz = mount
-            .beaten_zone_order
-            .or(ctx.units[g_idx].combat.beaten_zone_order);
         let observed = &observations[g_idx];
         if holding_fire(mount, g_idx, ctx.units, observed, ctx.tick) {
             continue;
@@ -127,21 +123,10 @@ pub(super) fn step_combat(
         {
             continue;
         }
-        let chosen = if let Some((center, radius)) = active_bz {
-            // A crew under fire answers an in-arc shooter before resuming its ordered zone.
-            match select_direct_target(mount, g_idx, ctx.view(), observed, half_arc, true) {
-                fire @ TargetDecision::Fire(_) => fire,
-                _ => select_beaten_zone_target(
-                    mount,
-                    g_idx,
-                    ctx.view(),
-                    center,
-                    radius,
-                    half_arc,
-                    trained,
-                ),
-            }
+        let chosen = if let Some(area) = zone::live(mount) {
+            zone::select_target(mount, g_idx, ctx.view(), observed, area, trained)
         } else {
+            let half_arc = mount.spec.traverse_half_arc_rad();
             select_direct_target(mount, g_idx, ctx.view(), observed, half_arc, false)
         };
 

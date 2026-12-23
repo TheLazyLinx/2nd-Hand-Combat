@@ -3,13 +3,13 @@
 //!
 //! Invariants: selection reads only the gunner's own sightings (fog-safe) and draws no
 //! randomness. Self-defence priority: an observed enemy that fired on a crewman within
-//! `fire_target_memory_seconds` is engaged before nearer targets, and an in-arc one overrides an
-//! ordered beaten zone; otherwise the nearest aimable in-arc target is chosen, and an out-of-arc
+//! `fire_target_memory_seconds` is engaged before nearer targets and overrides an ordered beaten
+//! zone (`zone.rs`); otherwise the nearest aimable in-arc target is chosen, and an out-of-arc
 //! target only pivots an unlocked gun. A gunner under `FireDiscipline::HoldFire` keeps the gun
 //! silent until `aim::hold_fire` releases it for the crew. Each tick the gunner is told whether
 //! the gun has work and when it can next fire, so he can duck below his parapet (ADR 0027).
 
-use super::{crew::angle_diff, shell, spec::UNTRAINED_DISPERSION_MULT, MountRuntime};
+use super::{crew::angle_diff, shell, spec::UNTRAINED_DISPERSION_MULT, zone, MountRuntime};
 use crate::{
     aim::{
         self, assess_friendly_safety, evaluate_fire_compliance, hold_fire, muzzle_clear_from,
@@ -139,8 +139,7 @@ pub(super) fn publish_gun_state(
         .max()
         .unwrap_or(0)
     };
-    let has_work = mount.beaten_zone_order.is_some()
-        || units[g_idx].combat.beaten_zone_order.is_some()
+    let has_work = zone::live(mount).is_some()
         || observed
             .iter()
             .any(|s| s.position.distance(mount.position) <= mount.spec.range);
@@ -241,7 +240,7 @@ pub(super) fn select_direct_target(
         return TargetDecision::Fire(chosen);
     }
     // A gun about to pack up does not spend time turning first.
-    if mount.locked_facing || mount.must_relocate() || threats_only {
+    if mount.locked_facing || mount.must_relocate() {
         return TargetDecision::None;
     }
     match threat_pivot.or(pivot) {
