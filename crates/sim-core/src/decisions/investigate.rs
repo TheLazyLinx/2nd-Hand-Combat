@@ -2,7 +2,8 @@
 //! bounded search cost/radius, and marks unreachable memories investigated so units never stall.
 //!
 //! Invariant: a wide search (A* or the bounded Dijkstra) runs only when the decision input holds
-//! one of this tick's investigation searches; otherwise the proposal defers.
+//! one of this tick's investigation searches; otherwise the proposal defers, and a man already on
+//! his way to look keeps going meanwhile.
 
 use super::{scored_threats, Decision, DecisionContext, InvestigationSearch};
 use crate::{map, navigation::SearchScratch, types::*, unit::Body};
@@ -21,6 +22,23 @@ fn claim_search(ctx: &DecisionContext<'_>, search: &mut InvestigationSearch) -> 
     } else {
         *search = InvestigationSearch::Deferred;
         false
+    }
+}
+
+/// Still on his way to where he was going to look, he keeps going; otherwise nothing.
+fn carry_on(ctx: &DecisionContext<'_>) -> InvestigateOutcome {
+    let me = ctx.input.unit;
+    match me.nav.goal {
+        Some(goal) if me.combat.behavior == Behavior::Investigating && me.en_route() => {
+            InvestigateOutcome::Decision(Decision::move_to(
+                Behavior::Investigating,
+                goal,
+                None,
+                me.nav.patrol_index,
+                None,
+            ))
+        }
+        _ => InvestigateOutcome::None,
     }
 }
 
@@ -69,7 +87,7 @@ pub(crate) fn propose(
             ));
         }
         if !claim_search(ctx, search) {
-            return InvestigateOutcome::None;
+            return carry_on(ctx);
         }
         scratch.run_astar(ctx.terrain, &params, memory.position);
         if scratch.cost(memory.position).is_some() {
@@ -91,23 +109,27 @@ pub(crate) fn propose(
     }
 
     let max_radius = me.def.tactics.investigate_max_radius;
-    let spotting_range = me.def.spotting_range;
+    let spotting_range = me.standing_def.spotting_range;
     let target_pos = memory.position;
     let target_body = memory.body;
     let start_pos = me.nav.position;
 
-    // Already observing the remembered spot from here: nothing to investigate within the post.
-    if bounded
-        && start_pos.distance(target_pos) <= spotting_range * target_body.conspicuity()
-        && map::exposed_t(
-            ctx.terrain,
-            start_pos,
-            target_pos,
-            me.body(),
-            target_body,
-            false,
-        )
-    {
+    // Standing at `p` he would see the remembered spot.
+    let observes = |p: Point| {
+        p.distance(target_pos) <= spotting_range * target_body.conspicuity()
+            && map::exposed_far_end_first_t(
+                ctx.terrain,
+                p,
+                target_pos,
+                Body::upright(me.standing_def),
+                target_body,
+                false,
+            )
+    };
+
+    // He can observe the remembered spot from here, if need be by rising: nothing to investigate
+    // within the post. His fire posture (`morale::posture`) keeps watch on it.
+    if bounded && observes(start_pos) {
         return InvestigateOutcome::None;
     }
     let max_cost = if bounded {
@@ -142,8 +164,18 @@ pub(crate) fn propose(
     } else {
         max_radius
     };
+    // On his way to a spot that will show him the place: he sees it through.
+    let on_his_way = carry_on(ctx);
+    if let InvestigateOutcome::Decision(Decision {
+        goal: Some(goal), ..
+    }) = &on_his_way
+    {
+        if within_hold(*goal) && observes(*goal) {
+            return on_his_way;
+        }
+    }
     if !claim_search(ctx, search) {
-        return InvestigateOutcome::None;
+        return on_his_way;
     }
     // Cover hiding the remembered spot usually lies near it, so each candidate's sight line is
     // tested from that end first; the verdict is the same, found sooner.
@@ -152,19 +184,7 @@ pub(crate) fn propose(
         &params,
         max_cost,
         search_radius,
-        |p| {
-            p.distance(target_pos) <= spotting_range * target_body.conspicuity()
-                && p.distance(start_pos) <= max_radius
-                && within_hold(p)
-                && map::exposed_far_end_first_t(
-                    ctx.terrain,
-                    p,
-                    target_pos,
-                    Body::upright(me.def),
-                    target_body,
-                    false,
-                )
-        },
+        |p| p.distance(start_pos) <= max_radius && within_hold(p) && observes(p),
     ) {
         let route = scratch.route_with_threats(ctx.terrain, goal, params.threats, ctx.preference);
         return InvestigateOutcome::Decision(Decision::move_to(

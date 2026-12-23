@@ -2,8 +2,10 @@
 //! soldier who has stopped to fight takes the lowest posture (prone, then kneeling, then
 //! standing) from which he still sees and can shoot his primary known threat, then crouches in
 //! it as far as that line stays open, so behind a wall he shows only what he needs to fire over
-//! it. He stands to move; a forced `standing`, `kneeling`, or `prone` doctrine holds that posture,
-//! uncrouched, whenever he is stopped. A gunner seated on an emplaced gun lays it through its
+//! it. When the threat ducks out of sight he keeps watch on the spot from the lowest posture that
+//! would see him stand up there, and never rises for losing him. He stands to move, but shifts
+//! aside past a friend as low as he is; a forced `standing`, `kneeling`, or `prone` doctrine holds
+//! that posture, uncrouched, whenever he is stopped. A gunner seated on an emplaced gun lays it through its
 //! sights whatever his doctrine. Repositioning scores candidate cells in the fitted body he would
 //! take there.
 //!
@@ -176,33 +178,26 @@ pub(crate) fn gun_laying_fit(standing: &'static UnitSpec, sight: f64) -> Fit {
         })
 }
 
-/// True while `u` has stopped with a fight to take up: not moving, not running, charging, or in
-/// close combat, and holding no goal it has yet to reach.
-fn stopped_to_fight(u: &Unit, moved: bool) -> bool {
-    !moved
-        && matches!(
-            u.combat.behavior,
-            Behavior::Engaging
-                | Behavior::Defending
-                | Behavior::Searching
-                | Behavior::Advancing
-                | Behavior::Pinned
-        )
-        && !u.en_route()
+/// True while `u` has stopped with a fight to take up: not running, charging, or in close combat,
+/// and holding no goal it has yet to reach. Shifting aside to shoot past a friend (ADR 0019 §4) he
+/// is stopped still: he does it as low as he is.
+fn stopped_to_fight(u: &Unit) -> bool {
+    matches!(
+        u.combat.behavior,
+        Behavior::Engaging
+            | Behavior::Defending
+            | Behavior::Searching
+            | Behavior::Advancing
+            | Behavior::Pinned
+    ) && !u.en_route()
 }
 
 /// The fitted fire posture `u` should hold this tick, given the one it is in or moving to
 /// (`current`). A gunner at his gun lays it (`gun_laying_fit`) every tick. Under `auto`, stands
-/// a soldier who moves, knows no threat, or has one within `POSTURE_CLOSE_RANGE_M` or his charge
-/// distance; otherwise re-fits his posture every `POSTURE_CHECK_SECONDS` and keeps `current` in
-/// between.
-pub(crate) fn fire_fit(
-    u: &Unit,
-    terrain: Terrain<'_>,
-    tick: u32,
-    moved: bool,
-    current: Fit,
-) -> Fit {
+/// a soldier who is on his way somewhere, knows no threat, or has one within
+/// `POSTURE_CLOSE_RANGE_M` or his charge distance; otherwise re-fits his posture every
+/// `POSTURE_CHECK_SECONDS` and keeps `current` in between.
+pub(crate) fn fire_fit(u: &Unit, terrain: Terrain<'_>, tick: u32, current: Fit) -> Fit {
     const STAND: Fit = Fit::upright(Stance::Standing);
     if u.standing_def.prone.is_none() {
         return STAND;
@@ -211,7 +206,7 @@ pub(crate) fn fire_fit(
     if let Some(sight) = u.combat.gun_sight {
         return gun_laying_fit(u.standing_def, sight);
     }
-    if !stopped_to_fight(u, moved) {
+    if !stopped_to_fight(u) {
         return STAND;
     }
     match u.doctrine.fire_posture {
@@ -238,7 +233,19 @@ pub(crate) fn fire_fit(
         threat.position,
         threat.body,
     )
-    .unwrap_or(STAND)
+    // Ducked out of sight: he watches for him to show himself there again. Where no posture sees
+    // even that, he gains nothing by getting up.
+    .or_else(|| {
+        let upright = Body::upright(u.standing_def);
+        fitted_firing_body(
+            terrain,
+            u.nav.position,
+            u.standing_def,
+            threat.position,
+            upright,
+        )
+    })
+    .unwrap_or(current)
 }
 
 /// Starts a soldier whose doctrine forces `kneeling` or `prone` in that posture: he took up his

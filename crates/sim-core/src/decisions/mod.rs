@@ -331,7 +331,7 @@ fn decide_doctrine(
                 slot_dist > crate::definitions::TUNING.orders.formation_slot_tolerance_m;
             let keeps_shelter = out_of_place && settled::keeps_shelter(ctx, &form, slot_dist);
             if form.leader_moving {
-                if out_of_place {
+                if out_of_place && settled::worth_starting(me, slot_dist) {
                     return move_to_slot(ctx, slot);
                 }
                 return hold_position(ctx);

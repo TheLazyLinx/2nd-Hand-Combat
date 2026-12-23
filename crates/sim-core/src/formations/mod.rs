@@ -12,6 +12,7 @@
 mod corridor;
 mod escort;
 mod halt;
+mod lead;
 mod post;
 mod shakeout;
 mod slots;
@@ -414,7 +415,11 @@ impl FormationSystem {
                 };
                 let raw = slots::world_slot(anchor, g.heading, lat, depth);
                 let slot = slots::project_clear_toward(terrain, raw, anchor);
-                self.unit_slots[idx] = Some(slot);
+                let aim = match g.post {
+                    None => lead::ahead(raw, &units[lidx]),
+                    Some(_) => raw,
+                };
+                self.unit_slots[idx] = Some(slots::project_clear_toward(terrain, aim, anchor));
                 let lag = units[idx].nav.position.distance(slot);
                 self.lags_scratch.push(lag);
                 let mut mult = slots::follower_catchup_factor(lag);

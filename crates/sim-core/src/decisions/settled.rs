@@ -9,6 +9,7 @@ use super::DecisionContext;
 use crate::{
     formations::{FormationDirective, FORMATION_LOCAL_COVER_RADIUS_M},
     types::Mission,
+    unit::Unit,
 };
 
 /// How far from his place in the line a sheltered man may be before he goes back to it: twice
@@ -26,6 +27,15 @@ pub(super) fn keeps_shelter(
         && !form.leader_moving
         && slot_dist <= SHELTERED_SLOT_RADIUS_M
         && in_shelter(ctx)
+}
+
+/// A man standing still does not set off after his marching squad for less than this: he waits
+/// until there is a pace or two to go, then walks it in one.
+const MIN_START_M: f64 = 1.2;
+
+/// He is walking already, or his place `slot_dist` metres off is far enough to set off for.
+pub(super) fn worth_starting(me: &Unit, slot_dist: f64) -> bool {
+    me.nav.movement_multiplier > 0.0 || slot_dist >= MIN_START_M
 }
 
 /// He lies in a finished pit whose berm stands between him and `ctx.threat`, or knows no threat.

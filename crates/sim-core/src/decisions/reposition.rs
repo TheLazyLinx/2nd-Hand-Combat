@@ -31,6 +31,10 @@ impl PositionCandidate {
     }
 }
 
+/// How much less exposed (of 1.0) another spot must leave him before he gets up under the eyes of
+/// the enemy to take it.
+const MIN_GAIN: f64 = 0.05;
+
 /// Candidate cell centres within `radius` of `anchor`: every free cell (legacy or tiny radius),
 /// or a ring sample spaced `spacing` apart radially and about `2 * spacing` along each ring (option Q).
 fn candidate_cells(
@@ -213,7 +217,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
             continue;
         };
         let score = position_score(ctx, &threats, p, body);
-        if score >= current - tol {
+        if score >= current - tol.max(MIN_GAIN) {
             continue;
         }
         candidates.push((p, score));

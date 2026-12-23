@@ -238,7 +238,7 @@ impl MoraleSystem {
         } else if approach != Approach::Upright {
             Fit::upright(approach::stance(approach, u.placement.id, tick))
         } else {
-            posture::fire_fit(u, terrain, tick, inp.moved, current)
+            posture::fire_fit(u, terrain, tick, current)
         };
         request_stance(u, desired.stance, tick);
         // Crouch, and duck between shots, only once settled in the fitted posture (ADR 0027): a

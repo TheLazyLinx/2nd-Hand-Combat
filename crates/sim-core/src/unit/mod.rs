@@ -43,7 +43,7 @@ pub(crate) struct NavigationState {
     /// Route preference an order set for the current goal, in place of doctrine (ADR 0021 §7).
     pub route_preference: Option<RoutePreference>,
     pub movement_multiplier: f64,
-    /// Where he steps on the next tick, if he stands, to shoot past a friend (ADR 0019 §4).
+    /// Where he is stepping, if he stands, to shoot past a friend (ADR 0019 §4).
     pub side_step: Option<Point>,
 }
 

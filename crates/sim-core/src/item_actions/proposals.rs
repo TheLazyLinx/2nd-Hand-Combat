@@ -9,6 +9,10 @@ use crate::{
 };
 
 pub(super) fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
+    // A man running away does not stop to bandage himself (breaking ends a dressing, ADR 0031 §2).
+    if ctx.unit.is_broken() {
+        return None;
+    }
     let item = crate::wounds::select_self_medical(ctx.unit, ctx.tick, ctx.observed.is_empty())?;
     Some(ActionProposal {
         priority: ActionPriority::Medical,
@@ -25,7 +29,7 @@ pub(super) fn propose_buddy_stabilize(ctx: &ActionContext<'_>) -> Option<ActionP
         ctx.unit,
         ctx.units,
         ctx.claimed_patients,
-        ctx.observed.is_empty(),
+        ctx.observed.is_empty() && in_lull(ctx.unit, ctx.tick),
     )?;
     Some(ActionProposal {
         priority: ActionPriority::BuddyStabilize,
@@ -146,12 +150,13 @@ pub(super) fn propose_fire(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
                 Some(to) => Some(ActionProposal {
                     priority: ActionPriority::Fire,
                     action: Action::StepAside {
-                        to,
+                        // A step begun is finished before he judges the next.
+                        to: u.nav.side_step.unwrap_or(to),
                         holding: choice.holding,
                     },
                 }),
                 None => choice.holding.then(|| aiming(None)),
-            }
+            };
         }
     };
     let aim_seconds = match u.def.aim {
@@ -220,7 +225,7 @@ pub(super) fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> 
 }
 
 /// How long the fighting must have paused before a soldier tops up a partly filled magazine
-/// (ADR 0016 §3, provisional).
+/// (ADR 0016 §3) or sees to a wounded comrade (ADR 0023), provisional.
 const LULL_SECONDS: f64 = 10.0;
 
 /// A pause in the fighting as far as `u` can tell: no fire coming at him, and within `LULL_SECONDS`

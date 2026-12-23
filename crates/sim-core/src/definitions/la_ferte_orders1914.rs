@@ -24,9 +24,9 @@ const WALL: Point = Point { x: 251.5, y: 84.5 };
 const CREST_X_M: f64 = 75.0;
 /// Seconds from the 1re escouade crossing the crest until the covering escouades leave the wood,
 /// so that they open fire as it reaches the lane's end.
-const COVER_DELAY_SECONDS: f64 = 60.0;
+const COVER_DELAY_SECONDS: f64 = 46.0;
 /// The St-Étienne opens this much later, as they come up beside it: alone, it is soon silenced.
-const ST_ETIENNE_DELAY_SECONDS: f64 = COVER_DELAY_SECONDS + 45.0;
+const ST_ETIENNE_DELAY_SECONDS: f64 = COVER_DELAY_SECONDS + 51.0;
 /// The 1re escouade's step that takes it over the crest; the others wait for word of it.
 const OVER_THE_CREST_STEP: u32 = 1;
 
