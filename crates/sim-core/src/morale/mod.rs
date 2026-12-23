@@ -235,8 +235,12 @@ pub(crate) fn movement_factor(unit: &Unit, tick: u32) -> f64 {
         Behavior::Advancing | Behavior::Searching | Behavior::Investigating
     ) {
         let changing_stance = m.stance_change.is_some();
-        factor *=
-            approach::movement_multiplier(m.approach, unit.placement.id, tick, changing_stance);
+        factor *= approach::movement_multiplier(
+            m.approach,
+            approach::beat_id(unit),
+            tick,
+            changing_stance,
+        );
     }
     factor
 }

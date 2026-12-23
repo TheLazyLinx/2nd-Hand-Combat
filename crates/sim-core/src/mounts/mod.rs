@@ -106,6 +106,8 @@ pub(crate) struct MountRuntime {
     /// Set once the mount has had a gunner; an authored gun still waiting for its first crew is
     /// not "lost" for `HeavyMgJammedOrLost`.
     pub ever_crewed: bool,
+    /// Its squad was ordered to fall back without it, and has had no other order since.
+    pub left_by_order: bool,
     pub orient_order: Option<f64>,
     pub locked_facing: bool,
     pub beaten_zone_order: Option<(Point, f64)>,
@@ -218,6 +220,7 @@ impl MountSystem {
                     relocate_order: None,
                     relocate_with_group: false,
                     ever_crewed: false,
+                    left_by_order: false,
                     orient_order: None,
                     locked_facing: false,
                     beaten_zone_order: None,
@@ -303,6 +306,7 @@ impl MountSystem {
             m.gunner_let_go = shell::fights_for_himself(m, units, tick);
         }
         self.refresh_gun_sights(units);
+        self.refresh_dragging(units);
         shield::refresh(&self.mounts, units);
         group_move::pace_squads(
             &self.mounts,
@@ -328,6 +332,29 @@ impl MountSystem {
             };
             if self.is_active_gunner(g, units) {
                 units[g].combat.gun_sight = Some(m.spec.sight_height());
+            }
+        }
+    }
+
+    /// Tells the crew of each packed gun who drags it and how he moves, so that they rush and drop
+    /// with him instead of each to his own beat (ADR 0022 §7).
+    fn refresh_dragging(&self, units: &mut [Unit]) {
+        for u in units.iter_mut() {
+            u.combat.drags_with = None;
+        }
+        for m in &self.mounts {
+            let Some(g) = m
+                .gunner
+                .filter(|_| m.state.kind() == MountStateKind::Packed)
+            else {
+                continue;
+            };
+            let Some(approach) = units[g].morale.as_ref().map(|s| s.approach) else {
+                continue;
+            };
+            let with = Some((units[g].placement.id, approach));
+            for &i in &m.crew {
+                units[i].combat.drags_with = with;
             }
         }
     }

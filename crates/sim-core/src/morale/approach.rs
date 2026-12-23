@@ -90,6 +90,14 @@ pub(crate) fn stance(approach: Approach, id: u32, tick: u32) -> Stance {
     }
 }
 
+/// The ID that sets the beat of `u`'s rushes: his own, or that of the gunner whose gun he helps
+/// to drag.
+pub(crate) fn beat_id(u: &Unit) -> u32 {
+    u.combat
+        .drags_with
+        .map_or(u.placement.id, |(gunner, _)| gunner)
+}
+
 /// The goal `u` is still moving to, when it moves the way this module governs.
 fn moving_goal(u: &Unit) -> Option<Point> {
     if u.doctrine.formation_over_cover
@@ -116,6 +124,11 @@ pub(crate) fn choose(
 ) -> Approach {
     if u.standing_def.prone.is_none() {
         return Approach::Upright;
+    }
+    if let Some((gunner, his)) = u.combat.drags_with {
+        if gunner != u.placement.id {
+            return his;
+        }
     }
     let Some(goal) = moving_goal(u) else {
         return Approach::Upright;

@@ -82,6 +82,7 @@ fn fight(s: Scenario, seconds: f64, jammed: bool) -> (u32, u32) {
     let mut battle = Battle::new(s).expect("scenario starts");
     battle.identify_all_for_test();
     if jammed {
+        battle.step();
         battle.mounts_mut_for_test()[0].jammed = true;
     }
     for _ in 0..(seconds / STEP) as u32 {
@@ -161,7 +162,9 @@ fn a_gunner_with_an_empty_gun_uses_his_own_weapon() {
 #[test]
 fn a_gunner_who_cannot_clear_a_jam_uses_his_own_weapon() {
     let mut s = scenario("mg-08", 500, 18.0, pt(20.5, 50.5));
-    s.units[0].proficiencies = Some(vec![]);
+    for crewman in &mut s.units[..3] {
+        crewman.proficiencies = Some(vec![]);
+    }
     let (gun, own) = fight(s, 10.0, true);
     assert_eq!(gun, 0);
     assert!(own > 0);

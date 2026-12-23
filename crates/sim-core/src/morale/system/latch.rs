@@ -236,7 +236,7 @@ impl MoraleSystem {
         } else if broken {
             Fit::upright(Stance::Standing)
         } else if approach != Approach::Upright {
-            Fit::upright(approach::stance(approach, u.placement.id, tick))
+            Fit::upright(approach::stance(approach, approach::beat_id(u), tick))
         } else {
             posture::fire_fit(u, terrain, tick, current)
         };

@@ -69,6 +69,9 @@ pub(crate) struct CombatState {
     /// The steel shield of the field gun he is beside, refreshed each tick by the mount system
     /// (ADR 0034): it stops rounds from the front before they reach him.
     pub gun_shield: Option<crate::mounts::Plate>,
+    /// Crewing a gun on the move: the ID of the gunner dragging it and how he is moving, which the
+    /// crew match so that they stay with him; refreshed each tick by the mount system (ADR 0022 §7).
+    pub drags_with: Option<(u32, crate::morale::approach::Approach)>,
     pub duck: DuckState,
     /// Field dressing in progress (ADR 0031 §2): no other action until it is done.
     pub dressing: Option<crate::wounds::dressing::Dressing>,
@@ -108,6 +111,7 @@ impl CombatState {
             aim: AimState::default(),
             gun_sight: None,
             gun_shield: None,
+            drags_with: None,
             duck: DuckState::default(),
             dressing: None,
             scrape: None,

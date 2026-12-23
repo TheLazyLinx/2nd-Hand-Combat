@@ -102,7 +102,8 @@ fn can_attack(unit: &Unit, tick: u32) -> bool {
         Behavior::Advancing | Behavior::Investigating
             if unit.doctrine.fire_while_rushing
                 && unit.morale.as_ref().is_some_and(|m| {
-                    crate::morale::approach::rush_down(m.approach, unit.placement.id, tick)
+                    use crate::morale::approach::{beat_id, rush_down};
+                    rush_down(m.approach, beat_id(unit), tick)
                 }) =>
         {
             true
