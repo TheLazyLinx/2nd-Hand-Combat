@@ -4,7 +4,7 @@
 //! - A gun obeys an order that names it only when its own squad or one of its crew received it.
 //! - Pure state updates: no RNG, no reads of enemy state.
 
-use super::{crew, group_move, MountRuntime, MountSystem};
+use super::{crew, group_move, zone::ZoneWatch, MountRuntime, MountSystem};
 use crate::{types::*, unit::Unit};
 
 /// Who received a delivered order.
@@ -50,6 +50,12 @@ impl MountSystem {
         for m in &mut self.mounts {
             if m.destroyed || m.faction.is_some_and(|f| f != faction) {
                 continue;
+            }
+            // Every order to fire on an area starts it anew, one that repeats the last included.
+            if matches!(payload, OrderPayload::FireOnBeatenZone { .. })
+                && receivers.reaches(m, units)
+            {
+                m.zone_watch = ZoneWatch::default();
             }
             match payload {
                 OrderPayload::OrientEmplaced {
