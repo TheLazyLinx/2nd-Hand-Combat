@@ -257,6 +257,10 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     casualty_half_life_seconds: 5.0,
     casualty_notice_radius: f64::INFINITY,
     casualty_notice_group_only: false,
+    // Losses do not wear a section down: the test spec keeps its original casualty rule.
+    attrition_break_share: 0.0,
+    attrition_break_spread: 0.0,
+    attrition_leader_share: 0.0,
     break_shock: 6.0,
     leader_loss_shock: 15.0,
     flank_radius: 15.0,
@@ -283,6 +287,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     rally_morale: 40.0,
     rally_suppression_max: 20.0,
     surrender_range: 3.0,
+    pinned_surrender_range: 0.0,
     surrender_escape_arc_degrees: 60.0,
     flee_edge_distance: 1.0,
     rout_speed_multiplier: 1.4,

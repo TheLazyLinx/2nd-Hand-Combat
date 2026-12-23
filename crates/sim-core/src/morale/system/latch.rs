@@ -4,7 +4,7 @@
 //! ADR 0027, applied as the unit's crouch once settled in it, with ducks between shots), charge
 //! shock outcomes, and break/surrender casualty events for the next stage.
 
-use super::{inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
+use super::{attrition, inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
 use crate::{
     definitions::{MELEE, STEP},
     morale::{
@@ -38,6 +38,7 @@ impl MoraleSystem {
         let edge = self.retreat_edge(units[i].placement.faction);
         let id = units[i].placement.id;
         let was_leader = units[i].placement.group.and_then(|g| self.leader_of(g)) == Some(id);
+        let share_fallen = self.attrition.share_fallen(units[i].placement.group);
         let u = &mut units[i];
         let load_factor = u.inventory.load_factor().max(0.1);
         let wound_exertion_mult = crate::wounds::exertion_multiplier(u);
@@ -95,6 +96,9 @@ impl MoraleSystem {
             m.morale = (m.morale + rate * dt).min(spec.base_morale.max(m.morale));
         }
         m.morale = m.morale.clamp(0.0, 100.0);
+        if let Some(most) = attrition::ceiling(spec, id, share_fallen, inp.leader_present) {
+            m.morale = m.morale.min(most);
+        }
         if m.recent_losses > 0.0 {
             m.recent_losses *= 0.5_f64.powf(dt / spec.casualty_half_life_seconds);
         }
