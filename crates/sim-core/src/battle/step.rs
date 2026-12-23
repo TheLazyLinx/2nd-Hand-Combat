@@ -121,6 +121,10 @@ impl Battle {
             &self.scenario,
             terrain,
             &self.pre_observations,
+            |i, units| {
+                let order = self.orders.directive(i, units, &self.scenario, terrain);
+                order.map(|o| o.payload)
+            },
             self.tick,
         );
     }

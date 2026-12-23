@@ -81,3 +81,11 @@ Behind their 0.9 m walls the medical fixture's soldiers now show only head and s
 
 - Leaning around corners (sideways exposure at building and wall ends) is not covered; it needs a horizontal offset of the body, not a height.
 - A doctrine setting for how readily soldiers duck (for example, staying up to keep watch) may follow once the default behaviour is calibrated.
+
+## Amendment: getting down, a man does not stand up first (23 December 2026)
+
+**Context.** A soldier changing posture moved through it upright. A man ducked behind a wall who was pinned therefore rose to his full height for the second it took him to lie down.
+
+**Decision.** While he changes to a lower posture he keeps the crouch he had. Getting up is unchanged.
+
+**Tests.** `morale/tests/duck.rs`, `rifleman_pinned_behind_a_wall_gets_down_without_standing_up` (fails without the rule).

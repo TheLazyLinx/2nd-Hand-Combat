@@ -11,7 +11,7 @@ use crate::{
         approach::{self, Approach},
         duck,
         posture::{self, Fit},
-        request_stance, Band,
+        posture_def, request_stance, Band,
     },
     terrain::Terrain,
     types::*,
@@ -238,7 +238,8 @@ impl MoraleSystem {
         };
         request_stance(u, desired.stance, tick);
         // Crouch, and duck between shots, only once settled in the fitted posture (ADR 0027): a
-        // soldier changing posture moves through it upright.
+        // soldier changing posture moves through it upright, but getting lower he never rises
+        // first.
         let settled = u.morale.as_mut().is_some_and(|m| {
             m.fit = desired;
             m.stance == desired.stance && m.stance_change.is_none()
@@ -247,7 +248,18 @@ impl MoraleSystem {
             duck::settled_crouch(u, terrain, tick, desired)
         } else {
             duck::stand_down(u);
-            0.0
+            let lowering =
+                u.morale
+                    .as_ref()
+                    .and_then(|m| m.stance_change)
+                    .is_some_and(|(to, _)| {
+                        posture_def(u.standing_def, to).body_height < u.def.body_height
+                    });
+            if lowering {
+                u.crouch
+            } else {
+                0.0
+            }
         };
         if changed {
             u.needs_decision = true;

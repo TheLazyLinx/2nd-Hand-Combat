@@ -470,3 +470,11 @@ The 1914 balance does not move (as authored, seeds 1–10, before → after):
 | Encounter | France 9 → 9 | 35.2 → 32.7 | 55.9 → 56.2 |
 | *La Ferté* | Germany 10 → 10 | 63.1 → 62.6 | 8.0 → 5.9 |
 | *Bois-le-Comte* | France 10 → 10 | 18.2 → 19.5 | 27.4 → 27.2 |
+
+## Amendment: a man who shows again is lined up again (23 December 2026)
+
+**Context.** The holding amendment let an aim carry on where it was when a man came back into view. An aim completed while he was down was fired in the instant his head came up, at full accuracy. That took away most of what ducking (ADR 0027) had given men behind cover, and only they duck. *Bois-le-Comte* (61 French against 28 Germans, 12 battles) went from 11 German victories to 4 with that amendment.
+
+**Decision.** Holding still keeps the rifle on the man and off others. When he shows again, the shooter lines up on him again: quickly, if he shows where the rifle is laid, and with the hurried shot of a man only just in view. "Shows again" means a break in view longer than the far sample interval, as elsewhere in this ADR.
+
+**Tests.** `aim/hold_tests.rs`, `a_man_who_shows_again_is_lined_up_again_before_the_shot` (fails without the rule). The other holding tests pass unchanged.

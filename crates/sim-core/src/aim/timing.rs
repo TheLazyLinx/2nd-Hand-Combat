@@ -9,6 +9,10 @@
 //! starts to line up may drop out of sight before a full aim, so `aimed` and `deliberate` aim at
 //! most `HURRIED_AIM_SECONDS` at him. A man who stays in view gets the full aim on the next shot.
 //!
+//! A man who shows again after dropping out of sight is lined up again (quickly, where the rifle is
+//! laid) and gets the hurried shot: a held aim is on the place, not on the man, so nobody fires in
+//! the instant a head comes up.
+//!
 //! Invariants:
 //! - Pure functions of state: no battle RNG and no new terrain rays. Target size and exposure come
 //!   from target selection (`AimTarget::Unit::exposed`), vegetation from the cached cell surface.
@@ -222,6 +226,12 @@ pub(crate) fn hurried(aim: f64, in_view_since: u32, tick: u32) -> f64 {
     }
 }
 
+/// Whether `target` has come back into the shooter's view since he began this aim.
+fn shows_again(state: &AimState, target: AimTarget) -> bool {
+    matches!(target, AimTarget::Unit { in_view_since, .. }
+        if state.laid.is_some_and(|l| in_view_since > l.tick))
+}
+
 /// Line-up and aim for a new aim by `ctx.unit` at `target`, begun this tick, as `(line_up, aim)`
 /// seconds.
 fn phase_seconds(
@@ -269,7 +279,8 @@ fn phase_seconds(
 }
 
 /// What the aim-skilled soldier `ctx.unit` does with `target` this tick: start a line-up (new
-/// target, changed posture or movement), keep aiming, or fire with the aim time he has had.
+/// target, changed posture or movement, a man showing again), keep aiming, or fire with the aim
+/// time he has had.
 pub(crate) fn plan_shot(
     ctx: &AimContext<'_>,
     skill: &AimSkill,
@@ -284,7 +295,11 @@ pub(crate) fn plan_shot(
     let key = key_of(target, units);
     let stance = stance_of(unit);
     let state = &unit.combat.aim;
-    if state.current(tick) != Some(key) || state.stance != stance || state.moving != moving {
+    if state.current(tick) != Some(key)
+        || state.stance != stance
+        || state.moving != moving
+        || shows_again(state, target)
+    {
         let from = unit.nav.position;
         // A follow-up on the man he last fired at, or a man showing where his rifle is laid.
         let follow_up = state.last_fired == Some(key)
