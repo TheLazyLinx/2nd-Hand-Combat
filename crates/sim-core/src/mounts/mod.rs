@@ -1,7 +1,7 @@
 //! Crew-served heavy machine guns, physical mounts, malfunctions, and proficiencies (ADR 0022).
 //!
 //! Owns `MountSystem` runtime state, crew assignment & capture (`crew/`), target choice &
-//! cooling/jams (`fire.rs`), bursts at the cyclic rate (`burst.rs`, ADR 0029), group movement
+//! cooling/jams (`fire.rs`), a field gun's shells (`shell.rs`), bursts at the cyclic rate (`burst.rs`, ADR 0029), group movement
 //! orders that carry the gun (`group_move.rs`), which delivered orders reach which gun
 //! (`orders.rs`), catalog specs (`spec.rs`), fog-filtered
 //! snapshots (`snapshot.rs`), and scenario validation (`validation.rs`).
@@ -20,6 +20,7 @@ pub(crate) mod lay;
 mod orders;
 #[cfg(test)]
 mod orders_tests;
+mod shell;
 mod shield;
 mod snapshot;
 mod spec;
@@ -84,6 +85,8 @@ pub(crate) struct MountRuntime {
     pub assigned_group: Option<u32>,
     pub original_assigned_group: Option<u32>,
     pub gunner: Option<usize>,
+    /// The gunner has let go of a gun he cannot use, to fight with his own weapon (ADR 0034).
+    pub gunner_let_go: bool,
     pub loader: Option<usize>,
     pub crew: Vec<usize>,
     pub takeover_ready_tick: u32,
@@ -198,6 +201,7 @@ impl MountSystem {
                     assigned_group: p.assigned_group,
                     original_assigned_group: p.assigned_group,
                     gunner: None,
+                    gunner_let_go: false,
                     loader: None,
                     crew: Vec::new(),
                     takeover_ready_tick: 0,
@@ -256,6 +260,7 @@ impl MountSystem {
         };
         let m = &self.mounts[m_idx];
         m.gunner == Some(unit_idx)
+            && !m.gunner_let_go
             && m.state.kind() != MountStateKind::Packed
             && units[unit_idx].nav.position.distance(m.position) <= crew::SEAT_RADIUS_M
     }
@@ -295,6 +300,7 @@ impl MountSystem {
         );
         for m in &mut self.mounts {
             m.ever_crewed |= m.gunner.is_some();
+            m.gunner_let_go = shell::fights_for_himself(m, units, tick);
         }
         self.refresh_gun_sights(units);
         shield::refresh(&self.mounts, units);
