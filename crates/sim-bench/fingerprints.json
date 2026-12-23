@@ -12,9 +12,9 @@
     10
   ],
   "scenarios": {
-    "engagement_long": "121a1196eef7db16",
-    "engagement_short": "ec6d0ec8a5a8fcb1",
-    "fallback_high": "73697294d33f39db",
+    "engagement_long": "d61e53a3cf8ceec2",
+    "engagement_short": "ae133a51b4e32f99",
+    "fallback_high": "8243e04983ec2985",
     "fallback_none": "7a76fb0a4e31362a",
     "fire_on_move_off": "e0930bd1ea4a7738",
     "fire_on_move_on": "7898932a5f5d0ea2",
@@ -22,10 +22,10 @@
     "grenades_never": "8cab31deaab95f87",
     "medical_low_health": "ad13c4dfd398ffff",
     "medical_never": "0c042441bfad8a56",
-    "position_balanced": "295a298097bcddc1",
-    "position_concealment": "4634e2c8fb4f9524",
-    "position_cover": "295a298097bcddc1",
+    "position_balanced": "1d309b5c2ef724fd",
+    "position_concealment": "6b6299888e10d501",
+    "position_cover": "1d309b5c2ef724fd",
     "route_fastest": "539f1909239d6039",
-    "route_protected": "698160cbf05f99f6"
+    "route_protected": "8ab6ec9fe0de9a97"
   }
 }
