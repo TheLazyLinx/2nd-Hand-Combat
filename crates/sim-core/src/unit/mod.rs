@@ -164,6 +164,13 @@ impl Unit {
         })
     }
 
+    /// Where he is going, when that is farther than a shift to cover nearby.
+    pub(crate) fn marching_to(&self) -> Option<Point> {
+        self.nav
+            .goal
+            .filter(|g| g.distance(self.nav.position) > self.def.tactics.reposition_radius)
+    }
+
     #[inline]
     pub(crate) fn is_surrendered(&self) -> bool {
         self.morale.as_ref().is_some_and(|m| m.surrendered)

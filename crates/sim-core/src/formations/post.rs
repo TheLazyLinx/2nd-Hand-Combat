@@ -36,10 +36,7 @@ pub(super) fn update(
     let leader = &units[leader_idx];
     let here = leader.nav.position;
     let en_route = leader.en_route();
-    let far_goal = leader
-        .nav
-        .goal
-        .is_some_and(|goal| goal.distance(here) > leader.def.tactics.reposition_radius);
+    let far_goal = leader.marching_to().is_some();
     let holds = leader.doctrine.mission == Mission::Hold
         || matches!(order, Some(OrderPayload::Hold { .. }));
     if !holds || en_route && (order.is_some() || far_goal) {

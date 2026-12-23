@@ -38,6 +38,15 @@ pub(crate) struct ScrapeCover {
     pub facing: Option<(f64, f64)>,
 }
 
+impl ScrapeCover {
+    /// Whether the berm stands between a soldier in the pit at `at` and `from`: not when `from`
+    /// lies behind the side it was thrown up on.
+    pub(crate) fn shields_from(&self, at: Point, from: Point) -> bool {
+        self.facing
+            .is_none_or(|(fx, fy)| (from.x - at.x) * fx + (from.y - at.y) * fy > 0.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Scrape {
     cell: usize,

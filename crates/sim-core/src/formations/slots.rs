@@ -318,13 +318,17 @@ const fn reorg_base_seconds(from: Formation, to: Formation) -> f64 {
     }
 }
 
-/// Deterministic heading from leader goal > primary known threat memory > next patrol waypoint.
-pub(crate) fn compute_heading(leader: &Unit, scenario: &Scenario) -> Option<(f64, f64)> {
+/// Deterministic heading from the goal a leader marches to > primary known threat memory > next
+/// patrol waypoint. A squad that is not marching keeps its `front` until its threat lies a wheel
+/// away from it: it does not turn for each new contact, or for its leader's shift to cover.
+pub(crate) fn compute_heading(
+    leader: &Unit,
+    scenario: &Scenario,
+    front: Option<(f64, f64)>,
+) -> Option<(f64, f64)> {
     let pos = leader.nav.position;
-    let target = leader
-        .nav
-        .goal
-        .filter(|g| pos.distance(*g) > 1.0)
+    let march = leader.marching_to();
+    let target = march
         .or_else(|| leader.perception.primary().map(|m| m.position))
         .or_else(|| {
             let patrol = &scenario.map.patrol;
@@ -337,5 +341,9 @@ pub(crate) fn compute_heading(leader: &Unit, scenario: &Scenario) -> Option<(f64
     let dx = target.x - pos.x;
     let dy = target.y - pos.y;
     let len = dx.hypot(dy);
-    (len > 1e-6).then_some((dx / len, dy / len))
+    let toward = (len > 1e-6).then_some((dx / len, dy / len))?;
+    let kept = front.filter(|f| {
+        march.is_none() && f.0 * toward.0 + f.1 * toward.1 >= super::WHEEL_COS_THRESHOLD
+    });
+    Some(kept.unwrap_or(toward))
 }

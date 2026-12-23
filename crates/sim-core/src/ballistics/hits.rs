@@ -208,11 +208,9 @@ pub(super) fn berm_stop(
     if len2 < EPS * EPS {
         return None;
     }
-    if let Some((fx, fy)) = cover.facing {
-        // The spoil is thrown up toward the enemy: a shot from behind it finds no berm.
-        if (ray.a.x - center.x) * fx + (ray.a.y - center.y) * fy <= 0.0 {
-            return None;
-        }
+    // The spoil is thrown up toward the enemy: a shot from behind it finds no berm.
+    if !cover.shields_from(center, ray.a) {
+        return None;
     }
     let t_center = ((center.x - ray.a.x) * dx + (center.y - ray.a.y) * dy) / len2;
     let t_berm = t_center - BERM_STANDOFF_M / len2.sqrt();
