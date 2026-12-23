@@ -141,3 +141,23 @@ fn chateau_bois_base_of_fire_opens_before_the_assault_crosses_the_fold() {
         );
     }
 }
+
+/// Issue #180: 30 m further back in the park wood, the trees stopped half the gun's rounds.
+#[test]
+fn the_chateau_bois_mg_has_no_wood_in_front_of_it() {
+    let s = preset("chateau-bois-1914");
+    let gun = &s.emplaced_weapons[0];
+    let half_arc = crate::mounts::mount_spec("mg-08")
+        .unwrap()
+        .traverse_half_arc_rad();
+    for turn in [-half_arc, 0.0, half_arc] {
+        let (sin, cos) = (gun.facing_rad + turn).sin_cos();
+        let wooded = (1..=80).filter(|&d| {
+            let x = gun.position.x + f64::from(d) * cos;
+            let y = gun.position.y + f64::from(d) * sin;
+            s.map.surfaces[(y as u32 * s.map.width + x as u32) as usize] == Surface::Woodland
+        });
+        let metres = wooded.count();
+        assert!(metres <= 2, "{metres} m of wood at {turn:.2} rad");
+    }
+}
