@@ -25,8 +25,10 @@ pub fn surface_definition(id: Surface) -> &'static SurfaceDefinition {
                 Surface::Open => ("Open", 1.0, 1.0, 0.0, 0.0, 0x91a873),
                 Surface::Road => ("Road", 1.15, 1.0, 0.0, 0.0, 0xc0ac83),
                 Surface::Mud => ("Mud", 0.6, 1.0, 0.0, 0.0, 0x796b51),
-                Surface::Brush => ("Brush", 0.8, 2.0, 1.8, 0.04, 0x71894e),
-                Surface::Woodland => ("Woodland", 0.7, 3.0, 3.0, 0.10, 0x3e6845),
+                // A round meets a trunk every 50 m or so in a dense wood, and brush barely stops a
+                // rifle bullet (ADR 0012, amendment of 23 December 2026).
+                Surface::Brush => ("Brush", 0.8, 2.0, 1.8, 0.01, 0x71894e),
+                Surface::Woodland => ("Woodland", 0.7, 3.0, 3.0, 0.02, 0x3e6845),
             };
             SurfaceDefinition {
                 id,
