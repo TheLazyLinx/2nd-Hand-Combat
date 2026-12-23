@@ -55,6 +55,13 @@ pub(crate) struct MoraleSpec {
     /// Sight notice (and local strength) counts only the soldier's own group; voice range
     /// always notices (ADR 0014 §4 amendment).
     pub casualty_notice_group_only: bool,
+    /// Share of his section fallen at which an average man breaks, without his leader; `0.0`
+    /// never (ADR 0014 §4, `morale/system/attrition.rs`).
+    pub attrition_break_share: f64,
+    /// How far that share differs between men, either way (spread by unit ID).
+    pub attrition_break_spread: f64,
+    /// Added to that share while his leader is by him.
+    pub attrition_leader_share: f64,
     pub break_shock: f64,
     pub leader_loss_shock: f64,
     pub flank_radius: f64,
@@ -84,6 +91,8 @@ pub(crate) struct MoraleSpec {
     pub rally_morale: f64,
     pub rally_suppression_max: f64,
     pub surrender_range: f64,
+    /// A broken man held down by fire surrenders to an enemy he sees this near; `0.0` never.
+    pub pinned_surrender_range: f64,
     pub surrender_escape_arc_degrees: f64,
     pub flee_edge_distance: f64,
     pub rout_speed_multiplier: f64,
@@ -146,6 +155,9 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     casualty_half_life_seconds: 5.0,
     casualty_notice_radius: 50.0,
     casualty_notice_group_only: true,
+    attrition_break_share: 0.60,
+    attrition_break_spread: 0.20,
+    attrition_leader_share: 0.10,
     break_shock: 3.0,
     leader_loss_shock: 10.0,
     flank_radius: 150.0,
@@ -171,6 +183,7 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     rally_morale: 40.0,
     rally_suppression_max: 20.0,
     surrender_range: 15.0,
+    pinned_surrender_range: 60.0,
     surrender_escape_arc_degrees: 60.0,
     flee_edge_distance: 1.0,
     rout_speed_multiplier: 1.4,

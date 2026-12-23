@@ -59,6 +59,7 @@ pub(crate) struct FormationDirective {
     pub hold_in_place: bool,
     pub wait_on_leader: bool,
     pub leader_charging: bool,
+    /// The leader of a squad that holds may shift to cover nearby without it moving.
     pub leader_moving: bool,
 }
 
@@ -348,7 +349,11 @@ impl FormationSystem {
             }
 
             // Update group heading from leader goal > primary threat memory > patrol waypoint.
-            if let Some(new_heading) = slots::compute_heading(&units[lidx], scenario) {
+            if let Some(new_heading) = slots::compute_heading(
+                &units[lidx],
+                scenario,
+                g.heading_initialized.then_some(g.heading),
+            ) {
                 if g.heading_initialized && tick >= g.reorg_until_tick {
                     let dot = g.heading.0 * new_heading.0 + g.heading.1 * new_heading.1;
                     if dot < WHEEL_COS_THRESHOLD
@@ -473,22 +478,17 @@ impl FormationSystem {
         let hold_in_place = is_low_init && (succession_stalled || !leader_in_voice);
         let escorted = self.escorted_leader(unit_idx, units);
         let wait_on_leader = is_low_init && (!is_leader || escorted.is_some()) && !hold_in_place;
-        let (leader_charging, leader_moving) =
-            escorted.or(leader_idx).map_or((false, false), |lidx| {
-                let l = &units[lidx];
-                (
-                    matches!(l.combat.behavior, Behavior::Charging | Behavior::Melee),
-                    l.en_route(),
-                )
-            });
+        let leader = escorted.or(leader_idx).map(|lidx| &units[lidx]);
 
         Some(FormationDirective {
             slot: self.unit_slots[unit_idx].filter(|_| in_formation),
             formation_over_cover: in_formation && u.doctrine.formation_over_cover,
             hold_in_place,
             wait_on_leader,
-            leader_charging,
-            leader_moving,
+            leader_charging: leader
+                .is_some_and(|l| matches!(l.combat.behavior, Behavior::Charging | Behavior::Melee)),
+            leader_moving: leader.is_some_and(Unit::en_route)
+                && (escorted.is_some() || g.post.is_none()),
         })
     }
 

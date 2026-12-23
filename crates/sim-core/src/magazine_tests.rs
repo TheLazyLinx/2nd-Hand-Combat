@@ -88,3 +88,43 @@ fn c96_charger_only_pistol_keeps_its_partial_load_out_of_contact() {
     assert!(loads.is_empty(), "{loads:?}");
     assert_eq!(loaded, 4);
 }
+
+/// Rounds a German rifleman left with four has thumbed in by `seconds` after `disturb` last
+/// happened to him.
+fn topped_up_within(seconds: f64, disturb: impl Fn(&mut crate::unit::Unit, u32)) -> u32 {
+    let mut b = alone("de-infantry-1914");
+    b.step();
+    let tick = b.tick();
+    let me = &mut b.units_mut_for_test()[0];
+    me.combat.weapons[0].loaded = 4;
+    disturb(me, tick);
+    for _ in 0..(seconds / STEP) as usize {
+        b.step();
+    }
+    b.units_for_test()[0].combat.weapons[0].loaded - 4
+}
+
+#[test]
+fn a_man_whose_enemy_has_just_ducked_out_of_sight_keeps_his_rifle_ready() {
+    let saw_one = |me: &mut crate::unit::Unit, tick| me.perception.last_contact = tick;
+    assert_eq!(topped_up_within(9.0, saw_one), 0, "still in the fight");
+    assert_eq!(topped_up_within(11.0, saw_one), 1, "a lull");
+}
+
+#[test]
+fn a_man_under_fire_keeps_his_rifle_ready() {
+    let shot_at = |me: &mut crate::unit::Unit, _| {
+        me.morale.as_mut().expect("1914 morale").suppression = 90.0;
+    };
+    assert_eq!(topped_up_within(3.0, shot_at), 0);
+    assert_eq!(topped_up_within(3.0, |_, _| {}), 1, "nobody shooting");
+}
+
+#[test]
+fn a_man_who_has_just_fired_at_a_suspected_enemy_keeps_his_rifle_ready() {
+    let fired = |me: &mut crate::unit::Unit, tick| {
+        me.combat.revealed_until = tick + crate::definitions::REVEAL_TICKS;
+    };
+    assert_eq!(topped_up_within(9.0, fired), 0, "still in the fight");
+    assert_eq!(topped_up_within(11.0, fired), 1, "a lull");
+}

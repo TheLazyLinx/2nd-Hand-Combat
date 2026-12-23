@@ -228,3 +228,30 @@ A decision that would move him on (Advancing, Searching, Investigating with a go
 **Decision** (`formations/post.rs`). Once a squad that holds (on the Hold mission, or by a Hold order) has halted, its line forms on the spot where the leader who halted it stands. If he falls, the line stays there, and whoever takes over leads from his own place in the line. A leader who shifts to cover still takes the line with him, and a squad that marches again forms on its leader as before. All other squads are unchanged, those halted on an ordered advance included.
 
 **Tests.** `formations/post_tests.rs`: the line stands still while three leaders fall (fails without the rule), and still follows a new leader who is ordered forward.
+
+## Amendment: settled men stay put (23 December 2026, requested by the owner; numbers provisional)
+
+**Context.** Men kept getting up from good cover, even dug in. In the first 200 s of *Bois-le-Comte* (3 battles) each German behind the wall set off about once a minute, nearly always from cover, and 99 of 306 times out of a finished pit. The squad's line was the main cause:
+
+- A man who ducked and lost sight of the enemy walked a pace or two back to his exact place in the line.
+- A halted squad turned to face each new contact of its leader, and any spot he stepped to. The ends of its line swept across the ground, and men were pulled out of cover once they were 8 m from their place: about 210° of turning a minute in the Vaux encounter.
+- When a leader shifted to cover nearby, his whole squad got up and moved with him.
+
+**Decision.**
+
+- **A sheltered man stays** (`decisions/settled.rs`). A man in cover from his main known threat, or in a finished pit that faces it, keeps his spot while his place in the line is within 16 m, twice what a man in the open is allowed. He goes when his leader moves off.
+- **A holding squad lets its leader shift** (`formations/mod.rs`). While a squad that holds is halted, its leader may move to cover nearby (within `reposition_radius`) without his men following. Any other squad follows its leader however short his move: attackers close in short bounds, and a trial in which men waited for a longer march left the French lead squad short of its charge in the Vaux encounter.
+- **A halted squad keeps its front** (`formations/slots.rs`). It turns only when its threat lies more than 45° off its front, the angle that already counts as a wheel. This replaces §2's heading from any goal over 1 m away: only a march sets the heading now.
+- **Unchanged:** Close Order (`formationOverCover`) keeps its ranks regardless. Orders, withdrawals and charges are decided first, as before.
+
+**Consequences.** Moves by men who had sat still for 3 s, per man and minute, first 200 s, seeds 1 to 3:
+
+| Side | Before | After | Out of a finished pit |
+| --- | ---: | ---: | ---: |
+| *Bois-le-Comte*, Germans | 0.98 | 0.15 | 99 → 0 |
+| *Château-Bois*, Germans | 0.28 | 0.04 | 56 → 2 |
+| Vaux encounter, French / Germans | 0.45 / 0.59 | 0.46 / 0.50 | 4 → 6 |
+
+French–German wins: *Bois-le-Comte* 6–14 before, 1–13 after; Vaux 46–34, 10–11; *La Ferté* 24–6, 4–6.
+
+**Tests.** `decisions/settled_tests.rs` and `formations/post_tests.rs`.

@@ -6,7 +6,7 @@
 //! Soldiers with low postures judge each cell in the fire posture they would take there (ADR
 //! 0025), so a crest line or the lee of a low wall counts as a firing position at its real value.
 
-use super::{grid_window, scored_threats, Decision, DecisionContext};
+use super::{grid_window, scored_threats, settled, Decision, DecisionContext};
 use crate::{
     definitions::TUNING,
     map,
@@ -152,6 +152,15 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     let engagement_distance = me.effective_engagement_distance();
     if me.nav.position.distance(enemy.position) > engagement_distance {
         return None;
+    }
+
+    // A man in his pit who can fire from it stays: the scoring below knows nothing of the berm.
+    if settled::in_pit(ctx) && firing_body(ctx, me.nav.position, enemy).is_some() {
+        return Some(Decision::hold(
+            Behavior::Engaging,
+            None,
+            me.nav.patrol_index,
+        ));
     }
 
     let (anchor, radius) = match ctx.input.formation {

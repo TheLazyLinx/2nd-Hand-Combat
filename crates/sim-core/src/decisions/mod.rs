@@ -11,6 +11,7 @@ mod investigate;
 mod mission;
 mod patrol;
 mod reposition;
+mod settled;
 
 use crate::{
     navigation::{Route, SearchParams, SearchScratch},
@@ -326,8 +327,11 @@ fn decide_doctrine(
         // Non-Loose follower anchored to its leader's formation slot (ADR 0018 §2–§3).
         if let Some(slot) = form.slot {
             let slot_dist = me.nav.position.distance(slot);
+            let out_of_place =
+                slot_dist > crate::definitions::TUNING.orders.formation_slot_tolerance_m;
+            let keeps_shelter = out_of_place && settled::keeps_shelter(ctx, &form, slot_dist);
             if form.leader_moving {
-                if slot_dist > crate::definitions::TUNING.orders.formation_slot_tolerance_m {
+                if out_of_place {
                     return move_to_slot(ctx, slot);
                 }
                 return hold_position(ctx);
@@ -340,7 +344,7 @@ fn decide_doctrine(
                     .reposition_radius
                     .min(crate::formations::FORMATION_LOCAL_COVER_RADIUS_M)
             };
-            if slot_dist > stationary_tol {
+            if slot_dist > stationary_tol && !keeps_shelter {
                 return move_to_slot(ctx, slot);
             }
             if let Some(decision) = reposition::propose(ctx, scratch) {
@@ -348,9 +352,7 @@ fn decide_doctrine(
                     return decision;
                 }
             }
-            if slot_dist > crate::definitions::TUNING.orders.formation_slot_tolerance_m
-                && input.visible_enemy.is_none()
-            {
+            if out_of_place && input.visible_enemy.is_none() && !keeps_shelter {
                 return move_to_slot(ctx, slot);
             }
             return hold_position(ctx);
@@ -377,7 +379,7 @@ fn decide_doctrine(
         .morale
         .as_ref()
         .is_some_and(|m| m.kind() == MoraleStateKind::Pinned);
-    let proposal = if pinned {
+    let proposal = if pinned || settled::holds_pit(ctx) {
         investigate::InvestigateOutcome::None
     } else {
         investigate::propose(ctx, scratch, investigation)

@@ -53,6 +53,8 @@ pub(crate) mod ww1;
 mod ww1_tests;
 pub(crate) use firearms::{MagazineSpec, Reload};
 pub(crate) use melee::{bayonet_spec, blade_spec, BayonetSpec, BladeSpec, Grip, MeleeSpec, MELEE};
+#[cfg(test)]
+pub(crate) use morale::STANDARD_MORALE;
 pub(crate) use morale::{
     MoraleSpec, ProneSpec, ROUTING_REPLAN_SECONDS, ROUTING_REPLAN_STAGGER_SECONDS,
     ROUTING_SEARCHES_PER_TICK, ROUTING_STAGE_COST_FACTOR, ROUTING_STAGE_METRES,

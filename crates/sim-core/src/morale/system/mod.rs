@@ -1,5 +1,5 @@
 //! Per-tick morale stage (ADR 0014 §3–§6): consumes combat-accumulated inputs, applies friendly
-//! casualty shock (`casualty.rs`, thresholded), continuous pressure (suppression, flanking, outnumbering), leadership,
+//! casualty shock (`casualty.rs`, thresholded) and wear (`attrition.rs`), continuous pressure (suppression, flanking, outnumbering), leadership,
 //! cohesion, cover, exertion, and recovery, then updates latches with hysteresis.
 //!
 //! Invariants:
@@ -10,6 +10,7 @@
 
 use crate::{spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit, world::WorldView};
 
+mod attrition;
 mod casualty;
 mod edge;
 mod inputs;
@@ -35,6 +36,7 @@ pub(crate) struct MoraleSystem {
     pending_casualties: Vec<Casualty>,
     leaders: Vec<GroupLeader>,
     hits: Vec<(usize, f64)>,
+    attrition: attrition::Attrition,
 }
 
 impl MoraleSystem {
@@ -66,6 +68,7 @@ impl MoraleSystem {
             pending_casualties: Vec::new(),
             leaders: Vec::new(),
             hits: Vec::new(),
+            attrition: attrition::Attrition::new(units),
         };
         if enabled {
             system.refresh_leaders(scenario, units);
@@ -158,6 +161,7 @@ impl MoraleSystem {
         for (i, u) in units.iter().enumerate() {
             if !self.dead_announced[i] && (u.is_dead() || u.is_incapacitated()) {
                 self.dead_announced[i] = true;
+                self.attrition.record_fallen(u.placement.group);
                 let was_leader =
                     u.placement.group.and_then(|g| self.leader_of(g)) == Some(u.placement.id);
                 casualties.push(Casualty {

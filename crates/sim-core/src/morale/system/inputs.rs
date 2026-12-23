@@ -126,9 +126,9 @@ impl MoraleSystem {
         }
     }
 
-    /// Broken, a currently seen hostile within `surrender_range`, and no escape: either any
-    /// seen hostile inside `surrender_range` lies across the escape bearing, or routing found
-    /// no route to the edge.
+    /// Broken, with a currently seen hostile near and no escape: he is held down by fire with one
+    /// within `pinned_surrender_range`; or one within `surrender_range` lies across the escape
+    /// bearing, or routing found no route to the edge.
     fn cornered(&self, u: &Unit, seen: Option<&Vec<crate::perception::Sighting>>) -> bool {
         let Some(m) = u.morale.as_ref() else {
             return false;
@@ -146,9 +146,13 @@ impl MoraleSystem {
             && !m.awaiting_routing_search;
         let (ex, ey) = self.retreat_edge(u.placement.faction).direction();
         let escape_arc = m.spec.surrender_escape_arc_degrees.to_radians();
+        let held_down = m.suppression >= m.spec.pinned_above;
         for s in list {
             let hostile = s.position;
             let d = hostile.distance(pos);
+            if held_down && d <= m.spec.pinned_surrender_range {
+                return true;
+            }
             if d > m.spec.surrender_range {
                 // `seen` is sorted by ascending distance.
                 break;

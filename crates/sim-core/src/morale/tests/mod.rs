@@ -6,11 +6,13 @@
 //! - `states`: pinned/prone recovery, routing and flight, surrender, rout, leadership.
 //! - `invariants`: no unseen-enemy leak, viewer invariance, compact morale byte.
 //! - `casualties`: thresholded casualty shock with the 1914 spec.
+//! - `attrition`: sections worn down by losses, and surrender under fire, with the 1914 spec.
 //! - `routing`: routing search bounds (nearest threats only).
 //! - `posture`: fire postures (ADR 0025) with the 1914 specs, fitted to cover (ADR 0027).
 //! - `duck`: ducking behind cover between shots (ADR 0027 Phase 3).
 
 mod approach;
+mod attrition;
 mod casualties;
 mod duck;
 mod invariants;

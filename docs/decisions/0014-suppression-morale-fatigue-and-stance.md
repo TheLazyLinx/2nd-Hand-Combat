@@ -95,7 +95,7 @@ The project owner expects morale to be overhauled once more factors are modelled
 | Steady ↔ Shaken | `morale < shaken_below` (60) | `morale ≥ shaken_recover` (70) |
 | Pinned latch | `suppression ≥ pinned_above` (60) | `suppression ≤ pinned_release` (30) |
 | Broken | `morale < broken_below` (20) | **Rally** to Shaken: `morale ≥ rally_morale` (40) **and** `suppression ≤ rally_suppression_max` (20) **and** leadership present |
-| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`) | Permanent |
+| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`); **or** Broken, pinned by fire (`suppression >= pinned_above`) and a `Seen` hostile within `pinned_surrender_range` (amendment of 23 December 2026) | Permanent |
 | Fled | Broken and within `flee_edge_distance` of its retreat edge | Permanent |
 
 | State | Decision effect (morale gate) | Execution effect |
@@ -217,6 +217,28 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
   - `a_second_tenth_lost_within_seconds_shakes_and_a_quarter_breaks_the_line` is now `a_second_fifth_lost_within_seconds_shakes_and_two_fifths_more_break_the_line`. A fifth, then another fifth within seconds, shakes the line; a fifth, then two fifths, breaks it.
   - `a_mass_break_spreads_over_the_hesitation_window` now kills 60% at once rather than 40%.
 - **Owner decision:** the owner directed a higher break threshold on 20 December 2026, and approved the test edits and the fingerprint refresh the same day (ADR 0007, checkpoints 3 and 4).
+
+### Amendment: sections wear down and give way (23 December 2026)
+
+- **Problem (issue #69):** casualty shock fades within seconds (half-life 5 s). A section that lost its men one by one never felt its losses and fought to the last man. With the movement fix of the same date, 91 of the 347 sections that lost half their men (26%) never gave way. Nobody surrendered: a broken man had to be within 15 m of an enemy with no way out.
+- **Wearing down** (`morale/system/attrition.rs`): each man of a section who is killed or put out of the fight lowers, for good, the most morale his comrades can have. The limit falls evenly from `base_morale` to `broken_below`, which a man reaches when `attrition_break_share` (0.60) of his section has fallen. Men differ by up to `attrition_break_spread` (0.20) either way, spread by unit ID without RNG. A leader by him adds `attrition_leader_share` (0.10). Groups of fewer than four do not wear down. Men who run or surrender do not count here; seeing them go is already `break_shock`.
+- **Surrender under fire:** a Broken man pinned by fire, with a `Seen` hostile within `pinned_surrender_range` (60 m), surrenders. He cannot get up and run, and the enemy is close enough to take him. The 15 m rule is unchanged.
+- **No leak:** both rules use only a man's own section and hostiles he currently sees.
+- **Test spec:** all four values are 0 in the Phase 14 test spec, so both rules are off there.
+- **Evidence:** no source found gives a breaking point for a section. [Clark's 1954 study](https://dupuyinstitute.org/2018/04/27/what-is-a-breakpoint/) of 43 battalions of the Second World War averaged about 40% losses at the breaking point, with a very wide spread. [McQuie](https://dupuyinstitute.org/2017/06/23/battle-outcomes-casualty-rates-as-a-measure-of-defeat/) found that forces usually quit with far fewer losses, and that casualties seldom decided it. Half a section is therefore a judgement, not a measured value.
+- **Measured** on the 1914 scenarios with both changes of this date, against the movement fix alone. The seeds are not the same set on both sides:
+
+  | | Before | Now |
+  | --- | ---: | ---: |
+  | Bois-le-Comte, French–German wins | 1–13 | 5–15 |
+  | Encounter | 10–11 | 7–13 |
+  | La Ferté | 4–6 | 9–5 |
+  | Château-Bois | not run | 0–10 |
+  | Sections that lost half and never gave way (first three) | 91 of 347 | 7 of 328 |
+
+  Half of the sections that give way have lost between 40% and 60% of their men by then, depending on side and scenario. Surrenders average 0 per battle at Bois-le-Comte and Château-Bois, 3 in the Encounter and 10 at La Ferté. The issue's own run (`fire1914 --seeds 4 --scenario la-ferte`) had 5 eliminations in 28 battles; it now has none in 32.
+- **Tests:** `a_holding_line_stays_where_it_is_as_its_leaders_fall` (`formations/post_tests.rs`) now uses a squad of eight rather than six, because three men lost of six now breaks some of the others.
+- **Owner decision:** on 23 December 2026 the owner chose giving way at around half down, and surrender under fire. The outcome fingerprint of `grenades_any_safe` changes with it, which needs checkpoint 3 approval.
 
 ## Consequences
 

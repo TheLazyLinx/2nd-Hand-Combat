@@ -1,15 +1,14 @@
 //! A holding squad keeps its line where it is, however many leaders fall (`post`), and still
 //! follows a new leader who marches.
 
-use super::super::tests::make_squad_scenario;
+use super::super::{slots::compute_heading, tests::make_squad_scenario};
 use crate::{definitions::STEP, types::*, Battle};
 
 /// Where the line stands: 2.5 m in front of its leader.
 const LINE_X: f64 = 33.0;
-const MEN: [u32; 6] = [1, 2, 3, 4, 5, 6];
 
-/// A squad in Line, led by man 1, with the enemy walled off.
-fn squad(mission: Mission, orders: Option<OrderPlan>) -> Battle {
+/// A squad of `men` in Line, led by man 1, with the enemy walled off.
+fn squad(men: u32, mission: Mission, orders: Option<OrderPlan>) -> Battle {
     let mut map = ArenaMap::flat(120, 50);
     map.obstacles.push(Obstacle {
         x: 110,
@@ -18,7 +17,7 @@ fn squad(mission: Mission, orders: Option<OrderPlan>) -> Battle {
         height: 50,
         height_metres: 3.0,
     });
-    let men = MEN.map(|id| {
+    let place = |id| {
         let at = match id {
             1 => Point {
                 x: LINE_X - 2.5,
@@ -26,11 +25,12 @@ fn squad(mission: Mission, orders: Option<OrderPlan>) -> Battle {
             },
             _ => Point {
                 x: LINE_X,
-                y: 22.5 + 1.5 * f64::from(id - 2),
+                y: 25.5 + 1.5 * (f64::from(id) - 1.0 - 0.5 * f64::from(men)),
             },
         };
         (id, at)
-    });
+    };
+    let men: Vec<(u32, Point)> = (1..=men).map(place).collect();
     let hold = DoctrineOverrides {
         mission: Some(mission),
         formation: Some(Formation::Line),
@@ -71,13 +71,15 @@ fn standing_x(b: &Battle) -> Vec<f64> {
 
 #[test]
 fn a_holding_line_stays_where_it_is_as_its_leaders_fall() {
-    let mut b = squad(Mission::Hold, None);
+    // Enough men that three leaders lost do not make the rest give way.
+    const MEN: u32 = 8;
+    let mut b = squad(MEN, Mission::Hold, None);
     run(&mut b, 5.0);
     for leader in [1, 2, 3] {
         kill(&mut b, leader);
         run(&mut b, 12.0);
         let xs = standing_x(&b);
-        assert_eq!(xs.len(), MEN.len() - leader as usize);
+        assert_eq!(xs.len(), (MEN - leader) as usize);
         assert!(
             xs.iter().all(|x| (x - LINE_X).abs() < 1.0),
             "after man {leader} fell the line should still stand at {LINE_X}, not {xs:?}"
@@ -97,6 +99,7 @@ fn a_new_leader_ordered_forward_takes_the_line_with_him() {
         route: None,
     };
     let mut b = squad(
+        6,
         Mission::Patrol,
         Some(OrderPlan {
             steps: vec![
@@ -121,5 +124,36 @@ fn a_new_leader_ordered_forward_takes_the_line_with_him() {
         in_front,
         xs.len() - 1,
         "the line should form in front of him at {destination:?}, not {xs:?}"
+    );
+}
+
+#[test]
+fn a_halted_squad_keeps_its_front_unless_the_threat_is_well_off_it() {
+    let mut b = squad(6, Mission::Hold, None);
+    let front = Some((1.0, 0.0));
+    let scenario = crate::test_builders::scenario(ArenaMap::flat(120, 50), vec![]);
+    let leader = &mut b.units_mut_for_test()[0];
+    let here = leader.nav.position;
+    let off = |x: f64, y: f64| Point {
+        x: here.x + x,
+        y: here.y + y,
+    };
+    let mut heading = |threat: Point, goal: Option<Point>| {
+        leader.perception = Default::default();
+        leader.perception.remember_for_test(threat, 0);
+        leader.nav.goal = goal;
+        compute_heading(leader, &scenario, front).unwrap()
+    };
+    assert_eq!(heading(off(40.0, 20.0), None), (1.0, 0.0), "a new contact");
+    assert_eq!(
+        heading(off(40.0, 0.0), Some(off(0.0, 5.0))),
+        (1.0, 0.0),
+        "the leader shifts to cover beside him"
+    );
+    assert_eq!(heading(off(0.0, 40.0), None), (0.0, 1.0), "a flank threat");
+    assert_eq!(
+        heading(off(40.0, 0.0), Some(off(0.0, 40.0))),
+        (0.0, 1.0),
+        "the squad marches off"
     );
 }

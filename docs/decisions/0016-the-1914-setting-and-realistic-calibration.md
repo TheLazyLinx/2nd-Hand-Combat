@@ -40,6 +40,7 @@ Every reader switches to the unit's own spec. Arrival tolerances, score toleranc
   - `PerRound` loads one round per action. It is interruptible: the soldier can fire after any round. It is selected when `loaded == 0`, or as a top-up when `loaded < capacity` and no hostile is currently `Seen`.
   - `Clip` loads `min(rounds, capacity − loaded, carried)` in one action of `seconds`. It is selected when `capacity − loaded ≥ rounds` (for the Gewehr 98, when empty).
   - *Amendment (2026-12-05, owner-approved fingerprint refresh):* `Clip` may carry `single_round_seconds`. With it, a partly filled magazine is topped up out of contact one cartridge at a time, like a `PerRound` top-up. The Gewehr 98 has 2.0 s (thumbing rounds into the box); the C96 has none. Before, a German left with 1–4 rounds after a contact could not reload until he had fired them off, while a Lebel tube was topped up to 8 in every lull.
+  - *Amendment (23 December 2026):* a top-up waits for a lull. "No hostile currently `Seen`" was true whenever the enemy ducked for a moment, so men in a firefight took 2 s off the rifle to replace a single round. A soldier now tops up only when he is under no fire and, for 10 s (`LULL_SECONDS`, provisional), has not fired and has not seen, been hit by, or heard reported an enemy. An empty magazine is still refilled at once.
 - Reload priority sits just above weapon fire in `item_actions.rs` when `loaded == 0`, and below it for top-ups.
 
 ### 4. Conspicuity

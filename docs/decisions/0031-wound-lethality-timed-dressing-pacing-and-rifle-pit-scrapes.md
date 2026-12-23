@@ -71,6 +71,7 @@ A first full-power rifle hit (55 damage) on a healthy soldier:
   - **Stopped:** a round from in front that is below the crest at the berm hits the ground there.
   - **Crest while he fires:** while he is up on his weapon rather than ducked (ADR 0027), the crest counts 0.15 m lower: his head and shoulders show over it.
   - **Not stopped:** a round from behind the berm.
+- **He stays in it (amendment, 23 December 2026, `decisions/settled.rs`):** the choice of a better position knew nothing of the berm, so men left finished pits for walls nearby. A man whose berm faces his main known threat now stays while he can fire from there, and on the Hold mission he does not climb out to look for a lost contact.
 - **Non-deforming:** the map, terrain cache, sight lines, and movement are untouched. Hence no schema change and no Checkpoint 5 change to `SCOPE.md`.
 - **Cost:** a battle in which nobody carries a tool does no earthwork work at all.
 

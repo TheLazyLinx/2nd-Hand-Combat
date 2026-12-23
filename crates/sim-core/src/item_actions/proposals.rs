@@ -3,7 +3,10 @@
 //! soldier's fire proposal lines up and aims before it fires (ADR 0026, `aim::timing`).
 
 use super::*;
-use crate::aim::timing::{plan_shot, Release, ShotPlan};
+use crate::{
+    aim::timing::{plan_shot, Release, ShotPlan},
+    definitions::{REVEAL_TICKS, STEP},
+};
 
 pub(super) fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     let item = crate::wounds::select_self_medical(ctx.unit, ctx.tick, ctx.observed.is_empty())?;
@@ -216,12 +219,30 @@ pub(super) fn propose_reload(ctx: &ActionContext<'_>) -> Option<ActionProposal> 
     })
 }
 
-/// Top up a partly filled magazine one round at a time while no enemy is in sight (ADR 0016 §3):
-/// per-round magazines, and clip-loaded ones that take single cartridges (Gewehr 98).
+/// How long the fighting must have paused before a soldier tops up a partly filled magazine
+/// (ADR 0016 §3, provisional).
+const LULL_SECONDS: f64 = 10.0;
+
+/// A pause in the fighting as far as `u` can tell: no fire coming at him, and within `LULL_SECONDS`
+/// he has not fired, nor seen, been hit by, or heard reported an enemy. An enemy who has only just ducked out of sight
+/// is no lull.
+fn in_lull(u: &Unit, tick: u32) -> bool {
+    let recent = |at: u32| f64::from(tick.saturating_sub(at)) * STEP < LULL_SECONDS;
+    // Both are 0 until his first contact and his first shot.
+    let happened = |at: u32| at > 0 && recent(at);
+    !happened(u.perception.last_contact)
+        && !happened(u.combat.revealed_until.saturating_sub(REVEAL_TICKS))
+        && !u.perception.threats_slice().iter().any(|t| recent(t.tick))
+        && u.morale.as_ref().is_none_or(|m| m.suppression <= 0.0)
+}
+
+/// Top up a partly filled magazine one round at a time in a lull (ADR 0016 §3): per-round
+/// magazines, and clip-loaded ones that take single cartridges (Gewehr 98).
 pub(super) fn propose_reload_top_up(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     if ctx.active_mount_gunner
         || !ctx.unit.combat.attack_ready()
         || !ctx.observed.is_empty()
+        || !in_lull(ctx.unit, ctx.tick)
         || ctx.unit.is_broken()
         || crate::melee::blade_out(ctx.unit)
     {
