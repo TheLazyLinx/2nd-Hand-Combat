@@ -127,4 +127,4 @@ Separate three explicit limits instead of a single `128 × 128` grid cap:
 
 **Tests.** `tests/ballistics.rs`, `vegetation_stops_some_rounds_and_lowers_hit_rate`: the target now stands 20 m into the wood instead of 10, with the same threshold.
 
-**Consequences.** At *Château-Bois* about half of the MG 08's rounds still strike trees. The doctrine fingerprint `position_concealment` changes; the owner approved the refresh (ADR 0007, checkpoint 3).
+**Consequences.** At *Château-Bois* about half of the MG 08's rounds still strike trees (until 24 December 2026, when the gun moved from 34 m inside the park wood to its western edge, #180). The doctrine fingerprint `position_concealment` changes; the owner approved the refresh (ADR 0007, checkpoint 3).

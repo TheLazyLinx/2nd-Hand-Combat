@@ -2,7 +2,7 @@
 //! fictional 384 × 256 m estate fight testing pre-authored command plans.
 //!
 //! A German Halbzug holds a walled château (north) and its home farm (south), with an emplaced
-//! MG 08 in the park wood between them. A French section counterattacks from the west under fog
+//! MG 08 at the edge of the park wood between them. A French section counterattacks from the west under fog
 //! of war: each escouade carries a standing plan (march, deploy, charge from behind a fold, or a
 //! fire base on it) with Plan B / Plan C contingencies for pinning, casualties, a captured
 //! objective, or low ammunition.
@@ -244,7 +244,9 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         "fr-infantry-1914",
         &fr_files,
     );
-    let mg_at = Point { x: 296.5, y: 128.5 };
+    // At the wood's western edge, looking down the avenue: 30 m further back the trees stopped
+    // half its rounds (#180).
+    let mg_at = Point { x: 265.5, y: 128.5 };
     for g in groups.iter_mut() {
         g.standing_plan = match g.id {
             2 => Some(assault_plan(80.5, CHATEAU_AT, NORTH_BASE)),
@@ -256,7 +258,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
     }
 
     // Germany: a Halbzug at paper strength: Zugführer + 4 Gruppen of 9 (château, farm, and
-    // two in the park wood either side of the MG 08) and an MG 08 team.
+    // two in the park wood behind the MG 08, to either side of its line) and an MG 08 team.
     let de_files = vec![
         deployed_line(292.5, 287.5, 62.5, 8, 2.5),
         deployed_line(292.5, 287.5, 188.5, 8, 2.5),
@@ -308,7 +310,7 @@ pub(crate) fn chateau_bois_1914() -> ScenarioPreset {
         id: "chateau-bois-1914".into(),
         name: "Château-Bois Counterattack, September 1914".into(),
         description: "A French section counterattacks a German Halbzug holding a walled château \
-                      and its home farm, with an MG 08 in the park wood between them. Each \
+                      and its home farm, with an MG 08 at the edge of the park wood between them. Each \
                       escouade follows a pre-authored plan (march, deploy, charge from the fold, or a \
                       fire base) with Plan B and Plan C contingencies, under fog of war. Fictional; \
                       playable in Skirmish or Officer Mode."
