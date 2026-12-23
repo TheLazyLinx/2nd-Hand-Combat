@@ -1,6 +1,6 @@
 # ADR 0022: Crew-Served Heavy Machine Guns, Real Mounts, Malfunctions, and Weapon Proficiencies
 
-- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes). Amended 2026-12-05: §7 group movement orders carry the gun (owner decision).
+- **Status:** Accepted (approved 2026-12-04; Q1 = Yes, Q2 = Yes). Amended 2026-12-05: §7 group movement orders carry the gun (owner decision). Amended 2026-12-24: §3 and §7, who mans a gun and how it moves (#171, #172, #175, #176, #178).
 - **Target phase:** Sprint F Phase 29 (simulation & presentation) & Phase 31 (schema v7 portability & Map Maker authoring)
 - **Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [INVENTORY.md](../../INVENTORY.md), [ADR 0002](0002-base-materials-and-custom-loadouts.md), [ADR 0009](0009-ballistic-dispersion-and-traced-shots.md), [ADR 0016](0016-the-1914-setting-and-realistic-calibration.md), [ADR 0019](0019-ground-beaten-zone-fire-and-friendly-reticence.md), [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md), [ADR 0023](0023-two-layer-wound-and-combat-fitness-model.md)
 
@@ -62,10 +62,16 @@ Runtime mount states (`MountState`):
 ### 3. Individual crewmen, replacement, and enemy capture
 
 - **Ordinary soldiers:** Crewmen are standard `Unit`s (`Gunner`, `Loader`, `Bearer`), subject to normal ballistics, morale, wounds (ADR 0023), and personal weapons (e.g. pistol or rifle slung while crewing; if abandoned/overrun, they fight normally).
-- **Dynamic crew assignment (`mounts/crew.rs`):**
+- **Dynamic crew assignment (`mounts/crew/`):**
   - Each tick (or when a crew slot vacates), an owned or unclaimed mount looks for combat-effective nearby soldiers (`<= 6.0 m` for assigned group, `<= 2.5 m` for opportunistic takeover) sorted by: (1) `HeavyMg` proficiency, (2) same `assigned_group`, (3) proximity, (4) ascending unit ID.
   - When a `Gunner` becomes `Incapacitated` (WIA), `Killed` (KIA), `Broken`, `Surrendered`, or `Fled`, the `Loader` (or next eligible soldier) steps onto the gun with a `1.5 s` takeover delay.
   - **Enemy capture & turning:** When no living non-broken defender remains within `2.5 m` of a mount and a combat-effective enemy soldier moves within `2.5 m` (under orders or opportunistic doctrine), the enemy claims the mount, triggers `Pivoting` toward its own facing/threat direction, and can fire the captured gun using the mount's remaining ammo pool (subject to proficiency penalties if untrained!).
+- **Who mans a gun (amendment, 24 December 2026):**
+  - **A gun that cannot fire holds nobody but its own squad (#172).** Nobody takes over a gun without rounds for it, or a jammed one he is not trained to clear. Men of another squad leave it once it is out of action.
+  - **A captured gun takes two men (#172).** The rest of their squad goes on. A squad leader sends a man instead of going himself.
+  - **Idle infantry take over a gun left without a crew (#178, owner decision).** Once a second, a working gun that had a crew looks for a man of its side within `30 m` (`VOLUNTEER_RADIUS_M`, provisional) who is unhurt, holding his ground, and has no enemy to fight, no way to go and no fire on him. Trained men go first; an untrained leader stays with his men. A squad ordered away from its gun does not go back to it this way.
+  - **A trained loader relieves an untrained gunner** who reached the gun first, between bursts, with the usual takeover delay.
+  - **Every crewman has his own place (#176),** as the squad templates set them out. One within `1.1 m` of it stays put; one on his way goes to within `0.3 m`.
 
 ### 4. Per-soldier weapon proficiencies (`WeaponProficiency`)
 
@@ -111,6 +117,8 @@ A squad that owns an MG moves as one apparatus: gun, crew, and riflemen together
 - **Orders to where the gun already stands (#78, 21 December 2026):** an emplaced gun within `1.2 m` (`RELOCATE_ARRIVAL_M`) of its destination does not pack up, and the order completes. After a group order it keeps its facing. After `RelocateEmplaced` it turns to the ordered facing where it stands.
 - **Orders the crew cannot start yet (#77, #85, 21 December 2026):** a relocation ordered while the gun is setting up is carried out: the crew stops at once (owner decision) and packs up again only what it had set up, so packing takes the same share of its full time as set-up had reached. An order given while the gunner is away from an emplaced gun waits until he reaches it. The newest order wins: `FireOnBeatenZone` also drops an `OrientEmplaced` still waiting.
 - **Who must receive an order that names a gun (#86, 21 December 2026):** `OrientEmplaced` and `RelocateEmplaced` move the gun only when the squad that owns it, or one of its crew, received the order. A nearby-voice order counts for a crew member who heard it.
+- **A packed gun without orders sets up (#171, 24 December 2026):** where it stands, once its gunner is holding or fighting there, facing a known threat or else its placed facing.
+- **The crew drags together (#175, 24 December 2026):** crewmen under fire rush and go down with the gunner, not each to his own beat, and one who has fallen more than `2.5 m` behind walks at his own pace until he has caught up.
 - **Future order types:** assault move, smart move, retreat with the gun, and dismount are separate later order payloads; each adds one row to the mapping above rather than a new state machine.
 
 ## Consequences

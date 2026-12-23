@@ -21,6 +21,9 @@ pub(super) const PACE_LEAD_M: f64 = 6.0;
 
 /// Applies a group order to one mount owned by the ordered group.
 pub(super) fn apply_group_order(m: &mut MountRuntime, payload: OrderPayload) {
+    if payload.is_maneuver() || payload == OrderPayload::CancelOrder {
+        m.left_by_order = matches!(payload, OrderPayload::FallBackRally { .. });
+    }
     match payload {
         OrderPayload::MoveAdvance { destination, .. }
         | OrderPayload::Hold {

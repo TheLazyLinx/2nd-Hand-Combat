@@ -1,7 +1,7 @@
 //! Dynamic crew assignment, casualty replacement, enemy capture, packed drag speed scaling,
 //! and movement directives for crew-served emplaced weapons (ADR 0022 §2–§3). `mod.rs` holds the
-//! crew constants, angle helpers, the per-tick crew step, and mount state advancement;
-//! `candidates.rs` captor and recruit selection; `directive.rs` per-unit movement directives.
+//! crew constants, angle helpers and the per-tick crew step; `states.rs` mount state advancement;
+//! `candidates.rs` captor, recruit and volunteer selection; `directive.rs` per-unit movement directives.
 //!
 //! Invariant: crewmen remain ordinary individual `Unit`s with normal wounds, morale, and melee;
 //! only combat-effective soldiers may crew or capture a mount.
@@ -11,8 +11,13 @@ use crate::{definitions::STEP, formations::project_clear, terrain::Terrain, type
 
 mod candidates;
 mod directive;
+mod states;
 use candidates::*;
 pub(in crate::mounts) use directive::*;
+use states::advance_mount_state;
+
+#[cfg(test)]
+mod tests;
 
 /// An assigned squad's soldiers within this distance walk to and crew its gun.
 pub(crate) const ASSIGNED_RECRUIT_RADIUS_M: f64 = 12.0;
@@ -23,6 +28,10 @@ pub(super) const SEAT_RADIUS_M: f64 = 1.5;
 /// A gun this close to its ordered destination has arrived.
 pub(super) const RELOCATE_ARRIVAL_M: f64 = 1.2;
 pub(super) const LOADER_ASSIST_RADIUS_M: f64 = 3.5;
+/// A crewman further than this from the gunner dragging the gun walks at his own pace again.
+const DRAG_CATCH_UP_M: f64 = 2.5;
+/// How far idle infantry come to man a working gun whose crew has gone (provisional).
+pub(super) const VOLUNTEER_RADIUS_M: f64 = 30.0;
 pub(super) const TAKEOVER_DELAY_SECONDS: f64 = 1.5;
 
 #[inline]
@@ -77,6 +86,12 @@ pub(super) fn step_crew_and_states(
                     return false;
                 }
             }
+            // Its own squad stays by a gun that cannot fire; anyone else leaves it.
+            let own =
+                u.placement.group.is_some() && u.placement.group == mount.original_assigned_group;
+            if !own && !can_be_worked_by(mount, u) && out_of_action(mount, units) {
+                return false;
+            }
             let max_d = if mount.state.kind() == MountStateKind::Packed {
                 f64::INFINITY
             } else if mount.assigned_group.is_some() && u.placement.group == mount.assigned_group {
@@ -84,7 +99,8 @@ pub(super) fn step_crew_and_states(
             } else {
                 4.0
             };
-            u.nav.position.distance(mount.position) <= max_d
+            let d = u.nav.position.distance(mount.position);
+            d <= max_d || (d <= VOLUNTEER_RADIUS_M && on_his_way(u, mount))
         };
 
         if let Some(g) = m.gunner {
@@ -114,7 +130,9 @@ pub(super) fn step_crew_and_states(
             continue;
         }
         // Check enemy capture when unguarded (no living non-broken defender within 2.5 m).
-        if m.gunner.is_none() {
+        if m.gunner
+            .is_none_or(|g| units[g].nav.position.distance(m.position) > CAPTURE_RADIUS_M)
+        {
             let defender_near = m.faction.is_some_and(|owner| {
                 units.iter().any(|u| {
                     u.placement.faction == owner
@@ -132,6 +150,7 @@ pub(super) fn step_crew_and_states(
                     m.gunner = Some(captor);
                     m.loader = None;
                     m.relocate_order = None;
+                    m.left_by_order = false;
                     m.orient_order = None;
                     m.locked_facing = false;
                     m.beaten_zone_order = None;
@@ -169,7 +188,9 @@ pub(super) fn step_crew_and_states(
                 m.gunner = Some(l);
                 m.takeover_ready_tick = tick.saturating_add(takeover_ticks);
                 units[l].needs_decision = true;
-            } else if let Some(cand) = pick_friendly_candidate(m, units, &claimed) {
+            } else if let Some(cand) = pick_friendly_candidate(m, units, &claimed)
+                .or_else(|| pick_volunteer(m, units, &claimed, tick))
+            {
                 m.gunner = Some(cand);
                 if m.faction.is_none() {
                     m.faction = Some(units[cand].placement.faction);
@@ -184,12 +205,32 @@ pub(super) fn step_crew_and_states(
         }
 
         // Fill vacant loader slot.
-        if m.loader.is_none() && m.faction.is_some() {
-            if let Some(cand) = pick_friendly_candidate(m, units, &claimed) {
+        if m.loader.is_none() && m.gunner.is_some() && m.faction.is_some() {
+            if let Some(cand) = pick_friendly_candidate(m, units, &claimed)
+                .or_else(|| pick_volunteer(m, units, &claimed, tick))
+            {
                 m.loader = Some(cand);
                 claimed[cand] = true;
                 unit_crewing[cand] = Some(m_idx);
                 units[cand].needs_decision = true;
+            }
+        }
+
+        // A trained loader relieves an untrained man who got to the gun first.
+        if let (Some(g), Some(l)) = (m.gunner, m.loader) {
+            let trained = |i: usize| units[i].has_proficiency(m.spec.proficiency());
+            if !trained(g)
+                && trained(l)
+                && m.state.kind() == MountStateKind::Emplaced
+                && m.burst.is_none()
+                && units[l].nav.position.distance(m.position) <= CAPTURE_RADIUS_M
+            {
+                (m.gunner, m.loader) = (Some(l), Some(g));
+                m.clearing_until_tick = None;
+                m.reloading_until_tick = None;
+                m.takeover_ready_tick = tick.saturating_add(takeover_ticks);
+                units[g].needs_decision = true;
+                units[l].needs_decision = true;
             }
         }
 
@@ -201,7 +242,11 @@ pub(super) fn step_crew_and_states(
         if let Some(l) = m.loader {
             m.crew.push(l);
         }
-        if let Some(gid) = m.assigned_group {
+        // A captured gun takes only the two men who work it; their squad goes on.
+        if let Some(gid) = m
+            .assigned_group
+            .filter(|_| m.assigned_group == m.original_assigned_group)
+        {
             for (idx, u) in units.iter().enumerate() {
                 if !claimed[idx]
                     && u.placement.group == Some(gid)
@@ -234,97 +279,10 @@ pub(super) fn step_crew_and_states(
                 };
                 unit_speed_mult[g] = mult;
                 for &idx in &m.crew {
-                    if idx != g {
+                    // A man who has dropped behind hurries to catch up.
+                    if idx != g && units[idx].nav.position.distance(g_pos) <= DRAG_CATCH_UP_M {
                         unit_speed_mult[idx] = mult;
                     }
-                }
-            }
-        }
-    }
-}
-
-fn advance_mount_state(m: &mut MountRuntime, units: &[Unit], tick: u32) {
-    let Some(g) = m.gunner else {
-        return;
-    };
-    let gunner = &units[g];
-    let seated = gunner.nav.position.distance(m.position) <= SEAT_RADIUS_M;
-    let trained = gunner.has_proficiency(m.spec.proficiency());
-
-    match m.state {
-        MountState::Pivoting {
-            target_facing_rad,
-            ready_tick,
-        } => {
-            if seated && tick >= ready_tick {
-                m.facing_rad = normalize_angle(target_facing_rad);
-                m.state = MountState::Emplaced;
-            }
-        }
-        MountState::Packing { ready_tick } => {
-            if seated && tick >= ready_tick {
-                m.state = MountState::Packed;
-            }
-        }
-        MountState::SettingUp {
-            target_facing_rad,
-            ready_tick,
-        } => {
-            if seated && m.must_relocate() {
-                // A new order takes the gun elsewhere: the crew stops, and packs up again only
-                // the part of the gun it has set up.
-                let setup = handling_ticks(m.spec.setup_seconds, trained);
-                let left = ready_tick.saturating_sub(tick).min(setup);
-                let pack = handling_ticks(m.spec.pack_seconds, trained);
-                let done = f64::from(setup - left) / f64::from(setup);
-                let dur = (f64::from(pack) * done).round().max(1.0) as u32;
-                m.state = MountState::Packing {
-                    ready_tick: tick.saturating_add(dur),
-                };
-            } else if seated && tick >= ready_tick {
-                m.facing_rad = normalize_angle(target_facing_rad);
-                m.state = MountState::Emplaced;
-            }
-        }
-        MountState::Packed => {
-            if let Some((dest, target_facing)) = m.relocate_order {
-                if gunner.nav.position.distance(dest) <= RELOCATE_ARRIVAL_M {
-                    let dur = handling_ticks(m.spec.setup_seconds, trained);
-                    m.state = MountState::SettingUp {
-                        target_facing_rad: normalize_angle(target_facing),
-                        ready_tick: tick.saturating_add(dur),
-                    };
-                    // Carried out: an order that arrives during set-up is a new one.
-                    m.relocate_order = None;
-                }
-            }
-        }
-        // Orders wait for the gunner to reach his gun.
-        MountState::Emplaced if !seated => {}
-        MountState::Emplaced => {
-            if m.must_relocate() {
-                let dur = handling_ticks(m.spec.pack_seconds, trained);
-                m.state = MountState::Packing {
-                    ready_tick: tick.saturating_add(dur),
-                };
-                m.reloading_until_tick = None;
-                return;
-            }
-            // Already there: the order is done, bar turning to a facing it named. A squad's order
-            // names none, and so short a move gives no direction of travel to face.
-            if let Some((_, target_facing)) = m.relocate_order.take() {
-                if !m.relocate_with_group {
-                    m.orient_order.get_or_insert(target_facing);
-                }
-            }
-            if let Some(target_facing) = m.orient_order.take() {
-                let turn = angle_diff(m.facing_rad, target_facing);
-                if turn > 0.05 {
-                    let dur = handling_ticks(m.spec.turn_seconds(turn), trained);
-                    m.state = MountState::Pivoting {
-                        target_facing_rad: normalize_angle(target_facing),
-                        ready_tick: tick.saturating_add(dur),
-                    };
                 }
             }
         }

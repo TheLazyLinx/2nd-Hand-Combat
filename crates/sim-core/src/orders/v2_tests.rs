@@ -624,19 +624,26 @@ fn cancel_while_packed_sets_the_mg_up_where_it_stands() {
         ranged_in: None,
     });
     let mut battle = Battle::new(sc).unwrap();
-    for _ in 0..5 {
+    let order = |payload| OrderInput {
+        target: OrderTarget::Group { group_id: 10 },
+        payload,
+        plan: None,
+    };
+    // On its way to a destination it does not reach: a packed gun with no orders sets itself up.
+    let (destination, route) = (p(62.5, 20.5), None);
+    let advance = OrderPayload::MoveAdvance { destination, route };
+    battle.queue_order(order(advance)).unwrap();
+    for _ in 0..1200 {
         battle.step();
+        if battle.mounts_for_test()[0].position.x > 26.5 {
+            break;
+        }
     }
-    assert_eq!(
-        battle.mounts_for_test()[0].state.kind(),
-        MountStateKind::Packed
-    );
+    let gun = &battle.mounts_for_test()[0];
+    assert_eq!(gun.state.kind(), MountStateKind::Packed);
+    let stopped_at = gun.position;
     battle
-        .queue_order(OrderInput {
-            target: OrderTarget::Group { group_id: 10 },
-            payload: OrderPayload::CancelOrder,
-            plan: None,
-        })
+        .queue_order(order(OrderPayload::CancelOrder))
         .unwrap();
     // An untrained rifleman takes 1.8x the MG 08's 30 s setup (ADR 0029).
     let mut emplaced = false;
@@ -651,7 +658,7 @@ fn cancel_while_packed_sets_the_mg_up_where_it_stands() {
         emplaced,
         "a cancelled packed MG must set up in place, not stay packed"
     );
-    assert!(battle.mounts_for_test()[0].position.distance(p(22.5, 20.5)) <= 1.5);
+    assert!(battle.mounts_for_test()[0].position.distance(stopped_at) <= 1.5);
 }
 
 /// Forces `idx`'s morale each tick: `pinned` latches Pinned, otherwise Shaken (below the
