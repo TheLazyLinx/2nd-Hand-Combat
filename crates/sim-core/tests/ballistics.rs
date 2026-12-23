@@ -164,18 +164,18 @@ fn vegetation_stops_some_rounds_and_lowers_hit_rate() {
     let mut veg_stops_before_target = 0usize;
 
     for seed in 1..=trials {
-        // Place target 10 m away (spotting cost in woodland = 30 <= 300 so observer sees target).
-        let open_map = ArenaMap::flat(20, 8);
+        // Place target 20 m away (spotting cost in woodland = 60 <= 300 so observer sees target).
+        let open_map = ArenaMap::flat(30, 8);
         let units = vec![
             armed_unit(1, 0, pt(2.5, 4.5), static_doctrine(20.0)),
-            unarmed_unit(2, 1, pt(12.5, 4.5), static_doctrine(20.0)),
+            unarmed_unit(2, 1, pt(22.5, 4.5), static_doctrine(20.0)),
         ];
         let (_, open_impacts) = single_shot_outcome(open_map, units.clone(), seed);
         if open_impacts[0].kind == ImpactKind::Soldier {
             open_hits += 1;
         }
 
-        let mut wood_map = ArenaMap::flat(20, 8);
+        let mut wood_map = ArenaMap::flat(30, 8);
         wood_map.surfaces.fill(Surface::Woodland);
         let (_, wood_impacts) = single_shot_outcome(wood_map, units, seed);
         assert_eq!(wood_impacts.len(), 1);
@@ -184,10 +184,10 @@ fn vegetation_stops_some_rounds_and_lowers_hit_rate() {
             ImpactKind::Vegetation => {
                 let p = wood_impacts[0].impact;
                 assert!(
-                    p.x >= 2.5 - 1e-6 && p.x <= 20.0 + 1e-6,
+                    p.x >= 2.5 - 1e-6 && p.x <= 30.0 + 1e-6,
                     "vegetation stop should occur along the traced ray inside the map, got {p:?}"
                 );
-                if p.x <= 12.5 + 1e-6 {
+                if p.x <= 22.5 + 1e-6 {
                     veg_stops_before_target += 1;
                 }
                 veg_stops += 1;

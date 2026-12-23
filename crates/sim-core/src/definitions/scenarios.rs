@@ -297,10 +297,11 @@ fn bois_le_comte() -> ScenarioPreset {
     if let Some(lt) = units.iter_mut().find(|u| u.id == 1) {
         lt.doctrine.engagement_distance = Some(25.0);
     }
-    // Germany: a defending Halbzug at paper strength: a leader and three Gruppen of 9 (NCO
+    // Germany: a defending Halbzug at paper strength: a leader and four Gruppen of 9 (NCO
     // centered behind 8 riflemen lining the 1.15 m stone walls at x = 304.5, matching Line's
-    // 2.5 m forward rank offset), holding the walls astride the objective and the sunken lane.
-    let de_files: Vec<Vec<Point>> = [114.0, 144.0, 174.0]
+    // 2.5 m forward rank offset), holding the walls astride the objective and the sunken lane,
+    // with the 4. Gruppe on the wall to the north.
+    let de_files: Vec<Vec<Point>> = [114.0, 144.0, 174.0, 84.0]
         .iter()
         .map(|&mid_y| deployed_line(307.0, 304.5, mid_y, 8, 2.5))
         .collect();
@@ -311,7 +312,7 @@ fn bois_le_comte() -> ScenarioPreset {
         "1. Halbzug",
         // The officer's default kit: Pistole 08 and field binoculars (ADR 0028).
         ("de-officer-1914", Point { x: 312.5, y: 128.5 }, None),
-        &["1. Gruppe", "2. Gruppe", "3. Gruppe"],
+        &["1. Gruppe", "2. Gruppe", "3. Gruppe", "4. Gruppe"],
         "de-infantry-1914",
         &de_files,
     );

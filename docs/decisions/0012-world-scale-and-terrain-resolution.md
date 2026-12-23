@@ -118,3 +118,13 @@ Separate three explicit limits instead of a single `128 × 128` grid cap:
 3. **Ballistic drop and time of flight:** At what range threshold (`> 300 m`? indirect fire only?) do traced shots transition from instantaneous straight rays to time-stepped parabolic/dragged trajectories?
 4. **Terrain modification / destruction:** If craters and breached walls are added later ([DREAM_GOALS.md](../../DREAM_GOALS.md)), how are dirty chunks invalidated in the mip pyramid and HPA* portal graph without stalling a 50 ms step?
 5. **Legacy preset fate:** Once realistic ranges ship, should `Training Ground`, `Ridge and Hollow`, and `Woodland Crossing` stay as close-quarters urban/CQB presets or be replaced/rescaled?
+
+## Amendment: trees stop one round in fifty per metre (23 December 2026, approved by the owner)
+
+**Context.** The table above listed `vegetation_stop_per_metre` for recalibration when rifles went from 12 m to hundreds of metres. That was never done. At 10% per metre a wood stops two rounds in three within 10 m, so defenders at the edge of a wood shot into their own trees: at *Château-Bois* 96% of the MG 08's rounds (4,119 of 4,275) and 59% of the aimed rifle rounds struck wood about 6 m from the muzzle.
+
+**Decision.** Woodland stops 2% of rounds per metre, brush 1% (before: 10% and 4%). The figure is geometry, not a source: a round meets a trunk at a rate of stems per square metre times stem diameter, and a wood with 25 to 30 m² of trunks per hectare gives 1 to 2.5% per metre. Spotting through vegetation is unchanged.
+
+**Tests.** `tests/ballistics.rs`, `vegetation_stops_some_rounds_and_lowers_hit_rate`: the target now stands 20 m into the wood instead of 10, with the same threshold.
+
+**Consequences.** At *Château-Bois* about half of the MG 08's rounds still strike trees. The doctrine fingerprint `position_concealment` changes; the owner approved the refresh (ADR 0007, checkpoint 3).

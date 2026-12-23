@@ -12,6 +12,8 @@
 mod corridor;
 mod escort;
 mod halt;
+mod post;
+mod shakeout;
 mod slots;
 mod succession;
 mod view;
@@ -79,6 +81,8 @@ struct GroupFormationState {
     /// Patrol waypoint the squad is making for (`succession`).
     waypoint: Option<usize>,
     succession_until_tick: u32,
+    /// The ground it holds, once halted (`post`).
+    post: Option<post::Post>,
     auto_deployed: bool,
     volley: VolleyState,
     halt: halt::HaltState,
@@ -172,6 +176,7 @@ impl FormationSystem {
                     last_leader_idx: None,
                     waypoint: None,
                     succession_until_tick: 0,
+                    post: None,
                     auto_deployed: false,
                     volley: VolleyState::default(),
                     halt: halt::HaltState::default(),
@@ -315,6 +320,7 @@ impl FormationSystem {
         scenario: &Scenario,
         terrain: Terrain<'_>,
         pre_observations: &[Vec<Sighting>],
+        order_of: impl Fn(usize, &[Unit]) -> Option<OrderPayload>,
         tick: u32,
     ) {
         if !self.enabled {
@@ -335,27 +341,7 @@ impl FormationSystem {
             };
             halt::update(g, units, lidx, tick);
 
-            // One-shot autonomous `Column -> SkirmishLine` deployment on direct contact (ADR 0018).
-            if g.active_formation == Formation::Column
-                && !g.auto_deployed
-                && units[lidx].doctrine.mission == Mission::Patrol
-                && pre_observations[lidx].first().is_some_and(|s| {
-                    units[lidx].nav.position.distance(s.position)
-                        <= units[lidx].effective_engagement_distance()
-                })
-            {
-                let inertia = units[lidx].doctrine.deployment_inertia;
-                let dur = slots::column_shakeout_seconds(g.members.len()) * inertia;
-                g.active_formation = Formation::SkirmishLine;
-                g.auto_deployed = true;
-                if dur > 0.0 {
-                    let ticks = (dur / STEP).round() as u32;
-                    g.reorg_until_tick = g.reorg_until_tick.max(tick.saturating_add(ticks));
-                }
-                for &idx in &g.members {
-                    units[idx].needs_decision = true;
-                }
-            }
+            shakeout::on_contact(g, units, lidx, &pre_observations[lidx], tick);
 
             if g.active_formation == Formation::Loose {
                 continue;
@@ -380,21 +366,23 @@ impl FormationSystem {
 
             let reorganizing = tick < g.reorg_until_tick;
             let sp = slots::spec(g.active_formation);
-            let leader_pos = units[lidx].nav.position;
+            let (anchor, leader_in_line) = post::update(g, units, lidx, order_of(lidx, units));
 
-            // Assign deterministic slots for all combat-effective followers, ordered by where
+            // Assign deterministic slots for all combat-effective men in the line, ordered by where
             // they stand so nobody crosses through the squad to reach his slot.
             self.order_scratch.clear();
             self.order_scratch.extend(
                 g.members
                     .iter()
-                    .filter(|&&idx| idx != lidx && units[idx].is_combat_effective())
+                    .filter(|&&idx| {
+                        (leader_in_line || idx != lidx) && units[idx].is_combat_effective()
+                    })
                     .map(|&idx| (0.0, idx)),
             );
             slots::order_followers(
                 g.active_formation,
                 g.heading,
-                leader_pos,
+                anchor,
                 &mut self.order_scratch,
                 |idx| units[idx].nav.position,
             );
@@ -407,7 +395,7 @@ impl FormationSystem {
             let corridor = units[lidx]
                 .nav
                 .goal
-                .and_then(|_| corridor::detect(terrain, leader_pos, g.heading, half_width));
+                .and_then(|_| corridor::detect(terrain, anchor, g.heading, half_width));
             self.lags_scratch.clear();
             for (rank, &(_, idx)) in self.order_scratch.iter().enumerate() {
                 let spacing = if units[idx].doctrine.formation_spacing > 0.0 {
@@ -419,8 +407,8 @@ impl FormationSystem {
                     Some(c) => corridor::local_offset(c, rank, follower_count),
                     None => slots::local_offset(g.active_formation, rank, follower_count, spacing),
                 };
-                let raw = slots::world_slot(leader_pos, g.heading, lat, depth);
-                let slot = slots::project_clear_toward(terrain, raw, leader_pos);
+                let raw = slots::world_slot(anchor, g.heading, lat, depth);
+                let slot = slots::project_clear_toward(terrain, raw, anchor);
                 self.unit_slots[idx] = Some(slot);
                 let lag = units[idx].nav.position.distance(slot);
                 self.lags_scratch.push(lag);
@@ -438,7 +426,8 @@ impl FormationSystem {
             } else {
                 1.0
             };
-            if sp.road_speed_bonus != 1.0 && map::surface(terrain.map, leader_pos) == Surface::Road
+            if sp.road_speed_bonus != 1.0
+                && map::surface(terrain.map, units[lidx].nav.position) == Surface::Road
             {
                 leader_mult *= sp.road_speed_bonus;
             }

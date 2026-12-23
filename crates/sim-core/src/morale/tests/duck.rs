@@ -56,3 +56,34 @@ fn rifleman_in_the_open_never_ducks() {
         "prone in the open, he has no cover to duck behind"
     );
 }
+
+#[test]
+fn rifleman_pinned_behind_a_wall_gets_down_without_standing_up() {
+    let mut b = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |_| {});
+    let mut ticks = 0;
+    while !unit_by_id(&b, FRENCH).combat.duck.ducked {
+        b.bench_keep_unhurt(GERMAN, true);
+        b.step();
+        ticks += 1;
+        assert!(ticks < 600, "he never ducked behind the wall");
+    }
+    let ducked = unit_by_id(&b, FRENCH).body().body_height();
+    let french = b
+        .units_mut_for_test()
+        .iter_mut()
+        .find(|u| u.placement.id == FRENCH)
+        .unwrap();
+    french.morale.as_mut().unwrap().add_suppression(95.0);
+    let mut prone = false;
+    for _ in 0..(2.0 / STEP) as usize {
+        b.step();
+        let me = unit_by_id(&b, FRENCH);
+        let height = me.body().body_height();
+        assert!(
+            height > 0.2 && height <= ducked + 1e-9,
+            "pinned, he should stay down at {ducked:.2} m, not {height:.2} m"
+        );
+        prone |= morale_of(&b, FRENCH).stance == Stance::Prone;
+    }
+    assert!(prone, "and end up lying down");
+}

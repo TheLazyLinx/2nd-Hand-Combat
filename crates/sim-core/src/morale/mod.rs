@@ -319,6 +319,8 @@ pub(crate) fn apply_stance_transitions(units: &mut [Unit], tick: u32) {
         m.stance = target;
         m.stance_change = None;
         u.def = posture_def(u.standing_def, target);
+        // A crouch kept while getting down belonged to the posture he has left.
+        u.crouch = 0.0;
         u.needs_decision = true;
     }
 }

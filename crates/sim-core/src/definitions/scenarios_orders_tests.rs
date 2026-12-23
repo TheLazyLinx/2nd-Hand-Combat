@@ -27,9 +27,13 @@ fn easternmost(battle: &Battle, group: u32) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// Whether anyone in `group` still in the fight has fired his own weapon.
+/// Whether anyone in `group` has fired his own weapon, men who have fallen since included.
 fn has_fired(battle: &Battle, group: u32) -> bool {
-    let ids: Vec<u32> = effective(battle, group).map(|u| u.placement.id).collect();
+    let men = battle.units_for_test().iter();
+    let ids: Vec<u32> = men
+        .filter(|u| u.placement.group == Some(group))
+        .map(|u| u.placement.id)
+        .collect();
     let snapshot = battle.snapshot();
     let mut units = snapshot.units.iter();
     units.any(|u| u.shots_fired > 0 && ids.contains(&u.id))

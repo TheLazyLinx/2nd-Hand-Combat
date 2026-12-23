@@ -281,3 +281,36 @@ fn a_man_back_from_a_lapsed_aim_does_not_hold_it_on_a_hidden_man() {
     assert_eq!(back_after(lapse), Some(AimKey::Unit(FIRST)));
     assert_eq!(back_after(lapse + 1), Some(AimKey::Unit(SECOND)));
 }
+
+#[test]
+fn a_man_who_shows_again_is_lined_up_again_before_the_shot() {
+    let mut b = battle();
+    until_aiming_at_first(&mut b);
+    put(&mut b, FIRST, HIDDEN_AT);
+    // His aim is complete while the man is out of sight.
+    while b.tick() <= unit(&b, SHOOTER).combat.aim.ready_tick {
+        step_calm(&mut b);
+    }
+    assert_eq!(
+        unit(&b, SHOOTER).combat.aim.target,
+        Some(AimKey::Unit(FIRST)),
+        "holding"
+    );
+    put(&mut b, FIRST, FIRST_AT);
+    let shown = b.tick();
+    for _ in 0..(4.0 / STEP) as usize {
+        step_calm(&mut b);
+        let shooter = unit(&b, SHOOTER);
+        if let Some((_, fired)) = shooter.combat.fire_target {
+            let began = shooter.combat.aim.laid.expect("he aimed at him").tick;
+            assert!(began >= shown, "a new line-up once the man shows");
+            let waited = f64::from(fired - began) * STEP;
+            assert!(
+                (0.5..=2.0).contains(&waited),
+                "a quick line-up and a hurried shot, not {waited:.2} s"
+            );
+            return;
+        }
+    }
+    panic!("he never fired once the man showed again");
+}

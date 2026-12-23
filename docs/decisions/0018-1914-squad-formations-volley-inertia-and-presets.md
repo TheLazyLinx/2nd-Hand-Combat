@@ -220,3 +220,11 @@ A decision that would move him on (Advancing, Searching, Investigating with a go
 *Château-Bois* remains a defeat: its fire base hits with about one round in 40, and the charge is shot down some 40 m beyond the fold. That is a question of fire effect and charges (#139), not of orders.
 
 **Tests.** `definitions/scenarios_orders_tests.rs`. The `report1914` variants that set formations or their own plans clear the new orders first, and "no standing plans" controls were added for Vaux and La Ferté.
+
+## Amendment: the line stays where the fallen leader had it (23 December 2026)
+
+**Context.** A squad's line forms in front of its leader (§2). When he fell, the next man took over from his place in the line, so the line formed again in front of *him*. In *Bois-le-Comte* the German Gruppen moved 2.5 m for every leader lost and ended up on the open side of the wall they were holding: 51 of 308 hits on them (8 battles) struck men in front of it.
+
+**Decision** (`formations/post.rs`). Once a squad that holds (on the Hold mission, or by a Hold order) has halted, its line forms on the spot where the leader who halted it stands. If he falls, the line stays there, and whoever takes over leads from his own place in the line. A leader who shifts to cover still takes the line with him, and a squad that marches again forms on its leader as before. All other squads are unchanged, those halted on an ordered advance included.
+
+**Tests.** `formations/post_tests.rs`: the line stands still while three leaders fall (fails without the rule), and still follows a new leader who is ordered forward.

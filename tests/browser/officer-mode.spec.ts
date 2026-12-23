@@ -45,7 +45,7 @@ test(
         }),
       );
 
-    // Bois-le-Comte has 89 total soldiers (61 French + 28 German); at tick 0 under Commander POV
+    // Bois-le-Comte has 98 total soldiers (61 French + 37 German); at tick 0 under Commander POV
     // only the 61 French soldiers are visible (zero unseen German units leak on start).
     const firstSnap = await page.evaluate(() => {
       const msgs = window.observedWorkers.at(-1)?.received ?? [];
@@ -115,7 +115,7 @@ test('Officer Mode exposes All-seeing viewer toggle only when explicitly opted i
         return snap?.type === 'compactSnapshot' ? snap.unitCount : 0;
       }),
     )
-    .toBe(89);
+    .toBe(98);
 
   await page.getByTestId('officer-viewer-select').selectOption('commander');
   await expect
@@ -126,7 +126,7 @@ test('Officer Mode exposes All-seeing viewer toggle only when explicitly opted i
         return snap?.type === 'compactSnapshot' ? snap.unitCount : 0;
       }),
     )
-    .toBeLessThan(89);
+    .toBeLessThan(98);
 });
 
 test('1914 Encounter Battle (Vaux-sur-Semois) runs in Officer Mode with fog of war and bridge objective', async ({
