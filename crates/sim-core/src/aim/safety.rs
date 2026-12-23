@@ -252,7 +252,10 @@ pub(crate) fn way_past_friend(
                 return;
             }
             // On the move: walking under an order, and he moved last tick.
-            let moving = friend.en_route() && friend.nav.movement_multiplier > 0.0;
+            // Or stepping aside himself: of two in each other's way the first in the roll steps,
+            // or each would follow the other sideways.
+            let moving = friend.en_route() && friend.nav.movement_multiplier > 0.0
+                || friend.nav.side_step.is_some() && idx < shooter_idx;
             near.push(NearLine {
                 s,
                 off,

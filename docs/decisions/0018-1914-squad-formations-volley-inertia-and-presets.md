@@ -255,3 +255,28 @@ A decision that would move him on (Advancing, Searching, Investigating with a go
 French–German wins: *Bois-le-Comte* 6–14 before, 1–13 after; Vaux 46–34, 10–11; *La Ferté* 24–6, 4–6.
 
 **Tests.** `decisions/settled_tests.rs` and `formations/post_tests.rs`.
+
+## Amendment: no stopping and starting (23 December 2026, #161 and #162, requested by the owner; numbers provisional)
+
+**Context.** An audit of what every soldier did in 12 battles (the four 1914 scenarios, seeds 1 to 3) found that 61% of all moves were shorter than 1.5 m. On the march, a man made for where his place had been when he decided, reached it, and stood until he decided again. A man going to look for a lost enemy turned back whenever another man had used up that tick's route search, and set off again on the next.
+
+**Decision.**
+
+- **On the march he makes for where his place will be** (`formations/lead.rs`): the place moves on towards the leader's goal by as far as the leader walks in 1.25 of his longest wait between decisions. It never passes the leader's goal, and it is the true place when he halts. His catch-up pace still goes by the true place.
+- **A man standing still sets off after a marching squad only for 1.2 m or more** (`decisions/settled.rs`). Once walking he keeps up as before.
+- **Nobody gets up in a fight for next to nothing** (`decisions/reposition.rs`): another firing position must be better by at least 0.05 of the exposure scale from 0 to 1.
+- **A man on his way to look sees it through** (`decisions/investigate.rs`), while his spot still shows him the place. A man on a post who could see the place by rising where he is stays and watches (ADR 0025 §2).
+
+**Consequences.** The same 12 battles, with these rules and those of #159, #160, #163 and #164, against the version before them. Counts are over whole battles:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Moves shorter than 1.5 m, per 100 man-minutes in combat | 134 | 53 |
+| Men who turned back from looking within seconds | 1,296 | 14 |
+| Men who stood up where they had halted | 2,222 | 1,080 |
+| Seconds spent digging while working the rifle | 16,778 | 0 |
+
+- **Squads march faster**, as they no longer halt on the way. At *La Ferté* the flank reached the lane's end 11 s sooner and charged without its covering fire, so the covering escouades' timer goes from 60 s to 46 s and the St-Étienne opens 8 s sooner (`la_ferte_orders1914.rs`).
+- **Defenders gain most**, since they no longer show themselves. French–German wins, 24 battles each: *La Ferté* 18–6 before, 14–10 after; *Bois-le-Comte* 7–17 before, 1–23 after (the seeds before and after are not all the same).
+
+**Tests.** `formations/lead_tests.rs` and `decisions/settled_tests.rs`.

@@ -50,24 +50,23 @@ fn way_from(shooter_at: Point, friends: &[Friend]) -> Option<FriendInWay> {
             u.nav.movement_multiplier = 1.0;
         }
     }
+    way_among(&units, 0, AIM)
+}
+
+/// `way_past_friend` for `units[shooter]` aiming at a man's chest at `aim`.
+fn way_among(units: &[Unit], shooter: usize, aim: Point) -> Option<FriendInWay> {
     let map = ArenaMap::flat(200, 24);
     let cache = TerrainCache::without_neighbors(&map);
     let mut spatial = SpatialGrid::new(map.width, map.height);
-    spatial.rebuild(&units);
+    spatial.rebuild(units);
     let world = WorldView {
-        units: &units,
+        units,
         spatial: &spatial,
         terrain: cache.view(&map),
         tick: 0,
     };
-    way_past_friend(
-        &units[0],
-        0,
-        world,
-        units[0].body().muzzle_height(),
-        AIM,
-        1.2,
-    )
+    let man = &units[shooter];
+    way_past_friend(man, shooter, world, man.body().muzzle_height(), aim, 1.2)
 }
 
 /// Where he steps past `friends`, checked to be within `MAX_SIDE_STEP_M` and to clear them all.
@@ -131,4 +130,28 @@ fn he_waits_only_for_a_friend_moving_just_in_front_of_him() {
         moved: false,
         ..walking(11.5)
     }]);
+}
+
+#[test]
+fn of_two_men_in_each_others_way_only_one_steps_aside() {
+    let side = |me: usize| {
+        let at = [SHOOTER_AT, pt(11.5, 12.5)];
+        let mut units: Vec<Unit> = (0..2)
+            .map(|i| {
+                Unit::new(hold_soldier(
+                    i as u32 + 1,
+                    0,
+                    "fr-infantry-1914",
+                    at[i],
+                    None,
+                ))
+            })
+            .collect();
+        units[1 - me].nav.side_step = Some(pt(at[1 - me].x, 13.5));
+        // The front man aims back past the other, the rear man forward past him.
+        let aim = [AIM, pt(-60.0, 12.5)][me];
+        way_among(&units, me, aim).expect("in the way").step_to
+    };
+    assert_ne!(side(0), Some(SHOOTER_AT), "the first in the roll steps");
+    assert_eq!(side(1), Some(pt(11.5, 12.5)), "the other waits for him");
 }

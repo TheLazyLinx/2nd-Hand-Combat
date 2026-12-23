@@ -189,3 +189,11 @@ An emplaced gun's own self-defence is unchanged: its crew already answers an ene
 **Tests.** `aim/ordered_zone_tests.rs`.
 
 **Consequences.** Fire on a zone thins out while the enemy shoots back. Standing plans that hold or fire on a zone and then advance now stop firing on it when they move.
+
+## Amendment: a step begun is finished (23 December 2026, #161)
+
+**Context.** The side step was judged again every tick, so a man stepped a few centimetres, stopped, and stepped again. Two men in each other's way both stepped, each following the other sideways. A man lying down got to his feet for it.
+
+**Decision.** He finishes a step he has begun, unless he is sent somewhere meanwhile. Of two men in each other's way, the first in the roll steps and the other waits for him, as for a man passing in front of his muzzle. He shifts aside in the posture he is in.
+
+**Tests.** `aim/friends_on_line_tests.rs`, `movement.rs` and `morale/tests/posture.rs`.

@@ -100,7 +100,11 @@ fn walled_battle(xs: &[(f64, MedicalPolicy)]) -> Battle {
 
 /// Steps until unit `idx` starts a dressing; returns the tick it is due to finish.
 fn dressing_started(battle: &mut Battle, idx: usize) -> u32 {
-    for _ in 0..200 {
+    dressing_started_within(battle, idx, 10.0)
+}
+
+fn dressing_started_within(battle: &mut Battle, idx: usize, seconds: f64) -> u32 {
+    for _ in 0..(seconds / STEP) as u32 {
         battle.step();
         if let Some(d) = battle.units_for_test()[idx].combat.dressing {
             return d.done_tick;
@@ -163,21 +167,25 @@ fn a_fresh_hit_or_routing_interrupts_a_dressing_and_keeps_it() {
     assert_eq!(u.inventory.count("field-dressing"), 1);
 }
 
-#[test]
-fn stabilizing_a_comrade_takes_five_seconds_of_the_rescuer() {
+/// A healthy rescuer (index 1) beside a comrade (index 0) bleeding on the ground.
+fn beside_a_fallen_comrade() -> Battle {
     let mut battle = walled_battle(&[
         (5.5, MedicalPolicy::Never),
         (6.7, MedicalPolicy::OutOfContact),
     ]);
-    {
-        let u = &mut battle.units_mut_for_test()[0];
-        u.vitals.hp = 40.0;
-        let w = u.vitals.wounds.as_mut().unwrap();
-        w.injury = InjuryState::Incapacitated;
-        w.bleeding_rate = 0.5;
-        w.incapacitated_tick = Some(0);
-        u.combat.behavior = Behavior::Incapacitated;
-    }
+    let u = &mut battle.units_mut_for_test()[0];
+    u.vitals.hp = 40.0;
+    let w = u.vitals.wounds.as_mut().unwrap();
+    w.injury = InjuryState::Incapacitated;
+    w.bleeding_rate = 0.5;
+    w.incapacitated_tick = Some(0);
+    u.combat.behavior = Behavior::Incapacitated;
+    battle
+}
+
+#[test]
+fn stabilizing_a_comrade_takes_five_seconds_of_the_rescuer() {
+    let mut battle = beside_a_fallen_comrade();
     let done = dressing_started(&mut battle, 1);
     assert_eq!(
         battle.units_for_test()[1].combat.dressing.unwrap().patient,
@@ -227,4 +235,28 @@ fn the_inspector_shows_his_dressing_and_the_seconds_left() {
     // Done, he is free (a holding rifleman with a spade turns to digging in).
     let after = battle.snapshot().units[0].fieldwork.clone().map(|w| w.task);
     assert_ne!(after, Some(FieldworkTask::DressingOwnWound));
+}
+
+#[test]
+fn a_man_running_away_does_not_stop_to_bandage_himself() {
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    for _ in 0..100 {
+        let morale = battle.units_mut_for_test()[0].morale.as_mut().unwrap();
+        morale.band = crate::morale::Band::Broken;
+        morale.morale = 0.0;
+        battle.step();
+        let u = &battle.units_for_test()[0];
+        assert!(u.combat.dressing.is_none(), "at tick {}", battle.tick());
+    }
+}
+
+#[test]
+fn a_man_in_a_firefight_leaves_his_comrades_wound_for_a_lull() {
+    // His enemy has just ducked out of sight.
+    let mut battle = beside_a_fallen_comrade();
+    let seen = 1;
+    battle.units_mut_for_test()[1].perception.last_contact = seen;
+    let started = dressing_started_within(&mut battle, 1, 15.0) - (5.0 / STEP) as u32;
+    let waited = f64::from(started - seen) * STEP;
+    assert!((10.0..11.0).contains(&waited), "waited {waited:.2} s");
 }

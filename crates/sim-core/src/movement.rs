@@ -105,6 +105,8 @@ pub(crate) fn execute_with(
                 u.nav.position = if left <= pace {
                     to
                 } else {
+                    // A step begun is finished, unless he is sent somewhere meanwhile.
+                    u.nav.side_step = Some(to);
                     crate::map::point(start, to, pace / left)
                 };
             }
@@ -204,5 +206,20 @@ mod tests {
         u.combat.set_attack_cooldown(3);
         execute(std::slice::from_mut(&mut u), &map, 1);
         assert_eq!(u.combat.action_cooldown, 3);
+    }
+
+    #[test]
+    fn a_step_to_the_side_once_begun_is_finished() {
+        let map = ArenaMap::flat(20, 20);
+        let at = Point { x: 5.5, y: 5.5 };
+        let to = Point { x: 5.5, y: 6.3 };
+        let man = crate::test_builders::hold_soldier(1, 0, "fr-infantry-1914", at, None);
+        let mut units = vec![Unit::new(man)];
+        units[0].nav.side_step = Some(to);
+        for tick in 0..40 {
+            execute(&mut units, &map, tick);
+        }
+        assert_eq!(units[0].nav.position, to);
+        assert_eq!(units[0].nav.side_step, None);
     }
 }

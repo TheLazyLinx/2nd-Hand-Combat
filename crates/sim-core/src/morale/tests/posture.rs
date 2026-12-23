@@ -177,3 +177,48 @@ fn soldier_with_no_cover_to_fit_or_a_forced_posture_does_not_crouch() {
     assert_eq!(unit_by_id(&forced, FRENCH).crouch, 0.0);
     assert!(!morale_of(&forced, FRENCH).fit.covered);
 }
+
+#[test]
+fn a_man_whose_enemy_ducks_out_of_sight_does_not_stand_up() {
+    use crate::{
+        morale::posture,
+        terrain::TerrainCache,
+        unit::{Body, Unit},
+    };
+    let kneeling = posture::Fit::upright(Stance::Kneeling);
+    // Down behind a low wall he would show himself by standing up; behind a high one he would not.
+    for (wall, seen_if_he_stands) in [(0.9, true), (3.0, false)] {
+        let mut map = ArenaMap::flat(200, 20);
+        map.obstacles = vec![low_wall(130, 0, 20, wall)];
+        let cache = TerrainCache::without_neighbors(&map);
+        let mut u = Unit::new(soldier(FRENCH, 0, "fr-infantry-1914", pt(20.5, 10.5), None));
+        u.combat.behavior = Behavior::Defending;
+        let prone = &u.standing_def.prone.as_ref().expect("low postures").posture;
+        let ducked = (GERMAN, 1, pt(132.5, 10.5), Body::upright(prone), 0);
+        u.perception.update_observations(0, &[ducked]);
+        let fits: Vec<posture::Fit> = (1..=20)
+            .map(|tick| posture::fire_fit(&u, cache.view(&map), tick, kneeling))
+            .collect();
+        assert!(fits.iter().all(|f| f.stance != Stance::Standing));
+        assert_eq!(
+            fits.iter().any(|f| *f != kneeling),
+            seen_if_he_stands,
+            "behind {wall} m: {fits:?}"
+        );
+    }
+}
+
+#[test]
+fn a_man_lying_down_shifts_aside_without_getting_up() {
+    let mut battle = duel(140.5, vec![], |_| {});
+    run(&mut battle, 5.0);
+    assert_eq!(french_stance(&battle), Stance::Prone);
+    let at = battle.units_for_test()[0].nav.position;
+    battle.units_mut_for_test()[0].nav.side_step = Some(pt(at.x, at.y + 0.6));
+    for _ in 0..(3.0 / STEP) as usize {
+        battle.step();
+        assert_eq!(french_stance(&battle), Stance::Prone);
+    }
+    let moved = battle.units_for_test()[0].nav.position.distance(at);
+    assert!((moved - 0.6).abs() < 1e-9, "shifted {moved} m");
+}

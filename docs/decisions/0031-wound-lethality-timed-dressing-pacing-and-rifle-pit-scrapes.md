@@ -61,6 +61,7 @@ A first full-power rifle hit (55 damage) on a healthy soldier:
 - **Who digs:** a soldier with an entrenching tool who is holding where he stands on `Open`, `Brush`, or `Mud` ground.
   - **Holding** means one of: `Defending`; `Engaging`; `Pinned`; or `Searching` with `Mission::Hold`, with no movement goal.
   - **Not digging:** a man who is broken, in melee, dressing, or seated at a gun.
+  - *Amendment (23 December 2026, [#159](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/159)):* nor does a man whose hands are busy: working the bolt, reloading, or fixing a bayonet (any action cooldown). Before, the pit grew through his firing cycle.
   - **When:** he digs only on ticks he takes no other action.
 - **Time:** a scrape takes 30–45 s of work, spread by soldier ID (no RNG). The work stays with the map cell, so a half-dug scrape can be finished later.
 - **Berm:** a finished scrape is a per-cell record of a low spoil berm.

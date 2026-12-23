@@ -123,7 +123,8 @@ fn behind(
         x: at.x - hx * depth,
         y: at.y - hy * depth,
     };
-    slots::project_clear_toward(terrain, raw, at)
+    let aim = super::lead::ahead(raw, leader);
+    slots::project_clear_toward(terrain, aim, at)
 }
 
 #[cfg(test)]

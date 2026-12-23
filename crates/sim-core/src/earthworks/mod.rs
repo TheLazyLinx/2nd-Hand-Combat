@@ -81,6 +81,8 @@ pub(crate) fn can_dig(u: &Unit, terrain: Terrain<'_>) -> bool {
         && !u.is_broken()
         && !u.melee.contact
         && u.combat.dressing.is_none()
+        // Working the bolt, reloading or fixing a bayonet takes both hands.
+        && u.combat.attack_ready()
         // A seated gunner lays his gun (the mount system fires it through him).
         && u.combat.gun_sight.is_none()
         && match u.combat.behavior {

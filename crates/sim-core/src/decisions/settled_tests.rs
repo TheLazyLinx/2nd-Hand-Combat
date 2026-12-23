@@ -1,4 +1,5 @@
-//! A halted man with a pit or cover stays in it (`settled`), and a halted squad keeps its front.
+//! A halted man with a pit or cover stays in it (`settled`), a halted squad keeps its front, and
+//! nobody sets off for a step or turns back half way.
 
 use super::super::{decide, Decision, DecisionInput};
 use crate::{
@@ -43,10 +44,10 @@ fn low_wall(x: u32, y: u32) -> Obstacle {
     }
 }
 
-/// What he does with his place in the line `off` metres behind him.
-fn decision(u: &Unit, map: &ArenaMap, sees: bool, off: Option<f64>, marching: bool) -> Decision {
+/// What he knows, with his place in the line `off` metres behind him.
+fn input(u: &Unit, sees: bool, off: Option<f64>, marching: bool) -> DecisionInput<'_> {
     let body = Body::upright(u.def);
-    let input = DecisionInput {
+    DecisionInput {
         unit: u,
         visible_enemy: sees.then_some(ThreatInfo {
             position: ENEMY,
@@ -69,8 +70,16 @@ fn decision(u: &Unit, map: &ArenaMap, sees: bool, off: Option<f64>, marching: bo
         order: None,
         mount: None,
         investigation_search_allowed: true,
-    };
-    decide(&input, map, PatrolDirection::Forward)
+    }
+}
+
+/// What he does about it.
+fn decision(u: &Unit, map: &ArenaMap, sees: bool, off: Option<f64>, marching: bool) -> Decision {
+    decide(
+        &input(u, sees, off, marching),
+        map,
+        PatrolDirection::Forward,
+    )
 }
 
 #[test]
@@ -143,4 +152,48 @@ fn a_man_dug_in_on_his_post_does_not_climb_out_to_look_for_a_lost_enemy() {
         Behavior::Investigating,
         "a patrol does not wait in its pits"
     );
+}
+
+#[test]
+fn a_man_on_his_way_to_look_keeps_going_while_he_waits_for_a_route() {
+    let mut map = ground(false);
+    map.obstacles.push(Obstacle {
+        x: 24,
+        y: 18,
+        width: 1,
+        height: 5,
+        height_metres: 3.0,
+    });
+    let mut u = man(Mission::Hold);
+    let started = decision(&u, &map, false, None, false);
+    assert_eq!(started.behavior, Behavior::Investigating);
+    let goal = started.goal.expect("somewhere to look from");
+    let deferred = |u: &Unit| {
+        let input = DecisionInput {
+            investigation_search_allowed: false,
+            ..input(u, false, None, false)
+        };
+        decide(&input, &map, PatrolDirection::Forward)
+    };
+    assert_ne!(
+        deferred(&u).behavior,
+        Behavior::Investigating,
+        "not yet begun, he waits his turn for a search"
+    );
+    u.combat.behavior = Behavior::Investigating;
+    u.nav.goal = Some(goal);
+    let next = deferred(&u);
+    assert_eq!(next.behavior, Behavior::Investigating);
+    assert_eq!(next.goal, Some(goal), "the same spot, not turned back");
+}
+
+#[test]
+fn a_man_left_a_pace_behind_waits_until_there_is_a_walk_worth_starting() {
+    let open = ground(false);
+    let mut u = man(Mission::Hold);
+    let goal = |u: &Unit, off| decision(u, &open, false, Some(off), true).goal;
+    assert_eq!(goal(&u, 1.0), None, "standing, he lets the squad get ahead");
+    assert!(goal(&u, 1.5).is_some(), "then he sets off");
+    u.nav.movement_multiplier = 1.0;
+    assert!(goal(&u, 1.0).is_some(), "walking, he keeps up");
 }
