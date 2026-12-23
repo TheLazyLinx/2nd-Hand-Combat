@@ -40,6 +40,7 @@ pub(super) fn step_combat(
         let ready_gunner = mount.gunner.filter(|&g| {
             let u = &ctx.units[g];
             u.is_combat_effective()
+                && !mount.gunner_let_go
                 && !u.melee.contact
                 && u.combat.dressing.is_none()
                 && u.nav.position.distance(mount.position) <= SEAT_RADIUS_M

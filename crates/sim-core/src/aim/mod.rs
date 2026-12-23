@@ -42,8 +42,9 @@ mod spread_tests;
 mod observed_aim_tests;
 
 pub(crate) use safety::{
-    assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, muzzle_clear_from,
-    way_past_friend, FireCompliance, FriendlySafety, WithholdReason, BEATEN_ZONE_AIM_HEIGHT_M,
+    assess_friendly_safety, evaluate_fire_compliance, is_known_friendly, muzzle_clear,
+    muzzle_clear_from, way_past_friend, FireCompliance, FriendlySafety, WithholdReason,
+    BEATEN_ZONE_AIM_HEIGHT_M, FRIENDLY_ZONE_MARGIN_M,
 };
 
 use crate::{

@@ -72,10 +72,13 @@ pub(crate) fn schedule(
     }
 }
 
+/// How far a high-explosive shell's blast reaches.
+pub(crate) const HE_BLAST_RADIUS_M: f64 = 7.0;
+
 pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
     for s in ctx.shells.iter() {
         let he = s.shell == Shell::He;
-        let radius = if he { 7. } else { 12. };
+        let radius = if he { HE_BLAST_RADIUS_M } else { 12. };
         let mut friendly_blast_victims = Vec::new();
         for (i, u) in ctx.units.iter().enumerate() {
             let p = u.nav.position;

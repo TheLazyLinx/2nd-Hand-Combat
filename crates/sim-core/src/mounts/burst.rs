@@ -19,8 +19,8 @@
 
 use super::{
     fire::{start_reload, top_up_reserve_from_crew},
-    spec::UNTRAINED_DISPERSION_MULT,
-    targeting::{friend_at_muzzle, holding_fire, BurstTarget},
+    shell,
+    targeting::{friend_at_muzzle, holding_fire, sigma_rad, BurstTarget},
     MountRuntime,
 };
 use crate::{
@@ -72,15 +72,7 @@ pub(super) fn begin(
     danger_close: bool,
     trained: bool,
 ) {
-    let mut mods = morale::shooter_modifiers(&ctx.units[g_idx], 1.0, ctx.tick);
-    if !trained {
-        mods.equipment *= UNTRAINED_DISPERSION_MULT;
-    }
-    let sigma_rad = dispersion::total_sigma_rad(
-        mount.spec.dispersion_moa,
-        ctx.units[g_idx].def.marksmanship_moa,
-        mods,
-    );
+    let sigma_rad = sigma_rad(mount, &ctx.units[g_idx], trained, ctx.tick);
     let centre = match target {
         BurstTarget::Unit { target_idx, .. } => ctx.units[target_idx].nav.position,
         BurstTarget::BeatenZone { center, .. } => center,
@@ -88,9 +80,21 @@ pub(super) fn begin(
     let (lof_x, lof_y) = (centre.x - mount.position.x, centre.y - mount.position.y);
     let range = lof_x.hypot(lof_y).max(1e-6);
     let half_arc = mount.spec.traverse_half_arc_rad();
-    let offset = mount
+    let mut offset = mount
         .lay
         .ranging_offset(key, lof_y.atan2(lof_x), range, half_arc, ctx.rng);
+    // A crew firing over a crest lays long rather than into the ground just ahead of it.
+    let aim_height = match target {
+        BurstTarget::Unit { aim_height, .. } => aim_height,
+        BurstTarget::BeatenZone { .. } => BEATEN_ZONE_AIM_HEIGHT_M,
+    };
+    let short = Point {
+        x: centre.x + lof_x / range * offset,
+        y: centre.y + lof_y / range * offset,
+    };
+    if offset < 0.0 && !shell::clears_crest(mount, g_idx, ctx.view(), short, aim_height) {
+        offset = -offset;
+    }
     mount.burst = Some(Burst {
         gunner: g_idx,
         target,

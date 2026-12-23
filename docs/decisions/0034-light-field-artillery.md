@@ -20,6 +20,14 @@ Turning a field gun takes 2 s for the smallest shift of the trail and rises with
 
 In the mill hamlet the 75 used to lose its crew in about ten seconds without firing. With these rules it fired in each of ten measured battles before the 77 wrecked it. The owner then had it moved from the crest's eastern edge, in full view of the ridge, to a hull-down place at the western edge. All values are provisional.
 
+## When a crew holds its shells (amended for [#169](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/169), [#170](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/170), [#173](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/173) and [#177](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/177), 24 December 2026)
+
+A field gun does not fire at an enemy when a friend its gunner can hear or see is within 9 m of him (the 7 m blast and 2 m to spare), nor at one within 12 m of the gun, where the burst would reach its own crew. It takes another target if it has one. Ordered area fire keeps the same distances from the edge of the area; a stressed gunner may still ignore a friend there ([ADR 0024](0024-officer-mode-v2-order-queues-contingencies-and-disobedience.md)).
+
+Over the first 30 m its shell must clear the ground by twice the gun's scatter. A crew behind a crest whose range error would lay the gun into that crest lays long instead.
+
+A gunner lets go of a gun he cannot use and fights with his own weapon: one with no ammunition, one with a jam he is not trained to clear (machine guns too, [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md)), or a field gun while an enemy he knows of is within 12 m. He takes it up again when it can fire. All distances are provisional.
+
 ## Limits
 
 The initial design uses existing crew proficiency, a point mission and a simple delay. It has no separate observer network, supply vehicles or heavy siege guns. The fictional mill hamlet reuses La Ferté's forces and ridge to keep the original scenario available for comparison.

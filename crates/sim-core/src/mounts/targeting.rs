@@ -9,7 +9,7 @@
 //! silent until `aim::hold_fire` releases it for the crew. Each tick the gunner is told whether
 //! the gun has work and when it can next fire, so he can duck below his parapet (ADR 0027).
 
-use super::{crew::angle_diff, spec::UNTRAINED_DISPERSION_MULT, MountRuntime};
+use super::{crew::angle_diff, shell, spec::UNTRAINED_DISPERSION_MULT, MountRuntime};
 use crate::{
     aim::{
         self, assess_friendly_safety, evaluate_fire_compliance, hold_fire, muzzle_clear_from,
@@ -36,6 +36,15 @@ pub(super) enum TargetDecision {
     None,
 }
 
+/// Scatter of the gun's fire with `gunner` laying it.
+pub(super) fn sigma_rad(mount: &MountRuntime, gunner: &Unit, trained: bool, tick: u32) -> f64 {
+    let mut mods = morale::shooter_modifiers(gunner, 1.0, tick);
+    if !trained {
+        mods.equipment *= UNTRAINED_DISPERSION_MULT;
+    }
+    dispersion::total_sigma_rad(mount.spec.dispersion_moa, gunner.def.marksmanship_moa, mods)
+}
+
 pub(super) fn select_beaten_zone_target(
     mount: &MountRuntime,
     g_idx: usize,
@@ -47,7 +56,8 @@ pub(super) fn select_beaten_zone_target(
 ) -> TargetDecision {
     let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let dist = mount.position.distance(center);
-    if dist <= map::EPS || dist > mount.spec.range {
+    if dist <= map::EPS || dist > mount.spec.range || shell::zone_too_near(mount, dist - raw_radius)
+    {
         return TargetDecision::None;
     }
     let bearing = (center.y - mount.position.y).atan2(center.x - mount.position.x);
@@ -64,13 +74,9 @@ pub(super) fn select_beaten_zone_target(
     if !muzzle_clear_from(terrain, mount.position, mount.spec.muzzle_height, center) {
         return TargetDecision::None;
     }
-    let mut mods = morale::shooter_modifiers(gunner, 1.0, tick);
-    if !trained {
-        mods.equipment *= UNTRAINED_DISPERSION_MULT;
-    }
-    let sigma_rad =
-        dispersion::total_sigma_rad(mount.spec.dispersion_moa, gunner.def.marksmanship_moa, mods);
-    let safety = assess_friendly_safety(gunner, g_idx, world, center, radius, sigma_rad);
+    let sigma_rad = sigma_rad(mount, gunner, trained, tick);
+    let reach = radius + shell::blast_beyond_zone_margin(mount);
+    let safety = assess_friendly_safety(gunner, g_idx, world, center, reach, sigma_rad);
     match evaluate_fire_compliance(gunner, target, true, safety) {
         FireCompliance::Allow => TargetDecision::Fire(BurstTarget::BeatenZone { center, radius }),
         FireCompliance::Withhold(
@@ -210,7 +216,9 @@ pub(super) fn select_direct_target(
         ) else {
             continue;
         };
-        if friend_at_muzzle(mount, g_idx, world, target.nav.position, aim_height) {
+        if friend_at_muzzle(mount, g_idx, world, target.nav.position, aim_height)
+            || !shell::may_fire_at(mount, g_idx, world, target.nav.position, aim_height)
+        {
             continue;
         }
         if in_arc {
