@@ -99,3 +99,7 @@ Behind their 0.9 m walls the medical fixture's soldiers now show only head and s
 **Result.** Over seeds 1-4, German rounds into their own cover fell from 502 of 4,903 to 1 of 3,676 at *Bois-le-Comte* and from 178 of 1,386 to 1 of 756 at *La Ferté*.
 
 **Tests.** `morale/tests/posture.rs`, `a_man_crouched_behind_a_wall_keeps_his_muzzle_clear_of_it` (fails without the rule).
+
+## Amendment: getting up, he looks afresh (24 December 2026)
+
+A man back up from a duck went on with the far sightings he had when he got down until his next half-second sample, and could fire at where an enemy had been up to 11 s earlier. He now looks at every enemy afresh on the tick he is up. Such shots were rare: 8 of 8,881 aimed shots in twelve battles before, none after. Test: `perception_tests.rs`, `a_man_getting_up_from_cover_looks_afresh_at_once`.

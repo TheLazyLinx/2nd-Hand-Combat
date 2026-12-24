@@ -8,7 +8,7 @@
 //! the ground it changed is checked fresh as well (`changed_ground.rs`). A revealed far hostile
 //! not currently seen is checked every pass, so muzzle flashes are noticed at once. An observer
 //! ducked behind cover between shots (ADR 0027) holds every pair, near ones included, until he is
-//! back up.
+//! back up, and then looks at every pair afresh.
 //!
 //! Three-state spotting (`recognition.rs`): a far hostile the observer detects is only a cue until
 //! he has watched him long enough to identify him; only identified men enter his sightings. Near
@@ -250,14 +250,16 @@ pub(crate) fn observe_all_with_grid(
         return;
     }
     // A ducked observer holds what he saw when he got down (ADR 0027).
-    let sample = sample && !me.combat.duck.ducked;
     let (marks, recognition) = marks.split(units.len());
     let rec = &mut recognition[index];
+    let ducked = me.combat.duck.ducked;
+    let risen = std::mem::replace(&mut rec.eyes_down, ducked) && !ducked;
+    let sample = (sample && !ducked) || risen;
     rec.forget_stale(tick);
     if !sample {
         marks.load(units.len(), previous);
     }
-    let look_again = !marks.changed.is_empty() && !me.combat.duck.ducked;
+    let look_again = !marks.changed.is_empty() && !ducked;
     let my_faction = me.placement.faction;
     let range = me.spotting_range();
     let query = range * crate::definitions::max_conspicuity();

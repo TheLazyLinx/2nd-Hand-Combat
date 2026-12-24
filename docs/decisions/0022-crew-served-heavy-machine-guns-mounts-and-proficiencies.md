@@ -135,3 +135,11 @@ A squad that owns an MG moves as one apparatus: gun, crew, and riflemen together
 
 1. **Dedicated crew unit definitions vs. rifleman + proficiency tag:** Should we add lightweight `fr-mg-crew-1914` and `de-mg-crew-1914` catalog unit definitions (pistol + ammo belts/strips + `default_proficiencies: [HeavyMg]`), while STILL allowing any rifleman to carry a `proficiencies: [HeavyMg]` override or step onto a gun untrained? *(Recommended: **yes** — clean ergonomics in Map Maker/scenarios while keeping proficiency 100% trait-based.)*
 2. **St-Étienne Mle 1907 overheating meltdown vs. jam spike:** Should hitting `heat == 100` force a mandatory `5 s` cool-down pause in addition to the `8%` hot jam rate, or is the elevated jam probability sufficient? *(Recommended: **`heat >= 95` triggers a brief `4 s` forced cooling pause** on air-cooled MGs while water-cooled MG 08 steams without pausing unless jammed.)*
+
+## Amendment: a gun in vegetation (24 December 2026)
+
+Whether vegetation hides an enemy gun from the viewer (§5) was judged on a line to the observer's own eye height above the gun's position. It is now judged on the line to the gun's muzzle, as its line of sight already was. Presentation only. Test: `mounts/snapshot_tests.rs`, `a_gun_in_brush_is_seen_by_its_own_height_not_by_the_observers`.
+
+## Amendment: a manned gun is concealed until it fires (24 December 2026)
+
+A viewer saw an enemy gun (§5) as soon as one of his men had a clear line to it, with no time needed to spot it. At *La Ferté* a German player saw the French St-Étienne from the first second, although it lies concealed and first fires at 258 s. The owner chose that a manned enemy gun is shown only once it has fired its first round; after that §5 applies as before. Its crew are spotted like any other soldiers. An unmanned gun, and the viewer's own guns, are shown as before. Presentation only. Test: `mounts/snapshot_tests.rs`, `a_manned_enemy_gun_is_shown_only_once_it_has_fired`.

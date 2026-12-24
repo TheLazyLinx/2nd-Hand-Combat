@@ -14,6 +14,7 @@
 //!   suppression, and active disobedience govern compliance organically.
 
 pub(crate) mod compliance;
+mod contact_reports;
 mod contingency;
 mod coordination;
 mod coordination_checks;

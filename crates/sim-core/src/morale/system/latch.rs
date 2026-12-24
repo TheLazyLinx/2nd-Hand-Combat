@@ -64,6 +64,9 @@ impl MoraleSystem {
             - spec.suppression_decay_per_second * decay_mult * dt)
             .clamp(0.0, 100.0);
 
+        if m.pending_loss > 0.0 {
+            m.last_loss_tick = tick;
+        }
         let mut loss = m.pending_loss
             + (spec.suppression_loss_per_second * m.suppression / 100.0 + chronic_morale_drain)
                 * dt;

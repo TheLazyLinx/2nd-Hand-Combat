@@ -33,6 +33,8 @@ mod gun_laying_tests;
 #[cfg(test)]
 mod shield_tests;
 #[cfg(test)]
+mod snapshot_tests;
+#[cfg(test)]
 mod team_tests;
 #[cfg(test)]
 mod tests;

@@ -106,3 +106,29 @@ fn the_commander_is_told_where_the_squad_judges_the_enemy_to_be() {
     assert_eq!(told.source, ContactSource::Reported);
     assert_eq!(told.position, judged);
 }
+
+#[test]
+fn an_enemy_seen_lying_dead_is_no_longer_a_contact_but_one_not_seen_still_is() {
+    let faction = Viewer::Faction { faction_id: 0 };
+    let shown = |b: &Battle| {
+        b.snapshot_for_viewer(&faction)
+            .units
+            .iter()
+            .any(|u| u.id == 3)
+    };
+    let mut b = battle();
+    while contact(&b, &faction).is_none() {
+        assert!(b.tick() < 400, "the leader identifies him");
+        b.step();
+    }
+    b.units_mut_for_test()[2].vitals.hp = 0.0;
+    b.step();
+    assert_eq!(b.units_for_test()[1].perception.threats().len(), 1);
+    assert!(shown(&b), "his body lies in plain sight");
+    assert!(contact(&b, &faction).is_none(), "nobody marks him as lost");
+
+    // Out of everybody's sight, nobody knows that he fell.
+    b.units_mut_for_test()[2].nav.position = pt(190.5);
+    assert!(!shown(&b));
+    assert!(contact(&b, &faction).is_some_and(|c| !c.currently_seen));
+}

@@ -44,7 +44,8 @@ pub(crate) const ID_SECONDS_AT_FULL_RANGE: f64 = 3.0;
 pub(crate) const REVEALED_ID_RATE: f64 = 2.0;
 /// A moving man catches the eye: identification runs this much faster while he moves.
 pub(crate) const MOVING_ID_RATE: f64 = 2.0;
-/// He counts as moving when he has shifted more than this since the observer's last check.
+/// He counts as moving when he shifts more than this over the far sample interval, in proportion
+/// between closer checks: a shot has him checked every tick.
 const MOVING_M: f64 = 0.3;
 /// Vegetation slows identification by its spotting cost per metre, up to this factor.
 const MAX_CONCEALMENT: f64 = 4.0;
@@ -101,6 +102,8 @@ pub(crate) struct Cue {
 pub(crate) struct Recognition {
     known: Vec<Acquaintance>,
     seed: u32,
+    /// He was ducked behind cover on his last pass, so not looking (`perception.rs`).
+    pub(crate) eyes_down: bool,
 }
 
 #[inline]
@@ -114,6 +117,7 @@ impl Recognition {
         Self {
             known: Vec::new(),
             seed,
+            eyes_down: false,
         }
     }
 
@@ -205,7 +209,8 @@ impl Recognition {
         }
         let gap = tick.saturating_sub(a.last_tick);
         if gap > 0 && gap <= TUNING.sight_far_refresh_ticks {
-            let moving = a.last_position.distance(position) > MOVING_M;
+            let share = f64::from(gap) / f64::from(TUNING.sight_far_refresh_ticks);
+            let moving = a.last_position.distance(position) > MOVING_M * share;
             let rate = rate * if moving { MOVING_ID_RATE } else { 1.0 };
             a.progress += gap as f64 * STEP * rate / id_seconds().max(1e-9);
         }

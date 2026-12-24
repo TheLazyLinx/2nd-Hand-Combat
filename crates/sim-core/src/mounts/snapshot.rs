@@ -1,7 +1,7 @@
 //! Fog-filtered emplaced-weapon snapshots (ADR 0022 §5).
 //!
 //! Invariant: hostile mounts appear only when spotted (a visible crewman, direct sight within
-//! spotting cost, or a recent muzzle reveal), and their private internals (`loaded_rounds`,
+//! spotting cost, or a recent muzzle reveal), a manned one not before it has fired, and their private internals (`loaded_rounds`,
 //! `reserve_rounds`, `heat`, jam and reload state) are masked. In Commander view his own side's
 //! guns out of his sight are shown as last reported (`orders/friendly.rs`).
 
@@ -12,7 +12,8 @@ impl MountSystem {
     /// Fog-filtered mount snapshots for `viewer` (ADR 0022 §5).
     /// Non-omniscient viewers see friendly mounts in full (the Officer Mode commander only those
     /// in sight or reported to him) and hostile mounts only when spotted
-    /// (direct LOS, visible crewman, or recent muzzle reveal) with private internals masked.
+    /// (direct LOS, visible crewman, or recent muzzle reveal) with private internals masked. A
+    /// manned hostile gun stays concealed until its first round.
     pub(crate) fn snapshots_for_viewer(
         &self,
         viewer: &Viewer,
@@ -39,8 +40,10 @@ impl MountSystem {
                 || m.faction
                     .zip(viewer_faction)
                     .is_some_and(|(mf, vf)| !is_hostile(mf, vf));
-            if (!friendly || vis.own_side_needs_sight())
-                && !mount_visible_to_viewer(m, vis, units, terrain, tick)
+            let concealed = !friendly && m.shots_fired == 0 && !m.crew.is_empty();
+            if concealed
+                || (!friendly || vis.own_side_needs_sight())
+                    && !mount_visible_to_viewer(m, vis, units, terrain, tick)
             {
                 out.extend(vis.reported_gun(m.id).cloned());
                 continue;
@@ -193,6 +196,7 @@ fn mount_seen_by(m: &MountRuntime, u: &Unit, terrain: Terrain<'_>, tick: u32) ->
     if tick < m.revealed_until_tick || d <= 2.0 {
         return true;
     }
-    let spot_cost = map::spotting_cost_t(terrain, u.nav.position, m.position, u.body(), u.body());
+    let spot_cost =
+        map::spotting_cost_to_height_t(terrain, u.nav.position, m.position, u.body(), mount_height);
     spot_cost <= u.spotting_range() + map::EPS
 }

@@ -1,5 +1,6 @@
 //! Tests for `sharing`: an own sighting supersedes a same-age or older report and reports expire,
-//! sharing changes nothing for ungrouped units, and high group ids do not break the cadence.
+//! sharing changes nothing for ungrouped units, high group ids do not break the cadence, and word
+//! of every enemy gets through however many there are.
 
 use crate::{
     definitions::{catalog, default_unit_spec, TUNING},
@@ -189,4 +190,57 @@ fn high_group_id_dispatch_does_not_overflow_or_wrap_cadence() {
             .any(|c| c.enemy_id == 10 && c.source == ContactSource::Reported),
         "expected report relayed cleanly for group_id = u32::MAX"
     );
+}
+
+#[test]
+fn word_of_every_enemy_gets_through_however_many_a_comrade_sees() {
+    let man = |id, x| {
+        let at = Point { x, y: 10.5 };
+        crate::test_builders::hold_soldier(id, 0, "fr-infantry-1914", at, Some(10))
+    };
+    let mut map = ArenaMap::flat(60, 40);
+    map.patrol.clear();
+    map.obstacles.push(Obstacle {
+        x: 0,
+        y: 30,
+        width: 60,
+        height: 1,
+        height_metres: 4.0,
+    });
+    let hidden = Point { x: 10.5, y: 38.5 };
+    let hidden = crate::test_builders::hold_soldier(3, 1, "de-infantry-1914", hidden, None);
+    let mut battle = Battle::new(Scenario {
+        groups: vec![GroupDefinition {
+            id: 10,
+            name: "Squad".into(),
+            faction: 0,
+            parent: None,
+            leader: Some(1),
+            doctrine: DoctrineOverrides::default(),
+            standing_plan: None,
+        }],
+        ..crate::test_builders::scenario(map, vec![man(1, 10.5), man(2, 14.5), hidden])
+    })
+    .unwrap();
+    // Soldier 1 keeps a hundred enemies in view for five seconds.
+    let body = crate::unit::Body::upright(default_unit_spec());
+    for _ in 0..100 {
+        let observed_tick = battle.tick();
+        for enemy_id in 1000..1100 {
+            let seen = ContactReport {
+                enemy_id,
+                enemy_faction: 1,
+                position: Point { x: 30.5, y: 5.5 },
+                body,
+                observed_tick,
+                hops: 0,
+                error_radius: 0.0,
+            };
+            let watcher = &mut battle.units_mut_for_test()[0];
+            watcher.perception.receive_report(observed_tick, &seen);
+        }
+        battle.step();
+    }
+    let told = battle.units_for_test()[1].perception.threats().len();
+    assert_eq!(told, 100);
 }
