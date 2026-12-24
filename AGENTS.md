@@ -2,7 +2,12 @@
 
 2nd Hand Combat is a 2D browser strategy game. Players set unit doctrine (engagement range, cover use, withdrawal) and watch squads fight on their own. A deterministic Rust simulation (`crates/sim-core`) is compiled to WebAssembly and runs in one Web Worker; the client (`apps/web`) is Svelte 5, TypeScript and PixiJS.
 
-Run `npm run verify:fast` on every change.
+Test each state of the code once:
+
+- While working, run only the tests of the module you are changing: `npm run test:near -- mounts::`.
+- For a change in how soldiers or guns behave, run a battle report before and after with the same seeds and give both in the handoff. `npm run report:conduct` counts what every man does; `-- --scenario la-ferte` limits it to one battle.
+- Run `npm run verify:fast` once, before the handoff, and again only if the code changed since. The pull request runs the full suite, so don't run `npm run verify` as well.
+- When `check:fingerprints` is the only failure and you meant the behaviour to change, the work is ready: stop at checkpoint 3.
 
 Stop and ask the owner before any of these checkpoints:
 

@@ -1,9 +1,11 @@
-// Local tiered verification (ADR 0006). `--fast` runs on every change; the full run, before
-// merging, adds `deny:rust` and the whole Playwright suite including @stress. CI runs the same npm
+// Local tiered verification (ADR 0006). `--fast` runs once, before a handoff; the full run
+// adds `deny:rust` and the whole Playwright suite including @stress. CI runs the same npm
 // scripts split across parallel jobs in .github/workflows/verify.yml, with the wall-clock checks
-// (`bench:rust:check`, @stress) in performance.yml and the approval checkpoints (`check:gates`,
-// last here) in checkpoints.yml. The `bench:rust` sweep only reports, so it is not a verification
-// step.
+// (`bench:rust:check`, @stress) in performance.yml and the approval checkpoints (`check:gates`)
+// in checkpoints.yml. The `bench:rust` sweep only reports, so it is not a verification step.
+//
+// The first failing step ends the run, except for `approvals`: those come last and all run,
+// because what they find waits for the owner, not for a fix.
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { root } from './tooling.mjs';
@@ -26,7 +28,6 @@ const steps = fast
       'build',
       'check',
       'test:browser:smoke',
-      'check:gates',
     ]
   : [
       'fmt:check',
@@ -44,14 +45,16 @@ const steps = fast
       'build',
       'check',
       'test:browser',
-      'check:gates',
     ];
+
+const approvals = ['check:fingerprints', 'check:gates'];
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const totalStart = performance.now();
 const summary = [];
+const waiting = [];
 
-for (const step of steps) {
+for (const step of [...steps, ...approvals]) {
   const start = performance.now();
   console.log(`\n=== verify (${fast ? 'fast' : 'full'}): npm run ${step} ===`);
   const result = spawnSync(npm, ['run', step], {
@@ -65,7 +68,9 @@ for (const step of steps) {
     console.error(`Step "${step}" failed to launch: ${result.error.message}`);
     process.exit(1);
   }
-  if (result.status !== 0) {
+  if (result.status !== 0 && approvals.includes(step)) {
+    waiting.push(step);
+  } else if (result.status !== 0) {
     console.error(
       `\nverify (${fast ? 'fast' : 'full'}) failed at "${step}" after ${seconds.toFixed(1)}s.`,
     );
@@ -75,7 +80,13 @@ for (const step of steps) {
 }
 
 const totalSeconds = (performance.now() - totalStart) / 1000;
-console.log(`\n=== verify (${fast ? 'fast' : 'full'}) passed in ${totalSeconds.toFixed(1)}s ===`);
+const outcome = waiting.length
+  ? `needs the owner's approval: ${waiting.join(', ')} failed, all else passed,`
+  : 'passed';
+console.log(
+  `\n=== verify (${fast ? 'fast' : 'full'}) ${outcome} in ${totalSeconds.toFixed(1)}s ===`,
+);
 for (const item of summary) {
   console.log(`  ${item.step.padEnd(20)} ${item.seconds.toFixed(1)}s`);
 }
+if (waiting.length) process.exit(1);

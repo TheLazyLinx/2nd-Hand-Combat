@@ -50,6 +50,9 @@ jobs:
       - run: npm run test:rust
       - run: npm run deny:rust
       - run: npm run check:types-sync
+      # Last, and even after a failure above: a moved fingerprint waits for the owner, not for a fix.
+      - run: npm run check:fingerprints
+        if: ${{ !cancelled() }}
 
   web:
     name: Web format, lint, boundaries, and privacy
