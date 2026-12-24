@@ -22,6 +22,7 @@ mod tests;
 
 pub(crate) use gate::{
     gate, interim_routing_decision, keeps_routing_route, routing_decision, routing_threats,
+    stay_where_rallied,
 };
 pub(crate) use system::MoraleSystem;
 
@@ -45,8 +46,18 @@ pub(crate) fn id_spread(id: u32, window: u32) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Band {
     Steady,
+    /// Shaken once, and as calm again as his section's losses let him be (`system/rally.rs`).
+    Wary,
     Shaken,
     Broken,
+}
+
+/// The moment a Broken man rallied.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rallied {
+    pub tick: u32,
+    /// Share of his section fallen by then.
+    pub share_fallen: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +92,11 @@ pub(crate) struct MoraleState {
     /// True when waiting for a budgeted protected routing search on a blocked retreat.
     /// Prevents `cornered` from treating "awaiting turn" as "confirmed no escape".
     pub awaiting_routing_search: bool,
+    /// Broken, but clear of the enemy and within earshot of an unbroken leader: he stops running
+    /// (`system/rally.rs`).
+    pub heeds_leader: bool,
+    /// When he rallied; `None` if he never did or has been calm since.
+    pub rallied: Option<Rallied>,
     /// Tick a hesitating soldier (morale below `broken_below`) breaks, if it has not recovered.
     pub breaking_at: Option<u32>,
     /// True when the latest morale gather observed solid cover against the unit's primary threat.
@@ -111,13 +127,16 @@ impl MoraleState {
             last_shock_tick: None,
             routing_planned_tick: None,
             awaiting_routing_search: false,
+            heeds_leader: false,
+            rallied: None,
             breaking_at: None,
             in_cover: false,
             approach: approach::Approach::Upright,
         }
     }
 
-    /// Highest-precedence morale state: `Surrendered > Broken > Pinned > Shaken > Steady`.
+    /// Highest-precedence morale state: `Surrendered > Broken > Pinned > Shaken > Wary >
+    /// Steady`.
     #[inline]
     pub(crate) fn kind(&self) -> MoraleStateKind {
         if self.surrendered {
@@ -128,6 +147,8 @@ impl MoraleState {
             MoraleStateKind::Pinned
         } else if self.band == Band::Shaken {
             MoraleStateKind::Shaken
+        } else if self.band == Band::Wary {
+            MoraleStateKind::Wary
         } else {
             MoraleStateKind::Steady
         }
@@ -152,6 +173,12 @@ impl MoraleState {
     }
 }
 
+/// What a Shaken soldier's `multiplier` is for a Wary one: half the penalty.
+#[inline]
+pub(crate) fn halfway(multiplier: f64) -> f64 {
+    (1.0 + multiplier) / 2.0
+}
+
 /// Live shooter modifiers (ADR 0014 §7, ADR 0015 §1). Returns
 /// `ShooterModifiers::with_moving(moving)` unchanged for units without morale or a fixed bayonet.
 pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterModifiers {
@@ -168,6 +195,7 @@ pub(crate) fn shooter_modifiers(unit: &Unit, moving: f64, tick: u32) -> ShooterM
     modifiers.fatigue = 1.0 + spec.exertion_aim_factor * m.exertion / 100.0;
     modifiers.morale = match m.kind() {
         MoraleStateKind::Shaken => spec.shaken_aim_multiplier,
+        MoraleStateKind::Wary => halfway(spec.shaken_aim_multiplier),
         MoraleStateKind::Pinned => spec.pinned_aim_multiplier,
         _ => 1.0,
     };
@@ -227,6 +255,9 @@ pub(crate) fn movement_factor(unit: &Unit, tick: u32) -> f64 {
         Behavior::Routing => factor *= spec.rout_speed_multiplier,
         Behavior::Advancing | Behavior::Investigating if m.band == Band::Shaken => {
             factor *= spec.shaken_advance_multiplier;
+        }
+        Behavior::Advancing | Behavior::Investigating if m.band == Band::Wary => {
+            factor *= halfway(spec.shaken_advance_multiplier);
         }
         _ => {}
     }

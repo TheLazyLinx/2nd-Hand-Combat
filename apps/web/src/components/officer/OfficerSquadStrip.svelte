@@ -2,7 +2,7 @@
   /**
    * Officer Mode squad strip, above the order buttons: one row per squad of
    * the commander's in command order, with fit/total soldiers, a state pill whose colour always
-   * comes with its word (Steady, Shaken, Pinned, Broken), how old that word is when the officer
+   * comes with its word (Steady, Wary, Shaken, Pinned, Broken), how old that word is when the officer
    * does not see the squad himself, and its order line, then a pill for the
    * soldiers within voice. A click makes a squad (or the voice) the order recipient, keeping the
    * Recipient select in step; Shift-click adds or removes a further squad; a double-click centres

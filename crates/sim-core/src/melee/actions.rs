@@ -5,12 +5,16 @@
 //! - Pure selection: reads unit and terrain state, never mutates it, draws no RNG.
 //! - A soldier in contact fires point-blank through normal ballistics when a round is ready,
 //!   otherwise strikes, also while he would be working the bolt; a man whose enemy outreaches him
-//!   can only shoot. A charging soldier only draws a blade or fixes a bayonet.
+//!   shoots, or with no round loaded steps in until he can strike. A charging soldier only draws a
+//!   blade or fixes a bayonet.
 
 use crate::{
     aim::AimTarget, definitions::weapon_spec, item_actions::Action, map, terrain::Terrain,
     types::BayonetPolicy, unit::Unit,
 };
+
+/// How far inside his own reach a man steps to get at an enemy who outreaches him.
+const STEP_IN_MARGIN_M: f64 = 0.1;
 
 /// In melee contact: point-blank fire at the opponent through normal ballistics when a round is
 /// ready, otherwise a strike when the strike cooldown allows (ADR 0015 §4). No other actions.
@@ -67,11 +71,34 @@ pub(crate) fn contact_action(
     }
     let can_strike = super::melee_spec(u, tick).is_some();
     let hands_free = u.combat.attack_ready() || u.combat.only_cycling();
-    (u.melee.opponent.is_some() && can_strike && u.melee.strike_cooldown == 0 && hands_free)
-        .then_some(Action::Strike {
-            target_idx: j,
-            free: false,
-        })
+    if !can_strike || !hands_free {
+        return None;
+    }
+    if u.melee.opponent.is_none() {
+        return if round_ready || u.en_route() {
+            None
+        } else {
+            step_in(u, target, terrain, tick)
+        };
+    }
+    (u.melee.strike_cooldown == 0).then_some(Action::Strike {
+        target_idx: j,
+        free: false,
+    })
+}
+
+/// The step that brings `target` within the reach of `u`, unless something stands in the way.
+fn step_in(u: &Unit, target: &Unit, terrain: Terrain<'_>, tick: u32) -> Option<Action> {
+    let (from, at) = (u.nav.position, target.nav.position);
+    let apart = from.distance(at);
+    let within = super::reach(u, tick)? + u.def.body_radius + target.def.body_radius;
+    let step = apart - (within - STEP_IN_MARGIN_M);
+    if step <= 0.0 || step >= apart {
+        return None;
+    }
+    let to = map::point(from, at, step / apart);
+    map::travel_time_t(terrain, from, to, u.def.speed)
+        .map(|_| Action::StepAside { to, holding: false })
 }
 
 /// Charging soldiers only fix a bayonet (doctrine `onCharge`); they neither fire nor use items.

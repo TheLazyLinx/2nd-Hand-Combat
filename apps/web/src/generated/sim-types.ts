@@ -508,7 +508,7 @@ export type MoraleSnapshot = {
   exertion: number;
   stance: Stance;
 };
-export type MoraleStateKind = 'steady' | 'shaken' | 'pinned' | 'broken' | 'surrendered';
+export type MoraleStateKind = 'steady' | 'shaken' | 'pinned' | 'broken' | 'surrendered' | 'wary';
 export type MountStateKind = 'emplaced' | 'pivoting' | 'packing' | 'packed' | 'settingUp';
 export type NamedLoadout = { name: string; entries: Array<LoadoutEntry> };
 export type NonBattleCondition = 'dysentery' | 'exhausted' | 'chronicStress';
@@ -934,7 +934,7 @@ export const COMPACT_LAYOUT = {
     'melee',
     'incapacitated',
   ],
-  moraleStates: [null, 'steady', 'shaken', 'pinned', 'broken', 'surrendered'],
+  moraleStates: [null, 'steady', 'shaken', 'pinned', 'broken', 'surrendered', 'wary'],
   injuryStates: ['healthy', 'lightlyWounded', 'incapacitated', 'killed'],
 } as const;
 

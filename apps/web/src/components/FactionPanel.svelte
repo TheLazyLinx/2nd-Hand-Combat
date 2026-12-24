@@ -3,7 +3,7 @@
    * Per-faction roster: soldiers grouped under their squads (unassigned soldiers last), each with
    * live behavior/HP status. A soldier click selects him, Shift/Ctrl-click adds or removes him; a
    * squad header selects the whole squad; during a battle it shows the squad's fit soldiers and
-   * state (Steady, Shaken, Pinned, Broken). The faction's heavy MGs follow (in setup its
+   * state (Steady, Wary, Shaken, Pinned, Broken). The faction's heavy MGs follow (in setup its
    * placements, in battle the guns the frame shows it holding), each naming its crew squad; a
    * click selects the gun. Presentation only.
    *

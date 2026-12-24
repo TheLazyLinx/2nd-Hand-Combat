@@ -266,6 +266,9 @@ kbd {
 .squad-status.steady {
   color: var(--tone-steady);
 }
+.squad-status.wary {
+  color: var(--tone-wary);
+}
 .squad-status.shaken {
   color: var(--tone-shaken);
 }

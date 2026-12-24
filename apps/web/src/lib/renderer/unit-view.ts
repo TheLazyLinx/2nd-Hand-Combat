@@ -1,7 +1,7 @@
 /**
  * Per-soldier render state (`UnitView`) and its batched overlays: the sprite's posture style
  * (`bodySpriteStyle`), fog/viewport visibility of the sprite and id label, the selection ring, status rings (WIA, surrender, broken, pinned,
- * charging, shaken, lightly wounded) and the condition bar.
+ * charging, shaken, wary, lightly wounded) and the condition bar.
  *
  * Invariant: presentation only; reads snapshot-derived view state, never simulation state.
  */
@@ -126,6 +126,8 @@ export function drawUnitStatus(
       g.circle(view.x, view.y, 0.41).stroke({ color: 0xeef4fa, width: 0.06, alpha: 0.9 });
     } else if (view.moraleState === 'shaken') {
       g.circle(view.x, view.y, 0.37).stroke({ color: 0xd9a74a, width: 0.05, alpha: 0.75 });
+    } else if (view.moraleState === 'wary') {
+      g.circle(view.x, view.y, 0.36).stroke({ color: 0xa9a04e, width: 0.05, alpha: 0.75 });
     } else if (view.lightlyWounded) {
       g.circle(view.x, view.y, 0.36).stroke({
         color: view.bleeding ? 0xd9534f : 0xcf8b42,

@@ -8,7 +8,7 @@
  */
 import { OUT_OF_ACTION, type CompactSnapshotView } from './compact-snapshot';
 
-export type SquadTone = 'steady' | 'shaken' | 'pinned' | 'broken' | 'out' | 'unknown';
+export type SquadTone = 'steady' | 'wary' | 'shaken' | 'pinned' | 'broken' | 'out' | 'unknown';
 
 export interface SquadStatus {
   fit: number;
@@ -21,6 +21,7 @@ export interface SquadStatus {
 
 const LABELS: Record<SquadTone, string> = {
   steady: 'Steady',
+  wary: 'Wary',
   shaken: 'Shaken',
   pinned: 'Pinned',
   broken: 'Broken',
@@ -45,6 +46,7 @@ export function squadStatus(
     if (share((s) => s.behavior === 'routing' || s.morale === 'broken') >= 0.5) tone = 'broken';
     else if (share((s) => s.behavior === 'pinned' || s.morale === 'pinned') >= 0.5) tone = 'pinned';
     else if (fit.some((s) => s.morale === 'shaken' || s.morale === 'pinned')) tone = 'shaken';
+    else if (fit.some((s) => s.morale === 'wary')) tone = 'wary';
     else tone = 'steady';
   }
   const ages = seen.flatMap((s) => s.reportAge ?? []);

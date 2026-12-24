@@ -123,12 +123,13 @@ pub const BEHAVIOR_CODES: [Behavior; 14] = [
 ];
 
 /// Morale states in code order after `0` (no morale model, or private).
-pub const MORALE_STATE_CODES: [MoraleStateKind; 5] = [
+pub const MORALE_STATE_CODES: [MoraleStateKind; 6] = [
     MoraleStateKind::Steady,
     MoraleStateKind::Shaken,
     MoraleStateKind::Pinned,
     MoraleStateKind::Broken,
     MoraleStateKind::Surrendered,
+    MoraleStateKind::Wary,
 ];
 
 pub const INJURY_CODES: [InjuryState; 4] = [
@@ -168,7 +169,7 @@ pub const fn encode_injury(injury: InjuryState) -> u8 {
     }
 }
 
-/// Encodes byte 71: `0` without a morale model, else `1..=5` for the morale state plus the
+/// Encodes byte 71: `0` without a morale model, else `1..=6` for the morale state plus the
 /// prone bit.
 #[inline]
 pub const fn encode_morale(state: Option<MoraleStateKind>, prone: bool) -> u8 {
@@ -179,6 +180,7 @@ pub const fn encode_morale(state: Option<MoraleStateKind>, prone: bool) -> u8 {
         Some(MoraleStateKind::Pinned) => 3,
         Some(MoraleStateKind::Broken) => 4,
         Some(MoraleStateKind::Surrendered) => 5,
+        Some(MoraleStateKind::Wary) => 6,
     };
     if prone {
         code | COMPACT_MORALE_PRONE
@@ -220,7 +222,7 @@ mod tests {
             seen |= bits;
         }
         assert_eq!(seen, u8::MAX, "the morale byte is fully allocated");
-        let max_state = encode_morale(Some(MoraleStateKind::Surrendered), false);
+        let max_state = encode_morale(Some(MoraleStateKind::Wary), false);
         assert_eq!(max_state & !COMPACT_MORALE_STATE_MASK, 0);
     }
 }

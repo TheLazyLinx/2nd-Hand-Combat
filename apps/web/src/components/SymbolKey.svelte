@@ -50,6 +50,7 @@
       entries: [
         { label: 'Lightly wounded (red when bleeding)', color: '#cf8b42' },
         { label: 'Badly wounded (WIA); red while bleeding', color: '#c93b34' },
+        { label: 'Wary (calm again, but worn down)', color: '#a9a04e' },
         { label: 'Shaken', color: '#d9a74a' },
         { label: 'Pinned', color: '#e08b36' },
         { label: 'Broken or routing', color: '#d94b3d' },
@@ -66,6 +67,7 @@
           mark: 'plate',
           sign: '9',
         },
+        { label: 'Squad wary', color: '#a9a04e', mark: 'plate', sign: '·' },
         { label: 'Squad shaken', color: '#d9a74a', mark: 'plate', sign: '~' },
         { label: 'Squad pinned', color: '#e08b36', mark: 'plate', sign: '▾' },
         { label: 'Squad broken', color: '#d94b3d', mark: 'plate', sign: '!' },

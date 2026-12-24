@@ -13,6 +13,7 @@ use crate::{
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    /// His leader is by him; for a Broken man, any unbroken leader of his side (`rally.rs`).
     pub leader_present: bool,
     pub allies: usize,
     pub in_cover: bool,
@@ -114,7 +115,11 @@ impl MoraleSystem {
         let cornered = self.cornered(u, seen.get(i));
 
         Inputs {
-            leader_present: self.leadership(i, units),
+            leader_present: if u.is_broken() {
+                self.hears_a_leader(i, units)
+            } else {
+                self.leadership(i, units)
+            },
             allies,
             in_cover,
             flanked,
@@ -143,7 +148,8 @@ impl MoraleSystem {
         let pos = u.nav.position;
         let no_route = u.combat.behavior == Behavior::Routing
             && u.nav.goal.is_none()
-            && !m.awaiting_routing_search;
+            && !m.awaiting_routing_search
+            && !m.heeds_leader;
         let (ex, ey) = self.retreat_edge(u.placement.faction).direction();
         let escape_arc = m.spec.surrender_escape_arc_degrees.to_radians();
         let held_down = m.suppression >= m.spec.pinned_above;

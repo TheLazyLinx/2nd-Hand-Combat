@@ -937,6 +937,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             MoraleStateKind::Pinned,
             MoraleStateKind::Broken,
             MoraleStateKind::Surrendered,
+            MoraleStateKind::Wary,
         ],
     );
     assert_enum_variants_match_ts(

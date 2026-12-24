@@ -1,17 +1,17 @@
 //! Morale update and latches with hysteresis (ADR 0014 §5–§6): suppression decay, scaled
-//! morale loss and recovery, exertion, Steady/Shaken/Broken bands, the pinned latch, surrender,
+//! morale loss and recovery, exertion, Steady/Wary/Shaken/Broken bands, the pinned latch, surrender,
 //! flight, stance requests (prone when pinned, otherwise the fitted fire posture of ADR 0025 and
 //! ADR 0027, applied as the unit's crouch once settled in it, with ducks between shots), charge
 //! shock outcomes, and break/surrender casualty events for the next stage.
 
-use super::{attrition, inputs::Inputs, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
+use super::{inputs::Inputs, rally, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
 use crate::{
     definitions::{MELEE, STEP},
     morale::{
         approach::{self, Approach},
         duck,
         posture::{self, Fit},
-        posture_def, request_stance, Band,
+        posture_def, request_stance, Band, Rallied,
     },
     terrain::Terrain,
     types::*,
@@ -96,7 +96,8 @@ impl MoraleSystem {
             m.morale = (m.morale + rate * dt).min(spec.base_morale.max(m.morale));
         }
         m.morale = m.morale.clamp(0.0, 100.0);
-        if let Some(most) = attrition::ceiling(spec, id, share_fallen, inp.leader_present) {
+        let ceiling = rally::ceiling(m, id, share_fallen, inp.leader_present);
+        if let Some(most) = ceiling {
             m.morale = m.morale.min(most);
         }
         if m.recent_losses > 0.0 {
@@ -153,9 +154,13 @@ impl MoraleSystem {
         }
         m.band = match m.band {
             _ if hesitating => m.band,
-            Band::Steady | Band::Shaken if m.morale < spec.broken_below => Band::Broken,
+            Band::Steady | Band::Wary | Band::Shaken if m.morale < spec.broken_below => {
+                Band::Broken
+            }
             Band::Steady if m.morale < spec.shaken_below => Band::Shaken,
-            Band::Shaken if m.morale >= spec.shaken_recover => Band::Steady,
+            Band::Wary | Band::Shaken if m.morale >= spec.shaken_recover => Band::Steady,
+            Band::Shaken if rally::calmed(m, ceiling, inp.quiet) => Band::Wary,
+            Band::Wary if rally::shaken_again(m, ceiling) => Band::Shaken,
             Band::Broken
                 if m.morale >= spec.rally_morale
                     && m.suppression <= spec.rally_suppression_max
@@ -168,6 +173,14 @@ impl MoraleSystem {
         if m.band == Band::Broken {
             m.breaking_at = None;
         }
+        if prev_band == Band::Broken && m.band != Band::Broken {
+            m.rallied = Some(Rallied { tick, share_fallen });
+            self.leader_mourned[i] = false;
+        }
+        if matches!(m.band, Band::Steady | Band::Wary) {
+            m.rallied = None;
+        }
+        m.heeds_leader = rally::heeds_leader(m, inp);
         if !m.pinned && m.suppression >= spec.pinned_above {
             m.pinned = true;
         } else if m.pinned && m.suppression <= spec.pinned_release {

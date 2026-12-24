@@ -113,7 +113,7 @@ These record how the accepted decision was built; none reverses it.
 - **Strikes** reveal the striker like firing does, and missed strikes are recorded as `ImpactKind::Parried`.
 - **Hold and the charge:** the `hold` mission filter lets a charge leave the post, so a holding unit with `chargeDistance > 0` can counter-charge and then returns to its placement.
 - **Working the bolt does not stop a thrust (24 December 2026):** §4 gives a man the strike whenever its cooldown is ready, but the shared action cooldown also held it back while he worked his bolt. He now leaves the bolt and strikes. A reload, fixing a bayonet, or a dressing still keeps his hands.
-- **Outreached (24 December 2026):** a man in contact only because the enemy's reach is longer than his own has no opponent to strike, and he used to do nothing at all, loaded rifle or not. He now fires point-blank at the nearest hostile who reaches him (`MeleeState::outreached_by`).
+- **Outreached (24 December 2026):** a man in contact only because the enemy's reach is longer than his own has no opponent to strike, and he used to do nothing at all, loaded rifle or not. He now fires point-blank at the nearest hostile who reaches him (`MeleeState::outreached_by`). With no round loaded he steps in until he can strike ([#192](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/192)); a reload already begun is finished first.
 
 ## Consequences
 

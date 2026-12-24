@@ -1,5 +1,6 @@
 //! Shot telemetry in `FactionResult`: each hit counted once from the impact
 //! log, before it is trimmed; only shots counted; friendly fire apart; totals matching a battle.
+//! Also when a side left with rallied men is beaten (ADR 0014).
 
 use super::*;
 use crate::{
@@ -132,4 +133,74 @@ fn battle_results_report_the_rounds_fired_and_the_hits_seen_in_the_impact_stream
         assert_eq!(entry.friendly_fire_hits, 0);
         assert!(entry.hits_landed <= entry.shots_fired);
     }
+}
+
+/// How a battle between `french` men, `rallied` of them rallied and still Shaken and `running`
+/// Broken, and as many Germans, `german_rallied` of them rallied, stands: `None` if it goes on.
+fn standing(
+    french: u32,
+    rallied: u32,
+    running: u32,
+    german_rallied: u32,
+    commanded: Option<u32>,
+) -> Option<(ResultReason, Option<u32>)> {
+    use crate::morale::{Band, Rallied};
+    let mut placements = vec![];
+    for (faction, x) in [(0, 10.5), (1, 60.5)] {
+        placements.extend((0..french).map(|k| {
+            let def = ["fr-infantry-1914", "de-infantry-1914"][faction as usize];
+            let at = pt(x, 1.5 + f64::from(k));
+            test_builders::soldier(1 + faction * 100 + k, faction, def, at)
+        }));
+    }
+    let mut units: Vec<Unit> = placements.iter().cloned().map(Unit::new).collect();
+    let scenario = test_builders::scenario(ArenaMap::flat(80, 80), placements);
+    let objectives = ObjectiveSystem::new(&scenario);
+    for u in &mut units {
+        let (faction, k) = (u.placement.faction, (u.placement.id - 1) % 100);
+        let came_back = if faction == 0 {
+            rallied
+        } else {
+            german_rallied
+        };
+        let m = u.morale.as_mut().unwrap();
+        if k < came_back {
+            m.band = Band::Shaken;
+            m.rallied = Some(Rallied {
+                tick: 0,
+                share_fallen: 0.0,
+            });
+        } else if faction == 0 && k < rallied + running {
+            m.band = Band::Broken;
+        }
+    }
+    let tally = [ShotTally::default(); 2];
+    evaluate(&scenario, &units, &objectives, &tally, 1, false, commanded)
+        .map(|r| (r.reason, r.winner))
+}
+
+#[test]
+fn a_side_left_with_rallied_men_and_hardly_anyone_else_is_beaten() {
+    let routed = Some((ResultReason::Rout, Some(1)));
+    assert_eq!(standing(40, 6, 34, 0, None), routed, "rallied men alone");
+    assert_eq!(standing(40, 6, 32, 0, None), routed, "and two others");
+    assert_eq!(standing(40, 6, 31, 0, None), None, "three others hold on");
+}
+
+#[test]
+fn a_side_that_never_rallied_or_is_small_is_not_beaten_early() {
+    assert_eq!(standing(40, 0, 39, 0, None), None, "one man who never ran");
+    assert_eq!(standing(4, 1, 2, 0, None), None, "one of four still stands");
+}
+
+#[test]
+fn two_beaten_sides_fight_on_and_so_does_the_players_officer() {
+    assert_eq!(standing(40, 6, 34, 40, None), None, "both beaten");
+    assert_eq!(standing(40, 6, 34, 0, Some(0)), None, "the player's side");
+    let routed = Some((ResultReason::Rout, Some(1)));
+    assert_eq!(
+        standing(40, 6, 34, 0, Some(1)),
+        routed,
+        "the player's enemy"
+    );
 }

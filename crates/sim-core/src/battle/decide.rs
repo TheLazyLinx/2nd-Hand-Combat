@@ -119,7 +119,11 @@ impl Battle {
             }
             let i = (start + offset) % n_units;
             let u = &self.units[i];
-            if !u.can_act() || !u.is_broken() || morale::keeps_routing_route(u, self.tick) {
+            if !u.can_act()
+                || !u.is_broken()
+                || u.heeds_leader()
+                || morale::keeps_routing_route(u, self.tick)
+            {
                 continue;
             }
             if schedule::first_decision_deferred(u.def.tactics, u.placement.id, self.tick) {
@@ -154,8 +158,14 @@ impl Battle {
         };
         let cadence_due = schedule::due(unit.placement.id, self.tick, interval);
         // A broken soldier without a current route (a stage reached, or stale) asks at once, and
-        // a soldier whose wide-investigation turn has come decides now.
-        let routing_due = unit.is_broken() && !morale::keeps_routing_route(unit, self.tick);
+        // a soldier whose wide-investigation turn has come decides now. One who heeds a leader
+        // stops at once.
+        let routing_due = unit.is_broken()
+            && if unit.heeds_leader() {
+                unit.nav.goal.is_some()
+            } else {
+                !morale::keeps_routing_route(unit, self.tick)
+            };
         let investigation_turn = self.scratch.investigation.is_turn(i);
         if !unit.can_act()
             || (!cadence_due && !unit.needs_decision && !routing_due && !investigation_turn)
@@ -180,6 +190,7 @@ impl Battle {
         let order = self
             .orders
             .directive(i, &self.units, &self.scenario, terrain);
+        let delivered = order.as_ref().map(|o| o.delivered_tick);
         let commander_self = order.as_ref().is_some_and(|o| o.is_commander_self);
         let outcome = decisions::decide_with_compliance(
             &decisions::DecisionInput {
@@ -211,6 +222,7 @@ impl Battle {
         } else {
             morale::gate(outcome.decision, unit)
         };
+        let decision = morale::stay_where_rallied(decision, unit, delivered);
         // A squad leader stays with his men while they are falling or pinned, unless the player
         // moves him himself (`formations::halt`).
         if commander_self {
@@ -230,6 +242,13 @@ impl Battle {
     fn decide_routing(&mut self, i: usize, granted: bool) -> Option<Decision> {
         let terrain = self.terrain.view(&self.scenario.map);
         let unit = &self.units[i];
+        if unit.heeds_leader() {
+            return Some(Decision::hold(
+                Behavior::Routing,
+                None,
+                unit.nav.patrol_index,
+            ));
+        }
         if morale::keeps_routing_route(unit, self.tick) {
             return None;
         }

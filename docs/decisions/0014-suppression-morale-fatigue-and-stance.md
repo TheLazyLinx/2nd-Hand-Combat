@@ -34,10 +34,10 @@ A new `MoraleState` component on `Unit` (only when the spec has `morale`):
 | `suppression` | `0–100` | Short-term pressure from rounds and blasts passing close. Decays quickly. |
 | `exertion` | `0–100` | Acute physical fatigue (the "acute" half of the ADR 0013 exertion meter; chronic fatigue stays deferred). |
 | `stance` | `Standing` / `Prone` | Physical posture (D7). |
-| `state` | `Steady` / `Shaken` / `Pinned` / `Broken` / `Surrendered` | Derived from latches below, highest precedence wins: `Surrendered > Broken > Pinned > Shaken > Steady`. |
+| `state` | `Steady` / `Wary` / `Shaken` / `Pinned` / `Broken` / `Surrendered` | Derived from latches below, highest precedence wins: `Surrendered > Broken > Pinned > Shaken > Wary > Steady`. |
 | `fled` | bool | Set when a Broken unit leaves the map at its retreat edge. Kept separate from `state` because fleeing is a presence change, not a morale level. |
 
-`state` is derived from three latches so that hysteresis is explicit: a **morale band** (`Steady` / `Shaken` / `Broken`), a **pinned latch** driven by suppression, and a permanent **surrendered** flag.
+`state` is derived from three latches so that hysteresis is explicit: a **morale band** (`Steady` / `Wary` / `Shaken` / `Broken`; `Wary` since the amendment of 24 December 2026), a **pinned latch** driven by suppression, and a permanent **surrendered** flag.
 
 ### 3. Step pipeline placement
 
@@ -98,7 +98,7 @@ Rounds from his own side made up 23% to 38% of all suppression in the four 1914 
 | --- | --- | --- |
 | Steady ↔ Shaken | `morale < shaken_below` (60) | `morale ≥ shaken_recover` (70) |
 | Pinned latch | `suppression ≥ pinned_above` (60) | `suppression ≤ pinned_release` (30) |
-| Broken | `morale < broken_below` (20) | **Rally** to Shaken: `morale ≥ rally_morale` (40) **and** `suppression ≤ rally_suppression_max` (20) **and** leadership present |
+| Broken | `morale < broken_below` (20) | **Rally** to Shaken: `morale ≥ rally_morale` (40) **and** `suppression ≤ rally_suppression_max` (20) **and** leadership present (any unbroken leader of his side, amendment of 24 December 2026) |
 | Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`); **or** Broken, pinned by fire (`suppression >= pinned_above`) and a `Seen` hostile within `pinned_surrender_range` (amendment of 23 December 2026) | Permanent |
 | Fled | Broken and within `flee_edge_distance` of its retreat edge | Permanent |
 
@@ -243,6 +243,28 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
   Half of the sections that give way have lost between 40% and 60% of their men by then, depending on side and scenario. Surrenders average 0 per battle at Bois-le-Comte and Château-Bois, 3 in the Encounter and 10 at La Ferté. The issue's own run (`fire1914 --seeds 4 --scenario la-ferte`) had 5 eliminations in 28 battles; it now has none in 32.
 - **Tests:** `a_holding_line_stays_where_it_is_as_its_leaders_fall` (`formations/post_tests.rs`) now uses a squad of eight rather than six, because three men lost of six now breaks some of the others.
 - **Owner decision:** on 23 December 2026 the owner chose giving way at around half down, and surrender under fire. The outcome fingerprint of `grenades_any_safe` changes with it, which needs checkpoint 3 approval.
+
+### Amendment: rallying, a leader lost once, and Wary men (24 December 2026)
+
+- **Problem:** an audit of the four 1914 battles (seeds 1–4) found no rally in 586 breaks. A Broken man needed `rally_morale` (40), but the losses of his section (amendment of 23 December) held most Broken men below it for good. He also needed his own leader, who had usually broken too. About a third of the leader-loss shocks (76 of 246) were for a leader who had already broken and then fell or surrendered. Shaken men of a worn-down section could seldom reach `shaken_recover` (70): one man lost of eight already caps them near 67.
+- **Rallying** (`morale/system/rally.rs`): any unbroken leader of his side within earshot steadies a Broken man, not only his own. Clear of the enemy (no hostile seen for `recovery_quiet_seconds`, suppression below `recovery_suppression_max`), he stops running and recovers there until he rallies. The wear of his section no longer keeps him below `rally_morale`, but he gets no more than that, and every man lost afterwards lowers it again.
+- **A rallied man stays where he rallied** (`gate::stay_where_rallied`) while he is Shaken, and fights from there. He goes forward again once he is calmer, or on an order delivered after he rallied. Without this rule, rallied men went straight back to the attack in ones and twos and were shot.
+- **A leader is lost once:** his section feels `leader_loss_shock`, and the doubled notice, the first time he breaks, surrenders or falls. After that his fall counts as any other man's, unless he rallied in between.
+- **Wary**, between Steady and Shaken: a Shaken man, out of contact and out of fire, who has recovered all that his section's losses let him (above `rally_morale`) is Wary. He has half the Shaken penalties to aim, advance and close combat, and does not hesitate over orders. Like a Shaken man he never charges, not even on an order. He is Shaken again when his morale falls 10 below that limit, the gap between `shaken_recover` and `shaken_below`. A section worn down to `rally_morale` stays Shaken.
+- **A beaten side** (`results::beaten`): a side with rallied, still Shaken men and hardly anyone else (at most `REMNANT_SHARE`, 5%, of its starting strength) no longer keeps the battle going and loses by `Rout`. A side nobody of which has rallied is judged as before, so a small patrol is not beaten early. Two beaten sides fight on. While the player's officer can give orders his side is never beaten this way: rallied men obey new orders, and the battle is his to end.
+- **No leak, no RNG:** the rules read a man's own state and his own side only.
+- **Test spec:** without wear nobody is Wary there. Rallying and the single leader loss apply.
+- **Measured** on the 1914 battles. Breaks and rallies are totals over seeds 1–4; wins and length are over seeds 1–12, before and after:
+
+  | | Breaks | Rallies | French–German wins | Mean length |
+  | --- | ---: | ---: | ---: | ---: |
+  | Bois-le-Comte | 145 | 0 | 0–12, now 0–12 | 284 s, now 266 s |
+  | Encounter | 199 | 22 | 2–10, now 1–11 | 216 s, now 202 s |
+  | La Ferté | 134 | 2 | 6–6, now 6–6 | 733 s, now 469 s |
+  | Château-Bois | 94 | 20 | 0–12, now 0–12 | 342 s, now 236 s |
+
+  At Bois-le-Comte the French break in full view of the German line, so nobody gets clear of it. All 48 battles now end in a rout; before, 8 ended in a stalemate and 5 on an objective. Without the rule for a beaten side the winner is the same in all 48, but a few men rallied at Château-Bois kept firing until their ammunition was gone, and those battles lasted 1,111 s on average.
+- **Owner decision:** on 24 December 2026 the owner chose that men should rally, rarely but not too rarely; that a leader's loss should count once; and that worn-down men should not become Steady again but should reach a state between Steady and Shaken. The same day the owner approved ending a battle once a side has hardly anyone left but rallied men. The rates, the Wary penalties and the rule that a rallied man stays put are provisional.
 
 ## Consequences
 
