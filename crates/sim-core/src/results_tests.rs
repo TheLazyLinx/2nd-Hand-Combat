@@ -1,6 +1,6 @@
 //! Shot telemetry in `FactionResult`: each hit counted once from the impact
 //! log, before it is trimmed; only shots counted; friendly fire apart; totals matching a battle.
-//! Also when a side left with rallied men is beaten (ADR 0014).
+//! Also when a side left with rallied or shaken men is beaten (ADR 0014).
 
 use super::*;
 use crate::{
@@ -203,4 +203,47 @@ fn two_beaten_sides_fight_on_and_so_does_the_players_officer() {
         routed,
         "the player's enemy"
     );
+}
+
+/// Who has won at `tick` with forty Frenchmen of whom ten Shaken ones who never broke and `steady`
+/// others still fight, after `spoil` has had its way with the first of them.
+fn shaken_but_never_broken(steady: usize, tick: u32, spoil: impl Fn(&mut Unit)) -> Option<u32> {
+    use crate::morale::Band;
+    let placements: Vec<UnitPlacement> = (0..41)
+        .map(|k| {
+            let (faction, x) = if k < 40 { (0, 10.5) } else { (1, 60.5) };
+            let def = ["fr-infantry-1914", "de-infantry-1914"][faction as usize];
+            test_builders::soldier(k + 1, faction, def, pt(x, 1.5 + f64::from(k)))
+        })
+        .collect();
+    let mut units: Vec<Unit> = placements.iter().cloned().map(Unit::new).collect();
+    let scenario = test_builders::scenario(ArenaMap::flat(80, 80), placements);
+    for (k, u) in units[..40].iter_mut().enumerate() {
+        u.perception.last_contact = 100;
+        u.morale.as_mut().unwrap().band = match k {
+            0..10 => Band::Shaken,
+            k if k < 10 + steady => Band::Steady,
+            _ => Band::Broken,
+        };
+    }
+    spoil(&mut units[0]);
+    let objectives = ObjectiveSystem::new(&scenario);
+    let tally = [ShotTally::default(); 2];
+    let result = evaluate(&scenario, &units, &objectives, &tally, tick, false, None)?;
+    assert_eq!(result.reason, ResultReason::Rout);
+    result.winner
+}
+
+#[test]
+fn a_side_of_shaken_men_left_in_peace_is_beaten_though_nobody_rallied() {
+    let peace = 100 + (LEFT_IN_PEACE_SECONDS / crate::definitions::STEP).round() as u32;
+    assert_eq!(shaken_but_never_broken(2, peace, |_| ()), Some(1));
+    assert_eq!(shaken_but_never_broken(3, peace, |_| ()), None, "others");
+    assert_eq!(shaken_but_never_broken(2, peace - 1, |_| ()), None, "early");
+    let sees = |u: &mut Unit| u.perception.last_contact = 101;
+    assert_eq!(shaken_but_never_broken(2, peace, sees), None, "in contact");
+    let shot_at = |u: &mut Unit| u.morale.as_mut().unwrap().suppression = 5.0;
+    assert_eq!(shaken_but_never_broken(2, peace, shot_at), None, "shot at");
+    let bereaved = |u: &mut Unit| u.morale.as_mut().unwrap().last_loss_tick = 101;
+    assert_eq!(shaken_but_never_broken(2, peace, bereaved), None, "a loss");
 }

@@ -251,7 +251,7 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **A rallied man stays where he rallied** (`gate::stay_where_rallied`) while he is Shaken, and fights from there. He goes forward again once he is calmer, or on an order delivered after he rallied. Without this rule, rallied men went straight back to the attack in ones and twos and were shot.
 - **A leader is lost once:** his section feels `leader_loss_shock`, and the doubled notice, the first time he breaks, surrenders or falls. After that his fall counts as any other man's, unless he rallied in between.
 - **Wary**, between Steady and Shaken: a Shaken man, out of contact and out of fire, who has recovered all that his section's losses let him (above `rally_morale`) is Wary. He has half the Shaken penalties to aim, advance and close combat, and does not hesitate over orders. Like a Shaken man he never charges, not even on an order. He is Shaken again when his morale falls 10 below that limit, the gap between `shaken_recover` and `shaken_below`. A section worn down to `rally_morale` stays Shaken.
-- **A beaten side** (`results::beaten`): a side with rallied, still Shaken men and hardly anyone else (at most `REMNANT_SHARE`, 5%, of its starting strength) no longer keeps the battle going and loses by `Rout`. A side nobody of which has rallied is judged as before, so a small patrol is not beaten early. Two beaten sides fight on. While the player's officer can give orders his side is never beaten this way: rallied men obey new orders, and the battle is his to end.
+- **A beaten side** (`results::beaten`): a side with rallied, still Shaken men and hardly anyone else (at most `REMNANT_SHARE`, 5%, of its starting strength) no longer keeps the battle going and loses by `Rout`. A side nobody of which has rallied is judged as before, so a small patrol is not beaten early (amended the same day, below). Two beaten sides fight on. While the player's officer can give orders his side is never beaten this way: rallied men obey new orders, and the battle is his to end.
 - **No leak, no RNG:** the rules read a man's own state and his own side only.
 - **Test spec:** without wear nobody is Wary there. Rallying and the single leader loss apply.
 - **Measured** on the 1914 battles. Breaks and rallies are totals over seeds 1–4; wins and length are over seeds 1–12, before and after:
@@ -265,6 +265,13 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 
   At Bois-le-Comte the French break in full view of the German line, so nobody gets clear of it. All 48 battles now end in a rout; before, 8 ended in a stalemate and 5 on an objective. Without the rule for a beaten side the winner is the same in all 48, but a few men rallied at Château-Bois kept firing until their ammunition was gone, and those battles lasted 1,111 s on average.
 - **Owner decision:** on 24 December 2026 the owner chose that men should rally, rarely but not too rarely; that a leader's loss should count once; and that worn-down men should not become Steady again but should reach a state between Steady and Shaken. The same day the owner approved ending a battle once a side has hardly anyone left but rallied men. The rates, the Wary penalties and the rule that a rallied man stays put are provisional.
+
+### Amendment: a shaken side left in peace is beaten too (24 December 2026)
+
+- **Problem:** a side left with Shaken men was beaten only if one of them had rallied. In 4 of 36 *Château-Bois* battles about ten Frenchmen who had never broken sat Shaken where they were, out of contact, until the battle ended as a stalemate after 20 to 25 minutes.
+- **Rule** (`results::beaten`): a side with Shaken men and hardly anyone else (the same 5%) is also beaten when nobody has rallied, once none of its men still fighting has seen an enemy, or lost heart over a wound or a comrade's fall, for `LEFT_IN_PEACE_SECONDS` (60 s, provisional) and none is suppressed. Rounds of his own side do not keep a battle going. The wait gives those who can recover the time to do so. Two beaten sides still fight on, and the player's side is still never beaten while his officer can give orders.
+- **Test:** `results_tests.rs`, `a_side_of_shaken_men_left_in_peace_is_beaten_though_nobody_rallied`.
+- **Owner decision:** 24 December 2026.
 
 ## Consequences
 

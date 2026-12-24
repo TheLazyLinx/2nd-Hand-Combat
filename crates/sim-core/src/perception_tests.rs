@@ -221,3 +221,38 @@ fn a_revealed_far_hostile_is_checked_at_once_and_samples_are_staggered() {
         assert_eq!(due, 1, "one observer in {n} samples each tick");
     }
 }
+
+#[test]
+fn a_man_getting_up_from_cover_looks_afresh_at_once() {
+    let map = ArenaMap::flat(260, 20);
+    let mut units = [soldier_1914(1, 0, 10.5), soldier_1914(2, 1, 210.5)];
+    let cache = TerrainCache::without_neighbors(&map);
+    let mut spatial = SpatialGrid::new(map.width, map.height);
+    let mut marks = SightMarks::identified_for_test(&units, 0);
+    let mut seen = Vec::new();
+    // Never on his sample tick: only getting up can make him look.
+    let mut look = |units: &[Unit], tick: u32, sample: bool| {
+        spatial.rebuild(units);
+        let world = WorldView {
+            units,
+            spatial: &spatial,
+            terrain: cache.view(&map),
+            tick,
+        };
+        let previous = std::mem::take(&mut seen);
+        observe_all_with_grid(world, 0, &previous, sample, &mut marks, &mut seen);
+        (seen[0].position.x, seen[0].fresh)
+    };
+    assert_eq!(look(&units, 0, true), (210.5, true));
+    units[0].combat.duck.ducked = true;
+    units[1].nav.position.x = 212.5;
+    assert_eq!(look(&units, 60, true), (210.5, false), "down, not looking");
+    units[0].combat.duck.ducked = false;
+    assert_eq!(look(&units, 61, false), (212.5, true), "up again");
+    units[1].nav.position.x = 213.0;
+    assert_eq!(
+        look(&units, 62, false),
+        (212.5, false),
+        "back to his cadence"
+    );
+}

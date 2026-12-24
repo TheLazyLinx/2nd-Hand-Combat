@@ -750,11 +750,12 @@ fn fog_of_war_hides_unspotted_enemy_mount_and_masks_hostile_internals() {
     assert_eq!(f1_own.len(), 1);
     assert_eq!(f1_own[0].loaded_rounds, Some(250));
 
-    // Remove wall: now visible, but hostile internals (ammo/heat) must stay masked (`None`).
+    // Remove wall: having fired, it is now visible, but hostile internals (ammo/heat) must stay masked (`None`).
     let open = ArenaMap::flat(140, 40);
     let mut sc_open = mg_scenario(open, 31, units, vec![], mounts, None);
     sc_open.factions[1].doctrine.mission = Some(Mission::Hold);
     let mut open_battle = Battle::new(sc_open).unwrap();
+    open_battle.mounts_mut_for_test()[0].shots_fired = 1;
     open_battle.step();
     let f0_seen = open_battle.mounts_for_viewer(&Viewer::Faction { faction_id: 0 });
     assert_eq!(

@@ -17,7 +17,9 @@ use crate::{
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
-/// Hard per-receiver cap on queued in-flight reports to keep memory and lookup strictly bounded.
+/// Reports in flight to one receiver beyond which only the first word of an enemy is still queued,
+/// so a queue holds at most this many and one more for each enemy. Newer news of an enemy already
+/// on its way waits: without that, repeats about a few enemies would keep out all word of others.
 const MAX_PENDING_PER_UNIT: usize = 64;
 
 #[derive(Clone, Debug)]
@@ -276,7 +278,10 @@ impl SharingState {
             let same_delivery_slot = queue
                 .iter()
                 .position(|p| p.report.enemy_id == contact.id && p.deliver_tick == deliver_tick);
-            if same_delivery_slot.is_none() && queue.len() >= MAX_PENDING_PER_UNIT {
+            if same_delivery_slot.is_none()
+                && queue.len() >= MAX_PENDING_PER_UNIT
+                && queue.iter().any(|p| p.report.enemy_id == contact.id)
+            {
                 continue;
             }
 

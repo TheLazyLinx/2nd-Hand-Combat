@@ -5,11 +5,11 @@
 //!   and objective observations — never unseen enemies' live positions.
 //! - Uses the same `transport::compute_delivery_ticks` running-speed messenger delay as outgoing
 //!   orders, plus voice-range `report_delay_seconds` for squads within attenuated voice range.
-//! - Stores delivered reports with `COMMANDER_REPORT_RETENTION_SECONDS` (90 s) separately from
-//!   soldiers' 10 s tactical memory so 150 m (~50 s) messengers arrive unexpired.
+//! - Contact reports travel and are kept in `contact_reports.rs`, apart from soldiers' memory.
 
 use super::{
     compliance::{report_deliver_tick, DelayedEventQueue},
+    contact_reports::ContactReports,
     friendly::FriendlyReports,
     transport,
 };
@@ -21,33 +21,8 @@ use crate::{
     types::*,
     unit::Unit,
 };
-use std::collections::BTreeMap;
 
 pub(crate) const COMMANDER_REPORT_INTERVAL_SECONDS: f64 = 15.0;
-pub(crate) const COMMANDER_REPORT_RETENTION_SECONDS: f64 = 90.0;
-const MAX_PENDING_REPORTS: usize = 256;
-
-#[derive(Clone, Copy, Debug)]
-struct PendingContactReport {
-    enemy_id: u32,
-    faction: u32,
-    position: Point,
-    observed_tick: u32,
-    hops: u32,
-    error_radius: f64,
-    deliver_tick: u32,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct DeliveredContactReport {
-    enemy_id: u32,
-    faction: u32,
-    position: Point,
-    observed_tick: u32,
-    delivered_tick: u32,
-    hops: u32,
-    error_radius: f64,
-}
 
 #[cfg(test)]
 #[path = "objective_report_tests.rs"]
@@ -72,8 +47,7 @@ struct SquadReportTracker {
 #[derive(Default)]
 pub(crate) struct CommanderIntel {
     trackers: Vec<SquadReportTracker>,
-    pending_contacts: Vec<PendingContactReport>,
-    delivered_contacts: BTreeMap<u32, DeliveredContactReport>,
+    contacts: ContactReports,
     pending_objectives: Vec<PendingObjectiveReport>,
     delivered_objective_owners: Vec<(u32, ObjectiveSight)>,
     contingencies: DelayedEventQueue<ContingencyEvent>,
@@ -118,8 +92,7 @@ impl CommanderIntel {
             .collect();
         Self {
             trackers,
-            pending_contacts: Vec::new(),
-            delivered_contacts: BTreeMap::new(),
+            contacts: ContactReports::default(),
             pending_objectives: Vec::new(),
             delivered_objective_owners,
             contingencies: DelayedEventQueue::default(),
@@ -131,7 +104,7 @@ impl CommanderIntel {
 
     #[cfg(test)]
     pub(super) fn contact_on_its_way(&self) -> bool {
-        !self.pending_contacts.is_empty()
+        self.contacts.on_the_way()
     }
 
     /// Delivers matured reports, expires stale commander intel (> 90 s), and dispatches new
@@ -145,43 +118,7 @@ impl CommanderIntel {
         terrain: Terrain<'_>,
         tick: u32,
     ) {
-        let retention_ticks = (COMMANDER_REPORT_RETENTION_SECONDS / STEP).round() as u32;
-        self.delivered_contacts
-            .retain(|_, r| tick.saturating_sub(r.delivered_tick) <= retention_ticks);
-
-        // Deliver matured contact reports.
-        let mut keep = 0usize;
-        for i in 0..self.pending_contacts.len() {
-            let item = self.pending_contacts[i];
-            if item.deliver_tick <= tick {
-                let replace = match self.delivered_contacts.get(&item.enemy_id) {
-                    None => true,
-                    Some(prev) => {
-                        item.observed_tick > prev.observed_tick
-                            || (item.observed_tick == prev.observed_tick && item.hops < prev.hops)
-                    }
-                };
-                if replace {
-                    self.delivered_contacts.insert(
-                        item.enemy_id,
-                        DeliveredContactReport {
-                            enemy_id: item.enemy_id,
-                            faction: item.faction,
-                            position: item.position,
-                            observed_tick: item.observed_tick,
-                            delivered_tick: tick,
-                            hops: item.hops,
-                            error_radius: item.error_radius,
-                        },
-                    );
-                }
-            } else {
-                self.pending_contacts[keep] = item;
-                keep += 1;
-            }
-        }
-        self.pending_contacts.truncate(keep);
-
+        self.contacts.deliver(tick);
         self.deliver_objectives(tick);
         self.contingencies.flush(tick);
         self.compliance.flush(tick);
@@ -255,22 +192,7 @@ impl CommanderIntel {
             };
             let deliver_tick = tick.saturating_add(delay_ticks);
 
-            for t in threats {
-                if self.pending_contacts.len() >= MAX_PENDING_REPORTS {
-                    break;
-                }
-                self.pending_contacts.push(PendingContactReport {
-                    enemy_id: t.id,
-                    faction: t.faction,
-                    position: t.judged,
-                    observed_tick: t.tick,
-                    hops: t.hops + 1,
-                    error_radius: t.error_radius
-                        + crate::definitions::TUNING.contact_report_error_per_hop,
-                    deliver_tick,
-                });
-            }
-
+            self.contacts.send(threats, deliver_tick);
             for (zone_id, sight) in obj_changes {
                 self.pending_objectives.push(PendingObjectiveReport {
                     zone_id,
@@ -283,20 +205,7 @@ impl CommanderIntel {
 
     /// Delivered delayed contacts for `Viewer::Commander` (`currently_seen = false`).
     pub(crate) fn viewer_contacts(&self, tick: u32) -> Vec<ViewerContact> {
-        self.delivered_contacts
-            .values()
-            .map(|r| ViewerContact {
-                enemy_id: r.enemy_id,
-                faction: r.faction,
-                position: r.position,
-                source: ContactSource::Reported,
-                currently_seen: false,
-                observed_tick: r.observed_tick,
-                age_seconds: tick.saturating_sub(r.observed_tick) as f64 * STEP,
-                hops: r.hops,
-                error_radius: r.error_radius,
-            })
-            .collect()
+        self.contacts.viewer_contacts(tick)
     }
 
     fn deliver_objectives(&mut self, tick: u32) {

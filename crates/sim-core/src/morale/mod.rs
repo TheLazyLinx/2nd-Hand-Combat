@@ -79,6 +79,8 @@ pub(crate) struct MoraleState {
     pub pending_suppression: f64,
     /// Raw (unscaled) morale loss accumulated since the last morale stage.
     pub pending_loss: f64,
+    /// Tick he last lost heart over a wound or a comrade's fall; 0 if never.
+    pub last_loss_tick: u32,
     /// A friendly casualty shocked this unit since the last stage (charge attacker test).
     pub pending_casualty: bool,
     /// Weight of friendly deaths noticed this stage, resolved against the loss threshold.
@@ -121,6 +123,7 @@ impl MoraleState {
             fled: false,
             pending_suppression: 0.0,
             pending_loss: 0.0,
+            last_loss_tick: 0,
             pending_casualty: false,
             pending_noticed: 0.0,
             recent_losses: 0.0,

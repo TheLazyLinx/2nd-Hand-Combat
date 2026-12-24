@@ -240,3 +240,7 @@ In-memory `v1–v5 → v6` migration in `apps/web/src/lib/scenario-library.ts` f
 - ~~Whether distant out-of-sight friendly squads should also render at their last reported position under Commander POV.~~ Closed on 21 December 2026: they do (§8, friendly fog).
 - Whether `MESSENGER_RUN_SPEED_MPS` should later scale by terrain cost (road vs. mud/hill) between commander and squad before physical runner units arrive. Keep straight-line distance ÷ `3.1 m/s` in v1 for predictable player intuition and fast computation.
 - Whether whistle orders should generate a small acoustic cue or reveal signature; not modelled in v1.
+
+## Amendment: every contact report arrives (24 December 2026)
+
+At most 256 enemy contacts could be on their way to the commander (§8), and the rest of a squad's report was dropped without a trace, while the squad counted it as sent. All four 1914 battles played in Officer Mode reached the limit. There is no limit now. Instead a squad leaves out a contact when a report that arrives no later already tells as much of the same enemy, which keeps the number on the way small. `orders/contact_reports.rs` holds the reports; its tests are in `orders/contact_report_tests.rs`.

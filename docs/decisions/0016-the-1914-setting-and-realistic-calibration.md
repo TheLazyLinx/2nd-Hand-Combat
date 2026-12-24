@@ -169,6 +169,10 @@ Gewehr 98 fires 5 then clip-reloads, Lebel fires 8 then reloads per round, and 6
 - Whether the French and German entries should differ in marksmanship or discipline, or stay symmetric apart from conspicuity and equipment so doctrine and morale carry the comparison.
 - Verified bayonet and rifle dimensions (blade length, overall length) for the final `reach_m` values.
 
+## Amendment: a moving man who fires (24 December 2026)
+
+A man moving more than 0.3 m between checks is identified twice as fast. Checks are usually half a second apart, but while a shot reveals him he is checked every tick, in which nobody moves 0.3 m, so firing cancelled the effect of moving. The distance is now in proportion to the time since the last check, 0.6 m/s at any interval; at the ordinary half second nothing changes. Test: `recognition_tests.rs`, `a_man_who_fires_as_he_moves_is_identified_faster_than_one_who_fires_standing`.
+
 ## Amendment: walls slow recognition (issue #137, 22 December 2026)
 
 **Context.** Identification time counted a lowered body and vegetation, but not a wall. In *Bois-le-Comte* the French officer had identified all 28 Germans behind the farm wall within 3.2 s, before a shot was fired, almost exactly as fast as with every wall removed. The owner chose that walls slow spotting, and that there is no limit for now on how many men an observer can watch at once.

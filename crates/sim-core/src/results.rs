@@ -3,7 +3,7 @@
 //! Invariant: a battle ends when no faction has a living unit (`simultaneous_elimination`), when
 //! no two factions with living units remain hostile (`elimination`), when no two factions with
 //! combat-effective units remain hostile (`rout`, ADR 0014; a side left with hardly anyone but
-//! rallied men counts as routed too, see `beaten`), when one faction secures territorial
+//! shaken men counts as routed too, see `beaten`), when one faction secures territorial
 //! objectives (`objective`, ADR 0020; `objective_held` when a time-limit winner only kept zones
 //! it owned from the start), when `time_limit` is met (`timeout`), when nothing has happened for
 //! long enough (`stalemate`, `battle/stalemate.rs`; whoever holds more objectives wins), or when
@@ -62,19 +62,35 @@ fn count(units: &[Unit], faction: u32, pred: impl Fn(&Unit) -> bool) -> usize {
         .count()
 }
 
-/// Share of a side's starting strength that, standing beside rallied men alone, no longer keeps it
+/// Share of a side's starting strength that, standing beside shaken men alone, no longer keeps it
 /// in the battle (ADR 0014, amendment of 24 December 2026; provisional).
 const REMNANT_SHARE: f64 = 0.05;
 
-/// A side with rallied, still Shaken men and hardly anyone else: they defend themselves, but its
-/// battle is lost. One nobody of which has broken and rallied is never beaten this way.
-fn beaten(units: &[Unit], faction: u32) -> bool {
-    let effective = count(units, faction, Unit::is_combat_effective);
-    let rallied = count(units, faction, |u| {
-        u.is_combat_effective() && u.is_shaken_since_rallying()
-    });
+/// How long a side of Shaken men, none of them rallied, must have been left in peace before its
+/// battle is lost (provisional): long enough for those who can recover to do so.
+const LEFT_IN_PEACE_SECONDS: f64 = 60.0;
+
+/// A side with Shaken men and hardly anyone else: they defend themselves, but its battle is lost.
+/// At once if some of them have broken and rallied; otherwise only when none of its men has seen
+/// an enemy or a comrade fall for `LEFT_IN_PEACE_SECONDS`, and none is suppressed.
+fn beaten(units: &[Unit], faction: u32, tick: u32) -> bool {
+    let effective = |u: &Unit| u.placement.faction == faction && u.is_combat_effective();
+    let men = count(units, faction, Unit::is_combat_effective);
     let strength = count(units, faction, |_| true);
-    rallied > 0 && (effective - rallied) as f64 <= REMNANT_SHARE * strength as f64
+    let nobody_but =
+        |shaken: usize| shaken > 0 && (men - shaken) as f64 <= REMNANT_SHARE * strength as f64;
+    let peace = (LEFT_IN_PEACE_SECONDS / crate::definitions::STEP).round() as u32;
+    let left_in_peace = |u: &Unit| {
+        tick.saturating_sub(u.perception.last_contact) >= peace
+            && u.morale.as_ref().is_none_or(|m| {
+                m.suppression <= 0.0 && tick.saturating_sub(m.last_loss_tick) >= peace
+            })
+    };
+    nobody_but(count(units, faction, |u| {
+        u.is_combat_effective() && u.is_shaken_since_rallying()
+    })) || (nobody_but(count(units, faction, |u| {
+        u.is_combat_effective() && u.is_shaken()
+    })) && units.iter().filter(|u| effective(u)).all(left_in_peace))
 }
 
 fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> Vec<FactionResult> {
@@ -146,7 +162,7 @@ pub(crate) fn evaluate(
         .collect();
     // Two beaten sides fight on until one gives way.
     let mut holding = effective_factions.clone();
-    holding.retain(|&f| commanded == Some(f) || !beaten(units, f));
+    holding.retain(|&f| commanded == Some(f) || !beaten(units, f, tick));
     if holding.is_empty() {
         holding = effective_factions.clone();
     }

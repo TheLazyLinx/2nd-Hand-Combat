@@ -70,3 +70,11 @@ All [ADR 0001](0001-performance-targets.md) 8 v 8 native targets remain met (wor
 - Radios, runners, or visual hand signals as distinct equipment-backed communication channels with different ranges, delays, and error bounds (future sprint).
 - Voice attenuation across terrain obstacles or combat noise (suppression/morale sprint).
 - Whether company-scale and larger formations warrant hierarchical group-level contact aggregation when dense battles exceed 500–1,000 combatants.
+
+## Amendment: what an audit of sight and fog put right (24 December 2026)
+
+- **First word is never crowded out.** Each receiver's queue of reports in flight was capped at 64. With many enemies in view, repeats about those with low IDs filled it, and a man could stand beside a comrade for more than ten seconds without hearing of an enemy the comrade saw. A full queue now still takes the first word of an enemy; only newer news of one already on its way waits. In *Encounter* (two seeds, first 400 s), enemies a comrade in earshot knew went unmentioned for more than 4 s for 11,684 man-seconds before and none after.
+- **A body in plain sight is no contact.** An enemy the viewer sees lying dead, or taken prisoner, no longer also has a last-known marker, whoever still remembers him. In the four 1914 battles, 11 to 37% of a faction's last-known markers were of this kind.
+- **A hit on an unseen man looks like a miss.** A shot that strikes an enemy the viewer does not see is shown as one into the ground, without the friendly-fire colour. Before, blind fire into a wood told the player when it had struck somebody. The Commander view still leaves out hits on his own soldiers out of his sight (ADR 0021 §8).
+
+**Tests.** `sharing_tests.rs`, `fog/contacts_tests.rs` and `fog/impacts.rs`, one each; all fail without the change.

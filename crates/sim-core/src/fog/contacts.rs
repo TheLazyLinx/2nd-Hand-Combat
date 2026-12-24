@@ -3,7 +3,8 @@
 //! the freshest entry per enemy ID.
 //!
 //! Invariant: reads only what the viewer's own units see or remember; never an unseen enemy's
-//! live position. A remembered enemy stands where the soldier judges him to be (ADR 0030 §3).
+//! live position. A remembered enemy stands where the soldier judges him to be (ADR 0030 §3). An
+//! enemy the viewer sees lying dead or taken prisoner is no longer a contact, whoever remembers him.
 
 use super::ViewerVisibility;
 use crate::{
@@ -74,7 +75,10 @@ impl ViewerVisibility<'_> {
         for candidate in extra {
             merge_contact(&mut by_enemy, candidate.clone());
         }
-        by_enemy.into_values().collect()
+        by_enemy
+            .into_values()
+            .filter(|c| c.currently_seen || !self.is_id_visible(units, c.enemy_id))
+            .collect()
     }
 }
 

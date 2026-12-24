@@ -10,14 +10,18 @@ pub(crate) fn spotting_cost_t(
     observer: Body,
     target: Body,
 ) -> f64 {
-    spotting_cost_chunked_t(
-        t,
-        a,
-        b,
-        observer.eye_height(),
-        target.eye_height(),
-        f64::INFINITY,
-    )
+    spotting_cost_to_height_t(t, a, b, observer, target.eye_height())
+}
+
+/// `spotting_cost_t` to a point `height` metres above the ground at `b`.
+pub(crate) fn spotting_cost_to_height_t(
+    t: Terrain<'_>,
+    a: Point,
+    b: Point,
+    observer: Body,
+    height: f64,
+) -> f64 {
+    spotting_cost_chunked_t(t, a, b, observer.eye_height(), height, f64::INFINITY)
 }
 
 /// Coarse-chunk-accelerated spotting cost along `a -> b`, skipping vegetation-free 8×8 chunks in

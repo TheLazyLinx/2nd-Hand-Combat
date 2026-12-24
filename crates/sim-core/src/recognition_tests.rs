@@ -98,6 +98,23 @@ fn a_moving_man_or_a_revealing_shot_halves_the_time() {
 }
 
 #[test]
+fn a_man_who_fires_as_he_moves_is_identified_faster_than_one_who_fires_standing() {
+    // While his shot reveals him he is checked every tick, in which he moves only 7 cm.
+    let ticks = |step: f64| {
+        let mut rec = Recognition::default();
+        (0..200u32)
+            .find(|&t| {
+                let x = 200.5 + step * f64::from(t);
+                seen(&mut rec, 7, at(x), t, || 2.0, REVEALED_ID_RATE)
+            })
+            .expect("identified in the end")
+    };
+    let standing = ticks(0.0);
+    let walking = ticks(0.07);
+    assert!(standing.abs_diff(2 * walking) <= 2, "{standing}, {walking}");
+}
+
+#[test]
 fn an_identified_man_is_recognised_within_the_hold_and_otherwise_resumes_at_half() {
     let hold = (AIM_HOLD_SECONDS / STEP).round() as u32;
     let mut rec = Recognition::default();

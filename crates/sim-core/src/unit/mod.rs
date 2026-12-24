@@ -12,7 +12,7 @@ mod perception_memory;
 
 pub(crate) use body::Body;
 pub(crate) use combat_state::CombatState;
-pub(crate) use perception_memory::{ContactReport, PerceptionMemory, ThreatInfo};
+pub(crate) use perception_memory::{ContactReport, PerceptionMemory, ThreatInfo, ThreatMemory};
 
 use crate::{
     definitions::{unit_spec, UnitSpec},
@@ -194,12 +194,17 @@ impl Unit {
         self.morale.as_ref().is_some_and(|m| m.heeds_leader)
     }
 
+    #[inline]
+    pub(crate) fn is_shaken(&self) -> bool {
+        self.morale
+            .as_ref()
+            .is_some_and(|m| m.band == crate::morale::Band::Shaken)
+    }
+
     /// Rallied after breaking, and still Shaken: he stays where he was steadied (ADR 0014 §6).
     #[inline]
     pub(crate) fn is_shaken_since_rallying(&self) -> bool {
-        self.morale
-            .as_ref()
-            .is_some_and(|m| m.band == crate::morale::Band::Shaken && m.rallied.is_some())
+        self.is_shaken() && self.morale.as_ref().is_some_and(|m| m.rallied.is_some())
     }
 
     /// Combat-effective for victory evaluation: can act and is not Broken (ADR 0014 §11).
