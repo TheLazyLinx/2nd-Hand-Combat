@@ -8,7 +8,8 @@
 //! the threshold costs `casualty_surge_shock`. A few men falling in a full line is absorbed; a
 //! tenth and then another tenth within seconds is not. A comrade breaking costs `break_shock`
 //! and counts as half a loss toward the threshold. A fallen leader counts double, and their
-//! group takes `leader_loss_shock`.
+//! group takes `leader_loss_shock`. That happens once: a leader who broke and later falls or gives
+//! up counts then as any other man, unless he rallied in between.
 //!
 //! With `casualty_notice_group_only` (1914) sight notice and local strength count only the
 //! soldier's own group beyond voice range: a man in a skirmish line watches his own section.
@@ -63,7 +64,7 @@ impl MoraleSystem {
         let victim = &units[c.idx];
         let faction = victim.placement.faction;
         let group = victim.placement.group;
-        let was_leader = c.was_leader;
+        let was_leader = c.was_leader && !std::mem::replace(&mut self.leader_mourned[c.idx], true);
         let target_height = victim.body().target_heights()[1];
         self.hits.clear();
         let hits = &mut self.hits;

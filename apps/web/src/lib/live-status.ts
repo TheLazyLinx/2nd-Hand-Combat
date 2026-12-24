@@ -53,6 +53,7 @@ export const HIT_ZONE_LABELS: Record<HitZone, string> = {
 
 export const MORALE_LABELS: Record<MoraleStateKind, string> = {
   steady: 'Steady',
+  wary: 'Wary',
   shaken: 'Shaken',
   pinned: 'Pinned down',
   broken: 'Broken',
@@ -68,10 +69,11 @@ export const MOUNT_STATE_LABELS: Record<MountStateKind, string> = {
 };
 
 /** Status tone of a badge or meter; always shown beside a text label, never alone. */
-export type Tone = 'steady' | 'shaken' | 'pinned' | 'broken' | 'neutral';
+export type Tone = 'steady' | 'wary' | 'shaken' | 'pinned' | 'broken' | 'neutral';
 
 export const MORALE_TONES: Record<MoraleStateKind, Tone> = {
   steady: 'steady',
+  wary: 'wary',
   shaken: 'shaken',
   pinned: 'pinned',
   broken: 'broken',

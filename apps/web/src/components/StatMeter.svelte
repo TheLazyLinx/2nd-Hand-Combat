@@ -69,6 +69,9 @@
   .tone-steady {
     background: var(--tone-steady);
   }
+  .tone-wary {
+    background: var(--tone-wary);
+  }
   .tone-shaken {
     background: var(--tone-shaken);
   }

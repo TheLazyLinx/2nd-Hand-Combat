@@ -5,7 +5,7 @@
 //! soldier will comply given its morale state. Pure functions of immutable unit state and
 //! terrain: no RNG, no world mutation.
 
-use super::system::Edge;
+use super::{system::Edge, Band};
 use crate::{
     decisions::Decision,
     definitions::{
@@ -48,6 +48,30 @@ pub(crate) fn gate(decision: Decision, unit: &Unit) -> Decision {
             decision.patrol_index,
         ),
     }
+}
+
+/// A man who rallied stays where he was steadied, and fights from there, for as long as he is
+/// Shaken: he does not go forward again by himself or on an order he had before he ran. A new
+/// order (`delivered` after he rallied) moves him.
+pub(crate) fn stay_where_rallied(
+    decision: Decision,
+    unit: &Unit,
+    delivered: Option<u32>,
+) -> Decision {
+    let stays = unit.morale.as_ref().is_some_and(|m| {
+        m.band == Band::Shaken
+            && m.rallied
+                .is_some_and(|r| delivered.is_none_or(|tick| tick <= r.tick))
+    });
+    let behavior = match decision.behavior {
+        Behavior::Advancing | Behavior::Investigating => Behavior::Defending,
+        Behavior::Searching => Behavior::Searching,
+        _ => return decision,
+    };
+    if !stays || decision.goal.is_none() {
+        return decision;
+    }
+    Decision::hold(behavior, decision.fallback_goal, decision.patrol_index)
 }
 
 /// Fills `buf` with the threats a routing soldier weighs: its remembered threats, nearest

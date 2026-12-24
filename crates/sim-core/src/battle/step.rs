@@ -251,6 +251,11 @@ impl Battle {
         self.objectives
             .step(&self.units, terrain, &self.post_observations, self.tick);
         let stalemate = self.watch_for_stalemate();
+        let commanded = self
+            .orders
+            .active_commander_id()
+            .and_then(|_| self.orders.config())
+            .map(|config| config.player_faction);
         self.result = crate::results::evaluate(
             &self.scenario,
             &self.units,
@@ -258,6 +263,7 @@ impl Battle {
             &self.shot_tally,
             self.tick,
             stalemate,
+            commanded,
         );
     }
 }

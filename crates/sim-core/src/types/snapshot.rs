@@ -108,7 +108,7 @@ pub struct FieldworkSnapshot {
 }
 
 /// Morale level of a morale-enabled unit, highest precedence first:
-/// `surrendered > broken > pinned > shaken > steady` (ADR 0014).
+/// `surrendered > broken > pinned > shaken > wary > steady` (ADR 0014).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
@@ -118,6 +118,8 @@ pub enum MoraleStateKind {
     Pinned,
     Broken,
     Surrendered,
+    /// Between Steady and Shaken: calm again, in a section whose losses keep him from Steady.
+    Wary,
 }
 
 /// Physical posture (ADR 0014 §8; kneeling, ADR 0025).

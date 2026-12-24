@@ -137,6 +137,7 @@ fn compact_encoding_covers_extended_behaviors_morale_stance_and_fog_privacy() {
     );
     assert_eq!(encode_morale(Some(MoraleStateKind::Broken), false), 4);
     assert_eq!(encode_morale(Some(MoraleStateKind::Surrendered), false), 5);
+    assert_eq!(encode_morale(Some(MoraleStateKind::Wary), false), 6);
 
     let doctrine: DoctrineOverrides = crate::catalog().default_doctrine.into();
     let scenario = Scenario {

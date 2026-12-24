@@ -30,6 +30,7 @@ const REPORTED_ALPHA = 0.6;
 /** Border colours follow the soldiers' status rings (`unit-view.ts`). */
 const TONES: Record<SquadTone, { color: number; mark: string }> = {
   steady: { color: 0x4b5340, mark: '' },
+  wary: { color: 0xa9a04e, mark: ' ·' },
   shaken: { color: 0xd9a74a, mark: ' ~' },
   pinned: { color: 0xe08b36, mark: ' ▾' },
   broken: { color: 0xd94b3d, mark: ' !' },

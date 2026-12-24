@@ -241,6 +241,7 @@ pub(crate) fn start_fixing(unit: &mut Unit, entry_id: u32, bayonet: &BayonetSpec
 fn morale_factor(unit: &Unit) -> f64 {
     match unit.morale.as_ref().map(|m| m.kind()) {
         Some(MoraleStateKind::Shaken) => 0.8,
+        Some(MoraleStateKind::Wary) => 0.9,
         Some(MoraleStateKind::Pinned) => 0.7,
         _ => 1.0,
     }

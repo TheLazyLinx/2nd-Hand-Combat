@@ -147,7 +147,7 @@ mod tests {
         let out = compact_layout();
         assert!(
             out.contains(
-                "moraleStates: [null, 'steady', 'shaken', 'pinned', 'broken', 'surrendered']"
+                "moraleStates: [null, 'steady', 'shaken', 'pinned', 'broken', 'surrendered', 'wary']"
             ),
             "{out}"
         );

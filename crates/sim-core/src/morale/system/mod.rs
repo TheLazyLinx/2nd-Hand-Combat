@@ -15,6 +15,7 @@ mod casualty;
 mod edge;
 mod inputs;
 mod latch;
+mod rally;
 mod shock;
 
 use casualty::{Casualty, CasualtyKind};
@@ -33,6 +34,9 @@ pub(crate) struct MoraleSystem {
     notice_radius: f64,
     retreat_edges: Vec<(u32, Edge)>,
     dead_announced: Vec<bool>,
+    /// Leaders whose loss their sections have felt: they broke, gave up or fell. Cleared when one
+    /// rallies.
+    leader_mourned: Vec<bool>,
     pending_casualties: Vec<Casualty>,
     leaders: Vec<GroupLeader>,
     hits: Vec<(usize, f64)>,
@@ -65,6 +69,7 @@ impl MoraleSystem {
             notice_radius,
             retreat_edges,
             dead_announced: vec![false; units.len()],
+            leader_mourned: vec![false; units.len()],
             pending_casualties: Vec::new(),
             leaders: Vec::new(),
             hits: Vec::new(),

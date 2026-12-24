@@ -2,7 +2,8 @@
 //!
 //! Invariant: a battle ends when no faction has a living unit (`simultaneous_elimination`), when
 //! no two factions with living units remain hostile (`elimination`), when no two factions with
-//! combat-effective units remain hostile (`rout`, ADR 0014), when one faction secures territorial
+//! combat-effective units remain hostile (`rout`, ADR 0014; a side left with hardly anyone but
+//! rallied men counts as routed too, see `beaten`), when one faction secures territorial
 //! objectives (`objective`, ADR 0020; `objective_held` when a time-limit winner only kept zones
 //! it owned from the start), when `time_limit` is met (`timeout`), when nothing has happened for
 //! long enough (`stalemate`, `battle/stalemate.rs`; whoever holds more objectives wins), or when
@@ -61,6 +62,21 @@ fn count(units: &[Unit], faction: u32, pred: impl Fn(&Unit) -> bool) -> usize {
         .count()
 }
 
+/// Share of a side's starting strength that, standing beside rallied men alone, no longer keeps it
+/// in the battle (ADR 0014, amendment of 24 December 2026; provisional).
+const REMNANT_SHARE: f64 = 0.05;
+
+/// A side with rallied, still Shaken men and hardly anyone else: they defend themselves, but its
+/// battle is lost. One nobody of which has broken and rallied is never beaten this way.
+fn beaten(units: &[Unit], faction: u32) -> bool {
+    let effective = count(units, faction, Unit::is_combat_effective);
+    let rallied = count(units, faction, |u| {
+        u.is_combat_effective() && u.is_shaken_since_rallying()
+    });
+    let strength = count(units, faction, |_| true);
+    rallied > 0 && (effective - rallied) as f64 <= REMNANT_SHARE * strength as f64
+}
+
 fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> Vec<FactionResult> {
     scenario
         .factions
@@ -101,6 +117,8 @@ fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> 
         .collect()
 }
 
+/// `commanded` is the side whose officer can still give the player's orders: the battle is his to
+/// end, and his rallied men obey new orders, so his side is never `beaten`.
 pub(crate) fn evaluate(
     scenario: &Scenario,
     units: &[Unit],
@@ -108,6 +126,7 @@ pub(crate) fn evaluate(
     tally: &[ShotTally],
     tick: u32,
     stalemate: bool,
+    commanded: Option<u32>,
 ) -> Option<BattleResult> {
     let factions = faction_results(scenario, units, tally);
     // Elimination counts every non-casualty living unit (including fled and surrendered, excluding
@@ -125,6 +144,12 @@ pub(crate) fn evaluate(
         .filter(|f| count(units, f.id, Unit::is_combat_effective) > 0)
         .map(|f| f.id)
         .collect();
+    // Two beaten sides fight on until one gives way.
+    let mut holding = effective_factions.clone();
+    holding.retain(|&f| commanded == Some(f) || !beaten(units, f));
+    if holding.is_empty() {
+        holding = effective_factions.clone();
+    }
     let elapsed = tick as f64 * crate::definitions::STEP;
     let (reason, explicit_winner) = if surviving_factions.is_empty() {
         (ResultReason::SimultaneousElimination, None)
@@ -134,7 +159,7 @@ pub(crate) fn evaluate(
             .any(|f| effective_factions.contains(f))
     {
         (ResultReason::Elimination, None)
-    } else if !any_hostile_pair(&effective_factions) {
+    } else if !any_hostile_pair(&holding) {
         (ResultReason::Rout, None)
     } else if let Some(winner) = objectives.immediate_winner() {
         (ResultReason::Objective, Some(winner))
@@ -161,7 +186,7 @@ pub(crate) fn evaluate(
         explicit_winner
     } else {
         let deciding = if reason == ResultReason::Rout {
-            &effective_factions
+            &holding
         } else {
             &surviving_factions
         };

@@ -51,6 +51,11 @@
   border-color: var(--tone-steady);
   color: var(--tone-steady);
 }
+.badge.tone-wary,
+.pill.tone-wary {
+  border-color: var(--tone-wary);
+  color: var(--tone-wary);
+}
 .badge.tone-shaken,
 .pill.tone-shaken {
   border-color: var(--tone-shaken);

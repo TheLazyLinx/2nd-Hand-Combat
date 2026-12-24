@@ -21,8 +21,9 @@
   --accent: #bd6b42;
   --accent-focus: #c56d42;
 
-  /* Morale and status tones (steady, shaken, pinned, broken). */
+  /* Morale and status tones (steady, wary, shaken, pinned, broken). */
   --tone-steady: #4f6b3d;
+  --tone-wary: #6f6d2a;
   --tone-shaken: #9a7426;
   --tone-pinned: #b0602b;
   --tone-broken: #8a3b22;

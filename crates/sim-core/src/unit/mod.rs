@@ -188,6 +188,20 @@ impl Unit {
             .is_some_and(|m| m.band == crate::morale::Band::Broken)
     }
 
+    /// Broken, but stopping beside a leader who steadies him (ADR 0014 §6).
+    #[inline]
+    pub(crate) fn heeds_leader(&self) -> bool {
+        self.morale.as_ref().is_some_and(|m| m.heeds_leader)
+    }
+
+    /// Rallied after breaking, and still Shaken: he stays where he was steadied (ADR 0014 §6).
+    #[inline]
+    pub(crate) fn is_shaken_since_rallying(&self) -> bool {
+        self.morale
+            .as_ref()
+            .is_some_and(|m| m.band == crate::morale::Band::Shaken && m.rallied.is_some())
+    }
+
     /// Combat-effective for victory evaluation: can act and is not Broken (ADR 0014 §11).
     #[inline]
     pub(crate) fn is_combat_effective(&self) -> bool {
