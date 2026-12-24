@@ -57,7 +57,7 @@ mod viewer_policy;
 mod world;
 mod wounds;
 
-pub use battle::{Battle, StepTimings, ViewerFrame};
+pub use battle::{Battle, ConductRecord, DressingRecord, StepTimings, ViewerFrame};
 pub use compact_layout::*;
 pub use definitions::{catalog, default_factions};
 pub use groups::{

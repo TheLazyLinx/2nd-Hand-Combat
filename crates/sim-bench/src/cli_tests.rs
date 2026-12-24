@@ -59,6 +59,7 @@ fn only_known_subcommands_and_options_are_accepted() {
         "report --seeds 2 --update-fingerprints",
         "report1914 --seeds 4 --threads 2 --scenario hamlet --variant authored",
         "fire1914 --scenario all",
+        "conduct1914 --seeds 2 --threads 1 --scenario la-ferte",
         "hitchman1951 --seeds 3",
     ] {
         assert_eq!(check(good), Ok(()), "{good}");

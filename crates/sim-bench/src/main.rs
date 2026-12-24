@@ -1,4 +1,4 @@
-//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, `fire1914`, `range1914`, `advance1914`, and `hitchman1951` subcommands).
+//! CLI entry point for `sim-bench` (`bench`, `report`, `report1914`, `fire1914`, `conduct1914`, `range1914`, `advance1914`, and `hitchman1951` subcommands).
 
 use sim_bench::{
     bench::{
@@ -115,6 +115,19 @@ fn main() {
             print!(
                 "{}",
                 sim_bench::fire1914_format::format_fire_report(&seeds, threads, target, variant)
+            );
+        }
+        "conduct1914" => {
+            let seed_count = or_exit(cli::positive(&args, "--seeds"))
+                .unwrap_or(sim_bench::conduct1914_format::DEFAULT_SEEDS);
+            let seeds: Vec<u32> = (1..=seed_count).collect();
+            print!(
+                "{}",
+                sim_bench::conduct1914_format::format_conduct_report(
+                    &seeds,
+                    or_exit(cli::positive(&args, "--threads")),
+                    or_exit(cli::scenario(&args)),
+                )
             );
         }
         _ => unreachable!("cli::check_arguments accepts only the subcommands above"),
