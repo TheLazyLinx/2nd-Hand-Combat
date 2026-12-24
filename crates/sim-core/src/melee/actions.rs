@@ -4,7 +4,8 @@
 //! Invariants:
 //! - Pure selection: reads unit and terrain state, never mutates it, draws no RNG.
 //! - A soldier in contact fires point-blank through normal ballistics when a round is ready,
-//!   otherwise strikes; a charging soldier only draws a blade or fixes a bayonet.
+//!   otherwise strikes, also while he would be working the bolt; a man whose enemy outreaches him
+//!   can only shoot. A charging soldier only draws a blade or fixes a bayonet.
 
 use crate::{
     aim::AimTarget, definitions::weapon_spec, item_actions::Action, map, terrain::Terrain,
@@ -19,7 +20,7 @@ pub(crate) fn contact_action(
     terrain: Terrain<'_>,
     tick: u32,
 ) -> Option<Action> {
-    let opponent_id = u.melee.opponent?;
+    let opponent_id = u.melee.opponent.or(u.melee.outreached_by)?;
     let j = units
         .binary_search_by_key(&opponent_id, |x| x.placement.id)
         .ok()?;
@@ -65,12 +66,12 @@ pub(crate) fn contact_action(
         }
     }
     let can_strike = super::melee_spec(u, tick).is_some();
-    (can_strike && u.melee.strike_cooldown == 0 && u.combat.attack_ready()).then_some(
-        Action::Strike {
+    let hands_free = u.combat.attack_ready() || u.combat.only_cycling();
+    (u.melee.opponent.is_some() && can_strike && u.melee.strike_cooldown == 0 && hands_free)
+        .then_some(Action::Strike {
             target_idx: j,
             free: false,
-        },
-    )
+        })
 }
 
 /// Charging soldiers only fix a bayonet (doctrine `onCharge`); they neither fire nor use items.

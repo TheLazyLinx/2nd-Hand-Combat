@@ -15,7 +15,8 @@
 //!   (`map::exposed_t` geometry) and spotting through vegetation costs no more than standing, so
 //!   a lower posture is never chosen at the cost of seeing the threat less well. A crouch must
 //!   also keep the muzzle on as much of the target's body as the uncrouched posture reaches
-//!   (`map::shot_aim_t`), so it never costs the shot.
+//!   (`map::shot_aim_t`), so it never costs the shot, and his line of fire clears the cover right
+//!   in front of him by `MUZZLE_CLEARANCE_M`.
 //! - A crouch never lowers the eye below the next lower posture's; the lowest posture is never
 //!   crouched.
 //! - Units without a prone spec only ever stand; a spec without kneeling chooses prone or
@@ -36,6 +37,11 @@ const POSTURE_CHECK_SECONDS: f64 = 0.5;
 /// Inside this range (or the doctrine's charge distance, if larger) an `auto` soldier fights
 /// upright: he fires at once and stays ready for a rush instead of getting down first.
 pub(crate) const POSTURE_CLOSE_RANGE_M: f64 = 25.0;
+/// Room a man keeps between his line of fire and the top of the cover he crouches behind, so that a
+/// round a little low clears it (provisional).
+const MUZZLE_CLEARANCE_M: f64 = 0.025;
+/// Cover this near is his own. Folds in the ground farther off do not decide his posture.
+const OWN_COVER_M: f64 = 5.0;
 /// Halvings of the crouch search: under 1 cm on the 0.45 m between kneeling and standing eyes.
 const FIT_STEPS: u32 = 6;
 
@@ -98,16 +104,19 @@ pub(crate) fn fitted_firing_body(
             map::spotting_cost_t(terrain, at, target, Body::upright(standing), target_body)
         }) + 1e-9
     };
-    // Share of the target's body samples the muzzle reaches (`map::shot_aim_t`).
-    let share = |body: Body| {
-        map::shot_aim_t(terrain, at, target, body, target_body, true).map_or(0.0, |(_, s)| s)
+    // Aim height on the target and the share of its body samples the muzzle reaches.
+    let shot = |body: Body| map::shot_aim_t(terrain, at, target, body, target_body, true);
+    let has_room = |body: Body| {
+        shot(body).is_some_and(|(aim, _)| clears_own_cover(terrain, at, body, target, aim))
     };
     let mut lower: Option<&'static UnitSpec> = None;
     for (stance, def) in postures(standing) {
         let upright = Body::upright(def);
         let found = map::exposed_t(terrain, at, target, upright, target_body, true)
             && (stance == Stance::Standing
-                || map::spotting_cost_t(terrain, at, target, upright, target_body) <= cost_limit());
+                || (map::spotting_cost_t(terrain, at, target, upright, target_body)
+                    <= cost_limit()
+                    && has_room(upright)));
         if !found {
             lower = Some(def);
             continue;
@@ -118,9 +127,10 @@ pub(crate) fn fitted_firing_body(
         };
         let max = (def.eye_height - lower.eye_height).max(0.0);
         let limit = cost_limit();
-        let full_share = share(upright) - 1e-9;
+        let full_share = shot(upright).map_or(0.0, |(_, s)| s) - 1e-9;
         let sees = |body: Body| {
-            share(body) >= full_share
+            shot(body).map_or(0.0, |(_, s)| s) >= full_share
+                && has_room(body)
                 && map::spotting_cost_t(terrain, at, target, body, target_body) <= limit
         };
         let crouched = |crouch| Body { spec: def, crouch };
@@ -144,6 +154,18 @@ pub(crate) fn fitted_firing_body(
         return Some(fit(lo));
     }
     None
+}
+
+/// True when the line of fire from `body` at `at` to `aim` metres above the ground at `target` stays
+/// `MUZZLE_CLEARANCE_M` clear of everything within `OWN_COVER_M` of him.
+fn clears_own_cover(terrain: Terrain<'_>, at: Point, body: Body, target: Point, aim: f64) -> bool {
+    let ground = |p: Point| terrain.cache.ground_height(terrain.map, p);
+    let t = (OWN_COVER_M / at.distance(target).max(1e-9)).min(1.0);
+    let near = map::point(at, target, t);
+    let from = body.muzzle_height() - MUZZLE_CLEARANCE_M;
+    let (muzzle_z, aim_z) = (ground(at) + from, ground(target) + aim - MUZZLE_CLEARANCE_M);
+    let near_z = muzzle_z + (aim_z - muzzle_z) * t;
+    map::visible_t(terrain, at, near, from, near_z - ground(near))
 }
 
 /// The body `standing` would fire from at `at` under doctrine `policy`, or `None` when it has no

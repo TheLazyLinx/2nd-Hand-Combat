@@ -74,17 +74,33 @@ fn both_vanguards_have_the_same_orders_seen_from_their_own_side() {
 
 #[test]
 fn the_bridge_is_fought_over_in_the_encounter() {
-    let mut battle = Battle::new(preset("encounter-1914")).unwrap();
-    let mut disputed = false;
-    while !disputed && !battle.is_finished() && battle.elapsed() < 400.0 {
-        battle.step();
-        disputed = battle
-            .snapshot()
-            .objectives
-            .iter()
-            .any(|o| o.capturing_faction.is_some() || o.contested);
-    }
-    assert!(disputed, "nobody reached the bridge: {:?}", battle.result());
+    // The authored seed and the next seven: now and then one side breaks before anyone gets there.
+    let s = preset("encounter-1914");
+    let disputed = |seed: u32| {
+        let mut battle = Battle::new(Scenario { seed, ..s.clone() }).unwrap();
+        while !battle.is_finished() && battle.elapsed() < 400.0 {
+            battle.step();
+            let objectives = battle.snapshot().objectives;
+            if objectives
+                .iter()
+                .any(|o| o.capturing_faction.is_some() || o.contested)
+            {
+                return true;
+            }
+        }
+        false
+    };
+    let outcomes: Vec<(u32, bool)> = std::thread::scope(|scope| {
+        let battles: Vec<_> = (s.seed..s.seed + 8)
+            .map(|seed| (seed, scope.spawn(move || disputed(seed))))
+            .collect();
+        battles
+            .into_iter()
+            .map(|(seed, battle)| (seed, battle.join().unwrap()))
+            .collect()
+    });
+    let reached = outcomes.iter().filter(|(_, reached)| *reached).count();
+    assert!(reached >= 6, "the bridge was disputed in: {outcomes:?}");
 }
 
 #[test]

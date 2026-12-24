@@ -135,6 +135,20 @@ fn bandaging_his_own_wound_takes_five_seconds_and_holds_his_fire() {
 }
 
 #[test]
+fn he_finishes_his_reload_before_he_bandages_himself() {
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    battle.units_mut_for_test()[0]
+        .combat
+        .set_attack_cooldown(20);
+    for _ in 0..19 {
+        battle.step();
+        let u = &battle.units_for_test()[0];
+        assert!(u.combat.dressing.is_none(), "tick {}", battle.tick());
+    }
+    dressing_started_within(&mut battle, 0, 0.5);
+}
+
+#[test]
 fn a_fresh_hit_or_routing_interrupts_a_dressing_and_keeps_it() {
     // A fresh hit.
     let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);

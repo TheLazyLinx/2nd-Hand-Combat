@@ -124,6 +124,16 @@ impl CombatState {
         self.action_cooldown == 0
     }
 
+    /// Busy with nothing but working a weapon's action after a shot, which he can leave off to
+    /// strike (ADR 0015 §4); a reload, a bayonet or a dressing keeps his hands.
+    pub(crate) fn only_cycling(&self) -> bool {
+        self.action_cooldown > 0
+            && self
+                .weapons
+                .iter()
+                .any(|w| w.cooldown >= self.action_cooldown)
+    }
+
     pub(crate) fn weapon_ready(&self, entry_id: u32) -> bool {
         self.action_cooldown == 0
             && self

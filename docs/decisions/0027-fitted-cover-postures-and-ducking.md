@@ -89,3 +89,13 @@ Behind their 0.9 m walls the medical fixture's soldiers now show only head and s
 **Decision.** While he changes to a lower posture he keeps the crouch he had. Getting up is unchanged.
 
 **Tests.** `morale/tests/duck.rs`, `rifleman_pinned_behind_a_wall_gets_down_without_standing_up` (fails without the rule).
+
+## Amendment: room over his own cover (24 December 2026)
+
+**Context.** The crouch search stopped where the muzzle only just cleared the cover, on average by about a centimetre, so ordinary dispersion put many rounds into the wall a man fired over: about one in ten of the German rounds at *Bois-le-Comte* and *La Ferté*.
+
+**Decision.** His line of fire must clear everything within 5 m of him (`OWN_COVER_M`) by 2.5 cm (`MUZZLE_CLEARANCE_M`); both values are provisional. A posture without that room gives way to the next higher one, and the crouch stops where the room runs out. Ground farther off does not count: when it did, the *Encounter*'s bridge was often disputed late or not at all.
+
+**Result.** Over seeds 1-4, German rounds into their own cover fell from 502 of 4,903 to 1 of 3,676 at *Bois-le-Comte* and from 178 of 1,386 to 1 of 756 at *La Ferté*.
+
+**Tests.** `morale/tests/posture.rs`, `a_man_crouched_behind_a_wall_keeps_his_muzzle_clear_of_it` (fails without the rule).

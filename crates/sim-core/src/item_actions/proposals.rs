@@ -10,7 +10,8 @@ use crate::{
 
 pub(super) fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     // A man running away does not stop to bandage himself (breaking ends a dressing, ADR 0031 §2).
-    if ctx.unit.is_broken() {
+    // Nor does he start with his hands on the bolt or a half-done reload.
+    if ctx.unit.is_broken() || !ctx.unit.combat.attack_ready() {
         return None;
     }
     let item = crate::wounds::select_self_medical(ctx.unit, ctx.tick, ctx.observed.is_empty())?;

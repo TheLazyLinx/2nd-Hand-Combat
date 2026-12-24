@@ -1,6 +1,7 @@
 //! Audit of the near-miss and impact inputs (ADR 0014): fire passing well overhead, a round
 //! landing well away, a strike on the wall a man shelters behind, one round reaching a man both
-//! ways, and a round that suppresses a man without showing him who fired it.
+//! ways, a round fired by his own side, and a round that suppresses a man without showing him who
+//! fired it.
 
 use super::*;
 
@@ -106,4 +107,24 @@ fn suppression_does_not_show_him_who_fired() {
         "no memory of the shooter"
     );
     assert!(units[1].perception.cue.is_none());
+}
+
+#[test]
+fn a_round_from_his_own_side_suppresses_a_man_half_as_much() {
+    let map = ArenaMap::flat(20, 10);
+    // Passing him at body height, then striking the ground in front of him.
+    for (aim, height) in [(pt(18.5, 5.0), 1.0), (pt(9.5, 5.0), 0.0)] {
+        let felt = |faction: u32| {
+            let mut units = shooter_and(pt(10.5, 5.6));
+            units[1].placement.faction = faction;
+            single_shot_at(&mut units, &map, aim, height);
+            pending(&units, 1)
+        };
+        let (friendly, hostile) = (felt(0), felt(1));
+        assert!(hostile > 0.0, "the round at {aim:?} frightens him");
+        assert!(
+            (friendly - 0.5 * hostile).abs() < 1e-9,
+            "{friendly} of {hostile}"
+        );
+    }
 }

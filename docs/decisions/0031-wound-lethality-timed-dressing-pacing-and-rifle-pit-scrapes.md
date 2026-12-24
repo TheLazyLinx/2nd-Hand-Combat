@@ -40,6 +40,7 @@ A first full-power rifle hit (55 damage) on a healthy soldier:
 - **Effect only when finished:** the healing or stabilization, and the use of the dressing, happen when the time is up.
 - **Interruptions:** he stops and keeps the dressing if he is hit again, goes down, breaks or routes, or comes into melee contact. A comrade's dressing also stops if the comrade stops bleeding or moves out of reach.
 - **Cooldown:** the self-aid cooldown counts from the start of a dressing.
+- **Hands free first (amendment, 24 December 2026):** he starts bandaging himself only once he has finished working the bolt or reloading. Before, he could start with a half-done reload, and an interrupted dressing then left the rifle loaded early.
 - **No double treatment:** a patient already being treated is not claimed by a second rescuer.
 - **Legacy units:** units without a `WoundSpec` (test dummies) still dress instantly.
 

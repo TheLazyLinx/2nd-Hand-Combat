@@ -137,3 +137,16 @@ fn a_man_only_just_in_view_gets_the_hurried_shot() {
     // A shorter aim is never lengthened.
     assert_eq!(hurried(RAPID_AIM_SECONDS, 100, 100), RAPID_AIM_SECONDS);
 }
+
+#[test]
+fn every_weapon_cycles_for_its_full_catalog_time() {
+    for weapon in crate::definitions::ww1::WEAPONS {
+        let seconds = f64::from(crate::aim::cycle_ticks(weapon.cooldown)) * STEP;
+        assert!(
+            (seconds - weapon.cooldown).abs() < 1e-9,
+            "{}: {seconds} s, not {} s",
+            weapon.id,
+            weapon.cooldown
+        );
+    }
+}
