@@ -33,6 +33,14 @@ Owner decisions 4 and 5 of the 9 December 2026 code review (remediation PR 5). O
 - **Shared setup:** `.github/actions/rust-setup` installs the `rust-toolchain.toml` channel, the checksum-verified `wasm-pack` and `cargo-deny` binaries, and a Rust build cache (`Swatinem/rust-cache`, pinned by commit SHA; approved as a dependency, decision 4). `verify.yml`, `performance.yml`, and `pages.yml` all use it. The cache is saved only from `main`; pull requests restore it.
 - **Local:** `npm run verify` remains the single pre-merge entry point and still runs the `@stress` specs; CI's blocking jobs are that set minus `@stress`.
 
+### Amendment — each check once per state of the code (24 December 2026)
+
+Owner decision. The same code was tested up to four times between a fix and its merge, and a moved outcome fingerprint stopped `cargo test` before most tests had run.
+
+- **Working:** `npm run test:near -- <module>` runs one module's tests. `verify:fast` runs once, before the handoff, not on every change; the pull request runs the full suite, so `npm run verify` is no longer expected locally.
+- **Fingerprints:** `check:fingerprints` is a step of its own, after everything else, in `verify:fast`, `verify` and the `rust` CI job. `test:rust` leaves that one test out and runs to the end instead of stopping at the first failing binary. Both owner-approval steps, `check:fingerprints` and `check:gates`, run even if the other fails. Approval of a changed fingerprint is unchanged (ADR 0007, checkpoint 3).
+- **Behaviour:** `npm run report:conduct` counts what every soldier and gun crew does in the built-in 1914 battles, to find faults and to compare before with after. It reports and never fails: a limit on its numbers would be met by moving the numbers.
+
 ## Consequences
 
 - Wire contract mismatches, boundary leaks, formatting churn, and disallowed dependencies fail automatically before human review.

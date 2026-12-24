@@ -116,7 +116,9 @@ Restart `npm run dev` after changing Rust to rebuild the WASM adapter. `rustup` 
 | Install Chromium for Playwright tests | `npx playwright install chromium` |
 | Run everyday checks and browser smoke tests | `npm run verify:fast` |
 | Run full pre-merge verification (requires `cargo-deny`) | `npm run verify` |
+| Run the tests of one Rust module | `npm run test:near -- mounts::` |
 | Compare doctrine across seeds | `npm run report:doctrine` |
+| Count what soldiers and gun crews do in the 1914 battles | `npm run report:conduct` |
 | Run native release benchmarks | `npm run bench:rust` |
 | Check native step-time budgets | `npm run bench:rust:check` |
 | Build the static site in `dist/` and serve it locally | `npm run build`, then `npm run preview` |

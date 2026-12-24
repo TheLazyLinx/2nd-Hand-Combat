@@ -20,8 +20,10 @@ const IMPACT_RETENTION_TICKS: u32 = 12;
 /// Hard cap on retained impact events per battle to keep snapshots and memory strictly bounded.
 pub const MAX_RECENT_IMPACTS: usize = 256;
 
+pub use conduct::{ConductRecord, DressingRecord};
 pub use frame::ViewerFrame;
 
+mod conduct;
 mod decide;
 mod frame;
 mod scratch;

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -278,4 +278,18 @@ test('browser tests may not sleep for a fixed time without a stated reason', asy
   const unused = await lint(`${sleep}${disable}  void page;\n}\n`);
   assert.equal(unused.length, 1);
   assert.match(unused[0], /Unused eslint-disable directive/);
+});
+
+// A filter that matches no test passes, so a renamed test would switch the fingerprint gate off.
+test('test:rust leaves out exactly the one test that check:fingerprints runs', () => {
+  const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const name = /-- (\S+)$/.exec(scripts['check:fingerprints'])[1];
+  assert.equal(/--skip (\S+)$/.exec(scripts['test:rust'])[1], name);
+  const listed = spawnSync('git', ['grep', '-hE', `fn \\w*${name}\\w*\\(`, '--', 'crates'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(listed.stdout.trim().split('\n').length, 1);
+  const suite = readFileSync(join(root, 'crates/sim-bench/tests/doctrine_suite.rs'), 'utf8');
+  assert.match(suite, new RegExp(`#\\[test\\]\\s+fn \\w*${name}\\(`));
 });

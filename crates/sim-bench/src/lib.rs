@@ -8,6 +8,10 @@ pub mod bench;
 pub mod cli;
 #[cfg(test)]
 mod cli_tests;
+pub mod conduct1914;
+pub mod conduct1914_format;
+#[cfg(test)]
+mod conduct1914_tests;
 pub mod doctrine_suite;
 pub mod fire1914;
 pub mod fire1914_format;

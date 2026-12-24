@@ -55,6 +55,11 @@ const SUBCOMMANDS: &[Subcommand] = &[
         switches: &[],
     },
     Subcommand {
+        name: "conduct1914",
+        valued: &[("--seeds", "N"), ("--threads", "N"), ("--scenario", "NAME")],
+        switches: &[],
+    },
+    Subcommand {
         name: "range1914",
         valued: SEEDS_AND_THREADS,
         switches: &[],
