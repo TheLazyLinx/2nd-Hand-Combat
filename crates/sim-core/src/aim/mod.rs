@@ -158,6 +158,12 @@ pub(crate) fn sample_beaten_zone(
     }
 }
 
+/// Whole ticks in a weapon cycle of `seconds`. The margin keeps a cycle of an exact number of ticks
+/// whole: 1.2 s divided by the step comes out a hair under 24.
+fn cycle_ticks(seconds: f64) -> u32 {
+    (seconds / STEP + 1e-9) as u32
+}
+
 /// Spends ammunition, applies cooldown and firing reveal, traces the 3D shot, records near-miss
 /// suppression, accumulates simultaneous damage, and pushes an `ImpactEvent`.
 pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
@@ -186,10 +192,13 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
         AimTarget::Unit { target_idx, .. } => {
             ctx.units[i].combat.fire_target = Some((ctx.units[target_idx].placement.id, ctx.tick));
             if req.degraded_self_defense {
-                (req.weapon.cooldown * crate::formations::LOW_INIT_COOLDOWN_MULTIPLIER * condition
-                    / STEP) as u32
+                cycle_ticks(
+                    req.weapon.cooldown
+                        * crate::formations::LOW_INIT_COOLDOWN_MULTIPLIER
+                        * condition,
+                )
             } else {
-                (req.weapon.cooldown * condition / STEP) as u32
+                cycle_ticks(req.weapon.cooldown * condition)
             }
         }
         AimTarget::BeatenZone {
@@ -197,14 +206,14 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
             ..
         } => {
             ctx.units[i].combat.fire_target = None;
-            (req.weapon.cooldown * condition / STEP) as u32
+            cycle_ticks(req.weapon.cooldown * condition)
         }
         AimTarget::BeatenZone {
             source: BeatenZoneSource::SuspectedContact,
             ..
         } => {
             ctx.units[i].combat.fire_target = None;
-            (req.weapon.cooldown * SUSPECTED_COOLDOWN_MULTIPLIER * condition / STEP) as u32
+            cycle_ticks(req.weapon.cooldown * SUSPECTED_COOLDOWN_MULTIPLIER * condition)
         }
     };
     ctx.units[i]

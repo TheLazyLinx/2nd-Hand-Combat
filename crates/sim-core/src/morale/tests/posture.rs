@@ -163,6 +163,24 @@ fn rifleman_behind_a_wall_crouches_until_his_shot_just_clears_it() {
 }
 
 #[test]
+fn a_man_crouched_behind_a_wall_keeps_his_muzzle_clear_of_it() {
+    // With his muzzle level with the top, a round a hair low strikes his own wall.
+    for wall in [0.9, 1.0, 1.1, 1.2] {
+        let mut b = duel(140.5, vec![low_wall(22, 6, 9, wall)], |_| {});
+        run(&mut b, 8.0);
+        let fit = morale_of(&b, FRENCH).fit;
+        assert!(fit.covered, "{wall} m wall: {fit:?}");
+        let muzzle = fit
+            .body(unit_by_id(&b, FRENCH).standing_def)
+            .muzzle_height();
+        assert!(
+            muzzle >= wall + 0.025,
+            "{wall} m wall: muzzle at {muzzle:.3} m"
+        );
+    }
+}
+
+#[test]
 fn soldier_with_no_cover_to_fit_or_a_forced_posture_does_not_crouch() {
     let mut open = duel(140.5, vec![], |_| {});
     let mut forced = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |d| {
