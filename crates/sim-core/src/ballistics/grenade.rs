@@ -1,4 +1,4 @@
-//! Dispersed grenade landing (lobbed, obstacle-face backoff) and blast line of sight.
+//! Dispersed grenade landing (lobbed, obstacle-face backoff), and what a burst reaches.
 
 use super::*;
 
@@ -40,20 +40,61 @@ pub(crate) fn grenade_landing(
     aim_pos
 }
 
-/// True when fragments from 0.3 m above `landing` have a clear path to any of the victim's body
-/// sample heights (obstacles and ground block fragments; vegetation does not).
-#[inline]
-pub(crate) fn blast_reaches(
-    terrain: Terrain<'_>,
-    landing: Point,
-    victim_pos: Point,
-    victim: Body,
-) -> bool {
-    map::any_target_ray_clear_t(
-        terrain,
-        landing,
-        victim_pos,
-        consumables::BLAST_HEIGHT,
-        victim.target_heights(),
-    )
+/// A grenade or shell going off: how far it harms, and where its fragments fly from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Blast {
+    pub at: Point,
+    pub radius: f64,
+    from: Point,
+    /// Height of `from` above the ground there.
+    height: f64,
+}
+
+impl Blast {
+    pub(crate) fn grenade(landing: Point) -> Self {
+        Self {
+            at: landing,
+            radius: consumables::BLAST_RADIUS,
+            from: landing,
+            height: consumables::BLAST_HEIGHT,
+        }
+    }
+
+    /// A shell that struck at `at`, with its fragments flying from `from`: just short of a wall
+    /// it hit from the side, or the top of one it came down on.
+    pub(crate) fn shell(terrain: Terrain<'_>, at: Point, from: Point, radius: f64) -> Self {
+        let cache = terrain.cache;
+        let x = (from.x.max(0.0) as usize).min(cache.width - 1);
+        let y = (from.y.max(0.0) as usize).min(cache.height - 1);
+        let cell = y * cache.width + x;
+        let top = if cache.occupied[cell] {
+            cache.obstacle_height[cell]
+        } else {
+            0.0
+        };
+        Self {
+            at,
+            radius,
+            from,
+            height: top + consumables::BLAST_HEIGHT,
+        }
+    }
+
+    /// Whether it burst on an obstacle rather than on the ground.
+    pub(crate) fn on_obstacle(&self) -> bool {
+        self.at != self.from || self.height > consumables::BLAST_HEIGHT
+    }
+
+    /// True when fragments have a clear path to any of the victim's body sample heights
+    /// (obstacles and ground block fragments; vegetation does not).
+    #[inline]
+    pub(crate) fn reaches(&self, terrain: Terrain<'_>, victim_pos: Point, victim: Body) -> bool {
+        map::any_target_ray_clear_t(
+            terrain,
+            self.from,
+            victim_pos,
+            self.height,
+            victim.target_heights(),
+        )
+    }
 }

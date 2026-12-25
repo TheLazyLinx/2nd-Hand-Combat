@@ -147,6 +147,8 @@ test('a blast is drawn out to the radius the simulation harms within', () => {
   const { scenario } = catalog.scenarios.find((s) => s.id === 'bois-le-comte-1914')!;
   const candidate = structuredClone(scenario);
   const center = { x: candidate.map.width / 2, y: candidate.map.height / 2 };
+  // A battery on a schedule waits for an enemy; one an officer directs fires where he points.
+  candidate.officerMode = { playerFaction: 0, allowAllSeeingViewer: true };
   const radii = (['he', 'shrapnel'] as const).map((shell) => {
     candidate.map.battlefield = {
       rooms: [],
@@ -160,13 +162,23 @@ test('a blast is drawn out to the radius the simulation harms within', () => {
           startSeconds: 1,
           intervalSeconds: 5,
           liftForFriendlies: false,
-          holdForOrders: false,
+          holdForOrders: true,
         },
       ],
     };
     const battle = new WasmBattle(JSON.stringify(candidate));
-    for (let tick = 0; tick < 30; tick++) battle.advance(1);
-    const blast = publish(battle, 0).find((e) => e.source === 'blast');
+    battle.issue_order_json(
+      JSON.stringify({
+        target: { kind: 'commanderSelf' },
+        payload: { kind: 'requestFire', center },
+        plan: null,
+      }),
+    );
+    let blast: ImpactEvent | undefined;
+    for (let tick = 0; tick < 200 && !blast; tick++) {
+      battle.advance(1);
+      blast = publish(battle, tick).find((e) => e.source === 'blast');
+    }
     battle.free();
     return blast?.blastRadius;
   });

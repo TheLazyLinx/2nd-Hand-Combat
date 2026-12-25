@@ -34,6 +34,10 @@
 
 <section>
   <h3 class="dock-eyebrow">Off-map artillery</h3>
+  <p class="tool-help">
+    From its start time, a battery fires at the enemy nearest its target whom its side has spotted,
+    up to 40 m from it. With nobody there, it waits.
+  </p>
   {#each scenario.factions as f (f.id)}
     {@const a = batteries.find((b) => b.faction === f.id)}
     {#if a}

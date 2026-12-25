@@ -249,6 +249,7 @@ impl Battle {
                 .unwrap();
             battery.target = center;
             battery.hold_for_orders = false;
+            battery.requested = true;
             battery.start_seconds = battery.start_seconds.max(self.tick.div_ceil(20) + 5);
         }
         Ok(seq)

@@ -2,8 +2,9 @@
 //! Only the end-of-tick pass changes cover, routes and the public terrain delta.
 use crate::{
     aim::FireContext,
-    ballistics,
+    ballistics::Blast,
     changed_ground::ChangedGround,
+    definitions::STEP,
     dispersion::next_uniform,
     morale,
     types::*,
@@ -13,27 +14,55 @@ use crate::{
 
 pub(crate) struct Strike {
     pub at: Point,
+    /// Where its fragments fly from: `at`, or just short of a wall it struck from the side.
+    pub burst: Point,
     pub shell: Shell,
     pub faction: u32,
     pub shooter: Option<u32>,
 }
 
-/// Whether the battery holds its fire because its own men are near the target.
-fn lifted(a: &Battery, units: &[Unit]) -> bool {
+/// How near its target a battery's side must have spotted an enemy for it to fire (provisional):
+/// about as far as shrapnel frightens.
+const NEAR_TARGET_M: f64 = 40.0;
+/// How long the battery goes by a sighting (provisional).
+const SIGHTING_SECONDS: f64 = 10.0;
+
+/// Whether the battery must spare `at` because its own men are near.
+fn spares(a: &Battery, units: &[Unit], at: Point) -> bool {
     a.lift_for_friendlies
         && units.iter().any(|u| {
-            u.placement.faction == a.faction
-                && u.can_act()
-                && u.nav.position.distance(a.target) < 18.
+            u.placement.faction == a.faction && u.can_act() && u.nav.position.distance(at) < 18.
         })
 }
 
-/// Whether a battery has rounds left for a mission it may shoot, now or later.
-pub(crate) fn fire_pending(map: &ArenaMap, units: &[Unit]) -> bool {
+/// Where the battery would lay its next round now: the target an officer asked for, otherwise the
+/// enemy nearest its target whom its own men have lately seen there, where they judge him to be.
+/// `None` when there is nobody to shoot at or its own men are too near.
+fn aim_point(a: &Battery, units: &[Unit], tick: u32) -> Option<Point> {
+    if a.requested {
+        return (!spares(a, units, a.target)).then_some(a.target);
+    }
+    units
+        .iter()
+        .filter(|u| u.placement.faction == a.faction && u.can_act())
+        .flat_map(|u| u.perception.threats_slice())
+        .filter(|t| {
+            is_hostile(a.faction, t.faction)
+                && f64::from(tick.saturating_sub(t.tick)) * STEP <= SIGHTING_SECONDS
+        })
+        .map(|t| (t.judged.distance(a.target), t.id, t.judged))
+        .filter(|&(d, _, at)| d <= NEAR_TARGET_M && !spares(a, units, at))
+        .min_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1)))
+        .map(|(_, _, at)| at)
+}
+
+/// Whether a battery has a mission it can shoot now. One that waits for a sighting is not counted:
+/// none may ever come.
+pub(crate) fn fire_pending(map: &ArenaMap, units: &[Unit], tick: u32) -> bool {
     map.battlefield.as_ref().is_some_and(|b| {
         b.batteries
             .iter()
-            .any(|a| a.rounds > 0 && !a.hold_for_orders && !lifted(a, units))
+            .any(|a| a.rounds > 0 && !a.hold_for_orders && aim_point(a, units, tick).is_some())
     })
 }
 
@@ -53,18 +82,19 @@ pub(crate) fn schedule(
             continue;
         }
         a.start_seconds = tick.div_ceil(20) + a.interval_seconds;
-        if lifted(a, units) {
+        let Some(aim) = aim_point(a, units, tick) else {
             continue;
-        }
+        };
         let angle = next_uniform(rng) * std::f64::consts::TAU;
         let radius = next_uniform(rng).sqrt() * if a.gun == "fk-77" { 6. } else { 5. };
         let at = Point {
-            x: (a.target.x + angle.cos() * radius).clamp(0.01, map.width as f64 - 0.01),
-            y: (a.target.y + angle.sin() * radius).clamp(0.01, map.height as f64 - 0.01),
+            x: (aim.x + angle.cos() * radius).clamp(0.01, map.width as f64 - 0.01),
+            y: (aim.y + angle.sin() * radius).clamp(0.01, map.height as f64 - 0.01),
         };
         a.rounds -= 1;
         out.push(Strike {
             at,
+            burst: at,
             shell: a.shell,
             faction: a.faction,
             shooter: None,
@@ -79,14 +109,12 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
     for s in ctx.shells.iter() {
         let he = s.shell == Shell::He;
         let radius = if he { HE_BLAST_RADIUS_M } else { 12. };
+        let blast = Blast::shell(ctx.terrain, s.at, s.burst, radius);
         let mut friendly_blast_victims = Vec::new();
         for (i, u) in ctx.units.iter().enumerate() {
             let p = u.nav.position;
             let d = p.distance(s.at);
-            if !u.can_act()
-                || d >= radius
-                || !ballistics::blast_reaches(ctx.terrain, s.at, p, u.body())
-            {
+            if !u.can_act() || d >= radius || !blast.reaches(ctx.terrain, p, u.body()) {
                 continue;
             }
             let covered = ctx.terrain.map.battlefield.as_ref().is_some_and(|b| {
@@ -114,7 +142,7 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
                 ctx.units,
                 ctx.spatial,
                 ctx.terrain,
-                s.at,
+                blast,
                 ctx.pads.blast,
                 ctx.suppression_scratch,
             );
@@ -183,7 +211,7 @@ pub(crate) fn deform(
             if x.abs_diff(r.x + 3) > 7 || y.abs_diff(r.y + 3) > 7 {
                 continue;
             }
-            if r.contains(s.at) && r.roof_damage < r.strength() {
+            if r.touches(s.at) && r.roof_damage < r.strength() {
                 r.roof_damage += 3;
                 if r.roof_damage >= r.strength() {
                     delta.roofs.push(r.y * map.width + r.x);
@@ -267,3 +295,7 @@ pub(crate) fn update_readouts(
 #[cfg(test)]
 #[path = "artillery_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "artillery_burst_tests.rs"]
+mod burst_tests;

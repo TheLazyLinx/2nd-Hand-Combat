@@ -62,7 +62,7 @@ pub(crate) fn test_pads(units: &[Unit]) -> SuppressionPads {
     SuppressionPads {
         shot: specs().map(|s| s.suppression_radius).fold(0.0, f64::max),
         blast: specs()
-            .map(|s| consumables::BLAST_RADIUS * s.blast_suppression_radius_factor)
+            .map(|s| s.blast_suppression_radius_factor)
             .fold(0.0, f64::max),
     }
 }

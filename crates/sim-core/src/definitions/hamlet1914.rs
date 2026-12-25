@@ -89,6 +89,7 @@ pub(super) fn hamlet() -> ScenarioPreset {
                 interval_seconds: 5,
                 hold_for_orders: false,
                 lift_for_friendlies: true,
+                ..Default::default()
             },
             Battery {
                 faction: 1,
@@ -100,6 +101,7 @@ pub(super) fn hamlet() -> ScenarioPreset {
                 interval_seconds: 6,
                 hold_for_orders: false,
                 lift_for_friendlies: true,
+                ..Default::default()
             },
         ],
     });

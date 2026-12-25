@@ -79,7 +79,7 @@ impl Battle {
             .recent_impacts
             .last()
             .is_some_and(|e| e.tick == self.tick);
-        let shells = crate::artillery::fire_pending(&self.scenario.map, &self.units);
+        let shells = crate::artillery::fire_pending(&self.scenario.map, &self.units, self.tick);
         let due = shells || self.orders.due(&self.scenario, &self.units, self.tick);
         let able = self
             .units

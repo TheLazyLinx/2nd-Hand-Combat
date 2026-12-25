@@ -52,7 +52,7 @@ impl MoraleSystem {
             .fold(0.0_f64, f64::max);
         let blast_pad = morale_units()
             .filter_map(|u| u.morale.as_ref())
-            .map(|m| crate::consumables::BLAST_RADIUS * m.spec.blast_suppression_radius_factor)
+            .map(|m| m.spec.blast_suppression_radius_factor)
             .fold(0.0_f64, f64::max);
         let notice_radius = morale_units()
             .filter_map(casualty::notice_reach)

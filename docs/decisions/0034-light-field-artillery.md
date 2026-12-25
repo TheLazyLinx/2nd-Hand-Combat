@@ -28,6 +28,29 @@ Over the first 30 m its shell must clear the ground by twice the gun's scatter. 
 
 A gunner lets go of a gun he cannot use and fights with his own weapon: one with no ammunition, one with a jam he is not trained to clear (machine guns too, [ADR 0022](0022-crew-served-heavy-machine-guns-mounts-and-proficiencies.md)), or a field gun while an enemy he knows of is within 12 m. He takes it up again when it can fire. All distances are provisional.
 
+## Shells frighten farther than grenades, and walls no longer smother them (amended for [#216](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/216), 25 December 2026)
+
+A blast suppresses out to a multiple of its harm radius ([ADR 0014](0014-suppression-morale-fatigue-and-stance.md) §4), but every burst used the grenade's 1.5 m. Shells thus frightened nobody beyond 4.5 m, though high explosive harms to 7 m and shrapnel to 12 m. Each burst now uses its own radius, so with the present factor of 3 a high-explosive shell is felt to 21 m and shrapnel to 36 m. The strength at the centre and the grenade are unchanged.
+
+A shell that strikes a wall from the side bursts just short of it, and one that comes down on a wall bursts on its top. Before this the burst began inside the wall, which shielded everybody, even men in the open beside it. A shell on any face of a house now damages its roof; before, only the west and north faces counted.
+
+The owner decided that men behind the wall still feel such a burst, at half strength, though its fragments cannot reach them.
+
+## A battery waits for an enemy its side has seen (amended for [#216](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/216), 25 December 2026)
+
+A scheduled battery fired at its target point from its start time, whoever was there. In the mill hamlet the shells of both sides landed far from any enemy: the German shrapnel about 107 m from the nearest Frenchman, the French high explosive about 36 m from the nearest German.
+
+The owner decided that a battery waits for a sighting and then fires at the enemy. Before each round it takes the enemies seen in the last 10 s by its own side's men who can act, no more than 40 m from its target point, and lays on the nearest to that point, where the men judge him to be. The friendly safety option applies to the spot it lays on. With nobody there it waits, keeps its shells and looks again after its interval. A waiting battery does not hold off the end of a stand-off ([ADR 0020](0020-objective-zones-and-territorial-victory.md)), as the sighting may never come.
+
+An officer's request is exempt: the rest of the mission lands where he points, seen enemy or not. Both distances and the 10 s are provisional.
+
+Results in the mill hamlet with all the changes for #216:
+
+- **Shells, seeds 1 to 4:** the 75's shells that struck a wall harmed 24 of the 124 men within their radius, most of the others being behind the wall (none before). The French battery's 40 shells harmed 7 men and frightened 25 (none before). The German battery saw nobody near its target and kept its shells.
+- **French–German results, seeds 1 to 16:** 4–12 before and 3–13 after, which is within chance. The mean length went from 650 s to 605 s.
+
+Known limit: the French battery's shells still landed a median 30 m from the nearest German. The men misjudge the range to each enemy by up to a quarter ([ADR 0030](0030-analytic-ballistic-drop-and-sights-as-issued.md)), and of some 37 spotted enemies the one judged nearest the target is as a rule the one judged much too near. Nobody corrects the fire from where the shells burst.
+
 ## Limits
 
 The initial design uses existing crew proficiency, a point mission and a simple delay. It has no separate observer network, supply vehicles or heavy siege guns. The fictional mill hamlet reuses La Ferté's forces and ridge to keep the original scenario available for comparison.

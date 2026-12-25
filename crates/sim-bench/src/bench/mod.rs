@@ -257,7 +257,8 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
         },
         config.max_secs_per_scenario,
     ));
-    // Ten high-explosive shells, one every 100 ticks from tick 200, on and around a house.
+    // Up to ten high-explosive shells, one every 100 ticks from tick 200, at the spotted enemies
+    // nearest a house.
     results.push(run_scenario(
         HAMLET_SHELLING_ROW,
         hamlet_shelling_scenario(),
