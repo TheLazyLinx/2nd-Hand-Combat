@@ -113,7 +113,7 @@ fn quick_vaux_loose_run_reaches_the_first_investigations() {
 
 #[test]
 fn hamlet_shelling_row_changes_the_ground_while_its_battery_fires() {
-    let mut b = Battle::new(hamlet_shelling_scenario()).unwrap();
+    let mut b = hamlet_shelling_battle();
     for _ in 0..600 {
         b.step();
     }

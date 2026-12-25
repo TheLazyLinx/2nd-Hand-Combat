@@ -30,6 +30,7 @@ pub(super) fn fixture() -> Scenario {
             lift_for_friendlies: true,
             hold_for_orders: false,
             requested: true,
+            fall: None,
         }],
     });
     scenario(

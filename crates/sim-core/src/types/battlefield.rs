@@ -64,6 +64,10 @@ pub struct Battery {
     #[serde(skip)]
     #[cfg_attr(feature = "ts-export", ts(skip))]
     pub(crate) requested: bool,
+    /// The last round it corrects its fire from. Belongs to the battle copy only.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts-export", ts(skip))]
+    pub(crate) fall: Option<crate::artillery::Fall>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

@@ -24,7 +24,7 @@ pub const NATIVE_LIMITS: StepLimits = StepLimits {
 pub const SCALE_1914_ROW: &str = "1914-fr48-vs-de32";
 /// The *Vaux-sur-Semois* preset under the Loose Skirmish variant.
 pub const VAUX_LOOSE_ROW: &str = "1914-vaux-loose";
-/// The mill hamlet preset, whose French battery shells a house.
+/// The mill hamlet preset, whose French battery shells a house at an officer's request.
 pub const HAMLET_SHELLING_ROW: &str = "1914-hamlet-shelling";
 
 /// 1914-scale rows whose limits the project owner accepted in place of `NATIVE_LIMITS`, with the

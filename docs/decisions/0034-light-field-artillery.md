@@ -49,7 +49,22 @@ Results in the mill hamlet with all the changes for #216:
 - **Shells, seeds 1 to 4:** the 75's shells that struck a wall harmed 24 of the 124 men within their radius, most of the others being behind the wall (none before). The French battery's 40 shells harmed 7 men and frightened 25 (none before). The German battery saw nobody near its target and kept its shells.
 - **French–German results, seeds 1 to 16:** 4–12 before and 3–13 after, which is within chance. The mean length went from 650 s to 605 s.
 
-Known limit: the French battery's shells still landed a median 30 m from the nearest German. The men misjudge the range to each enemy by up to a quarter ([ADR 0030](0030-analytic-ballistic-drop-and-sights-as-issued.md)), and of some 37 spotted enemies the one judged nearest the target is as a rule the one judged much too near. Nobody corrects the fire from where the shells burst.
+Known limit: the French battery's shells still landed a median 30 m from the nearest German. The men misjudge the range to each enemy by up to a quarter ([ADR 0030](0030-analytic-ballistic-drop-and-sights-as-issued.md)), and of some 37 spotted enemies the one judged nearest the target is as a rule the one judged much too near. Nobody corrects the fire from where the shells burst; the next amendment changes that.
+
+## A battery corrects its fire (25 December 2026)
+
+The owner decided that a scheduled battery corrects its aim from where its rounds burst.
+
+- **A burst that was seen:** when a man with an enemy in view also sees the round burst, the side knows how far it fell from each enemy its men see. The next aim is the last one shifted by that gap. They misjudge the gap by up to a quarter, as they do any range. The smoke is taken to stand 3 m high.
+- **A round lost from sight:** until a burst has been seen, a man who sees an enemy can tell only whether the last round was short or over. He calls a range 20 m longer or shorter on his line to the enemy. If that would leave the 40 m around the target, he calls the same range again. In the mill hamlet a single French officer on the crest directs the first rounds, and the hollow before the ridge hides every short one from him.
+- **Afterwards:** a lost round does not replace one that was seen. A corrected aim goes before an uncorrected estimate.
+
+An officer's request needs no correction: it lands where he points. Riflemen and crewed guns still do not correct their ranges. The height of the smoke and the 20 m are provisional.
+
+Results in the mill hamlet, without and with the correction:
+
+- **French battery, seeds 1 to 4 (40 shells):** the median distance to the nearest German fell from 30 m to 10 m. Men harmed rose from 7 to 28, and men frightened from 25 to 116.
+- **French wins, seeds 1 to 32:** 4 without and 13 with, more than chance explains. The mean length fell from 651 s to 605 s.
 
 ## Limits
 
