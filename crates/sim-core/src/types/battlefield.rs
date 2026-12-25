@@ -59,6 +59,11 @@ pub struct Battery {
     pub interval_seconds: u32,
     pub hold_for_orders: bool,
     pub lift_for_friendlies: bool,
+    /// An officer asked for this mission, so it waits for no sighting. Belongs to the battle copy
+    /// only.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts-export", ts(skip))]
+    pub(crate) requested: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -76,10 +81,21 @@ pub struct TerrainDelta {
 }
 
 pub(crate) const SIDE: u32 = 7;
+/// Rounding allowed for in telling whether a shell stopped at a wall face, metres.
+const FACE_M: f64 = 1e-6;
 impl Room {
     pub(crate) fn contains(&self, p: Point) -> bool {
         (self.x as f64..(self.x + SIDE) as f64).contains(&p.x)
             && (self.y as f64..(self.y + SIDE) as f64).contains(&p.y)
+    }
+    /// Whether `p` lies in the room or on the outer face of any of its walls, which a shell that
+    /// strikes one stops at.
+    pub(crate) fn touches(&self, p: Point) -> bool {
+        let on = |v: f64, from: u32| {
+            let from = f64::from(from);
+            (from - FACE_M..=from + f64::from(SIDE) + FACE_M).contains(&v)
+        };
+        on(p.x, self.x) && on(p.y, self.y)
     }
     pub(crate) fn strength(&self) -> u8 {
         match self.material {

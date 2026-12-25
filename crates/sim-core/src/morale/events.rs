@@ -8,8 +8,8 @@
 
 use crate::{
     aim::FireContext,
-    ballistics::{self, ShotTrace},
-    consumables, map,
+    ballistics::{Blast, ShotTrace},
+    map,
     spatial::SpatialGrid,
     terrain::Terrain,
     types::{is_hostile, ImpactKind, Point},
@@ -20,10 +20,16 @@ use crate::{
 /// meant for him (ADR 0014 §4; provisional).
 pub(crate) const FRIENDLY_FELT_SHARE: f64 = 0.5;
 
+/// Share of a shell's suppression felt by a man its fragments cannot reach when it strikes a wall
+/// or other obstacle: he hears and feels it through the wall (owner decision; provisional).
+const BLAST_BEHIND_WALL_FELT_SHARE: f64 = 0.5;
+
 /// Suppression pads from `MoraleSystem`; both `0.0` disables every hook (legacy battles).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SuppressionPads {
+    /// Metres from a round's path or impact.
     pub shot: f64,
+    /// Multiple of a blast's harm radius.
     pub blast: f64,
 }
 
@@ -105,28 +111,38 @@ fn felt_share(unit: &Unit, from: Point, side: u32) -> f64 {
     meant * shielded
 }
 
-/// Records blast suppression for every morale-enabled unit within its spec's blast suppression
-/// radius whose body the fragments can reach (the existing fragment line-of-sight rule).
+/// Records blast suppression for every morale-enabled unit whose body the fragments can reach
+/// within the blast's harm radius times his spec's factor: a shell frightens men farther off than
+/// a grenade does (ADR 0014 §4, ADR 0034). A shell on a wall is felt behind it too, but less.
 pub(crate) fn record_blast(
     units: &mut [Unit],
     spatial: &SpatialGrid,
     terrain: Terrain<'_>,
-    landing: Point,
+    blast: Blast,
     pad: f64,
     scratch: &mut Vec<(usize, f64)>,
 ) {
     scratch.clear();
-    spatial.query_radius(landing, pad, |entry| {
+    spatial.query_radius(blast.at, blast.radius * pad, |entry| {
         let idx = entry.index();
         let u = &units[idx];
         let Some(m) = u.morale.as_ref() else {
             return;
         };
-        let r = consumables::BLAST_RADIUS * m.spec.blast_suppression_radius_factor;
-        let d = entry.position.distance(landing);
-        if d < r && ballistics::blast_reaches(terrain, landing, entry.position, u.body()) {
-            merge_max(scratch, idx, m.spec.blast_suppression * (1.0 - d / r));
+        let r = blast.radius * m.spec.blast_suppression_radius_factor;
+        let d = entry.position.distance(blast.at);
+        if d >= r {
+            return;
         }
+        let share = if blast.reaches(terrain, entry.position, u.body()) {
+            1.0
+        } else if blast.on_obstacle() {
+            BLAST_BEHIND_WALL_FELT_SHARE
+        } else {
+            return;
+        };
+        let felt = share * m.spec.blast_suppression * (1.0 - d / r);
+        merge_max(scratch, idx, felt);
     });
     apply(units, scratch);
 }

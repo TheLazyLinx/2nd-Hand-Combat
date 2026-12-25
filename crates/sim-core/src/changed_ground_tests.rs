@@ -39,6 +39,7 @@ fn shell(map: &mut ArenaMap, at: &[Point]) -> Vec<ChangedGround> {
         .iter()
         .map(|&at| Strike {
             at,
+            burst: at,
             faction: 0,
             shell: Shell::He,
             shooter: None,
@@ -305,6 +306,7 @@ fn shells_elsewhere_leave_a_marching_man_alone() {
                 interval_seconds: 2,
                 target,
                 lift_for_friendlies: false,
+                requested: true,
                 ..Default::default()
             }],
         });

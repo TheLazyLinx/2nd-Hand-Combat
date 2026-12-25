@@ -224,6 +224,7 @@ fn a_battery_with_a_fire_mission_holds_the_ending_off_until_it_is_shot_out() {
             rounds: 1,
             interval_seconds: 5,
             start_seconds: 400,
+            requested: true,
             ..Default::default()
         }],
     });

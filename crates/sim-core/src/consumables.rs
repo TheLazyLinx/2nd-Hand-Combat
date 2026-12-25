@@ -2,7 +2,7 @@
 
 use crate::{
     aim::FireContext,
-    ballistics,
+    ballistics::{self, Blast},
     definitions::{REVEAL_TICKS, STEP, TUNING},
     dispersion,
     inventory::ItemId,
@@ -109,9 +109,8 @@ pub(crate) fn select_grenade_target(
             .filter(|k| {
                 k.fresh
                     && units[k.index].nav.position.distance(target) <= BLAST_RADIUS
-                    && ballistics::blast_reaches(
+                    && Blast::grenade(target).reaches(
                         terrain,
-                        target,
                         units[k.index].nav.position,
                         units[k.index].body(),
                     )
@@ -168,11 +167,12 @@ pub(crate) fn execute_grenade(
         sigma_ang,
         rng,
     );
+    let blast = Blast::grenade(landing);
     let mut friendly_blast_victims = Vec::new();
     spatial.query_radius(landing, BLAST_RADIUS, |victim| {
         let v_idx = victim.index();
         if victim.position.distance(landing) <= BLAST_RADIUS
-            && ballistics::blast_reaches(terrain, landing, victim.position, units[v_idx].body())
+            && blast.reaches(terrain, victim.position, units[v_idx].body())
         {
             hits.push(crate::wounds::IncomingHit {
                 target_idx: v_idx,
@@ -190,7 +190,7 @@ pub(crate) fn execute_grenade(
             units,
             spatial,
             terrain,
-            landing,
+            blast,
             pads.blast,
             suppression_scratch,
         );

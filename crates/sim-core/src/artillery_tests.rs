@@ -7,10 +7,10 @@ use crate::{
     Battle,
 };
 
-fn point(x: f64, y: f64) -> Point {
+pub(super) fn point(x: f64, y: f64) -> Point {
     Point { x, y }
 }
-fn fixture() -> Scenario {
+pub(super) fn fixture() -> Scenario {
     let mut m = ArenaMap::flat(80, 40);
     m.battlefield = Some(Battlefield {
         rooms: vec![Room {
@@ -29,6 +29,7 @@ fn fixture() -> Scenario {
             target: point(33.5, 13.5),
             lift_for_friendlies: true,
             hold_for_orders: false,
+            requested: true,
         }],
     });
     scenario(
@@ -39,9 +40,10 @@ fn fixture() -> Scenario {
         ],
     )
 }
-fn shot(at: Point) -> Strike {
+pub(super) fn shot(at: Point) -> Strike {
     Strike {
         at,
+        burst: at,
         faction: 0,
         shell: Shell::He,
         shooter: None,
@@ -266,6 +268,7 @@ fn a_shell_publishes_the_radius_within_which_it_harms() {
                 interval_seconds: 5,
                 shell,
                 target: point(40., 20.),
+                requested: true,
                 ..Default::default()
             }],
         });

@@ -60,21 +60,25 @@ test('the hover card says a gun is destroyed, not its state, crew or rounds', ()
   expect(gunStatusPills(wreck)).toEqual([]);
 });
 
-/** An uncrewed MG 08 between two walls, shelled by both batteries; a soldier waits at each end. */
+/**
+ * An uncrewed MG 08 between two walls, shelled by the battery the North's officer directs; a
+ * soldier waits at each end.
+ */
 async function shellTheGun(page: Page) {
   const doc = fixture('Shelled gun');
   const [width, height] = [60, 30];
-  const battery = (faction: number, gun: string) => ({
-    faction,
-    gun,
-    target: { x: 30, y: 15 },
+  const target = { x: 30, y: 15 };
+  const battery = {
+    faction: 0,
+    gun: 'canon-75',
+    target,
     shell: 'he',
     rounds: 100,
     startSeconds: 1,
     intervalSeconds: 2,
-    holdForOrders: false,
+    holdForOrders: true,
     liftForFriendlies: false,
-  });
+  };
   const scenario = {
     ...doc.scenario,
     timeLimit: 600,
@@ -85,7 +89,7 @@ async function shellTheGun(page: Page) {
       elevations: Array((width + 1) * (height + 1)).fill(0),
       obstacles: [6, 53].map((x) => ({ x, y: 0, width: 1, height, heightMetres: 3 })),
       patrol: [{ x: 3.5, y: 15.5 }],
-      battlefield: { rooms: [], batteries: [battery(0, 'canon-75'), battery(1, 'fk-77')] },
+      battlefield: { rooms: [], batteries: [battery] },
     },
     units: [
       { faction: 0, definitionId: 'fr-infantry-1914', x: 1.5 },
@@ -113,6 +117,22 @@ async function shellTheGun(page: Page) {
   await importFile(page, { ...doc, scenario });
   await page.getByRole('button', { name: 'Test battle', exact: true }).click();
   await page.getByTestId('speed-4').click();
+  // No enemy stands near the gun, so only an officer's request brings the shells down on it. A
+  // Skirmish has no officer: give the battle one as it starts, and send his request after it.
+  await page.evaluate((center) => {
+    const { worker } = window.observedWorkers.at(-1)!;
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (message) => {
+      if (message.type !== 'start') return post(message);
+      const officerMode = { playerFaction: 0, commanderUnitId: 1, allowAllSeeingViewer: true };
+      post({ ...message, scenario: { ...message.scenario, officerMode } });
+      const order = {
+        target: { kind: 'commanderSelf' },
+        payload: { kind: 'requestFire', center },
+      } as const;
+      post({ type: 'issueOrder', battleId: message.battleId, requestId: 0, order });
+    };
+  }, target);
   await page.getByTestId('start-battle').click();
   await expect
     .poll(async () => (await latestFrame(page))?.emplacedWeapons[0]?.destroyed, { timeout: 60_000 })

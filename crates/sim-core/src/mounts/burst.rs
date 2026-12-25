@@ -333,6 +333,11 @@ fn fire_round(mount: &mut MountRuntime, ctx: &mut FireContext<'_>, b: &Burst) {
     if mount.spec.field_gun() && trace.kind != ImpactKind::MaxRange {
         ctx.shells.push(crate::artillery::Strike {
             at: trace.impact,
+            burst: if trace.kind == ImpactKind::Obstacle {
+                trace.approach
+            } else {
+                trace.impact
+            },
             shell: Shell::He,
             faction: ctx.units[g_idx].placement.faction,
             shooter: Some(ctx.units[g_idx].placement.id),
