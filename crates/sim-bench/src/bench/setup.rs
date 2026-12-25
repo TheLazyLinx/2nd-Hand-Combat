@@ -260,9 +260,29 @@ pub(super) fn vaux_loose_scenario() -> Scenario {
 /// are what the row measures (#100).
 pub(super) const VAUX_LOOSE_QUICK_STEPS: usize = 900;
 
-/// The mill hamlet preset as authored, seed 1.
-pub(super) fn hamlet_shelling_scenario() -> Scenario {
+/// The mill hamlet preset, seed 1, with the French officer asking for his battery's fire on the
+/// house it is authored to shell. Without the request its fire would follow the enemies his men
+/// see, away from the walls the row is there to have knocked down.
+pub(super) fn hamlet_shelling_battle() -> Battle {
     let mut scenario = crate::report1914::preset_scenario("hamlet-1914");
     scenario.seed = 1;
-    scenario
+    let battlefield = scenario.map.battlefield.as_ref();
+    let battery = &battlefield.expect("the hamlet has batteries").batteries[0];
+    let order = OrderInput {
+        target: OrderTarget::CommanderSelf,
+        payload: OrderPayload::RequestFire {
+            center: battery.target,
+        },
+        plan: None,
+    };
+    scenario.officer_mode = Some(OfficerModeConfig {
+        player_faction: battery.faction,
+        commander_unit_id: None,
+        allow_all_seeing_viewer: true,
+    });
+    let mut battle = Battle::new(scenario).expect("valid benchmark scenario");
+    battle
+        .queue_order(order)
+        .expect("the officer can ask for fire");
+    battle
 }

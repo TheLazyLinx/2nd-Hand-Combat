@@ -4,13 +4,17 @@ use crate::{
     aim::FireContext,
     ballistics::Blast,
     changed_ground::ChangedGround,
-    definitions::STEP,
     dispersion::next_uniform,
     morale,
+    terrain::TerrainCache,
     types::*,
     unit::Unit,
     wounds::{HitSource, IncomingHit},
 };
+
+mod laying;
+pub(crate) use laying::Fall;
+use laying::{aim_point, note_fall};
 
 pub(crate) struct Strike {
     pub at: Point,
@@ -19,41 +23,6 @@ pub(crate) struct Strike {
     pub shell: Shell,
     pub faction: u32,
     pub shooter: Option<u32>,
-}
-
-/// How near its target a battery's side must have spotted an enemy for it to fire (provisional):
-/// about as far as shrapnel frightens.
-const NEAR_TARGET_M: f64 = 40.0;
-/// How long the battery goes by a sighting (provisional).
-const SIGHTING_SECONDS: f64 = 10.0;
-
-/// Whether the battery must spare `at` because its own men are near.
-fn spares(a: &Battery, units: &[Unit], at: Point) -> bool {
-    a.lift_for_friendlies
-        && units.iter().any(|u| {
-            u.placement.faction == a.faction && u.can_act() && u.nav.position.distance(at) < 18.
-        })
-}
-
-/// Where the battery would lay its next round now: the target an officer asked for, otherwise the
-/// enemy nearest its target whom its own men have lately seen there, where they judge him to be.
-/// `None` when there is nobody to shoot at or its own men are too near.
-fn aim_point(a: &Battery, units: &[Unit], tick: u32) -> Option<Point> {
-    if a.requested {
-        return (!spares(a, units, a.target)).then_some(a.target);
-    }
-    units
-        .iter()
-        .filter(|u| u.placement.faction == a.faction && u.can_act())
-        .flat_map(|u| u.perception.threats_slice())
-        .filter(|t| {
-            is_hostile(a.faction, t.faction)
-                && f64::from(tick.saturating_sub(t.tick)) * STEP <= SIGHTING_SECONDS
-        })
-        .map(|t| (t.judged.distance(a.target), t.id, t.judged))
-        .filter(|&(d, _, at)| d <= NEAR_TARGET_M && !spares(a, units, at))
-        .min_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1)))
-        .map(|(_, _, at)| at)
 }
 
 /// Whether a battery has a mission it can shoot now. One that waits for a sighting is not counted:
@@ -68,16 +37,19 @@ pub(crate) fn fire_pending(map: &ArenaMap, units: &[Unit], tick: u32) -> bool {
 
 pub(crate) fn schedule(
     map: &mut ArenaMap,
+    cache: &TerrainCache,
     units: &[Unit],
     tick: u32,
     rng: &mut u64,
     out: &mut Vec<Strike>,
 ) {
     out.clear();
-    let Some(b) = &mut map.battlefield else {
-        return;
+    // Taken out while they fire, as their men look at the ground they stand on.
+    let mut batteries = match &mut map.battlefield {
+        Some(b) if !b.batteries.is_empty() => std::mem::take(&mut b.batteries),
+        _ => return,
     };
-    for a in &mut b.batteries {
+    for a in &mut batteries {
         if a.rounds == 0 || a.hold_for_orders || tick < a.start_seconds.max(1) * 20 {
             continue;
         }
@@ -92,6 +64,7 @@ pub(crate) fn schedule(
             y: (aim.y + angle.sin() * radius).clamp(0.01, map.height as f64 - 0.01),
         };
         a.rounds -= 1;
+        note_fall(a, units, cache.view(map), tick, aim, at, rng);
         out.push(Strike {
             at,
             burst: at,
@@ -99,6 +72,9 @@ pub(crate) fn schedule(
             faction: a.faction,
             shooter: None,
         });
+    }
+    if let Some(b) = &mut map.battlefield {
+        b.batteries = batteries;
     }
 }
 

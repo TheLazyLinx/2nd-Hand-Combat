@@ -169,6 +169,7 @@ impl Battle {
         let tick = self.tick;
         crate::artillery::schedule(
             &mut self.scenario.map,
+            &self.terrain,
             &self.units,
             tick,
             &mut self.rng,

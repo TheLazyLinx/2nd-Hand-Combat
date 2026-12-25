@@ -84,7 +84,11 @@ pub(crate) fn run_scenario(
     max_steps: usize,
     max_secs: u64,
 ) -> BenchResult {
-    let mut battle = Battle::new(scenario).expect("valid benchmark scenario");
+    let battle = Battle::new(scenario).expect("valid benchmark scenario");
+    run_battle(name, battle, max_steps, max_secs)
+}
+
+fn run_battle(name: &str, mut battle: Battle, max_steps: usize, max_secs: u64) -> BenchResult {
     let mut step_ms = Vec::with_capacity(max_steps.min(3600));
     let mut sustainment_ns = 0u64;
     let mut perception_ns = 0u64;
@@ -257,11 +261,10 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
         },
         config.max_secs_per_scenario,
     ));
-    // Up to ten high-explosive shells, one every 100 ticks from tick 200, at the spotted enemies
-    // nearest a house.
-    results.push(run_scenario(
+    // Ten high-explosive shells, one every 100 ticks from tick 200, on and around a house.
+    results.push(run_battle(
         HAMLET_SHELLING_ROW,
-        hamlet_shelling_scenario(),
+        hamlet_shelling_battle(),
         if config.quick { 600 } else { 1200 },
         config.max_secs_per_scenario,
     ));
