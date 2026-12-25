@@ -15,10 +15,11 @@
  * Camera keys take precedence over letters, so a layout that types `r` at the `KeyS` position
  * (Colemak) pans there.
  *
- * Every shortcut is ignored while the event targets a text field, select or editable element,
- * and while an input method is composing.
+ * A shortcut is ignored while the focused control needs its key (`controlNeedsKey`: a text field or
+ * select needs every key, a slider its arrows, a tick box Space), and while an input method is
+ * composing.
  */
-import { isTypingTarget } from './keyboard';
+import { controlNeedsKey } from './keyboard';
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from './types';
 
 /** A held camera key's direction, in screen axes (`y` grows downward). */
@@ -76,7 +77,7 @@ export function panVectorOf(code: string): PanVector | null {
 
 /** What `event` asks for, or `null` when it is no shortcut (or must be ignored). */
 export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
-  if (event.isComposing || isTypingTarget(event.target)) return null;
+  if (event.isComposing || controlNeedsKey(event)) return null;
   const letter = event.key.toLowerCase();
   if (event.ctrlKey || event.metaKey) {
     if (event.altKey) return null;

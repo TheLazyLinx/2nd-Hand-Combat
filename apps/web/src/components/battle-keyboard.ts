@@ -13,6 +13,7 @@
  */
 import { matchShortcut, type PanVector, type ShortcutAction } from '../lib/battle-shortcuts';
 import type { Battlefield } from '../lib/battlefield';
+import { releaseUsedControls } from '../lib/keyboard';
 import type { LiveBattle } from './live-battle.svelte';
 import { preferences } from './preferences.svelte';
 
@@ -91,10 +92,12 @@ export function attachBattleKeyboard(options: BattleKeyboardOptions): () => void
     applyPan();
   };
 
+  const detachRelease = releaseUsedControls();
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', release);
   return () => {
+    detachRelease();
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', release);
