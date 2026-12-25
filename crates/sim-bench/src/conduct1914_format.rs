@@ -54,7 +54,8 @@ fn time_share(n: u64, of: u64) -> String {
     }
 }
 
-/// `n`, and how often that is for a man in `ticks` of contact, or of walking.
+/// `n`, and how often that is for a man in `ticks` of what was watched: contact, walking, or all the
+/// time he was able to act.
 fn rate(n: u32, ticks: u64) -> String {
     if ticks == 0 {
         n.to_string()
@@ -81,7 +82,7 @@ const ROWS: [Row; 22] = [
         share(c.short_moves.into(), c.moves.into())
     }),
     ("Changes of mind", |c| {
-        rate(c.changes_of_mind.values().sum(), c.contact_ticks)
+        rate(c.changes_of_mind.values().sum(), c.able_ticks)
     }),
     ("Rises in contact, standing still", |c| {
         rate(c.rises, c.contact_ticks)
@@ -325,4 +326,24 @@ pub fn format_conduct_report(
         write_table(&mut out, &totals(&runs));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_of_mind_are_rated_over_all_the_time_they_were_counted() {
+        let conduct = Conduct {
+            able_ticks: 4 * 1200,
+            contact_ticks: 1200,
+            changes_of_mind: BTreeMap::from([(("Defending".into(), "Engaging".into()), 8)]),
+            ..Default::default()
+        };
+        let (_, cell) = ROWS
+            .iter()
+            .find(|(label, _)| *label == "Changes of mind")
+            .expect("the row");
+        assert_eq!(cell(&conduct), "8 (2.00/min)");
+    }
 }
