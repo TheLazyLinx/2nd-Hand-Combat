@@ -3,8 +3,13 @@
 //!
 //! The 1re and 2e escouades file down the lane in Column, unseen, and never stop in it: a squad
 //! that halted there spread up the banks into view of the ridge and was shot down. The 3e and 4e
-//! stay in the wood until word comes that the 1re is over the crest, then line the crest as the
-//! 1re nears the lane's end. The St-Étienne opens on the gun the 1re will charge.
+//! wait at the edge of the wood, just behind the crest, until word comes that the 1re is well down
+//! the lane, then line the crest as it reaches the lane's end. The St-Étienne opens a little
+//! earlier, on word of the 2e, at the gun the 1re will charge; any sooner it would be silenced
+//! before the others can help it.
+//!
+//! Every part starts on word of another, never on a clock, so a change in how fast men walk moves
+//! them all together.
 
 use super::la_ferte1914::SUNKEN_LANE;
 use crate::types::*;
@@ -22,13 +27,14 @@ const WALL_LINE: Point = Point { x: 262.0, y: 34.0 };
 const WALL: Point = Point { x: 251.5, y: 84.5 };
 /// How far east the covering escouades go: the first ground on the crest that sees the terraces.
 const CREST_X_M: f64 = 75.0;
-/// Seconds from the 1re escouade crossing the crest until the covering escouades leave the wood,
-/// so that they open fire as it reaches the lane's end.
-const COVER_DELAY_SECONDS: f64 = 40.0;
-/// The St-Étienne opens this much later, as they come up beside it: alone, it is soon silenced.
-const ST_ETIENNE_DELAY_SECONDS: f64 = COVER_DELAY_SECONDS + 51.0;
-/// The 1re escouade's step that takes it over the crest; the others wait for word of it.
-const OVER_THE_CREST_STEP: u32 = 1;
+/// Where they wait for word, still in the wood and out of the terraces' sight.
+const WOOD_EDGE_X_M: f64 = 58.0;
+/// Where each flanking escouade sends its word from, on the lane's last leg. The runner takes most
+/// of a minute, in which the 1re comes close to the lane's end.
+const FIRST_SIGNAL_X_M: f64 = 200.0;
+const SECOND_SIGNAL_X_M: f64 = 177.0;
+/// The step of a flanking escouade that ends there.
+const SIGNAL_STEP: u32 = 1;
 
 fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
     OrderStep {
@@ -51,11 +57,21 @@ fn hold(advance_when: StepCompletion) -> OrderStep {
     step(OrderPayload::Hold { position: None }, advance_when)
 }
 
-/// Down the lane without a halt, out of it at `line`, and at `target` with the bayonet.
-fn flank_steps(line: Point, target: Point) -> Vec<OrderStep> {
+/// Holds until word comes that squad `group_id` has completed its step `step_index`.
+fn wait_for(group_id: u32, step_index: u32) -> OrderStep {
+    hold(StepCompletion::OnGroupStepCompleted {
+        group_id,
+        step_index,
+    })
+}
+
+/// Down the lane without a halt, sending word at `signal_x`, out of it at `line`, and at `target`
+/// with the bayonet.
+fn flank_steps(signal_x: f64, line: Point, target: Point) -> Vec<OrderStep> {
     vec![
+        // Without this point a squad takes the open crest instead of the lane.
         advance(SUNKEN_LANE[1], RoutePreference::Protected, 6.0),
-        advance(SUNKEN_LANE[2], RoutePreference::Fastest, 6.0),
+        advance(on_last_leg(signal_x), RoutePreference::Fastest, 6.0),
         advance(line, RoutePreference::Fastest, 6.0),
         step(
             OrderPayload::AssaultCharge {
@@ -66,51 +82,50 @@ fn flank_steps(line: Point, target: Point) -> Vec<OrderStep> {
     ]
 }
 
-/// Holds until `delay_seconds` after word that the 1re escouade is over the crest.
-fn wait_for_flank(delay_seconds: f64) -> [OrderStep; 2] {
-    [
-        hold(StepCompletion::OnGroupStepCompleted {
-            group_id: FIRST_ESCOUADE,
-            step_index: OVER_THE_CREST_STEP,
-        }),
-        hold(StepCompletion::AfterSeconds {
-            seconds: delay_seconds,
-        }),
-    ]
+/// The point of the lane's last leg at `x`.
+fn on_last_leg(x: f64) -> Point {
+    let (from, to) = (SUNKEN_LANE[2], SUNKEN_LANE[3]);
+    Point {
+        x,
+        y: from.y + (to.y - from.y) * (x - from.x) / (to.x - from.x),
+    }
 }
 
 fn cover_steps(y: f64) -> Vec<OrderStep> {
-    let crest = Point { x: CREST_X_M, y };
-    let mut steps = wait_for_flank(COVER_DELAY_SECONDS).to_vec();
-    steps.push(advance(crest, RoutePreference::Protected, 3.0));
-    steps.push(hold(StepCompletion::Immediate));
-    steps
+    let at = |x| Point { x, y };
+    vec![
+        advance(at(WOOD_EDGE_X_M), RoutePreference::Protected, 3.0),
+        wait_for(FIRST_ESCOUADE, SIGNAL_STEP),
+        advance(at(CREST_X_M), RoutePreference::Protected, 3.0),
+        hold(StepCompletion::Immediate),
+    ]
 }
 
 fn st_etienne_steps() -> Vec<OrderStep> {
-    let mut steps = wait_for_flank(ST_ETIENNE_DELAY_SECONDS).to_vec();
-    steps.push(step(
-        OrderPayload::SetFireDiscipline {
-            discipline: FireDiscipline::AtWill,
-        },
-        StepCompletion::Immediate,
-    ));
-    steps.push(step(
-        OrderPayload::FireOnBeatenZone {
-            center: NORTH_MG,
-            radius: 5.0,
-        },
-        StepCompletion::Immediate,
-    ));
-    steps
+    vec![
+        wait_for(SECOND_ESCOUADE, SIGNAL_STEP),
+        step(
+            OrderPayload::SetFireDiscipline {
+                discipline: FireDiscipline::AtWill,
+            },
+            StepCompletion::Immediate,
+        ),
+        step(
+            OrderPayload::FireOnBeatenZone {
+                center: NORTH_MG,
+                radius: 5.0,
+            },
+            StepCompletion::Immediate,
+        ),
+    ]
 }
 
 /// Gives the French squads among `groups` their orders.
 pub(super) fn give(groups: &mut [GroupDefinition]) {
     for group in groups {
         let steps = match group.id {
-            FIRST_ESCOUADE => flank_steps(SUNKEN_LANE[3], NORTH_MG),
-            SECOND_ESCOUADE => flank_steps(WALL_LINE, WALL),
+            FIRST_ESCOUADE => flank_steps(FIRST_SIGNAL_X_M, SUNKEN_LANE[3], NORTH_MG),
+            SECOND_ESCOUADE => flank_steps(SECOND_SIGNAL_X_M, WALL_LINE, WALL),
             THIRD_ESCOUADE => cover_steps(146.5),
             FOURTH_ESCOUADE => cover_steps(180.5),
             ST_ETIENNE => st_etienne_steps(),

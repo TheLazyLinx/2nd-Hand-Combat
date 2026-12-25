@@ -9,7 +9,9 @@ pub mod cli;
 #[cfg(test)]
 mod cli_tests;
 pub mod conduct1914;
+pub mod conduct1914_counts;
 pub mod conduct1914_format;
+pub mod conduct1914_rounds;
 #[cfg(test)]
 mod conduct1914_tests;
 pub mod doctrine_suite;

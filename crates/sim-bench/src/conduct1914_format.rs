@@ -6,9 +6,10 @@
 //! runs of the same code print the same text and a diff between two branches shows only behaviour.
 
 use crate::conduct1914::{
-    run_conduct, Conduct, DressingTally, Fault, CHANGE_OF_MIND_SECONDS, CONTACT_SECONDS, EXAMPLES,
-    GUN_NEAR_M, RISE_UNDONE_SECONDS, SHORT_MOVE_M,
+    fight, Conduct, DressingTally, Fault, Fought, CHANGE_OF_MIND_SECONDS, CONTACT_SECONDS,
+    EXAMPLES, GUN_NEAR_M, RISE_UNDONE_SECONDS, SHORT_MOVE_M, TURN_BACK_SECONDS,
 };
+use crate::conduct1914_rounds::{LULL_SECONDS, SHORT_ROUND_M};
 use crate::report1914_variants::{preset_scenario, sections, ReportTarget};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -53,12 +54,12 @@ fn time_share(n: u64, of: u64) -> String {
     }
 }
 
-/// `n`, and how often that is for a man in contact.
-fn rate(n: u32, contact_ticks: u64) -> String {
-    if contact_ticks == 0 {
+/// `n`, and how often that is for a man in `ticks` of contact, or of walking.
+fn rate(n: u32, ticks: u64) -> String {
+    if ticks == 0 {
         n.to_string()
     } else {
-        format!("{n} ({:.2}/min)", f64::from(n) / minutes(contact_ticks))
+        format!("{n} ({:.2}/min)", f64::from(n) / minutes(ticks))
     }
 }
 
@@ -68,7 +69,7 @@ fn finished(t: &DressingTally) -> String {
     share(t.finished.into(), t.begun.into())
 }
 
-const ROWS: [Row; 18] = [
+const ROWS: [Row; 22] = [
     ("Man-minutes able to act", |c| {
         format!("{:.0}", minutes(c.able_ticks))
     }),
@@ -87,6 +88,18 @@ const ROWS: [Row; 18] = [
     }),
     ("— undone at once", |c| {
         share(c.rises_undone.into(), c.rises.into())
+    }),
+    ("Sharp turns back while walking", |c| {
+        rate(c.turns_back, c.walk_ticks)
+    }),
+    ("Aimed rounds that stopped short", |c| {
+        share(c.rounds.aimed_short.into(), c.rounds.aimed.into())
+    }),
+    ("Rounds at a zone or suspected spot that did", |c| {
+        share(c.rounds.area_short.into(), c.rounds.area.into())
+    }),
+    ("Most blind rounds in a row by one man", |c| {
+        c.rounds.most_blind.to_string()
     }),
     ("Digging", |c| format!("{:.1} min", minutes(c.dig_ticks))),
     ("— with busy hands", |c| {
@@ -130,6 +143,9 @@ fn fault_label(fault: Fault) -> &'static str {
         Fault::ShortMove => "Shuffle",
         Fault::ChangeOfMind => "Change of mind",
         Fault::RiseUndone => "Rise undone",
+        Fault::TurnedBack => "Turned back",
+        Fault::RoundStoppedShort => "Round stopped short",
+        Fault::BlindRounds => "Many blind rounds",
         Fault::DigsWithBusyHands => "Digs with busy hands",
         Fault::DressesWhileBroken => "Broken man begins a dressing",
         Fault::DressingDropped => "Dressing dropped",
@@ -161,6 +177,19 @@ fn write_table(out: &mut String, sum: &Sides) {
         }
         out.push('\n');
     }
+}
+
+fn write_longest_without_loss(out: &mut String, seeds: &[u32], fought: &[(usize, Fought)]) {
+    let longest: Vec<String> = seeds
+        .iter()
+        .zip(fought)
+        .map(|(seed, (_, f))| format!("{:.0} s (seed {seed})", f.longest_without_loss))
+        .collect();
+    let _ = writeln!(
+        out,
+        "\nLongest fighting without a loss on either side: {}.",
+        longest.join(", ")
+    );
 }
 
 fn write_changes_of_mind(out: &mut String, sum: &Sides) {
@@ -243,7 +272,7 @@ pub fn format_conduct_report(
         .flat_map(|b| seeds.iter().map(|&seed| (b.scenario_id, seed)))
         .collect();
     let (next, jobs_ref) = (&AtomicUsize::new(0), &jobs);
-    let mut done: Vec<(usize, Sides)> = std::thread::scope(|scope| {
+    let mut done: Vec<(usize, Fought)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(move || {
@@ -253,7 +282,7 @@ pub fn format_conduct_report(
                         let Some(&(id, seed)) = jobs_ref.get(k) else {
                             return finished;
                         };
-                        finished.push((k, run_conduct(preset_scenario(id), seed)));
+                        finished.push((k, fight(preset_scenario(id), seed)));
                         eprintln!("{id} / seed {seed} done");
                     }
                 })
@@ -265,7 +294,7 @@ pub fn format_conduct_report(
             .collect()
     });
     done.sort_by_key(|(k, _)| *k);
-    let runs: Vec<&Sides> = done.iter().map(|(_, sides)| sides).collect();
+    let runs: Vec<&Sides> = done.iter().map(|(_, fought)| &fought.sides).collect();
 
     let mut out = format!(
         "# Conduct of soldiers and gun crews\n\n\
@@ -273,15 +302,21 @@ pub fn format_conduct_report(
          seeing, being hit by or firing at an enemy, or under fire. Shuffle: a move under \
          {SHORT_MOVE_M} m. Change of mind: back to the old behaviour within \
          {CHANGE_OF_MIND_SECONDS:.0} s. Undone at once: down again within {RISE_UNDONE_SECONDS:.0} s. A \
-         sound man near: able, not broken, within {GUN_NEAR_M:.0} m.\n\n\
+         sound man near: able, not broken, within {GUN_NEAR_M:.0} m. Turn back: by more than 120° \
+         within {TURN_BACK_SECONDS:.0} s. Stopped short: a hand weapon's round in the ground or a \
+         wall within {SHORT_ROUND_M:.0} m of its firer, on the near half of its way. Blind rounds: at \
+         a suspected spot, with no aimed shot between them. Fighting: up to {LULL_SECONDS:.0} s after \
+         a shot.\n\n\
          A high count is a place to look, not proof of a fault. Compare with the same command and \
          seeds on `main`.\n",
         seeds.len()
     );
-    for (battle, runs) in battles.iter().zip(runs.chunks(seeds.len())) {
+    let fought = done.chunks(seeds.len());
+    for ((battle, runs), fought) in battles.iter().zip(runs.chunks(seeds.len())).zip(fought) {
         let sum = totals(runs);
         let _ = writeln!(out, "\n## {}\n", battle.title);
         write_table(&mut out, &sum);
+        write_longest_without_loss(&mut out, seeds, fought);
         write_changes_of_mind(&mut out, &sum);
         write_examples(&mut out, seeds, runs);
     }

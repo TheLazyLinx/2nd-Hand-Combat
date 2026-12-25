@@ -160,6 +160,36 @@ fn dressings_are_told_apart_by_patient_state_and_end() {
 }
 
 #[test]
+fn walking_back_the_way_he_came_is_turning_back_and_a_corner_is_not() {
+    let steps = |turn: (f64, f64), rest: usize| {
+        let mut p = Point { x: 0.0, y: 0.0 };
+        let mut out = vec![man()];
+        let mut go = |(dx, dy): (f64, f64), n: usize, moved: bool| {
+            for _ in 0..n {
+                p = Point {
+                    x: p.x + dx,
+                    y: p.y + dy,
+                };
+                out.push(ConductRecord {
+                    position: p,
+                    moved,
+                    ..man()
+                });
+            }
+        };
+        go((0.1, 0.0), 10, true);
+        go((0.0, 0.0), rest, false);
+        go(turn, 10, true);
+        watch(out)
+    };
+    let back = steps((-0.1, 0.0), 0);
+    assert_eq!((back.turns_back, back.walk_ticks), (1, 20));
+    assert_eq!(back.examples[&Fault::TurnedBack].len(), 1);
+    assert_eq!(steps((0.0, 0.1), 0).turns_back, 0, "a corner");
+    assert_eq!(steps((-0.1, 0.0), 60).turns_back, 0, "after a halt of 3 s");
+}
+
+#[test]
 fn a_gun_is_counted_under_the_first_thing_that_keeps_it_silent() {
     let mut scenario = crate::report1914_variants::preset_scenario("la-ferte-1914");
     scenario.seed = 1;
