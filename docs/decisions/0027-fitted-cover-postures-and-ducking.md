@@ -103,3 +103,13 @@ Behind their 0.9 m walls the medical fixture's soldiers now show only head and s
 ## Amendment: getting up, he looks afresh (24 December 2026)
 
 A man back up from a duck went on with the far sightings he had when he got down until his next half-second sample, and could fire at where an enemy had been up to 11 s earlier. He now looks at every enemy afresh on the tick he is up. Such shots were rare: 8 of 8,881 aimed shots in twelve battles before, none after. Test: `perception_tests.rs`, `a_man_getting_up_from_cover_looks_afresh_at_once`.
+
+## Amendment: room over a crest farther ahead (25 December 2026, #208)
+
+**Context.** The room over cover of 24 December reaches 5 m. A man behind a crest farther ahead still crouched until his line of fire only just cleared it, so ordinary dispersion put his rounds into it. At *La Ferté* (seeds 13 to 28) 16% of the aimed French rounds stopped within 40 m of the rifle, and one firefight went on for 16 minutes without a casualty.
+
+**Decision.** The crouch also stops where the line of fire comes too near the ground or a wall between 5 m and 40 m ahead (`CREST_M`), on the near half of the way. The room is 2.5 cm and a further 0.5 cm for every metre (`CREST_ROOM_PER_M`), about two standard deviations of a hurried 1914 rifleman's aim; both values are provisional. This only limits the crouch. It never sends a man to a higher posture, so ground farther off still does not decide his posture. A trial in which it did cost the French about half of their wins at *La Ferté*.
+
+**Consequences.** At *La Ferté*, seeds 13 to 28, French rounds that stopped short this way fell from 757 of 4,820 to 237 of 3,774. French–German wins, 12 seeds each, with all the changes of this date: *Encounter* 1–11 before, 5–7 after; *Bois-le-Comte* 2–10, 1–11; *Château-Bois* 0–12 both.
+
+**Tests.** `morale/tests/posture.rs`, `a_man_does_not_crouch_until_his_rounds_graze_a_crest_farther_ahead` (fails without the rule).

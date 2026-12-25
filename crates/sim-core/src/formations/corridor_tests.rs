@@ -114,3 +114,48 @@ fn skirmish_line_still_deploys_to_full_width_on_open_ground() {
         "open-ground Skirmish Line must spread wide, widest {widest:.1} m from the axis"
     );
 }
+
+/// The men used to be numbered left to right in the lane as in the open line, so each small step
+/// to the side sent somebody to the other end of the file.
+#[test]
+fn nobody_turns_back_while_the_squad_marches_down_a_lane() {
+    let squad: Vec<(u32, Point)> = (0..10)
+        .map(|k| {
+            let (x, side) = (40.5 - 2.0 * k as f64, if k % 2 == 0 { 0.6 } else { -0.6 });
+            (
+                k + 1,
+                Point {
+                    x,
+                    y: LANE_Y + side,
+                },
+            )
+        })
+        .collect();
+    let enemy = [(50, Point { x: 196.5, y: 30.5 })];
+    let line = DoctrineOverrides {
+        formation: Some(Formation::SkirmishLine),
+        ..DoctrineOverrides::default()
+    };
+    let hold = DoctrineOverrides {
+        mission: Some(Mission::Hold),
+        ..DoctrineOverrides::default()
+    };
+    let map = lane_map(true, 0.0);
+    let scenario = make_squad_scenario(map, 7, line, &squad, &enemy, hold);
+    let mut battle = Battle::new(scenario).expect("valid lane scenario");
+    let mut backward = 0.0;
+    let mut last: Vec<f64> = squad.iter().map(|(_, p)| p.x).collect();
+    while battle.elapsed() < 40.0 {
+        battle.step();
+        for (x, u) in last.iter_mut().zip(&battle.snapshot().units) {
+            backward += (*x - u.position.x).max(0.0);
+            *x = u.position.x;
+        }
+    }
+    assert!(
+        last[0] > 60.5,
+        "the squad marches on, leader at {:.1}",
+        last[0]
+    );
+    assert!(backward < 1.0, "men walked back {backward:.1} m in all");
+}

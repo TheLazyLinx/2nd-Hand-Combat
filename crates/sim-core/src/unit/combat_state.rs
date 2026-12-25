@@ -61,6 +61,8 @@ pub(crate) struct CombatState {
     pub fire_target: Option<(u32, u32)>,
     /// Active explicit beaten-zone fire order `(center, radius)` (ADR 0019, ADR 0021).
     pub beaten_zone_order: Option<(Point, f64)>,
+    /// Rounds fired at a suspected spot since his last aimed shot (`aim/blind.rs`).
+    pub blind_fire: Option<crate::aim::BlindFire>,
     /// Line-up and aim in progress (ADR 0026 §1); unused by soldiers without an aiming skill.
     pub aim: AimState,
     /// Height of the sights of the emplaced gun this soldier is seated at as gunner, refreshed
@@ -108,6 +110,7 @@ impl CombatState {
             sheathing_blade: None,
             fire_target: None,
             beaten_zone_order: None,
+            blind_fire: None,
             aim: AimState::default(),
             gun_sight: None,
             gun_shield: None,

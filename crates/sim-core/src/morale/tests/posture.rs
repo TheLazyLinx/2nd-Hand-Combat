@@ -181,6 +181,24 @@ fn a_man_crouched_behind_a_wall_keeps_his_muzzle_clear_of_it() {
 }
 
 #[test]
+fn a_man_does_not_crouch_until_his_rounds_graze_a_crest_farther_ahead() {
+    // The crest stands 20 m off, where a hurried aim strays by about 5 cm.
+    for crest in [0.8, 0.85, 1.1, 1.2] {
+        let mut b = duel(140.5, vec![low_wall(40, 0, 20, crest)], |_| {});
+        run(&mut b, 8.0);
+        let fit = morale_of(&b, FRENCH).fit;
+        assert!(fit.covered, "{crest} m crest: {fit:?}");
+        let body = fit.body(unit_by_id(&b, FRENCH).standing_def);
+        // He aims at the middle of the standing German's body, 0.9 m up.
+        let passes = body.muzzle_height() + (0.9 - body.muzzle_height()) * 20.0 / 120.0;
+        assert!(
+            passes >= crest + 0.1,
+            "{crest} m crest: his line is at {passes:.3} m"
+        );
+    }
+}
+
+#[test]
 fn soldier_with_no_cover_to_fit_or_a_forced_posture_does_not_crouch() {
     let mut open = duel(140.5, vec![], |_| {});
     let mut forced = duel(140.5, vec![low_wall(22, 6, 9, 0.9)], |d| {

@@ -9,6 +9,7 @@
 //!   fire commits. Direct fire only needs its first metres clear of friends.
 
 mod area;
+mod blind;
 mod condition;
 pub(crate) mod hold_fire;
 pub(crate) mod laid;
@@ -18,6 +19,7 @@ mod select;
 mod state;
 pub(crate) mod timing;
 
+pub(crate) use blind::BlindFire;
 pub(crate) use round::FireContext;
 #[cfg(test)]
 pub(crate) use select::select_fire;
@@ -191,6 +193,7 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
     let cooldown_ticks = match req.target {
         AimTarget::Unit { target_idx, .. } => {
             ctx.units[i].combat.fire_target = Some((ctx.units[target_idx].placement.id, ctx.tick));
+            ctx.units[i].combat.blind_fire = None;
             if req.degraded_self_defense {
                 cycle_ticks(
                     req.weapon.cooldown
@@ -209,10 +212,13 @@ pub(crate) fn execute_fire(req: FireRequest, ctx: &mut FireContext<'_>) {
             cycle_ticks(req.weapon.cooldown * condition)
         }
         AimTarget::BeatenZone {
+            center,
             source: BeatenZoneSource::SuspectedContact,
             ..
         } => {
-            ctx.units[i].combat.fire_target = None;
+            let combat = &mut ctx.units[i].combat;
+            combat.fire_target = None;
+            combat.blind_fire = Some(BlindFire::after_round(combat.blind_fire, center));
             cycle_ticks(req.weapon.cooldown * SUSPECTED_COOLDOWN_MULTIPLIER * condition)
         }
     };

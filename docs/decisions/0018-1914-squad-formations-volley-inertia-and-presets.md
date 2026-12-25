@@ -280,3 +280,13 @@ French–German wins: *Bois-le-Comte* 6–14 before, 1–13 after; Vaux 46–34,
 - **Defenders gain most**, since they no longer show themselves. French–German wins, 24 battles each: *La Ferté* 18–6 before, 14–10 after; *Bois-le-Comte* 7–17 before, 1–23 after (the seeds before and after are not all the same).
 
 **Tests.** `formations/lead_tests.rs` and `decisions/settled_tests.rs`.
+
+## Amendment: a man keeps his place in a lane (25 December 2026)
+
+**Context.** In a corridor the followers were numbered left to right, as in Line, and the numbers then filled the files from the front. A man who drifted a few centimetres sideways was given a place several metres farther back or forward, so men in the *La Ferté* lane kept turning round to swap places.
+
+**Decision.** In a corridor the foremost men take the front row, and within a row they stand left to right (`corridor::order_followers`). Other formations are ordered as before.
+
+**Consequences.** Sharp reversals on the march down the lane fell from 273 to 43 (seed 1). The flank reaches the lane's end 6 s sooner, at 264 s, so the covering escouades' timer goes from 46 s to 40 s to keep their fire on time, and the St-Étienne opens 6 s sooner (`la_ferte_orders1914.rs`). With all the changes of this date, French–German wins over seeds 1 to 28 were 11–17 before and 10–18 after; with the old timer they were 5–23.
+
+**Tests.** `formations/corridor.rs`, `a_man_keeps_his_row_whichever_side_he_walks_on`, and `formations/corridor_tests.rs`, `nobody_turns_back_while_the_squad_marches_down_a_lane` (fails without the rule).

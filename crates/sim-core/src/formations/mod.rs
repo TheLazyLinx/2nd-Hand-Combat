@@ -385,13 +385,6 @@ impl FormationSystem {
                     })
                     .map(|&idx| (0.0, idx)),
             );
-            slots::order_followers(
-                g.active_formation,
-                g.heading,
-                anchor,
-                &mut self.order_scratch,
-                |idx| units[idx].nav.position,
-            );
             let follower_count = self.order_scratch.len();
             // A moving squad closes up into files inside a corridor too narrow for it.
             let half_width =
@@ -402,6 +395,13 @@ impl FormationSystem {
                 .nav
                 .goal
                 .and_then(|_| corridor::detect(terrain, anchor, g.heading, half_width));
+            let (order, position) = (&mut self.order_scratch, |i: usize| units[i].nav.position);
+            match corridor {
+                Some(c) => corridor::order_followers(c, g.heading, anchor, order, position),
+                None => {
+                    slots::order_followers(g.active_formation, g.heading, anchor, order, position)
+                }
+            }
             self.lags_scratch.clear();
             for (rank, &(_, idx)) in self.order_scratch.iter().enumerate() {
                 let spacing = if units[idx].doctrine.formation_spacing > 0.0 {

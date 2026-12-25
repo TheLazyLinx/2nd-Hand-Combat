@@ -100,12 +100,44 @@ fn wall_distance(terrain: Terrain<'_>, pos: Point, dir: (f64, f64), reach: f64) 
     None
 }
 
+/// Files abreast that `count` men form inside corridor `c`.
+fn files(c: Corridor, count: usize) -> usize {
+    let width = c.left + c.right;
+    ((width / FILE_SPACING_M).floor() as usize + 1).clamp(1, count.max(1))
+}
+
+/// Orders the followers for `local_offset`, rank 0 first: the foremost men take the front row, and
+/// within a row they stand left to right, so each man keeps his place in the file as it marches.
+/// `order` holds `(_, unit index)` pairs; ties go to the lower index (unit ID).
+pub(super) fn order_followers(
+    c: Corridor,
+    heading: (f64, f64),
+    anchor: Point,
+    order: &mut [(f64, usize)],
+    position: impl Fn(usize) -> Point,
+) {
+    let (hx, hy) = heading;
+    let by_key = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+    for e in order.iter_mut() {
+        let p = position(e.1);
+        e.0 = -((p.x - anchor.x) * hx + (p.y - anchor.y) * hy);
+    }
+    order.sort_by(by_key);
+    for row in order.chunks_mut(files(c, order.len())) {
+        for e in row.iter_mut() {
+            let p = position(e.1);
+            e.0 = (p.y - anchor.y) * hx - (p.x - anchor.x) * hy;
+        }
+        row.sort_by(by_key);
+    }
+}
+
 /// Local `(lateral, depth)` slot for follower `rank` of `count` inside corridor `c`: as many files
 /// abreast as fit at `FILE_SPACING_M`, rows trailing the leader at `ROW_SPACING_M`, each row
 /// centred between the walls. `+lateral` is right of the heading, `+depth` is forward.
 pub(crate) fn local_offset(c: Corridor, rank: usize, count: usize) -> (f64, f64) {
     let width = c.left + c.right;
-    let files = ((width / FILE_SPACING_M).floor() as usize + 1).clamp(1, count.max(1));
+    let files = files(c, count);
     let row = rank / files;
     let in_row = files.min(count - row * files);
     let spacing = if in_row > 1 {
@@ -134,6 +166,32 @@ mod tests {
             assert!(lat.abs() < 1e-9, "rank {rank} lateral {lat}");
             assert!((depth + ROW_SPACING_M * (rank as f64 + 1.0)).abs() < 1e-9);
         }
+    }
+
+    /// Three rows of two marching east, the rear row the farthest left: a man's row follows from
+    /// how far back he is, not from which side of the lane he walks on.
+    #[test]
+    fn a_man_keeps_his_row_whichever_side_he_walks_on() {
+        let c = Corridor {
+            left: 1.0,
+            right: 1.0,
+        };
+        let at = [
+            (-7.4, -0.9),
+            (-7.6, -0.5),
+            (-4.9, 0.2),
+            (-5.1, -0.1),
+            (-2.4, 0.9),
+            (-2.6, 0.4),
+        ];
+        let mut order: Vec<(f64, usize)> = (0..6).map(|i| (0.0, i)).collect();
+        let anchor = Point { x: 50.0, y: 20.0 };
+        order_followers(c, (1.0, 0.0), anchor, &mut order, |i| Point {
+            x: anchor.x + at[i].0,
+            y: anchor.y + at[i].1,
+        });
+        let men: Vec<usize> = order.iter().map(|e| e.1).collect();
+        assert_eq!(men, [5, 4, 3, 2, 0, 1]);
     }
 
     #[test]
