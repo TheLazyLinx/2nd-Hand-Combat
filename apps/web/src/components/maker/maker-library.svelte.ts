@@ -143,7 +143,18 @@ export class MakerLibrary {
     if (!targetId || !m.catalog) return;
     try {
       const updated = await renameScenario(targetId, this.renameValue);
-      if (!m.disposed && m.session?.savedId === targetId && !m.dirty) {
+      const open = !m.disposed && m.session?.savedId === targetId ? m.session : null;
+      if (open && m.dirty) {
+        // The draft keeps its edits and takes the new name; saving then compares against the
+        // renamed record. A record changed in another tab still refuses the save.
+        const { name } = updated.document;
+        const renamed = (d: ScenarioDocument) => ({ ...d, name });
+        m.update({
+          document: renamed(open.document),
+          savedSnapshot: open.savedSnapshot && fingerprint(renamed(JSON.parse(open.savedSnapshot))),
+        });
+        m.requestAnalysis();
+      } else if (open) {
         const nextDoc = copy(updated.document);
         m.update({ document: nextDoc, savedSnapshot: fingerprint(nextDoc) });
         m.width = nextDoc.scenario.map.width;

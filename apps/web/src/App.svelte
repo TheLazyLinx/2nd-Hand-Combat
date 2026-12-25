@@ -2,7 +2,8 @@
   /**
    * Top-level application shell: screen navigation, the retained MapMaker session, and the
    * scenario a screen opens on. Home and Options are their own components; player preferences
-   * live in the preference store (`components/preferences.svelte.ts`).
+   * live in the preference store (`components/preferences.svelte.ts`). Closing the tab asks first while
+   * the MapMaker session has unsaved changes, on whatever screen the player is.
    */
   import HomeScreen, { FEATURED_SCENARIO_ID } from './components/HomeScreen.svelte';
   import MapMaker from './components/MapMaker.svelte';
@@ -10,7 +11,7 @@
   import OptionsScreen from './components/OptionsScreen.svelte';
   import { preferences } from './components/preferences.svelte';
   import Skirmish from './components/Skirmish.svelte';
-  import { createSession, type EditorSession } from './lib/editor';
+  import { createSession, isUnsaved, type EditorSession } from './lib/editor';
   import type { ScenarioDocument } from './lib/types';
 
   let screen = $state<'home' | 'options' | 'maker' | 'skirmish' | 'officer'>('home');
@@ -20,6 +21,12 @@
   let initialPreset = $state<string | null>(null);
   const prefs = $derived(preferences.value);
 
+  function beforeUnload(event: BeforeUnloadEvent) {
+    if (!editorSession || !isUnsaved(editorSession)) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
   function openSkirmish(preset: string | null) {
     initialDocument = null;
     initialPreset = preset;
@@ -27,6 +34,7 @@
   }
 </script>
 
+<svelte:window onbeforeunload={beforeUnload} />
 <svelte:head>
   <title>2nd Hand Combat</title><meta
     name="description"
