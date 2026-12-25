@@ -5,6 +5,7 @@
 //! - A battle also ends after `FRUITLESS_SECONDS` of fighting in which neither side loses a man,
 //!   dead, down, captured or broken, however much they move and shoot. Only seconds with a round or
 //!   a blast in the last `LULL_SECONDS` count, so a march between two fights is not held against it.
+//! - A zone changing hands starts that count again: the sides then have something new to fight over.
 //! - That count stands still, without starting again, while a zone is being captured, a battery has a
 //!   fire mission it can shoot, or orders or a plan's clock are due.
 //! - Something happens on a tick when a soldier moves, a round or a blast lands, an objective is
@@ -37,7 +38,7 @@ pub(super) struct StalemateWatch {
     last_active: u32,
     /// The last tick on which a round or a blast landed.
     last_impact: Option<u32>,
-    /// Ticks of fighting since a man was last lost.
+    /// Ticks of fighting since a man was last lost or a zone changed hands.
     fruitless: u32,
     /// Men able to fight after the last tick.
     able: usize,
@@ -87,6 +88,9 @@ impl Battle {
             .filter(|u| u.is_combat_effective())
             .count();
         let capturing = self.objectives.any_being_captured();
+        if self.objectives.captured_at(self.tick) {
+            self.stalemate.fruitless = 0;
+        }
         let fruitless = self
             .stalemate
             .record_fighting(impact, able, due || capturing, self.tick);

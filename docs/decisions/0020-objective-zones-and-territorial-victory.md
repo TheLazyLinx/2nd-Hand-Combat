@@ -185,3 +185,8 @@ Owner decision. A battle in which nothing happens for 300 s ends itself, with or
 
 - Whether multi-objective scenarios later need weighted `victory_points` or ticket-bleed mechanics (like *Company of Heroes* victory points). Not needed for Sprint E's 1–3 zone scenarios; adding an optional `#[serde(default)]` weight later is straightforward.
 - Whether autonomous `Patrol` units should explicitly prioritize unowned objective zones when `map.patrol` is empty. Keep `map.patrol` as the primary autonomous route axis in Sprint E (scenario authors align patrol waypoints with objective zones) to avoid unexpected drift on existing maps.
+
+## Amendment: who can win on objectives, and captures in a long firefight (25 December 2026, #220)
+
+- **Only a side that can still fight counts.** With three or more sides, a destroyed side kept its zones and could win at the time limit or in a stalemate, or count as ahead of an Officer Mode player. Its zones still show as its own, but only sides with a man fit to fight are compared (`timeout_winner`, `enemy_ahead`).
+- **A capture starts the count of fruitless fighting again.** The count used to stay full while the enemy was ahead in Officer Mode, so he broke off on the very tick the player drew level. This adds one case to "only a loss does" above: the 300 s now start again when a zone changes hands, in every battle.

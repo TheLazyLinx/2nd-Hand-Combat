@@ -113,3 +113,10 @@ A first full-power rifle hit (55 damage) on a healthy soldier:
   - the inspector shows the share dug, then the pit.
 - **Browser tests:** the live inspector shows a holding French rifleman *Digging in* with a rising share (`live-inspectors.spec.ts`), and Map Maker notes a hold below the floor (`map-maker.spec.ts`).
 - **Reports:** `report:doctrine`, `report1914 --seeds 20`, and `bench:rust:check` are recorded at Checkpoint 3.
+
+## Amendment: dressing on the march, and a wound on the same tick (25 December 2026, #221)
+
+- A man walking past a bleeding comrade began to bandage him and walked out of reach, so the dressing was dropped. He now stops beside him until it is done, and then walks on. Falling back, charging, engaging or running away still takes him from the wounded man.
+- A dressing now closes only the wounds it was put on. A hit on the tick it was finished used to be healed with the old wound; the new wound now bleeds.
+- The extra water a man with dysentery loses is now a share of the normal drain (35% more). It was a fixed rate from before the normal drain was lowered on 11 December, and had become about 120 times that drain. ADR 0023 calls it mild.
+- `report:conduct` before and after, six seeds: *Bois-le-Comte*, *Vaux*, *Château-Bois* and the mill hamlet are unchanged. At *La Ferté* all 4 dressings of comrades were finished, against 4 of 6 before.

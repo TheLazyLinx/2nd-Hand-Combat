@@ -181,7 +181,7 @@ pub(crate) fn evaluate(
     } else if let Some(winner) = objectives.immediate_winner() {
         (ResultReason::Objective, Some(winner))
     } else if scenario.time_limit.is_some_and(|limit| elapsed >= limit) {
-        if let Some(winner) = objectives.timeout_winner(scenario) {
+        if let Some(winner) = objectives.timeout_winner(scenario, &effective_factions) {
             let reason = if objectives.held_from_start(winner) {
                 ResultReason::ObjectiveHeld
             } else {
@@ -192,12 +192,15 @@ pub(crate) fn evaluate(
             (ResultReason::Timeout, None)
         }
     } else if let (true, Some(player)) = (stalemate, commanded) {
-        if objectives.enemy_ahead(player) {
+        if objectives.enemy_ahead(player, &effective_factions) {
             return None;
         }
         (ResultReason::BrokeOff, Some(player))
     } else if stalemate {
-        (ResultReason::Stalemate, objectives.timeout_winner(scenario))
+        (
+            ResultReason::Stalemate,
+            objectives.timeout_winner(scenario, &effective_factions),
+        )
     } else {
         return None;
     };

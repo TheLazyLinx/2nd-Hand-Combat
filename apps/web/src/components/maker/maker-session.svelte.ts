@@ -16,6 +16,7 @@ import {
   createSession,
   fingerprint,
   HISTORY_LIMIT,
+  isUnsaved,
   stepHistory,
   type EditorSelection,
   type EditorSession,
@@ -66,12 +67,12 @@ export class MakerSession {
   /** Increments to cancel in-flight opens and imports. */
   loadRequestId = 0;
   lastTimeLimit = 600;
+  /** A slider is being dragged: `started` once its first change is on the undo history. */
+  private drag: 'none' | 'begun' | 'started' = 'none';
 
   readonly doc = $derived(this.session?.document ?? null);
   readonly scenario = $derived(this.doc?.scenario ?? null);
-  readonly dirty = $derived(
-    !!this.session && fingerprint(this.session.document) !== this.session.savedSnapshot,
-  );
+  readonly dirty = $derived(!!this.session && isUnsaved(this.session));
   /** Whether the latest analysis matches the current document. */
   readonly analysisCurrent = $derived(this.analyzedRevision === this.revision);
 
@@ -138,11 +139,22 @@ export class MakerSession {
     this.multiUnits = ids;
   }
 
+  /** A slider moves: until `endDrag`, every change it makes is one undo step. */
+  beginDrag() {
+    if (this.drag === 'none') this.drag = 'begun';
+  }
+
+  endDrag() {
+    this.drag = 'none';
+  }
+
   /** Records `before` as an undo step if the document changed, then re-analyzes. */
   commit(before: ScenarioDocument) {
     const s = this.session;
     if (!s || fingerprint(before) === fingerprint(s.document)) return;
-    this.session = { ...s, undo: [...s.undo, before].slice(-HISTORY_LIMIT), redo: [] };
+    const undo = this.drag === 'started' ? s.undo : [...s.undo, before].slice(-HISTORY_LIMIT);
+    if (this.drag === 'begun') this.drag = 'started';
+    this.session = { ...s, undo, redo: [] };
     this.publish();
     this.requestAnalysis();
   }

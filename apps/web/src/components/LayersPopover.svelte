@@ -61,7 +61,13 @@
     <Icon name="layers" size={14} /> Layers
   </button>
   {#if open}
-    <div id="map-layers-panel" class="layers-panel" role="group" aria-label="Map layers">
+    <div
+      id="map-layers-panel"
+      class="layers-panel"
+      role="group"
+      aria-label="Map layers"
+      tabindex="-1"
+    >
       {#each LAYERS as layer (layer.key)}
         <label>
           <input

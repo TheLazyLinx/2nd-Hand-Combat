@@ -99,6 +99,9 @@ export function isBrushTool(tool: EditorTool): boolean {
 }
 export const copy = <T>(value: T): T => structuredClone(value);
 export const fingerprint = (value: ScenarioDocument) => JSON.stringify(value);
+/** The document differs from its saved record, or has none. */
+export const isUnsaved = (session: EditorSession) =>
+  fingerprint(session.document) !== session.savedSnapshot;
 export function createSession(
   document: ScenarioDocument,
   savedId: string | null = null,

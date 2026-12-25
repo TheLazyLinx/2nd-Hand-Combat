@@ -135,11 +135,6 @@
       m.session = initialSession;
       tools.restore(initialSession.settings);
     }
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (!m.dirty) return;
-      event.preventDefault();
-      event.returnValue = '';
-    };
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battlefield,
       onAction: makerShortcuts(
@@ -152,7 +147,6 @@
       ),
       blocked: () => shortcutsOpen,
     });
-    window.addEventListener('beforeunload', beforeUnload);
     void (async () => {
       try {
         if (!host) throw new Error('The map editor did not mount.');
@@ -174,15 +168,25 @@
     })();
     return () => {
       detachKeys();
-      window.removeEventListener('beforeunload', beforeUnload);
       active = false;
       m.dispose();
       battlefield?.destroy();
     };
   });
+  const isSlider = (event: Event) =>
+    event.target instanceof HTMLInputElement && event.target.type === 'range';
 </script>
 
-<main class="workspace shell maker">
+<!-- A slider reports every movement (`input`), then `change` when it is let go; some browsers leave
+     `change` out if it ends where it began, so the next press ends the drag as well. -->
+<svelte:window onpointerdowncapture={() => m.endDrag()} onkeydowncapture={() => m.endDrag()} />
+<main
+  class="workspace shell maker"
+  oninputcapture={(event) => {
+    if (isSlider(event)) m.beginDrag();
+  }}
+  onchange={() => m.endDrag()}
+>
   <MakerHeader
     name={m.doc?.name ?? ''}
     dirty={m.dirty}

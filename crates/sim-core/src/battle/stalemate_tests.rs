@@ -362,6 +362,72 @@ fn the_players_enemy_breaks_off_a_firefight_that_costs_nobody() {
 }
 
 #[test]
+fn drawing_level_on_objectives_does_not_end_a_long_firefight_on_the_spot() {
+    // The enemy is ahead, so he stays; then the French take a neutral zone and draw level.
+    let zones = vec![zone(1, 60.5, Some(1)), zone(2, 5.5, None)];
+    let mut s = commanded(zones);
+    s.objective_zones[1].shape = ObjectiveZoneShape::Circle {
+        center: pt(20.5, 16.5),
+        radius: 3.0,
+    };
+    let mut battle = start(s);
+    assert_eq!(run(&mut battle, FRUITLESS_SECONDS * 1.5), None);
+    while !battle.objectives.captured_at(battle.tick()) {
+        assert!(battle.elapsed() < FRUITLESS_SECONDS * 2.0, "never taken");
+        battle.units_mut_for_test()[1].nav.position = pt(20.5, 16.5);
+        battle.step();
+    }
+    let later = battle.elapsed() + 30.0;
+    assert_eq!(run(&mut battle, later), None, "ended as it was taken");
+    assert!(f64::from(battle.stalemate.fruitless) * STEP < 31.0);
+}
+
+/// Three sides walled off from one another; the third, with no man left, owns two of three zones.
+fn with_a_destroyed_side() -> Scenario {
+    let mut s = idle_field();
+    let third = FactionDefinition {
+        id: 2,
+        name: "Third".into(),
+        ..s.factions[1].clone()
+    };
+    s.factions.push(third);
+    s.units
+        .push(hold_soldier(4, 2, "de-infantry-1914", pt(75.5, 2.5), None));
+    s.objective_zones = vec![
+        zone(1, 20.5, Some(0)),
+        zone(2, 60.5, Some(2)),
+        zone(3, 50.5, Some(2)),
+    ];
+    s
+}
+
+#[test]
+fn a_side_with_no_men_left_neither_wins_nor_counts_as_ahead_on_objectives() {
+    let mut s = with_a_destroyed_side();
+    s.time_limit = Some(20.0);
+    let ended = |destroyed: bool| {
+        let mut battle = start(s.clone());
+        battle.step();
+        if destroyed {
+            let last = battle.units_mut_for_test().last_mut().unwrap();
+            assert_eq!(last.placement.faction, 2);
+            last.vitals.hp = 0.0;
+        }
+        run(&mut battle, 60.0).expect("ended").winner
+    };
+    assert_eq!(ended(false), Some(2), "he holds more while he has a man");
+    assert_eq!(
+        ended(true),
+        Some(0),
+        "of those left, only the French hold any"
+    );
+
+    let objectives = crate::objectives::ObjectiveSystem::new(&s);
+    assert!(objectives.enemy_ahead(0, &[0, 1, 2]));
+    assert!(!objectives.enemy_ahead(0, &[0, 1]));
+}
+
+#[test]
 fn an_enemy_who_holds_more_objectives_than_the_player_stays() {
     let s = commanded(vec![zone(1, 60.5, Some(1))]);
     assert_eq!(run(&mut start(s), FRUITLESS_SECONDS * 2.0), None);
