@@ -321,7 +321,8 @@ pub(crate) fn select_buddy_stabilize(
     Some((item, patient_idx))
 }
 
-/// Resolves simultaneous tick combat hits, self-medical applications, and buddy stabilizations.
+/// Resolves this tick's finished dressings and hits. A dressing closes the wounds it was put on, so
+/// it comes first: a hit on the same tick opens a new wound, which bleeds.
 pub(crate) fn resolve_combat_effects(
     units: &mut [Unit],
     hits: &[IncomingHit],
@@ -333,6 +334,24 @@ pub(crate) fn resolve_combat_effects(
     let mut was_low = vec![false; units.len()];
     for (slot, u) in was_low.iter_mut().zip(units.iter()) {
         *slot = u.is_low_hp();
+    }
+    for (u, &heal) in units.iter_mut().zip(heals) {
+        if heal > 0.0 && u.can_act() {
+            if let Some(w) = u.vitals.wounds.as_mut() {
+                w.bleeding_rate = 0.0;
+                if w.injury == InjuryState::LightlyWounded {
+                    w.stabilized = true;
+                }
+            }
+        }
+    }
+    for &(rescuer_idx, patient_idx) in buddy_aids {
+        if units[rescuer_idx].can_act() && units[patient_idx].is_incapacitated() {
+            if let Some(w) = units[patient_idx].vitals.wounds.as_mut() {
+                w.bleeding_rate = 0.0;
+                w.stabilized = true;
+            }
+        }
     }
     let mut legacy_damage = vec![0.0_f64; units.len()];
     for &hit in hits {
@@ -358,27 +377,14 @@ pub(crate) fn resolve_combat_effects(
         }
         let heal = heals[i];
         if heal > 0.0 && u.can_act() {
-            if let Some(w) = u.vitals.wounds.as_mut() {
-                let cap = w.condition_ceiling.min(u.vitals.max_hp);
-                u.vitals.hp = (u.vitals.hp + heal).min(cap);
-                w.bleeding_rate = 0.0;
-                if w.injury == InjuryState::LightlyWounded {
-                    w.stabilized = true;
-                }
-            } else {
-                u.vitals.hp = (u.vitals.hp + heal).min(u.vitals.max_hp);
-            }
+            let ceiling = u
+                .vitals
+                .wounds
+                .map_or(f64::INFINITY, |w| w.condition_ceiling);
+            u.vitals.hp = (u.vitals.hp + heal).min(ceiling.min(u.vitals.max_hp));
         }
         if u.can_act() && was_low[i] != u.is_low_hp() {
             u.needs_decision = true;
-        }
-    }
-    for &(rescuer_idx, patient_idx) in buddy_aids {
-        if units[rescuer_idx].can_act() && units[patient_idx].is_incapacitated() {
-            if let Some(w) = units[patient_idx].vitals.wounds.as_mut() {
-                w.bleeding_rate = 0.0;
-                w.stabilized = true;
-            }
         }
     }
 }

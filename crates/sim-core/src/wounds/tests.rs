@@ -327,6 +327,21 @@ fn non_battle_condition_and_starting_condition_apply_and_stay_deterministic() {
 }
 
 #[test]
+fn dysentery_drains_water_a_third_faster_than_normal() {
+    let mut sick = place(1, 0, "fr-infantry-1914", 5.5, 5.5);
+    sick.non_battle_condition = Some(NonBattleCondition::Dysentery);
+    let well = place(2, 1, "de-infantry-1914", 30.5, 5.5);
+    let mut battle = Battle::new(flat_scenario(vec![sick, well], 42)).unwrap();
+    let water = |b: &Battle, i: usize| b.units_for_test()[i].sustainment.hydration;
+    let before = [water(&battle, 0), water(&battle, 1)];
+    for _ in 0..40 {
+        battle.step();
+    }
+    let lost = [before[0] - water(&battle, 0), before[1] - water(&battle, 1)];
+    assert!((lost[0] / lost[1] - 1.35).abs() < 1e-6, "{lost:?}");
+}
+
+#[test]
 fn enemy_wound_telemetry_stays_hidden_under_fog_of_war() {
     let s = flat_scenario(
         vec![

@@ -25,7 +25,8 @@ const SUSTAINMENT_HEALTHY_FLOOR: f64 = 15.5;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NonBattleProfile {
     pub condition_ceiling: f64,
-    pub extra_hydration_drain_per_s: f64,
+    /// Hydration lost on top of the normal drain, as a share of it.
+    pub extra_hydration_drain: f64,
     pub exertion_mult: f64,
     pub morale_drain_per_s: f64,
 }
@@ -35,19 +36,19 @@ pub(crate) const fn profile(condition: NonBattleCondition) -> NonBattleProfile {
     match condition {
         NonBattleCondition::Dysentery => NonBattleProfile {
             condition_ceiling: 72.0,
-            extra_hydration_drain_per_s: 0.35,
+            extra_hydration_drain: 0.35,
             exertion_mult: 1.20,
             morale_drain_per_s: 0.0,
         },
         NonBattleCondition::Exhausted => NonBattleProfile {
             condition_ceiling: 75.0,
-            extra_hydration_drain_per_s: 0.0,
+            extra_hydration_drain: 0.0,
             exertion_mult: 1.25,
             morale_drain_per_s: 0.0,
         },
         NonBattleCondition::ChronicStress => NonBattleProfile {
             condition_ceiling: 82.0,
-            extra_hydration_drain_per_s: 0.0,
+            extra_hydration_drain: 0.0,
             exertion_mult: 1.0,
             morale_drain_per_s: 0.35,
         },
@@ -67,7 +68,7 @@ pub(crate) fn step_tick(units: &mut [Unit], tick: u32, rng: &mut u64) {
 
         if present {
             if let Some(nb) = u.vitals.wounds.as_ref().and_then(|w| w.non_battle) {
-                let extra = profile(nb).extra_hydration_drain_per_s;
+                let extra = profile(nb).extra_hydration_drain * TUNING.hydration_drain_per_second;
                 if extra > 0.0 {
                     u.sustainment.hydration = (u.sustainment.hydration - extra * STEP).max(0.0);
                 }

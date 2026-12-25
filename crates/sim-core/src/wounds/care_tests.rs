@@ -222,6 +222,82 @@ fn stabilizing_a_comrade_takes_five_seconds_of_the_rescuer() {
 }
 
 #[test]
+fn a_man_on_the_march_stops_until_his_comrade_is_bandaged_and_then_walks_on() {
+    let mut battle = beside_a_fallen_comrade();
+    dressing_started(&mut battle, 1);
+    let map = ArenaMap::flat(40, 20);
+    let mut units = battle.units_for_test().to_vec();
+    let start = units[1].nav.position;
+    let walks = |units: &mut [Unit], behavior: Behavior| {
+        units[1].nav.goal = Some(Point { x: 16.5, y: 5.5 });
+        units[1].combat.behavior = behavior;
+        let before = units[1].nav.position;
+        crate::movement::execute(units, &map, 1);
+        units[1].nav.position != before
+    };
+    assert!(!walks(&mut units, Behavior::Searching));
+    assert!(!walks(&mut units, Behavior::Advancing));
+    assert_eq!(units[1].nav.position, start);
+    // Falling back from the enemy he does not stay, and once done he walks on.
+    assert!(walks(&mut units, Behavior::FallingBack));
+    units[1].combat.dressing = None;
+    assert!(walks(&mut units, Behavior::Searching));
+
+    // His own wound he bandages on the way.
+    let mut battle = walled_battle(&[(3.5, MedicalPolicy::Never), (5.5, MedicalPolicy::LowHealth)]);
+    let w = battle.units_mut_for_test()[1]
+        .vitals
+        .wounds
+        .as_mut()
+        .unwrap();
+    w.injury = InjuryState::LightlyWounded;
+    w.bleeding_rate = 0.2;
+    dressing_started(&mut battle, 1);
+    assert!(walks(battle.units_mut_for_test(), Behavior::Searching));
+}
+
+#[test]
+fn a_wound_taken_as_a_dressing_is_finished_still_bleeds() {
+    let hit = |target_idx| IncomingHit {
+        target_idx,
+        damage: 5.0,
+        source: HitSource::Melee,
+        hit_height_above_ground: None,
+    };
+    for (own, seed) in (1..40).flat_map(|seed| [(true, seed), (false, seed)]) {
+        let mut battle = if own {
+            walled_battle(&[(5.5, MedicalPolicy::LowHealth)])
+        } else {
+            beside_a_fallen_comrade()
+        };
+        let units = battle.units_mut_for_test();
+        let mut unhurt = units.to_vec();
+        let old_wound = unhurt[0].vitals.wounds.as_mut().unwrap();
+        old_wound.bleeding_rate = 0.0;
+        old_wound.stabilized = true;
+        let mut heals = vec![0.0; units.len()];
+        let mut aids = vec![];
+        if own {
+            heals[0] = 25.0;
+        } else {
+            aids.push((1, 0));
+        }
+        let none = vec![0.0; units.len()];
+        resolve_combat_effects(units, &[hit(0)], &heals, &aids, 9, &mut { seed });
+        resolve_combat_effects(&mut unhurt, &[hit(0)], &none, &[], 9, &mut { seed });
+        let (after, fresh) = (
+            units[0].vitals.wounds.unwrap(),
+            unhurt[0].vitals.wounds.unwrap(),
+        );
+        assert_eq!(
+            after.bleeding_rate, fresh.bleeding_rate,
+            "own {own}, seed {seed}"
+        );
+        assert_eq!(after.stabilized, fresh.stabilized, "own {own}, seed {seed}");
+    }
+}
+
+#[test]
 fn the_inspector_shows_his_dressing_and_the_seconds_left() {
     let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
     let done = dressing_started(&mut battle, 0);

@@ -6,6 +6,8 @@
 //! - A dressing in progress is interrupted (no effect, the dressing kept) by his going down,
 //!   breaking or routing, melee contact, a fresh hit on him, or (stabilizing a comrade) the
 //!   patient no longer bleeding or out of reach.
+//! - A man bandaging a comrade on the march stops beside him until it is done; only the fight or
+//!   his own flight takes him away.
 //! - Units without a `WoundSpec` (legacy test dummies) dress instantly, as before ADR 0031.
 //! - Consumes no RNG.
 
@@ -44,6 +46,18 @@ pub(crate) fn begin(unit: &mut Unit, item: ItemId, patient: Option<usize>, tick:
     unit.combat.set_attack_cooldown(ticks);
     unit.combat.aim.interrupt();
     true
+}
+
+/// Whether he stays beside the comrade he is bandaging instead of walking on.
+pub(crate) fn stays_beside_patient(unit: &Unit) -> bool {
+    unit.combat.dressing.is_some_and(|d| d.patient.is_some())
+        && matches!(
+            unit.combat.behavior,
+            Behavior::Searching
+                | Behavior::Investigating
+                | Behavior::Advancing
+                | Behavior::Defending
+        )
 }
 
 /// Abandons a dressing in progress; he is free to act at once.

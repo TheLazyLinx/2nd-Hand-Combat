@@ -21,7 +21,7 @@ pub(crate) fn execute_with(
         *has_moved = false;
         u.nav.movement_multiplier = 0.0;
         let side_step = u.nav.side_step.take();
-        if !u.can_act() {
+        if !u.can_act() || crate::wounds::dressing::stays_beside_patient(u) {
             continue;
         }
         let start = u.nav.position;
