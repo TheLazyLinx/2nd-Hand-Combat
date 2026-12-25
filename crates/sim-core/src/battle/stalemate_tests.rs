@@ -248,9 +248,9 @@ fn a_quiet_officer_mode_battle_ends_when_the_player_says_so() {
     assert_eq!(run(&mut start(s), STALEMATE_SECONDS * 2.0), None);
 }
 
-#[test]
-fn a_firefight_that_costs_nobody_ends_while_the_shooting_goes_on() {
-    let mut s = with_plan(
+/// The Frenchmen fire at empty ground on their side of the wall.
+fn harmless_fire() -> Scenario {
+    with_plan(
         vec![OrderStep {
             payload: OrderPayload::FireOnBeatenZone {
                 center: pt(30.5, 10.5),
@@ -259,7 +259,12 @@ fn a_firefight_that_costs_nobody_ends_while_the_shooting_goes_on() {
             advance_when: StepCompletion::Immediate,
         }],
         vec![],
-    );
+    )
+}
+
+#[test]
+fn a_firefight_that_costs_nobody_ends_while_the_shooting_goes_on() {
+    let mut s = harmless_fire();
     s.objective_zones = vec![zone(1, 60.5, Some(1))];
     let mut battle = start(s);
     let result = run(&mut battle, 1200.0).expect("ended");
@@ -328,4 +333,35 @@ fn a_lull_or_something_due_stops_the_count_of_fruitless_fighting_for_a_while() {
     );
     assert!(!fight(&mut watch, &mut tick, 60.0, true, 20, false));
     assert!(fight(&mut watch, &mut tick, 15.0, true, 20, false));
+}
+
+/// `harmless_fire` in Officer Mode, with the player's officer leading the French.
+fn commanded(zones: Vec<ObjectiveZoneDefinition>) -> Scenario {
+    let mut s = harmless_fire();
+    s.objective_zones = zones;
+    s.officer_mode = Some(OfficerModeConfig {
+        player_faction: 0,
+        commander_unit_id: Some(1),
+        allow_all_seeing_viewer: false,
+    });
+    s
+}
+
+#[test]
+fn the_players_enemy_breaks_off_a_firefight_that_costs_nobody() {
+    let level = vec![zone(1, 20.5, Some(0)), zone(2, 60.5, Some(1))];
+    for zones in [vec![], level] {
+        let result = run(&mut start(commanded(zones)), 1200.0).expect("ended");
+        assert_eq!(
+            (result.reason, result.winner),
+            (ResultReason::BrokeOff, Some(0))
+        );
+        assert!(result.elapsed >= FRUITLESS_SECONDS);
+    }
+}
+
+#[test]
+fn an_enemy_who_holds_more_objectives_than_the_player_stays() {
+    let s = commanded(vec![zone(1, 60.5, Some(1))]);
+    assert_eq!(run(&mut start(s), FRUITLESS_SECONDS * 2.0), None);
 }

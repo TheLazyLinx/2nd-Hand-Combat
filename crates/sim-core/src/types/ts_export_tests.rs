@@ -987,6 +987,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             ResultReason::Objective,
             ResultReason::ObjectiveHeld,
             ResultReason::Stalemate,
+            ResultReason::BrokeOff,
         ],
     );
     assert_enum_variants_match_ts(

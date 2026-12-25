@@ -282,6 +282,15 @@ impl ObjectiveSystem {
         None
     }
 
+    /// Whether a side hostile to `faction` owns more zones than it does.
+    pub(crate) fn enemy_ahead(&self, faction: u32) -> bool {
+        let owned = |f: u32| self.zones.iter().filter(|z| z.owner == Some(f)).count();
+        let enemies = self.zones.iter().filter_map(|z| z.owner);
+        enemies
+            .filter(|&f| is_hostile(faction, f))
+            .any(|f| owned(f) > owned(faction))
+    }
+
     /// Whether every zone `winner` owns was its own from the start and never changed hands, so a
     /// time-limit win is reported as held rather than captured.
     pub(crate) fn held_from_start(&self, winner: u32) -> bool {

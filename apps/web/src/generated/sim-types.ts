@@ -613,7 +613,8 @@ export type ResultReason =
   | 'rout'
   | 'objective'
   | 'objective_held'
-  | 'stalemate';
+  | 'stalemate'
+  | 'broke_off';
 export type Room = { x: number; y: number; material: Material };
 export type RoutePreference = 'fastest' | 'protected';
 export type Rule = { min: number; max: number; step: number };

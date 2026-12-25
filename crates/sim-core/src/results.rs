@@ -134,7 +134,8 @@ fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> 
 }
 
 /// `commanded` is the side whose officer can still give the player's orders: the battle is his to
-/// end, and his rallied men obey new orders, so his side is never `beaten`.
+/// end, and his rallied men obey new orders, so his side is never `beaten`. A `stalemate` then
+/// never ends it against him: his enemy breaks off, or stays if it owns more zones than he does.
 pub(crate) fn evaluate(
     scenario: &Scenario,
     units: &[Unit],
@@ -190,6 +191,11 @@ pub(crate) fn evaluate(
         } else {
             (ResultReason::Timeout, None)
         }
+    } else if let (true, Some(player)) = (stalemate, commanded) {
+        if objectives.enemy_ahead(player) {
+            return None;
+        }
+        (ResultReason::BrokeOff, Some(player))
     } else if stalemate {
         (ResultReason::Stalemate, objectives.timeout_winner(scenario))
     } else {
@@ -197,7 +203,10 @@ pub(crate) fn evaluate(
     };
     let winner = if matches!(
         reason,
-        ResultReason::Objective | ResultReason::ObjectiveHeld | ResultReason::Stalemate
+        ResultReason::Objective
+            | ResultReason::ObjectiveHeld
+            | ResultReason::Stalemate
+            | ResultReason::BrokeOff
     ) {
         explicit_winner
     } else {

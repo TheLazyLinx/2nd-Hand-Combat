@@ -173,12 +173,13 @@ Owner decision. A battle in which nothing happens for 300 s ends itself, with or
 **Decision.** A battle also ends, as a stalemate, after 300 s of fighting (`FRUITLESS_SECONDS`) in which neither side loses a man: dead, down, surrendered or broken. Moving and shooting do not start this count again; only a loss does.
 
 - Only fighting counts: a second counts while a round or a blast has landed in the last 30 s. A long approach march therefore costs nothing.
-- The count stands still, without starting again, while a zone is being captured unopposed, a battery has a fire mission it can shoot, or an order or a plan's clock is due. As above, that includes Officer Mode while the player has an officer who can give orders.
+- The count stands still, without starting again, while a zone is being captured unopposed, a battery has a fire mission it can shoot, or an order or a plan's clock is due.
+- In Officer Mode, while the player has an officer who can give orders, the count never ends the battle against him. His enemy breaks off instead and he wins (`ResultReason::BrokeOff`, serialized `"broke_off"`), unless a hostile side owns more zones than he does: then it stays, and the battle goes on until the player acts. Waiting in front of a position he was meant to take therefore wins him nothing.
 - The winner is found as for any stalemate. The results screen now says "Stalemate" for both kinds.
 
 **Consequences.** In 62 battles of the five built-in 1914 scenarios, men still fell after spells of up to 244 s without a loss; the one longer spell, 509 s, was a stand-off at *La Ferté* (seed 13). That battle now ends at 1,308 s instead of 1,549 s, and no other battle measured ends by this rule.
 
-**Tests.** `battle/stalemate_tests.rs`: `a_firefight_that_costs_nobody_ends_while_the_shooting_goes_on` (fails without the rule) and the two tests of the count.
+**Tests.** `battle/stalemate_tests.rs`: `a_firefight_that_costs_nobody_ends_while_the_shooting_goes_on` (fails without the rule), the two tests of the count, and two for Officer Mode.
 
 ## Open Questions
 

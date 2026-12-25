@@ -12,8 +12,8 @@
 //!   its way, or a squad's plan waits on a clock.
 //! - A plan that waits on an event (an arrival, a capture, another squad's step) does not count:
 //!   with no one moving or firing the event cannot come about, and the wait would never end.
-//! - While the player's officer can give orders the battle is the player's to end, so Officer Mode
-//!   never reaches a stalemate before he falls without a successor.
+//! - While the player's officer can give orders the battle is the player's to end: a quiet one goes
+//!   on, and fruitless fighting ends it only by his enemy breaking off (`results::evaluate`).
 //! - The watch only reads the battle and draws no randomness: until it ends a battle, that battle
 //!   is the one that would have been fought without it.
 
@@ -79,10 +79,8 @@ impl Battle {
             .recent_impacts
             .last()
             .is_some_and(|e| e.tick == self.tick);
-        let due = crate::artillery::fire_pending(&self.scenario.map, &self.units)
-            || self
-                .orders
-                .awaiting_time(&self.scenario, &self.units, self.tick);
+        let shells = crate::artillery::fire_pending(&self.scenario.map, &self.units);
+        let due = shells || self.orders.due(&self.scenario, &self.units, self.tick);
         let able = self
             .units
             .iter()
@@ -92,8 +90,13 @@ impl Battle {
         let fruitless = self
             .stalemate
             .record_fighting(impact, able, due || capturing, self.tick);
-        let active =
-            due || impact || self.moved.contains(&true) || self.objectives.any_in_dispute();
+        let active = shells
+            || impact
+            || self.moved.contains(&true)
+            || self.objectives.any_in_dispute()
+            || self
+                .orders
+                .awaiting_time(&self.scenario, &self.units, self.tick);
         self.stalemate.record(active, self.tick) || fruitless
     }
 }
