@@ -95,6 +95,10 @@ pub const COMPACT_FLAG_HP_WITHHELD: u8 = 1 << 3;
 pub const COMPACT_FLAG_CROUCHED: u8 = 1 << 4;
 /// Ducked below his cover between shots (ADR 0027 Phase 3); private like the posture bits.
 pub const COMPACT_FLAG_DUCKED: u8 = 1 << 5;
+/// The viewer is not told the unit's own state (posture, wounds, contacts, weapon, target): zeros in
+/// those fields mean "not known", never "none". Its morale state is not known either unless the
+/// `morale` byte gives one, as it does for the Officer Mode commander's own side.
+pub const COMPACT_FLAG_STATE_WITHHELD: u8 = 1 << 6;
 
 /// The `morale` byte: the morale state code occupies the low three bits.
 pub const COMPACT_MORALE_STATE_MASK: u8 = 0b111;

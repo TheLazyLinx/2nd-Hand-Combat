@@ -35,6 +35,8 @@ const TONES: Record<SquadTone, { color: number; mark: string }> = {
   pinned: { color: 0xe08b36, mark: ' ▾' },
   broken: { color: 0xd94b3d, mark: ' !' },
   out: { color: 0x777368, mark: ' ×' },
+  // Every enemy squad under fog of war: a paler border, without a mark to crowd the map.
+  untold: { color: 0x9a9c8c, mark: '' },
   unknown: { color: 0x4b5340, mark: '' },
 };
 

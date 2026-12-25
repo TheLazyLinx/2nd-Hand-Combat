@@ -123,6 +123,18 @@ fn compact_record_flags_and_inspection_withholds_a_visible_enemys_supply() {
 }
 
 #[test]
+fn compact_record_marks_soldiers_whose_own_state_is_withheld() {
+    let battle = battle();
+    let mut bytes = Vec::new();
+    battle.write_compact_units_for_viewer(&SECTION_1, &mut bytes);
+    let withheld =
+        |id: u32| record(&bytes, id)[COMPACT_OFFSET_FLAGS] & COMPACT_FLAG_STATE_WITHHELD != 0;
+    assert!(!withheld(1), "own unit");
+    assert!(withheld(2), "sibling group unit");
+    assert!(withheld(10), "visible enemy");
+}
+
+#[test]
 fn a_visible_enemys_inventory_cannot_be_inspected() {
     let battle = battle();
     assert!(battle

@@ -79,6 +79,7 @@ fn blast_colour_only_reports_visible_friendly_victims() {
         friendly_unit: vec![],
         currently_seen_enemy: vec![],
         exact_enemy_hp: false,
+        knows_morale: false,
         reports: None,
     };
     for origin in [None, Some(Point::default())] {
@@ -137,6 +138,7 @@ fn commander_view_drops_a_hit_on_a_man_out_of_his_sight() {
         friendly_unit: vec![],
         currently_seen_enemy: vec![],
         exact_enemy_hp: true,
+        knows_morale: false,
         reports: Some(&reports),
     };
     let seen = vis.filter_impacts(&[hit, miss], &[]);
@@ -158,6 +160,7 @@ fn a_shot_that_strikes_an_unseen_enemy_looks_like_one_into_the_ground() {
         friendly_unit: vec![true, false, false],
         currently_seen_enemy: vec![false, false, true],
         exact_enemy_hp: true,
+        knows_morale: false,
         reports: None,
     };
     let hit = |shooter_id, victim| ImpactEvent {

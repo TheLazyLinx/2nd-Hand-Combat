@@ -179,6 +179,7 @@ Under `Viewer::Commander`:
    - A squad with nobody fit left sends nothing. It stays as last known until the commander sees it, or an order finds nobody there and the word of that comes back (§6).
    - Hits on men out of his sight are not shown, nor where his unseen men fire from.
    - How his squads get on with their orders (`active_group_orders`, owner decision the same day) waits too (`orders/known_orders.rs`). When an order's journey ends he takes it as received and is shown it as he gave it. After that, the step a squad has reached or its turn to Plan B shows once he sees the squad's leader or a report arrives. A squad that turns to a contingency plan reports at once. An order nobody was left to take looks received until the word of that comes back (§6).
+   - How a man is holding up (steady, wary, shaken, pinned or broken; owner decision, 25 December 2026) is shown like his place and strength: now while the commander sees him, otherwise as last seen or reported. His exact morale, wounds, weapon and contacts stay unknown.
    - It changes only what is shown: nothing in the simulation reads these reports.
 4. **Zero leaks:** `Viewer::Commander` never reveals unseen enemies, distant squads' live targets, or unobserved objective contests (ADR 0020).
 
@@ -244,3 +245,11 @@ In-memory `v1–v5 → v6` migration in `apps/web/src/lib/scenario-library.ts` f
 ## Amendment: every contact report arrives (24 December 2026)
 
 At most 256 enemy contacts could be on their way to the commander (§8), and the rest of a squad's report was dropped without a trace, while the squad counted it as sent. All four 1914 battles played in Officer Mode reached the limit. There is no limit now. Instead a squad leaves out a contact when a report that arrives no later already tells as much of the same enemy, which keeps the number on the way small. `orders/contact_reports.rs` holds the reports; its tests are in `orders/contact_report_tests.rs`.
+
+## Amendment: what the commander is not told is said to be unknown (25 December 2026)
+
+Every squad read "Steady" in Commander view unless it was pinned or running, because the frame left out the men's morale and the screen took that for steady. In ten test battles on the 1914 scenarios with random orders, the men were wary, shaken or broken for 6,106 of the 18,213 squad-seconds shown as "Steady".
+
+- The commander is now told how his men are holding up (§8). It changes only what is shown.
+- `COMPACT_FLAG_STATE_WITHHELD` marks every soldier whose own state the viewer is not told. A squad under fog of war then reads "Morale unknown", and a soldier's contacts "Not known to you", in Skirmish too.
+- A contact reported to the commander fades on the map over the 90 s he keeps it, not over a soldier's 10 s memory. Two in three of the contacts he no longer saw were older than 10 s, so they were drawn at their faintest.

@@ -148,6 +148,61 @@ fn a_loss_out_of_sight_is_unknown_until_the_report_of_it_arrives() {
         .is_some_and(|i| i.contacts.is_empty()));
 }
 
+/// The morale state soldier 4's compact record gives `viewer`; `None` when it tells nothing.
+fn morale_told(battle: &Battle, viewer: &Viewer) -> Option<MoraleStateKind> {
+    use crate::compact_layout as layout;
+    let mut bytes = Vec::new();
+    battle.write_compact_units_for_viewer(viewer, &mut bytes);
+    let record = bytes
+        .chunks(layout::COMPACT_UNIT_BYTES)
+        .find(|rec| rec[layout::COMPACT_OFFSET_ID] == 4)
+        .expect("soldier in the frame");
+    let code = record[layout::COMPACT_OFFSET_MORALE] & layout::COMPACT_MORALE_STATE_MASK;
+    (code > 0).then(|| layout::MORALE_STATE_CODES[code as usize - 1])
+}
+
+fn shake(battle: &mut Battle) {
+    for u in battle.units_mut_for_test() {
+        if u.placement.id == 4 {
+            let morale = u.morale.as_mut().expect("morale");
+            morale.morale = 45.0;
+            morale.band = crate::morale::Band::Shaken;
+        }
+    }
+}
+
+#[test]
+fn how_a_man_holds_up_shows_at_once_in_sight_and_otherwise_with_the_next_report() {
+    let mut near = battle(20.5);
+    assert_eq!(
+        morale_told(&near, &COMMANDER),
+        Some(MoraleStateKind::Steady)
+    );
+    run(&mut near, LOOK);
+    shake(&mut near);
+    run(&mut near, LOOK);
+    assert_eq!(
+        morale_told(&near, &COMMANDER),
+        Some(MoraleStateKind::Shaken)
+    );
+    // His comrades of another squad do not see how he feels.
+    let runner = Viewer::Group { group_id: 9 };
+    assert_eq!(morale_told(&near, &runner), None);
+
+    // Squad 10 behind the wall: he knows how it started, then nothing until it sends word.
+    let mut far = battle(60.5);
+    run(&mut far, 1);
+    let mut told = None;
+    while told.is_none() && far.tick() < 3 * INTERVAL {
+        shake(&mut far);
+        far.step();
+        if morale_told(&far, &COMMANDER) == Some(MoraleStateKind::Shaken) {
+            told = Some(far.tick());
+        }
+    }
+    assert!(told.expect("the report arrives") > INTERVAL);
+}
+
 #[test]
 fn the_reports_are_never_shown_to_an_enemy_viewer() {
     let mut b = battle(110.5);

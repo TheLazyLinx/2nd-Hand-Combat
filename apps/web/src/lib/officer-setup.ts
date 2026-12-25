@@ -8,16 +8,22 @@ import { formatDecimal } from './format';
 import type { ArmedOrderTool } from './order-plan';
 import type { OfficerExperience, Scenario } from './types';
 
-/** The faction's root-group leader, else its first officer, else its first soldier. */
+/**
+ * The soldier who commands when none is chosen, as Rust's `pick_initial_commander` picks him: of the
+ * faction's root groups in ID order, the first with a leader of its own or, failing that, any
+ * soldier of its own (lowest ID); else the faction's lowest-ID soldier.
+ */
 export function defaultCommanderForFaction(s: Scenario, factionId: number): number | null {
-  const rootGroup = [...s.groups]
+  const own = s.units.filter((u) => u.faction === factionId).sort((a, b) => a.id - b.id);
+  const rootGroups = s.groups
     .filter((g) => g.faction === factionId && g.parent === undefined)
-    .sort((a, b) => a.id - b.id)[0];
-  if (rootGroup?.leader !== undefined) return rootGroup.leader;
-  const officerUnit = s.units.find(
-    (u) => u.faction === factionId && u.definitionId.includes('officer'),
-  );
-  return officerUnit?.id ?? s.units.find((u) => u.faction === factionId)?.id ?? null;
+    .sort((a, b) => a.id - b.id);
+  for (const group of rootGroups) {
+    const members = own.filter((u) => u.group === group.id);
+    const leader = members.find((u) => u.id === group.leader) ?? members[0];
+    if (leader) return leader.id;
+  }
+  return own[0]?.id ?? null;
 }
 
 /** `base` with its `officerMode` block set to the briefing choices. */

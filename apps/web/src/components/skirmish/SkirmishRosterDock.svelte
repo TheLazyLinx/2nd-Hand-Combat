@@ -150,6 +150,7 @@
         squad={squadOf(scenario, selectedUnit)}
         posture={livePosture(battle.snapshot, selectedUnit.id)}
         inventoryPending={selectedInventoryPending}
+        contactsWithheld={battle.snapshot?.unitSummary(selectedUnit.id)?.stateWithheld}
       />
     {/if}
   </div>
