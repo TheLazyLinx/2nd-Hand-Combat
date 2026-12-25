@@ -1,5 +1,6 @@
 //! What soldiers and gun crews do with their time in one 1914 battle: short moves, changes of
-//! mind, needless rising, work done with busy hands, bandaging under fire, and neglected guns.
+//! mind, needless rising, turning back on the march, work done with busy hands, bandaging under
+//! fire, neglected guns, and rounds and fights that achieve nothing (`conduct1914_rounds`).
 //! These are the faults that no test catches because each step of them is legal; they show only
 //! when every man is watched for a whole battle.
 //!
@@ -11,10 +12,12 @@
 //! - Defines "in contact" itself (`CONTACT_SECONDS`) instead of asking the simulation, so a wrong
 //!   rule in the simulation shows up here.
 
+pub use crate::conduct1914_counts::*;
+use crate::conduct1914_rounds::{RoundsCollector, StandOff};
 use sim_core::*;
 use std::collections::BTreeMap;
 
-const TICK_SECONDS: f64 = 0.05;
+pub(crate) const TICK_SECONDS: f64 = 0.05;
 /// A man is in contact until this long after he last saw or was hit by an enemy, or fired; and
 /// whenever he feels incoming fire.
 pub const CONTACT_SECONDS: f64 = 10.0;
@@ -24,131 +27,11 @@ pub const SHORT_MOVE_M: f64 = 1.5;
 pub const CHANGE_OF_MIND_SECONDS: f64 = 1.0;
 /// Going down again within this time after rising undoes the rise.
 pub const RISE_UNDONE_SECONDS: f64 = 3.0;
+/// Turning by more than 120° within this time of walking the other way is turning back.
+pub const TURN_BACK_SECONDS: f64 = 2.0;
+const TURN_BACK_COS: f64 = -0.5;
 /// A gun nobody serves counts as neglected while a sound man of its side is this close.
 pub const GUN_NEAR_M: f64 = 30.0;
-/// Places kept per side and fault.
-pub const EXAMPLES: usize = 3;
-
-/// A kind of conduct worth looking at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Fault {
-    ShortMove,
-    ChangeOfMind,
-    RiseUndone,
-    DigsWithBusyHands,
-    DressesWhileBroken,
-    DressingDropped,
-    DressesComradeInContact,
-    GunNeglected,
-}
-
-/// Where and when to look at one case.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Example {
-    pub seconds: f64,
-    /// Soldier ID, or gun ID for `Fault::GunNeglected`.
-    pub id: u32,
-    pub position: Point,
-}
-
-/// One side's conduct in one battle, or summed over several (`add`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Conduct {
-    /// Ticks of men able to act, and those of them in contact.
-    pub able_ticks: u64,
-    pub contact_ticks: u64,
-    /// Moves begun in contact and finished on his feet, and those under `SHORT_MOVE_M`.
-    pub moves: u32,
-    pub short_moves: u32,
-    /// Changes of mind, by (behaviour left and returned to, behaviour tried).
-    pub changes_of_mind: BTreeMap<(String, String), u32>,
-    /// Rises in contact by a man standing still, and those undone within `RISE_UNDONE_SECONDS`.
-    pub rises: u32,
-    pub rises_undone: u32,
-    pub dig_ticks: u64,
-    pub dig_busy_ticks: u64,
-    pub own_dressings: DressingTally,
-    pub comrade_dressings: DressingTally,
-    pub guns: GunTime,
-    pub examples: BTreeMap<Fault, Vec<Example>>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DressingTally {
-    pub begun: u32,
-    pub finished: u32,
-    pub begun_broken: u32,
-    pub begun_in_contact: u32,
-}
-
-/// Ticks of guns still in one piece, by the first of these that holds (`neglected` is a part of
-/// `unmanned`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GunTime {
-    /// No rounds left.
-    pub dry: u64,
-    /// Rounds left but nobody at the gun.
-    pub unmanned: u64,
-    /// Those of `unmanned` with a sound man of its side within `GUN_NEAR_M`.
-    pub neglected: u64,
-    /// Packed, or being packed, set up or turned.
-    pub not_set_up: u64,
-    /// Jammed or too hot to fire.
-    pub stopped: u64,
-    pub ready: u64,
-}
-
-impl GunTime {
-    pub fn total(&self) -> u64 {
-        self.dry + self.unmanned + self.not_set_up + self.stopped + self.ready
-    }
-}
-
-impl DressingTally {
-    fn add(&mut self, other: &Self) {
-        self.begun += other.begun;
-        self.finished += other.finished;
-        self.begun_broken += other.begun_broken;
-        self.begun_in_contact += other.begun_in_contact;
-    }
-}
-
-impl Conduct {
-    /// Adds another battle's counts. Examples stay with the battle they came from.
-    pub fn add(&mut self, other: &Self) {
-        self.able_ticks += other.able_ticks;
-        self.contact_ticks += other.contact_ticks;
-        self.moves += other.moves;
-        self.short_moves += other.short_moves;
-        for (key, n) in &other.changes_of_mind {
-            *self.changes_of_mind.entry(key.clone()).or_default() += n;
-        }
-        self.rises += other.rises;
-        self.rises_undone += other.rises_undone;
-        self.dig_ticks += other.dig_ticks;
-        self.dig_busy_ticks += other.dig_busy_ticks;
-        self.own_dressings.add(&other.own_dressings);
-        self.comrade_dressings.add(&other.comrade_dressings);
-        self.guns.dry += other.guns.dry;
-        self.guns.unmanned += other.guns.unmanned;
-        self.guns.neglected += other.guns.neglected;
-        self.guns.not_set_up += other.guns.not_set_up;
-        self.guns.stopped += other.guns.stopped;
-        self.guns.ready += other.guns.ready;
-    }
-
-    fn note(&mut self, fault: Fault, tick: u32, id: u32, position: Point) {
-        let kept = self.examples.entry(fault).or_default();
-        if kept.len() < EXAMPLES {
-            kept.push(Example {
-                seconds: f64::from(tick) * TICK_SECONDS,
-                id,
-                position,
-            });
-        }
-    }
-}
-
 /// What the collector remembers of one soldier between ticks.
 struct Watched {
     last: ConductRecord,
@@ -159,6 +42,8 @@ struct Watched {
     before: Option<(Behavior, u32)>,
     /// Tick of his last rise while standing still in contact.
     rose: Option<u32>,
+    /// Which way he last walked, and when.
+    heading: Option<((f64, f64), u32)>,
 }
 
 #[derive(Default)]
@@ -177,7 +62,7 @@ fn height(stance: Stance) -> u8 {
     }
 }
 
-fn within(since: u32, tick: u32, seconds: f64) -> bool {
+pub(crate) fn within(since: u32, tick: u32, seconds: f64) -> bool {
     f64::from(tick.saturating_sub(since)) * TICK_SECONDS <= seconds + 1e-9
 }
 
@@ -195,6 +80,7 @@ impl Collector {
                         step: None,
                         before: None,
                         rose: None,
+                        heading: None,
                     },
                 );
                 continue;
@@ -211,10 +97,12 @@ impl Collector {
                 side.able_ticks += 1;
                 side.contact_ticks += u64::from(contact);
                 man.count_move(side, now, tick, contact);
+                man.count_turn(side, now, tick);
                 man.count_change_of_mind(side, now, tick);
                 man.count_rise(side, now, tick, contact);
             } else {
                 (man.step, man.before, man.rose) = (None, None, None);
+                man.heading = None;
             }
             man.count_digging(side, now, tick);
             man.count_dressing(side, now, tick, contact);
@@ -275,6 +163,25 @@ impl Watched {
             if walked < SHORT_MOVE_M {
                 side.short_moves += 1;
                 side.note(Fault::ShortMove, began, now.unit_id, from);
+            }
+        }
+    }
+
+    fn count_turn(&mut self, side: &mut Conduct, now: &ConductRecord, tick: u32) {
+        let (from, to) = (self.last.position, now.position);
+        let (dx, dy) = (to.x - from.x, to.y - from.y);
+        let metres = dx.hypot(dy);
+        if !now.moved || metres < 1e-6 {
+            return;
+        }
+        side.walk_ticks += 1;
+        let heading = (dx / metres, dy / metres);
+        if let Some(((x, y), last)) = self.heading.replace((heading, tick)) {
+            if x * heading.0 + y * heading.1 < TURN_BACK_COS
+                && within(last, tick, TURN_BACK_SECONDS)
+            {
+                side.turns_back += 1;
+                side.note(Fault::TurnedBack, tick, now.unit_id, from);
             }
         }
     }
@@ -366,20 +273,42 @@ impl Watched {
     }
 }
 
+/// One battle's conduct.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fought {
+    pub sides: BTreeMap<u32, Conduct>,
+    /// The longest fighting in which neither side lost a man, in seconds.
+    pub longest_without_loss: f64,
+}
+
 /// Fights `scenario` to its end on `seed` and returns each side's conduct.
-pub fn run_conduct(mut scenario: Scenario, seed: u32) -> BTreeMap<u32, Conduct> {
+pub fn run_conduct(scenario: Scenario, seed: u32) -> BTreeMap<u32, Conduct> {
+    fight(scenario, seed).sides
+}
+
+/// Fights `scenario` to its end on `seed`, watching everybody.
+pub fn fight(mut scenario: Scenario, seed: u32) -> Fought {
     scenario.seed = seed;
     let has_guns = !scenario.emplaced_weapons.is_empty();
     let mut battle = Battle::new(scenario).expect("preset starts");
+    battle.record_shots(true);
     let mut collector = Collector::default();
+    let (mut rounds, mut stand_off) = (RoundsCollector::default(), StandOff::default());
     let mut records = Vec::new();
     while battle.result().is_none() {
         battle.step();
         battle.conduct(&mut records);
         collector.men(battle.tick(), &records);
+        let shots = battle.take_shot_records();
+        rounds.count(&mut collector.sides, &records, &shots);
+        let sound = records.iter().filter(|r| r.able && !r.broken).count();
+        stand_off.count(battle.tick(), !shots.is_empty(), sound);
         if has_guns {
             collector.guns(battle.tick(), &battle.mounts_for_viewer(&Viewer::AllSeeing));
         }
     }
-    collector.sides
+    Fought {
+        sides: collector.sides,
+        longest_without_loss: stand_off.longest_seconds(),
+    }
 }

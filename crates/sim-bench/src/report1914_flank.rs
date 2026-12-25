@@ -26,6 +26,9 @@ const CREST: std::ops::RangeInclusive<u32> = 3..=5;
 const ST_ETIENNE: u32 = 6;
 /// Plan step index of the move halfway down the lane, on whose word the St-Étienne opens fire.
 const MID_LANE_STEP: u32 = 1;
+/// Seconds from that word until the St-Étienne opens fire for a single escouade: alone, it is soon
+/// silenced.
+const ST_ETIENNE_DELAY_S: f64 = 91.0;
 /// Radius of the St-Étienne's beaten zone on the gun.
 const COVER_RADIUS_M: f64 = 5.0;
 /// Plan step index of the move onto the assault line.
@@ -40,13 +43,16 @@ fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
 
 /// The 1re escouade (group 2) turns the guns through the sunken lane while the other escouades
 /// hold where they are. Their authored orders, which send the 2e escouade down the lane as well,
-/// are taken away; the St-Étienne keeps its own, which wait for the 1re escouade.
+/// are taken away. The St-Étienne opens fire `ST_ETIENNE_DELAY_S` after word that the 1re escouade
+/// is over the crest.
 pub fn apply(s: &mut Scenario) {
     for g in s.groups.iter_mut().filter(|g| CREST.contains(&g.id)) {
         g.doctrine.mission = Some(Mission::Hold);
         g.doctrine.formation = None;
         g.standing_plan = None;
     }
+    let st = s.groups.iter_mut().find(|g| g.id == ST_ETIENNE).unwrap();
+    st.standing_plan = Some(st_etienne_cover());
     // One step per straight leg of the lane (`SUNKEN_LANE` in `la_ferte1914.rs`), ending on the
     // assault line at the lane's eastern end.
     let leg = |x: f64, y: f64, route| {
@@ -99,14 +105,31 @@ pub fn apply_three_to_one(s: &mut Scenario) {
             step_index: ASSAULT_LINE_STEP as u32,
         };
     }
+    // Word of the leading escouade is enough here: the wait of `apply` goes.
+    st_etienne_plan(s).steps.remove(1);
+}
+
+fn st_etienne_plan(s: &mut Scenario) -> &mut OrderPlan {
     let st = s.groups.iter_mut().find(|g| g.id == ST_ETIENNE).unwrap();
-    st.standing_plan = Some(OrderPlan {
+    st.standing_plan.as_mut().expect("the flank gives it one")
+}
+
+/// Holds until word that the leading escouade is in mid-lane, waits, then covers its charge.
+fn st_etienne_cover() -> OrderPlan {
+    let hold = OrderPayload::Hold { position: None };
+    OrderPlan {
         steps: vec![
             step(
-                OrderPayload::Hold { position: None },
+                hold,
                 StepCompletion::OnGroupStepCompleted {
                     group_id: FLANK,
                     step_index: MID_LANE_STEP,
+                },
+            ),
+            step(
+                hold,
+                StepCompletion::AfterSeconds {
+                    seconds: ST_ETIENNE_DELAY_S,
                 },
             ),
             step(
@@ -124,5 +147,5 @@ pub fn apply_three_to_one(s: &mut Scenario) {
             ),
         ],
         contingencies: vec![],
-    });
+    }
 }

@@ -290,3 +290,20 @@ French–German wins: *Bois-le-Comte* 6–14 before, 1–13 after; Vaux 46–34,
 **Consequences.** Sharp reversals on the march down the lane fell from 273 to 43 (seed 1). The flank reaches the lane's end 6 s sooner, at 264 s, so the covering escouades' timer goes from 46 s to 40 s to keep their fire on time, and the St-Étienne opens 6 s sooner (`la_ferte_orders1914.rs`). With all the changes of this date, French–German wins over seeds 1 to 28 were 11–17 before and 10–18 after; with the old timer they were 5–23.
 
 **Tests.** `formations/corridor.rs`, `a_man_keeps_his_row_whichever_side_he_walks_on`, and `formations/corridor_tests.rs`, `nobody_turns_back_while_the_squad_marches_down_a_lane` (fails without the rule).
+
+## Amendment: at La Ferté every part starts on word, not on a clock (25 December 2026)
+
+**Context.** The covering escouades and the St-Étienne counted seconds from the moment the 1re escouade crossed the crest. Each time a rule changed how fast men walk, the fire came too early or too late, and the timer had to be set again: 60 s, then 46 s, then 40 s.
+
+**Decision** (`la_ferte_orders1914.rs`). Nobody waits on a timer. Word travels by runner and takes about a minute, so it is sent early:
+
+- The 3e and 4e escouades wait at the edge of the wood, just behind the crest, and line the crest on word that the 1re has reached x = 200 m in the lane.
+- The St-Étienne opens fire on word that the 2e, which follows the 1re, has reached x = 177 m.
+
+The single-escouade variant of `report1914` tests something else and keeps the old timing in its own plan.
+
+**Consequences.** The gun opens at 251 s (252 s before). French–German wins over seeds 1 to 28 are 8–20 (10–18 before), a difference within chance. When all the men walk from 10% slower to 10% faster, the time between the charge and the covering fire shifts by about 12 s, against 22 s with the timer (measured with the first signal at x = 203 m).
+
+**Rejected.** Opening the gun when the 3e sets out gave the French 20–8, but the MG 08s hardly fired: 76 to 93 rounds in their first 80 s, against 181.
+
+**Tests.** `definitions/scenarios_orders_tests.rs` and `la_ferte_mg_08s_fire_grazing_bursts_into_the_french_assault`, unchanged.
