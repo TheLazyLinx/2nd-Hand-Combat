@@ -11,8 +11,8 @@ use crate::compact_layout::*;
 use crate::groups::ENGINE_MAX_GROUP_DEPTH;
 use crate::objectives::MIN_CONSOLIDATION_SECONDS;
 use crate::orders::{
-    CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES, ENGINE_MAX_CONTINGENCY_STEPS,
-    ENGINE_MAX_PLAN_STEPS,
+    COMMANDER_REPORT_RETENTION_SECONDS, CONTINGENCY_LABEL_MAX, ENGINE_MAX_CONTINGENCIES,
+    ENGINE_MAX_CONTINGENCY_STEPS, ENGINE_MAX_PLAN_STEPS,
 };
 use std::fmt::Debug;
 
@@ -58,6 +58,7 @@ fn compact_layout() -> String {
                 ("hpWithheld", COMPACT_FLAG_HP_WITHHELD.to_string()),
                 ("crouched", COMPACT_FLAG_CROUCHED.to_string()),
                 ("ducked", COMPACT_FLAG_DUCKED.to_string()),
+                ("stateWithheld", COMPACT_FLAG_STATE_WITHHELD.to_string()),
             ]),
         ),
         (
@@ -105,6 +106,14 @@ pub(crate) fn typescript_constants() -> String {
             "ORDER_PLAN_LIMITS",
             "Officer Mode plan limits enforced by `validate_order_plan` (`orders/experience.rs`).",
             &order_plan_limits(),
+        ),
+        constant(
+            "COMMANDER_REPORTS",
+            "Officer Mode contact reports (`orders/contact_reports.rs`): the commander keeps one for `keptSeconds` after it reaches him.",
+            &object(&[(
+                "keptSeconds",
+                COMMANDER_REPORT_RETENTION_SECONDS.to_string(),
+            )]),
         ),
         constant(
             "GROUP_LIMITS",

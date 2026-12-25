@@ -910,7 +910,15 @@ export const COMPACT_LAYOUT = {
     reserved: 43,
     knownTick: 44,
   },
-  flag: { hasTarget: 1, kneeling: 2, supplyWithheld: 4, hpWithheld: 8, crouched: 16, ducked: 32 },
+  flag: {
+    hasTarget: 1,
+    kneeling: 2,
+    supplyWithheld: 4,
+    hpWithheld: 8,
+    crouched: 16,
+    ducked: 32,
+    stateWithheld: 64,
+  },
   morale: {
     stateMask: 7,
     prone: 8,
@@ -946,6 +954,9 @@ export const ORDER_PLAN_LIMITS = {
   maxContingencySteps: 2,
   maxLabelLength: 48,
 } as const;
+
+/** Officer Mode contact reports (`orders/contact_reports.rs`): the commander keeps one for `keptSeconds` after it reaches him. */
+export const COMMANDER_REPORTS = { keptSeconds: 90 } as const;
 
 /** Group hierarchy limits (`groups/mod.rs`): doctrine resolution walks at most `maxDepth` ancestors. */
 export const GROUP_LIMITS = { maxDepth: 8 } as const;

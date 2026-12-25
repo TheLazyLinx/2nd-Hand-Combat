@@ -7,12 +7,31 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { factionColor } from '../factions';
 import { formatFixed } from '../format';
+import { COMMANDER_REPORTS } from '../../generated/sim-types';
 import type { Scenario, ViewerContact } from '../types';
 import type { MapView } from './map-view';
 
+/** How long a soldier remembers an enemy he no longer sees. */
 const MEMORY_WINDOW_SECONDS = 10;
+const FAINTEST = 0.18;
 /** The least a marker measures across on screen, in pixels, so that it can be seen zoomed out. */
 const MIN_MARKER_PIXELS = 7;
+
+/**
+ * How strongly to draw `contact`, from 1 (just seen) down to `FAINTEST`. What the Officer Mode
+ * commander has been told fades over the time he keeps a report: a runner's news is older than a
+ * soldier's memory when it arrives.
+ */
+export function contactFade(
+  contact: Pick<ViewerContact, 'source' | 'ageSeconds'>,
+  commander: boolean,
+): number {
+  const window =
+    commander && contact.source === 'reported'
+      ? COMMANDER_REPORTS.keptSeconds
+      : MEMORY_WINDOW_SECONDS;
+  return Math.max(FAINTEST, 1 - contact.ageSeconds / window);
+}
 
 export class ContactsLayer {
   readonly graphics = new Graphics();
@@ -21,6 +40,7 @@ export class ContactsLayer {
   private labelPool: Text[] = [];
   private lastScenario: Scenario | null = null;
   private lastContacts: readonly ViewerContact[] = [];
+  private commander = false;
   /** Draws fog-of-war contact and ghost markers. */
   shown = true;
 
@@ -61,8 +81,10 @@ export class ContactsLayer {
     this.mapView.host.dataset.renderedGhostContacts = '0';
   }
 
-  update(scenario: Scenario, contacts: readonly ViewerContact[]) {
+  /** `commander`: the battle is seen by Officer Mode's commander. */
+  update(scenario: Scenario, contacts: readonly ViewerContact[], commander: boolean) {
     this.lastScenario = scenario;
+    this.commander = commander;
     this.lastContacts = contacts;
     this.redraw();
   }
@@ -96,7 +118,7 @@ export class ContactsLayer {
       if (!this.mapView.inView(x, y)) continue;
 
       const color = factionColor(this.lastScenario.factions, contact.faction);
-      const fade = Math.max(0.18, 1 - contact.ageSeconds / MEMORY_WINDOW_SECONDS);
+      const fade = contactFade(contact, this.commander);
 
       if (contact.source === 'reported') {
         reportedCount++;

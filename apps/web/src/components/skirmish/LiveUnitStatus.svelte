@@ -4,7 +4,8 @@
    * injury badges with bleeding and wound tags), meters for condition, morale, suppression and
    * exertion, chips for posture, the ready weapon, field dressing or rifle-pit work and the
    * ground he stands on, then his known contacts and inventory. What fog of war withholds
-   * (morale, weapon, posture, work, kit) is left out, never shown as zero.
+   * (morale, weapon, posture, work, kit) is left out, never shown as zero, and withheld contacts
+   * are said to be unknown.
    */
   import { behaviorLabel, unitDefinition } from '../../lib/factions';
   import { formatFixed, formatHp, formatWhole } from '../../lib/format';
@@ -36,6 +37,8 @@
     /** His live posture, `null` when the frame keeps it private or he is down. */
     posture?: Posture | null;
     inventoryPending?: boolean;
+    /** The viewer is not told whom he has seen or heard of. */
+    contactsWithheld?: boolean;
     /** Seconds since he was last seen or reported; `null` when he is seen now. */
     reportAge?: number | null;
   }
@@ -47,6 +50,7 @@
     squad = null,
     posture = null,
     inventoryPending = false,
+    contactsWithheld = false,
     reportAge = null,
   }: Props = $props();
 
@@ -153,8 +157,10 @@
   </ul>
 
   <div class="contacts-panel" data-testid="unit-contacts">
-    <strong>Known contacts ({state.contacts.length})</strong>
-    {#if state.contacts.length === 0}
+    <strong>Known contacts{contactsWithheld ? '' : ` (${state.contacts.length})`}</strong>
+    {#if contactsWithheld}
+      <p class="contacts-empty">Not known to you</p>
+    {:else if state.contacts.length === 0}
       <p class="contacts-empty">No known contacts</p>
     {:else}
       <ul class="contacts-list">

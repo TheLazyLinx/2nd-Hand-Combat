@@ -67,6 +67,8 @@ pub(crate) struct ViewerVisibility<'a> {
     /// Officer Mode's Commander view: what he knows of his own side beyond his sight. Set, only
     /// the friendly units he sees himself are in `visible_unit`.
     reports: Option<&'a FriendlyReports>,
+    /// Commander view: he is told how his own men are holding up (`shows_morale`).
+    knows_morale: bool,
 }
 
 impl<'a> ViewerVisibility<'a> {
@@ -87,6 +89,7 @@ impl<'a> ViewerVisibility<'a> {
                 friendly_unit: Vec::new(),
                 currently_seen_enemy: Vec::new(),
                 exact_enemy_hp: true,
+                knows_morale: false,
                 reports: None,
             };
         }
@@ -116,6 +119,7 @@ impl<'a> ViewerVisibility<'a> {
                         friendly_unit: vec![false; units.len()],
                         currently_seen_enemy: vec![false; units.len()],
                         exact_enemy_hp: true,
+                        knows_morale: false,
                         reports: None,
                     };
                 };
@@ -162,6 +166,7 @@ impl<'a> ViewerVisibility<'a> {
                 visible_unit,
                 currently_seen_enemy,
                 exact_enemy_hp: true,
+                knows_morale: false,
                 reports: None,
             };
         };
@@ -226,6 +231,7 @@ impl<'a> ViewerVisibility<'a> {
             friendly_unit,
             currently_seen_enemy,
             exact_enemy_hp: true,
+            knows_morale: matches!(viewer, Viewer::Commander { .. }),
             reports: None,
         }
     }
@@ -289,6 +295,13 @@ impl<'a> ViewerVisibility<'a> {
     #[inline]
     pub(crate) fn is_viewer_unit(&self, idx: usize) -> bool {
         self.is_all_seeing || self.viewer_unit_mask.get(idx).copied().unwrap_or(false)
+    }
+
+    /// True when the viewer may see the unit's morale state, though not its exact morale: its owner,
+    /// and Officer Mode's commander for his own side, as he sees it or as last reported.
+    #[inline]
+    pub(crate) fn shows_morale(&self, idx: usize) -> bool {
+        self.is_viewer_unit(idx) || (self.knows_morale && self.shows_supply(idx))
     }
 
     /// True when the viewer may see the unit's inventory, sustainment, and mobility: every unit

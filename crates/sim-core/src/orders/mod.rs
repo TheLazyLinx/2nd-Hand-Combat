@@ -63,6 +63,7 @@ mod tests;
 #[cfg(test)]
 mod v2_tests;
 
+pub(crate) use contact_reports::COMMANDER_REPORT_RETENTION_SECONDS;
 pub(crate) use directive::{propose as propose_order_decision, OrderDirective};
 pub(crate) use friendly::FriendlyReports;
 pub(crate) use hierarchy::validate_officer_mode;

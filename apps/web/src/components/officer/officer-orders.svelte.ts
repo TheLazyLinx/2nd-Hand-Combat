@@ -106,6 +106,7 @@ export class OfficerOrders {
   chooseDefaults(scenario: Scenario, factionId: number) {
     const { target, followGroupId } = defaultSquadChoice(scenario, factionId);
     this.selectTarget(target);
+    this.resetPlan();
     this.followGroupId = followGroupId;
   }
 
@@ -145,10 +146,11 @@ export class OfficerOrders {
     if (unitId !== null || gunId !== null) this.dockTab = 'inspect';
   }
 
+  /** Makes `target` the only recipient. A plan drafted for it is kept if it already was one. */
   selectTarget(target: string) {
+    if (target !== this.selectedTarget) this.resetPlan();
     this.selectedTarget = target;
     this.extraGroups = [];
-    this.resetPlan();
   }
 
   /** Shift-click on a squad: add it to (or remove it from) the ordered squads. */

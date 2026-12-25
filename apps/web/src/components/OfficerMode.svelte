@@ -189,10 +189,9 @@
     orders.resetForBattle();
   }
 
+  /** Back to the briefing with every choice as it was, not as `start` worked it into the scenario. */
   function reset() {
-    const restored = battle.reset();
-    if (!restored) return;
-    scenario = restored;
+    if (!battle.reset()) return;
     viewerMode = 'commander';
     orders.resetForBattle();
   }

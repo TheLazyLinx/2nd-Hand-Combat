@@ -1,14 +1,17 @@
 /**
  * A squad's state at a glance for the battle roster: how many of its soldiers are still fit to
  * fight, and one word for how it is holding up (from their live behaviour and morale). Soldiers
- * the viewer cannot see (fog of war) count as unknown, never as lost. In Officer Mode's Commander
- * view, soldiers out of the commander's sight count as last reported, with the report's age.
+ * the viewer cannot see (fog of war) count as unknown, never as lost, and a squad whose morale he
+ * is not told never reads as steady. In Officer Mode's Commander
+ * view, soldiers out of the commander's sight count as last reported, morale included, with the
+ * report's age.
  *
  * Invariant: pure presentation over the live frame; it decides nothing.
  */
 import { OUT_OF_ACTION, type CompactSnapshotView } from './compact-snapshot';
 
-export type SquadTone = 'steady' | 'wary' | 'shaken' | 'pinned' | 'broken' | 'out' | 'unknown';
+export type SquadTone =
+  'steady' | 'wary' | 'shaken' | 'pinned' | 'broken' | 'out' | 'untold' | 'unknown';
 
 export interface SquadStatus {
   fit: number;
@@ -26,6 +29,7 @@ const LABELS: Record<SquadTone, string> = {
   pinned: 'Pinned',
   broken: 'Broken',
   out: 'Out of action',
+  untold: 'Morale unknown',
   unknown: 'Not spotted',
 };
 
@@ -46,6 +50,7 @@ export function squadStatus(
     if (share((s) => s.behavior === 'routing' || s.morale === 'broken') >= 0.5) tone = 'broken';
     else if (share((s) => s.behavior === 'pinned' || s.morale === 'pinned') >= 0.5) tone = 'pinned';
     else if (fit.some((s) => s.morale === 'shaken' || s.morale === 'pinned')) tone = 'shaken';
+    else if (fit.some((s) => s.morale === null && s.stateWithheld)) tone = 'untold';
     else if (fit.some((s) => s.morale === 'wary')) tone = 'wary';
     else tone = 'steady';
   }

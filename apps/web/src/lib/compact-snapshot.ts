@@ -147,6 +147,13 @@ export class CompactSnapshotView {
     return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.supplyWithheld) !== 0;
   }
   /**
+   * True when the viewer is not told his own state: wounds, contacts, weapon, posture, and his
+   * morale too unless `moraleState` gives it (Officer Mode's commander knows his men's).
+   */
+  stateWithheld(index: number): boolean {
+    return (this.view.getUint8(index * COMPACT_UNIT_BYTES + O.flags) & FLAG.stateWithheld) !== 0;
+  }
+  /**
    * Seconds since this soldier was last seen or reported, or `null` when the viewer sees him now.
    * Only the Officer Mode commander's own soldiers out of his sight have an age.
    */
@@ -195,6 +202,8 @@ export class CompactSnapshotView {
     hp: number | null;
     behavior: Behavior;
     morale: MoraleStateKind | null;
+    /** The viewer is not told his state; a `null` morale then means unknown, not "none". */
+    stateWithheld: boolean;
     reportAge: number | null;
   } | null {
     const index = this.idToIndex.get(id);
@@ -203,6 +212,7 @@ export class CompactSnapshotView {
       hp: this.hp(index),
       behavior: this.behavior(index),
       morale: this.moraleState(index),
+      stateWithheld: this.stateWithheld(index),
       reportAge: this.reportAge(index),
     };
   }

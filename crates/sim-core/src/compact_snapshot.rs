@@ -5,7 +5,8 @@
 //! compile-time tiling check also covers this writer. It does no terrain or line-of-sight work:
 //! that is computed only for the inspected unit (`snapshot::unit_inspection`). A visible enemy's
 //! record carries `COMPACT_FLAG_SUPPLY_WITHHELD`, and `COMPACT_FLAG_HP_WITHHELD` with zero HP
-//! when exact enemy health is off. A soldier known only from a report is written as reported, with
+//! when exact enemy health is off; `COMPACT_FLAG_STATE_WITHHELD` marks a soldier whose own state
+//! the viewer is not told. A soldier known only from a report is written as reported, with
 //! the earlier `known_tick` it describes.
 
 use crate::{compact_layout::*, fog::ViewerVisibility, types::*, unit::Unit};
@@ -52,6 +53,9 @@ pub(crate) fn write_units(
         if !vis.shows_supply(idx) {
             flags |= COMPACT_FLAG_SUPPLY_WITHHELD;
         }
+        if hide_private {
+            flags |= COMPACT_FLAG_STATE_WITHHELD;
+        }
         if target_opt.is_some() {
             flags |= COMPACT_FLAG_HAS_TARGET;
         }
@@ -80,11 +84,12 @@ pub(crate) fn write_units(
         out.extend_from_slice(&target_id.to_le_bytes());
         out.push(encode_behavior(&u.combat.behavior));
         out.push(flags);
+        let morale_state = u.morale.as_ref().map(|m| m.kind());
         let morale_byte = if hide_private {
-            0
+            encode_morale(morale_state.filter(|_| vis.shows_morale(idx)), false)
         } else {
             let base = u.morale.as_ref().map_or(0, |m| {
-                encode_morale(Some(m.kind()), m.stance == Stance::Prone)
+                encode_morale(morale_state, m.stance == Stance::Prone)
             });
             let injury_bits = encode_injury(u.injury()) << COMPACT_INJURY_SHIFT;
             let bleed_bit = if u.is_bleeding() {

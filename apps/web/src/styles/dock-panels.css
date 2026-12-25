@@ -279,6 +279,7 @@ kbd {
 .squad-status.out {
   color: var(--tone-broken);
 }
+.squad-status.untold,
 .squad-status.unknown {
   color: var(--ink-faint);
   font-weight: 400;

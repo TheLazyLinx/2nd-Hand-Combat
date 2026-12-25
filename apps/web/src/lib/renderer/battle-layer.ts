@@ -337,7 +337,7 @@ export class BattleLayer {
       return;
     }
     this.officerLayer.update(officer, snapshot.tick, this.activeCommanderPos());
-    this.contactsLayer.update(scenario, snapshot.viewerContacts);
+    this.contactsLayer.update(scenario, snapshot.viewerContacts, snapshot.officer !== null);
     this.impactEffects.ingest(snapshot.impacts, snapshot.tick, now, running);
   }
 
