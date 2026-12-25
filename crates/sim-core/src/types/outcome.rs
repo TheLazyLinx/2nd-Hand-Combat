@@ -57,9 +57,13 @@ pub enum ResultReason {
     // At the time limit, one faction owned more zones, all of them its own from the start and
     // never lost (held rather than captured; the winner rule is ADR 0020's).
     ObjectiveHeld,
-    // Nothing moved, fired or was fought over for some minutes. Whoever owned more zones wins, as
-    // at the time limit; otherwise it is a draw (ADR 0020 amendment).
+    // Nothing moved, fired or was fought over for some minutes, or minutes of fighting cost nobody.
+    // Whoever owned more zones wins, as at the time limit; otherwise it is a draw (ADR 0020
+    // amendments).
     Stalemate,
+    // Officer Mode: minutes of fighting cost nobody, and the player's enemy, owning no more zones
+    // than he does, gave it up (ADR 0020 amendment).
+    BrokeOff,
 }
 
 impl ResultReason {
@@ -73,6 +77,7 @@ impl ResultReason {
             Self::Objective => "objective",
             Self::ObjectiveHeld => "objective_held",
             Self::Stalemate => "stalemate",
+            Self::BrokeOff => "broke_off",
         }
     }
 }

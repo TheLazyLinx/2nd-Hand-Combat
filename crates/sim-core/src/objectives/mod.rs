@@ -253,6 +253,11 @@ impl ObjectiveSystem {
         self.zones.iter().any(|z| z.contested || z.progress > 0.0)
     }
 
+    /// Whether any zone is part-captured with nobody disputing it.
+    pub(crate) fn any_being_captured(&self) -> bool {
+        self.zones.iter().any(|z| !z.contested && z.progress > 0.0)
+    }
+
     /// Time-limit territorial victory (ADR 0020 §3): one faction strictly owns more zones than
     /// every hostile faction (and at least one zone).
     pub(crate) fn timeout_winner(&self, scenario: &Scenario) -> Option<u32> {
@@ -275,6 +280,15 @@ impl ObjectiveSystem {
             }
         }
         None
+    }
+
+    /// Whether a side hostile to `faction` owns more zones than it does.
+    pub(crate) fn enemy_ahead(&self, faction: u32) -> bool {
+        let owned = |f: u32| self.zones.iter().filter(|z| z.owner == Some(f)).count();
+        let enemies = self.zones.iter().filter_map(|z| z.owner);
+        enemies
+            .filter(|&f| is_hostile(faction, f))
+            .any(|f| owned(f) > owned(faction))
     }
 
     /// Whether every zone `winner` owns was its own from the start and never changed hands, so a

@@ -137,3 +137,25 @@ fn every_manoeuvre_order_ends_the_fire_on_a_zone() {
         );
     }
 }
+
+/// A bank `height` metres high, 8 m in front of a rifleman whose muzzle is 1.4 m up.
+#[test]
+fn he_does_not_fire_at_a_zone_through_the_bank_in_front_of_him() {
+    for (height, fires) in [(1.0, true), (2.4, false)] {
+        let mut map = ArenaMap::flat(100, 20);
+        map.obstacles = vec![Obstacle {
+            x: 18,
+            y: 0,
+            width: 1,
+            height: 20,
+            height_metres: height,
+        }];
+        let at = Point { x: 10.5, y: 10.5 };
+        let man = hold_soldier(RIFLEMAN, 0, "test-instant-infantry", at, None);
+        let mut units = vec![crate::unit::Unit::new(man)];
+        units[0].combat.behavior = Behavior::Defending;
+        units[0].combat.beaten_zone_order = Some((Point { x: 80.5, y: 10.5 }, 2.0));
+        crate::combat::execute(&mut units, &map, &mut 5, 1);
+        assert_eq!(units[0].combat.shots > 0, fires, "{height} m bank");
+    }
+}

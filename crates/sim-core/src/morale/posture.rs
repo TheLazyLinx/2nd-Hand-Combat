@@ -16,7 +16,8 @@
 //!   a lower posture is never chosen at the cost of seeing the threat less well. A crouch must
 //!   also keep the muzzle on as much of the target's body as the uncrouched posture reaches
 //!   (`map::shot_aim_t`), so it never costs the shot, and his line of fire clears the cover right
-//!   in front of him by `MUZZLE_CLEARANCE_M`.
+//!   in front of him by `MUZZLE_CLEARANCE_M`. He does not crouch so low that his rounds graze a
+//!   crest farther ahead (`CREST_M`), but he does not take a higher posture for it either.
 //! - A crouch never lowers the eye below the next lower posture's; the lowest posture is never
 //!   crouched.
 //! - Units without a prone spec only ever stand; a spec without kneeling chooses prone or
@@ -40,8 +41,14 @@ pub(crate) const POSTURE_CLOSE_RANGE_M: f64 = 25.0;
 /// Room a man keeps between his line of fire and the top of the cover he crouches behind, so that a
 /// round a little low clears it (provisional).
 const MUZZLE_CLEARANCE_M: f64 = 0.025;
-/// Cover this near is his own. Folds in the ground farther off do not decide his posture.
+/// Cover this near is his own. Folds in the ground farther off do not decide his posture, only how
+/// far he crouches in it.
 const OWN_COVER_M: f64 = 5.0;
+/// A crest or wall within this distance, on the near half of the line, is one his rounds may graze.
+const CREST_M: f64 = 40.0;
+/// Extra room over such a crest for every metre to it, about two standard deviations of a hurried
+/// 1914 rifleman's aim (provisional).
+const CREST_ROOM_PER_M: f64 = 0.005;
 /// Halvings of the crouch search: under 1 cm on the 0.45 m between kneeling and standing eyes.
 const FIT_STEPS: u32 = 6;
 
@@ -107,7 +114,15 @@ pub(crate) fn fitted_firing_body(
     // Aim height on the target and the share of its body samples the muzzle reaches.
     let shot = |body: Body| map::shot_aim_t(terrain, at, target, body, target_body, true);
     let has_room = |body: Body| {
-        shot(body).is_some_and(|(aim, _)| clears_own_cover(terrain, at, body, target, aim))
+        shot(body).is_some_and(|(aim, _)| {
+            clears_cover(terrain, at, body, target, aim, Room::OVER_OWN_COVER)
+        })
+    };
+    let clears_crest = |body: Body| {
+        shot(body).is_some_and(|(aim, _)| {
+            let room = Room::over_crest(at.distance(target));
+            clears_cover(terrain, at, body, target, aim, room)
+        })
     };
     let mut lower: Option<&'static UnitSpec> = None;
     for (stance, def) in postures(standing) {
@@ -131,6 +146,7 @@ pub(crate) fn fitted_firing_body(
         let sees = |body: Body| {
             shot(body).map_or(0.0, |(_, s)| s) >= full_share
                 && has_room(body)
+                && clears_crest(body)
                 && map::spotting_cost_t(terrain, at, target, body, target_body) <= limit
         };
         let crouched = |crouch| Body { spec: def, crouch };
@@ -156,16 +172,54 @@ pub(crate) fn fitted_firing_body(
     None
 }
 
-/// True when the line of fire from `body` at `at` to `aim` metres above the ground at `target` stays
-/// `MUZZLE_CLEARANCE_M` clear of everything within `OWN_COVER_M` of him.
-fn clears_own_cover(terrain: Terrain<'_>, at: Point, body: Body, target: Point, aim: f64) -> bool {
+/// The stretch of a line of fire that needs room over the ground and walls below it:
+/// `MUZZLE_CLEARANCE_M`, and `per_m` more for every metre from the firer.
+struct Room {
+    from: f64,
+    to: f64,
+    per_m: f64,
+}
+
+impl Room {
+    const OVER_OWN_COVER: Room = Room {
+        from: 0.0,
+        to: OWN_COVER_M,
+        per_m: 0.0,
+    };
+
+    /// Over a crest beyond his own cover, no farther than half way: what lies past that hides the
+    /// target, and he cannot clear it.
+    fn over_crest(distance: f64) -> Room {
+        Room {
+            from: OWN_COVER_M,
+            to: CREST_M.min(0.5 * distance).max(OWN_COVER_M),
+            per_m: CREST_ROOM_PER_M,
+        }
+    }
+}
+
+/// True when the line of fire from `body` at `at` to `aim` metres above the ground at `target` has
+/// `room` over the ground and walls near him.
+fn clears_cover(
+    terrain: Terrain<'_>,
+    at: Point,
+    body: Body,
+    target: Point,
+    aim: f64,
+    room: Room,
+) -> bool {
     let ground = |p: Point| terrain.cache.ground_height(terrain.map, p);
-    let t = (OWN_COVER_M / at.distance(target).max(1e-9)).min(1.0);
-    let near = map::point(at, target, t);
-    let from = body.muzzle_height() - MUZZLE_CLEARANCE_M;
-    let (muzzle_z, aim_z) = (ground(at) + from, ground(target) + aim - MUZZLE_CLEARANCE_M);
-    let near_z = muzzle_z + (aim_z - muzzle_z) * t;
-    map::visible_t(terrain, at, near, from, near_z - ground(near))
+    let distance = at.distance(target).max(1e-9);
+    let (muzzle_z, aim_z) = (ground(at) + body.muzzle_height(), ground(target) + aim);
+    // The point of the line `along` metres out, and its height above the ground less the room.
+    let lowered = |along: f64| {
+        let t = (along / distance).min(1.0);
+        let p = map::point(at, target, t);
+        let needed = MUZZLE_CLEARANCE_M + room.per_m * along;
+        (p, muzzle_z + (aim_z - muzzle_z) * t - needed - ground(p))
+    };
+    let ((near, near_h), (far, far_h)) = (lowered(room.from), lowered(room.to));
+    near_h >= 0.0 && map::visible_t(terrain, near, far, near_h, far_h)
 }
 
 /// The body `standing` would fire from at `at` under doctrine `policy`, or `None` when it has no

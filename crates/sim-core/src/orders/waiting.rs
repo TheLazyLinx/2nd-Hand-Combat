@@ -5,11 +5,15 @@ use super::{queue::GroupPlanRuntime, OrderSystem};
 use crate::{types::*, unit::Unit};
 
 impl OrderSystem {
-    /// True while orders alone may still change the battle: the player's officer can give one, one
-    /// is queued or in transit, or an able squad's plan waits on time.
+    /// True while orders alone may still change the battle: the player's officer can give one, or
+    /// one already given is still `due`.
     pub(crate) fn awaiting_time(&self, scenario: &Scenario, units: &[Unit], tick: u32) -> bool {
-        self.active_commander_id.is_some()
-            || !self.queued.is_empty()
+        self.active_commander_id.is_some() || self.due(scenario, units, tick)
+    }
+
+    /// True while an order is queued or in transit, or an able squad's plan waits on time.
+    pub(crate) fn due(&self, scenario: &Scenario, units: &[Unit], tick: u32) -> bool {
+        !self.queued.is_empty()
             || !self.in_transit.is_empty()
             || !self.pending_standing_plans.is_empty()
             || self.group_orders.iter().any(|plan| {

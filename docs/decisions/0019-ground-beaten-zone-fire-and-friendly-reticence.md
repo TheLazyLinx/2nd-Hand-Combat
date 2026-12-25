@@ -197,3 +197,21 @@ An emplaced gun's own self-defence is unchanged: its crew already answers an ene
 **Decision.** He finishes a step he has begun, unless he is sent somewhere meanwhile. Of two men in each other's way, the first in the roll steps and the other waits for him, as for a man passing in front of his muzzle. He shifts aside in the posture he is in.
 
 **Tests.** `aim/friends_on_line_tests.rs`, `movement.rs` and `morale/tests/posture.rs`.
+
+## Amendment: a crest just in front of him (25 December 2026, #208)
+
+**Context.** The muzzle check of §2 looks at the first 3 m only. At *Château-Bois*, men of the fire base lay a little behind the edge of their crest, 7 to 9 m from it, and about three in ten of their rounds at the ordered zone went into it.
+
+**Decision.** For fire at a zone, ordered or suspected, the line from the muzzle to the zone must also clear the ground and walls within 10 m (`NEAR_GROUND_M`, provisional), on the near half of the way. Otherwise the soldier withholds his fire, as for an obstructed muzzle. Walls and ridges farther off may still take the round on its way, as §2 intends.
+
+**Consequences.** Over seeds 1 to 12 of *Château-Bois*, French rounds at zones that stopped within 40 m fell from 164 of 580 to 20 of 394. The French still lost all 12.
+
+**Tests.** `aim/ordered_zone_tests.rs`, `he_does_not_fire_at_a_zone_through_the_bank_in_front_of_him` (fails without the rule).
+
+## Amendment: two magazines at a spot that shows nobody (25 December 2026, owner decision, #208)
+
+**Context.** Fire at a suspected spot (§3) had no limit but the ammunition reserve. A man who kept glimpsing somebody he could not shoot at went on firing at the same place: 23 rounds in a row in one *La Ferté* stand-off, and 232 German rounds into a hillside in another. In ordinary battles he seldom fires more than 3.
+
+**Decision.** A soldier gives one suspected spot at most two full magazines of his rifle (`aim/blind.rs`), 10 rounds from a Gewehr 98. After that he holds his fire on that spot and on any within 25 m of where he began (provisional). An aimed shot at an enemy starts the count again, and a spot elsewhere gets a count of its own. A glimpse alone does not: suspected fire needs one every few seconds in any case (§3), so it would never stop. Fire on an ordered zone is not limited.
+
+**Tests.** `aim/blind_tests.rs` (all fail without the rule).

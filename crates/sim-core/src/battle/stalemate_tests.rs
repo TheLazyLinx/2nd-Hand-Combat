@@ -1,5 +1,6 @@
 //! A battle in which nothing happens for `STALEMATE_SECONDS` ends itself, crediting whoever holds
-//! more objectives, and never while someone moves or shoots or something is still due (#133).
+//! more objectives, and never while someone moves or shoots or something is still due (#133). One
+//! fought for `FRUITLESS_SECONDS` without a man lost ends in the same way (#208).
 
 use super::*;
 use crate::{
@@ -245,4 +246,122 @@ fn a_quiet_officer_mode_battle_ends_when_the_player_says_so() {
         allow_all_seeing_viewer: false,
     });
     assert_eq!(run(&mut start(s), STALEMATE_SECONDS * 2.0), None);
+}
+
+/// The Frenchmen fire at empty ground on their side of the wall.
+fn harmless_fire() -> Scenario {
+    with_plan(
+        vec![OrderStep {
+            payload: OrderPayload::FireOnBeatenZone {
+                center: pt(30.5, 10.5),
+                radius: 2.0,
+            },
+            advance_when: StepCompletion::Immediate,
+        }],
+        vec![],
+    )
+}
+
+#[test]
+fn a_firefight_that_costs_nobody_ends_while_the_shooting_goes_on() {
+    let mut s = harmless_fire();
+    s.objective_zones = vec![zone(1, 60.5, Some(1))];
+    let mut battle = start(s);
+    let result = run(&mut battle, 1200.0).expect("ended");
+    assert_eq!(
+        (result.reason, result.winner),
+        (ResultReason::Stalemate, Some(1))
+    );
+    assert!(
+        result.elapsed >= FRUITLESS_SECONDS && result.elapsed < FRUITLESS_SECONDS + 30.0,
+        "ended after {:.0} s",
+        result.elapsed
+    );
+    let last = battle.stalemate.last_impact.expect("they fired");
+    assert!(
+        f64::from(battle.tick() - last) * STEP <= LULL_SECONDS,
+        "still firing"
+    );
+}
+
+/// Records `seconds` of fighting with a round every tick when `impact`; true once it is over.
+fn fight(
+    watch: &mut StalemateWatch,
+    tick: &mut u32,
+    seconds: f64,
+    impact: bool,
+    able: usize,
+    due: bool,
+) -> bool {
+    (0..(seconds / STEP).round() as u32).any(|_| {
+        *tick += 1;
+        watch.record_fighting(impact, able, due, *tick)
+    })
+}
+
+#[test]
+fn only_a_loss_starts_the_count_of_fruitless_fighting_again() {
+    let (mut watch, mut tick) = (StalemateWatch::default(), 0);
+    assert!(!fight(&mut watch, &mut tick, 290.0, true, 20, false));
+    assert!(
+        !fight(&mut watch, &mut tick, 290.0, true, 19, false),
+        "a loss"
+    );
+    assert!(
+        !fight(&mut watch, &mut tick, 5.0, true, 20, false),
+        "a rally"
+    );
+    assert!(fight(&mut watch, &mut tick, 10.0, true, 20, false));
+}
+
+#[test]
+fn a_lull_or_something_due_stops_the_count_of_fruitless_fighting_for_a_while() {
+    let (mut watch, mut tick) = (StalemateWatch::default(), 0);
+    assert!(
+        !fight(&mut watch, &mut tick, 500.0, false, 20, false),
+        "no shot yet"
+    );
+    assert!(!fight(&mut watch, &mut tick, 200.0, true, 20, false));
+    // The lull counts for its first 30 s only.
+    assert!(
+        !fight(&mut watch, &mut tick, 500.0, false, 20, false),
+        "a lull"
+    );
+    assert!(
+        !fight(&mut watch, &mut tick, 500.0, true, 20, true),
+        "orders due"
+    );
+    assert!(!fight(&mut watch, &mut tick, 60.0, true, 20, false));
+    assert!(fight(&mut watch, &mut tick, 15.0, true, 20, false));
+}
+
+/// `harmless_fire` in Officer Mode, with the player's officer leading the French.
+fn commanded(zones: Vec<ObjectiveZoneDefinition>) -> Scenario {
+    let mut s = harmless_fire();
+    s.objective_zones = zones;
+    s.officer_mode = Some(OfficerModeConfig {
+        player_faction: 0,
+        commander_unit_id: Some(1),
+        allow_all_seeing_viewer: false,
+    });
+    s
+}
+
+#[test]
+fn the_players_enemy_breaks_off_a_firefight_that_costs_nobody() {
+    let level = vec![zone(1, 20.5, Some(0)), zone(2, 60.5, Some(1))];
+    for zones in [vec![], level] {
+        let result = run(&mut start(commanded(zones)), 1200.0).expect("ended");
+        assert_eq!(
+            (result.reason, result.winner),
+            (ResultReason::BrokeOff, Some(0))
+        );
+        assert!(result.elapsed >= FRUITLESS_SECONDS);
+    }
+}
+
+#[test]
+fn an_enemy_who_holds_more_objectives_than_the_player_stays() {
+    let s = commanded(vec![zone(1, 60.5, Some(1))]);
+    assert_eq!(run(&mut start(s), FRUITLESS_SECONDS * 2.0), None);
 }

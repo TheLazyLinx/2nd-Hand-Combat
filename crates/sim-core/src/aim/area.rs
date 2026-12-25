@@ -3,13 +3,18 @@
 
 use super::{
     assess_friendly_safety, evaluate_fire_compliance, muzzle_clear, timing, AimContext, AimTarget,
-    BeatenZoneSource, FireCompliance, FriendlySafety, MAX_BEATEN_RADIUS_M, MIN_BEATEN_RADIUS_M,
-    SUSPECTED_AMMO_RESERVE, SUSPECTED_BASE_RADIUS_M, SUSPECTED_FIRE_MAX_AGE_SECONDS,
+    BeatenZoneSource, FireCompliance, FriendlySafety, BEATEN_ZONE_AIM_HEIGHT_M,
+    MAX_BEATEN_RADIUS_M, MIN_BEATEN_RADIUS_M, SUSPECTED_AMMO_RESERVE, SUSPECTED_BASE_RADIUS_M,
+    SUSPECTED_FIRE_MAX_AGE_SECONDS,
 };
 use crate::{
     definitions::{WeaponSpec, STEP, TUNING},
     dispersion, map, morale,
 };
+
+/// A crest or wall this near, on the near half of the way, that stands in his line to a zone takes
+/// every round he fires at it, and he can see that it does (provisional).
+const NEAR_GROUND_M: f64 = 10.0;
 
 /// Opportunistic beaten-zone target from the shooter's own primary `ThreatMemory` (ADR 0019 §3),
 /// or, failing that, from his own freshest cue with the base radius.
@@ -38,6 +43,9 @@ pub(super) fn select_suspected_target(
             (cue.position, 0.0)
         }
     };
+    if u.combat.blind_fire.is_some_and(|b| b.spent(center, weapon)) {
+        return None;
+    }
     let radius = SUSPECTED_BASE_RADIUS_M
         .max(error_radius)
         .clamp(MIN_BEATEN_RADIUS_M, MAX_BEATEN_RADIUS_M);
@@ -63,7 +71,8 @@ pub(super) fn check_beaten_zone(
     let AimTarget::BeatenZone { center, radius, .. } = target else {
         return FireCompliance::Allow;
     };
-    let muzzle_ok = muzzle_clear(ctx.terrain, ctx.unit.nav.position, ctx.unit.body(), center);
+    let muzzle_ok = muzzle_clear(ctx.terrain, ctx.unit.nav.position, ctx.unit.body(), center)
+        && clears_near_ground(ctx, center);
     if !muzzle_ok {
         return evaluate_fire_compliance(ctx.unit, target, false, FriendlySafety::Clear);
     }
@@ -89,4 +98,18 @@ pub(super) fn check_beaten_zone(
         sigma_rad,
     );
     evaluate_fire_compliance(ctx.unit, target, true, safety)
+}
+
+/// Whether the line from the soldier's muzzle to the zone at `center` passes over the ground and
+/// walls near him. Anything farther off may still take the round on its way (ADR 0019 §2).
+fn clears_near_ground(ctx: &AimContext<'_>, center: crate::types::Point) -> bool {
+    let (t, at) = (ctx.terrain, ctx.unit.nav.position);
+    let muzzle = ctx.unit.body().muzzle_height();
+    let ground = |p| t.cache.ground_height(t.map, p);
+    let share = (NEAR_GROUND_M / at.distance(center)).min(0.5);
+    let near = map::point(at, center, share);
+    let muzzle_z = ground(at) + muzzle;
+    let zone_z = ground(center) + BEATEN_ZONE_AIM_HEIGHT_M;
+    let near_z = muzzle_z + (zone_z - muzzle_z) * share;
+    map::visible_t(t, at, near, muzzle, near_z - ground(near))
 }
