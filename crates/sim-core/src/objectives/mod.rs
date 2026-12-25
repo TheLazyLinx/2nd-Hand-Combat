@@ -259,20 +259,20 @@ impl ObjectiveSystem {
     }
 
     /// Time-limit territorial victory (ADR 0020 §3): one faction strictly owns more zones than
-    /// every hostile faction (and at least one zone).
-    pub(crate) fn timeout_winner(&self, scenario: &Scenario) -> Option<u32> {
+    /// every hostile faction (and at least one zone). Only the factions in `able`, those with men
+    /// still fit to fight, count: a destroyed side keeps its zones on the map but wins nothing.
+    pub(crate) fn timeout_winner(&self, scenario: &Scenario, able: &[u32]) -> Option<u32> {
         if self.zones.is_empty() {
             return None;
         }
         let owned_count = |fid: u32| self.zones.iter().filter(|z| z.owner == Some(fid)).count();
-        for f in &scenario.factions {
+        let fighting = || scenario.factions.iter().filter(|f| able.contains(&f.id));
+        for f in fighting() {
             let mine = owned_count(f.id);
             if mine == 0 {
                 continue;
             }
-            let strictly_ahead = scenario
-                .factions
-                .iter()
+            let strictly_ahead = fighting()
                 .filter(|o| is_hostile(f.id, o.id))
                 .all(|o| mine > owned_count(o.id));
             if strictly_ahead {
@@ -282,12 +282,17 @@ impl ObjectiveSystem {
         None
     }
 
-    /// Whether a side hostile to `faction` owns more zones than it does.
-    pub(crate) fn enemy_ahead(&self, faction: u32) -> bool {
+    /// Whether any zone changed hands on tick `tick`.
+    pub(crate) fn captured_at(&self, tick: u32) -> bool {
+        tick > 0 && self.zones.iter().any(|z| z.capture_tick == tick)
+    }
+
+    /// Whether a side hostile to `faction` with men still fit to fight (`able`) owns more zones.
+    pub(crate) fn enemy_ahead(&self, faction: u32, able: &[u32]) -> bool {
         let owned = |f: u32| self.zones.iter().filter(|z| z.owner == Some(f)).count();
         let enemies = self.zones.iter().filter_map(|z| z.owner);
         enemies
-            .filter(|&f| is_hostile(faction, f))
+            .filter(|&f| is_hostile(faction, f) && able.contains(&f))
             .any(|f| owned(f) > owned(faction))
     }
 
