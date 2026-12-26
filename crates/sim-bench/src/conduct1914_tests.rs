@@ -160,6 +160,25 @@ fn dressings_are_told_apart_by_patient_state_and_end() {
 }
 
 #[test]
+fn a_prisoner_seeing_to_his_wound_is_no_broken_man_at_fault() {
+    let prisoner = |dressing| ConductRecord {
+        able: false,
+        broken: true,
+        behavior: Behavior::Surrendered,
+        dressing,
+        ..man()
+    };
+    let bandaging = Some(DressingRecord {
+        comrade: false,
+        done_tick: 3,
+    });
+    let c = watch([prisoner(None), prisoner(bandaging), prisoner(None)]);
+    let t = c.own_dressings;
+    assert_eq!((t.begun, t.finished, t.begun_broken), (1, 1, 0));
+    assert!(!c.examples.contains_key(&Fault::DressesWhileBroken));
+}
+
+#[test]
 fn walking_back_the_way_he_came_is_turning_back_and_a_corner_is_not() {
     let steps = |turn: (f64, f64), rest: usize| {
         let mut p = Point { x: 0.0, y: 0.0 };

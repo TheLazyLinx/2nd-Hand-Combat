@@ -195,13 +195,15 @@ fn unstabilized_incapacitated_bleeds_out_while_buddy_within_1_5m_stabilizes_wia(
     }
     let patient = &b_buddy.units_for_test()[0];
     let buddy = &b_buddy.units_for_test()[2];
+    // The wounded man's own dressing goes on first; the buddy keeps his.
     assert!(patient.is_incapacitated());
     assert!(
         !patient.is_bleeding(),
         "ally within 1.5 m should stabilize bleeding WIA"
     );
     assert!(patient.vitals.wounds.unwrap().stabilized);
-    assert_eq!(buddy.inventory.count("field-dressing"), 0);
+    assert_eq!(patient.inventory.count("field-dressing"), 0);
+    assert_eq!(buddy.inventory.count("field-dressing"), 1);
 
     // Case C: ally at 2.2 m (> 1.5 m approved radius) does NOT stabilize across distance.
     let mut p_far = place(3, 0, "fr-infantry-1914", 7.7, 5.5); // 2.2 m > 1.5 m

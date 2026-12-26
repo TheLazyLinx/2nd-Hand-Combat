@@ -4,6 +4,9 @@
 use super::*;
 use crate::{definitions::STEP, types::*, Battle};
 
+#[path = "aid_tests.rs"]
+mod aid;
+
 /// Shares of `Killed` and `Incapacitated` among `n` seeded first hits on a healthy soldier.
 fn first_hit_shares(zone: HitZone, n: u64) -> (f64, f64) {
     let (mut kia, mut wia) = (0u32, 0u32);
@@ -68,9 +71,8 @@ fn place(id: u32, faction: u32, x: f64, medical: MedicalPolicy) -> UnitPlacement
     }
 }
 
-/// French soldiers at `xs` (the first lightly wounded and bleeding, the rest healthy) out of
-/// sight of one German behind a wall.
-fn walled_battle(xs: &[(f64, MedicalPolicy)]) -> Battle {
+/// Open ground, with a wall across it at 20 m.
+fn walled_map() -> ArenaMap {
     let mut map = ArenaMap::flat(40, 20);
     map.obstacles.push(Obstacle {
         x: 20,
@@ -79,6 +81,12 @@ fn walled_battle(xs: &[(f64, MedicalPolicy)]) -> Battle {
         height: 20,
         height_metres: 3.0,
     });
+    map
+}
+
+/// French soldiers at `xs` (the first lightly wounded and bleeding, the rest healthy) out of
+/// sight of one German behind a wall.
+fn walled_battle(xs: &[(f64, MedicalPolicy)]) -> Battle {
     let mut units: Vec<UnitPlacement> = xs
         .iter()
         .enumerate()
@@ -87,7 +95,7 @@ fn walled_battle(xs: &[(f64, MedicalPolicy)]) -> Battle {
     units.push(place(10, 1, 35.5, MedicalPolicy::Never));
     let mut battle = Battle::new(Scenario {
         time_limit: Some(120.0),
-        ..crate::test_builders::scenario(map, units)
+        ..crate::test_builders::scenario(walled_map(), units)
     })
     .unwrap();
     let u = &mut battle.units_mut_for_test()[0];
@@ -215,9 +223,11 @@ fn stabilizing_a_comrade_takes_five_seconds_of_the_rescuer() {
     battle.step();
     let patient = &battle.units_for_test()[0];
     assert!(!patient.is_bleeding() && patient.vitals.wounds.unwrap().stabilized);
+    // The wounded man's own dressing goes on first; the rescuer keeps his.
+    assert_eq!(patient.inventory.count("field-dressing"), 0);
     assert_eq!(
         battle.units_for_test()[1].inventory.count("field-dressing"),
-        0
+        1
     );
 }
 

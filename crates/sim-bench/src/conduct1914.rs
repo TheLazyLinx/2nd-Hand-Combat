@@ -256,9 +256,11 @@ impl Watched {
                 &mut side.own_dressings
             };
             tally.begun += 1;
-            tally.begun_broken += u32::from(now.broken);
+            // A prisoner stays broken, but he has nothing left to run from.
+            let running = now.broken && now.able;
+            tally.begun_broken += u32::from(running);
             tally.begun_in_contact += u32::from(contact);
-            if now.broken {
+            if running {
                 side.note(Fault::DressesWhileBroken, tick, now.unit_id, now.position);
             }
             if new.comrade && contact {

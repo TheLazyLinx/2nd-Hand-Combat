@@ -77,7 +77,7 @@ pub(super) fn cell_blocks_sweep(a: Point, b: Point, x: f64, y: f64) -> bool {
         .any(|p| segment_point_distance(a, b, *p) < UNIT_RADIUS - EPS)
 }
 
-pub(super) fn sweep_clear_t(t: Terrain<'_>, a: Point, b: Point) -> bool {
+pub(crate) fn sweep_clear_t(t: Terrain<'_>, a: Point, b: Point) -> bool {
     if blocked_t(t, a) || blocked_t(t, b) {
         return false;
     }

@@ -135,3 +135,30 @@ A sick man's condition cannot rise above his ceiling (ADR 0023). He was still be
 - **The fall-back slider starts above 15 HP**, where a wounded man collapses anyway. Below that stands *Never*, stored as 0.
 
 **Tests.** `wounds/care_tests.rs`, `whether_a_man_bandages_comrades_is_a_setting_of_its_own`; `definitions/presets.rs`.
+
+## Amendment: seeing to the wounded (26 December 2026, decided by the owner)
+
+**Context.** In 15 battles (three seeds of each 1914 battle) 539 men went down, 224 bandaged themselves, 159 bled to death and 2 were helped by a comrade. A man helped only within 1.5 m and only in a full lull. When a sound comrade was within 10 m of a bleeding man, he was in such a lull for 14% of the time. Walking farther under the same rule helped no more than 7. Prisoners never bandaged themselves at all.
+
+**Decision.**
+
+- **An idle man goes to a bleeding comrade within 10 m** (`battle/aid.rs`), if the way there is straight and clear. One helper goes to each wounded man: the nearest who is free.
+- **He is free** (`wounds::aid::free_to_help`) when he stands halted, has not fired for 10 s, is not under fire, does not bleed himself, and knows of no enemy within 100 m. An enemy farther off does not keep him, seen or reported. A man hit by somebody he has not made out is not free.
+- **These do not go:** group leaders, gun crews, men under orders, men whose squad is moving, rallied men who are still Shaken, and men with *Bandage wounded comrades* off. A man who has not been sent still helps within 1.5 m only in a lull, as before.
+- **The enemy comes first.** Fire, an enemy near him or his squad moving off ends the walk.
+- **The wounded man's own dressing is used first**, the helper's only if he has none. Every man carries one, so helping used to leave the helper without.
+- **A prisoner bandages his own wound at once**, unless his policy is *Never*. The enemies around him are his guards.
+
+**Results**, same seeds before and after:
+
+| 15 battles, all sides | Before | After |
+| --- | ---: | ---: |
+| Went down | 539 | 513 |
+| Helped by a comrade | 2 | 25 |
+| Bled to death | 159 | 90 |
+| Still bleeding when the battle ended | 154 | 195 |
+| Seconds prisoners spent bleeding on their feet | 2266 | 164 |
+
+The battles were also shorter (4698 s against 5676 s in all), so part of the fall in deaths is men still bleeding at the end. At *Vaux* nobody is helped: the men there are never out of the fight. French wins in 20 battles: *La Ferté* 6 → 4, *Vaux* 10 → 11, the mill hamlet 4 → 7, *Bois-le-Comte* 0 → 1, *Château-Bois* 0 → 0.
+
+**Tests.** `wounds/aid_tests.rs`. `report:conduct` no longer counts a prisoner seeing to his wound as a broken man at fault.

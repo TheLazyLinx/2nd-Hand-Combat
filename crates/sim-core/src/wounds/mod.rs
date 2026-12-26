@@ -1,7 +1,7 @@
 //! Two-layer wound and combat fitness model (ADR 0023).
 //!
-//! Owns `WoundSpec`, `WoundState`, combat-effect resolution (hits, self-medical, opportunistic
-//! 1.5 m buddy field-dressing stabilization, both timed by `dressing`, ADR 0031), smooth
+//! Owns `WoundSpec`, `WoundState`, combat-effect resolution (hits, self-medical, and
+//! bandaging comrades, `aid`; both timed by `dressing`, ADR 0031), smooth
 //! performance hooks (speed, dispersion, exertion, charge winded threshold), and re-exports
 //! per-tick bleeding/attrition (`fitness`) and hit-zone/trauma tables (`zones`).
 //!
@@ -11,6 +11,7 @@
 //! - For wound-enabled units, `Unit::vitals.hp` IS Layer 1 `condition` (`0.0..=100.0`), so
 //!   health bars, `fallback_hp`, and melee wound scaling stay in lockstep with zero desync.
 
+pub(crate) mod aid;
 #[cfg(test)]
 mod care_tests;
 pub(crate) mod dressing;
@@ -266,6 +267,8 @@ pub(crate) fn select_self_medical(
     }
     let allowed = match med.policy {
         crate::types::MedicalPolicy::Never => false,
+        // The fighting is over for a prisoner; the enemies around him are his guards.
+        crate::types::MedicalPolicy::OutOfContact if u.is_surrendered() => true,
         crate::types::MedicalPolicy::OutOfContact => {
             out_of_contact
                 && tick.saturating_sub(u.perception.last_contact) as f64 * crate::definitions::STEP
@@ -279,46 +282,6 @@ pub(crate) fn select_self_medical(
                 .find_usable_category(crate::types::ItemCategory::Medical)
         })
         .flatten()
-}
-
-/// Finds the lowest-ID unstabilized incapacitated ally within opportunistic buddy-stabilization
-/// reach (`1.5 m` in `STANDARD_WOUNDS`, ADR 0023 Q1) that has not already been claimed this tick.
-pub(crate) fn select_buddy_stabilize(
-    rescuer_idx: usize,
-    rescuer: &Unit,
-    units: &[Unit],
-    claimed: &[usize],
-    out_of_contact: bool,
-) -> Option<(crate::inventory::ItemId, usize)> {
-    if !out_of_contact
-        || !rescuer.combat.attack_ready()
-        || rescuer.is_broken()
-        || !rescuer.doctrine.medical.aid_comrades
-    {
-        return None;
-    }
-    let item = rescuer
-        .inventory
-        .find_usable_category(crate::types::ItemCategory::Medical)?;
-    let radius = rescuer
-        .vitals
-        .wounds
-        .as_ref()
-        .map_or(STANDARD_WOUNDS.buddy_stabilize_radius, |w| {
-            w.spec.buddy_stabilize_radius
-        });
-    let pos = rescuer.nav.position;
-    let faction = rescuer.placement.faction;
-    let patient_idx = units.iter().enumerate().find_map(|(idx, ally)| {
-        (idx != rescuer_idx
-            && !claimed.contains(&idx)
-            && !crate::types::is_hostile(faction, ally.placement.faction)
-            && ally.is_incapacitated()
-            && ally.is_bleeding()
-            && pos.distance(ally.nav.position) <= radius)
-            .then_some(idx)
-    })?;
-    Some((item, patient_idx))
 }
 
 /// Resolves this tick's finished dressings and hits. A dressing closes the wounds it was put on, so
@@ -336,7 +299,7 @@ pub(crate) fn resolve_combat_effects(
         *slot = u.is_low_hp();
     }
     for (u, &heal) in units.iter_mut().zip(heals) {
-        if heal > 0.0 && u.can_act() {
+        if heal > 0.0 && u.is_present() {
             if let Some(w) = u.vitals.wounds.as_mut() {
                 w.bleeding_rate = 0.0;
                 if w.injury == InjuryState::LightlyWounded {
@@ -376,7 +339,7 @@ pub(crate) fn resolve_combat_effects(
             }
         }
         let heal = heals[i];
-        if heal > 0.0 && u.can_act() {
+        if heal > 0.0 && u.is_present() {
             let ceiling = u
                 .vitals
                 .wounds

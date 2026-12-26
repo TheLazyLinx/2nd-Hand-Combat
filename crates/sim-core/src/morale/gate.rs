@@ -50,6 +50,11 @@ pub(crate) fn gate(decision: Decision, unit: &Unit) -> Decision {
     }
 }
 
+/// He rallied and is still Shaken, so he does not go anywhere by himself.
+pub(crate) fn stays_where_rallied(unit: &Unit) -> bool {
+    (unit.morale.as_ref()).is_some_and(|m| m.band == Band::Shaken && m.rallied.is_some())
+}
+
 /// A man who rallied stays where he was steadied, and fights from there, for as long as he is
 /// Shaken: he does not go forward again by himself or on an order he had before he ran. A new
 /// order (`delivered` after he rallied) moves him.

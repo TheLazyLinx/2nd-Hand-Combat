@@ -82,6 +82,8 @@ pub(crate) struct CombatState {
     pub duck: DuckState,
     /// Field dressing in progress (ADR 0031 §2): no other action until it is done.
     pub dressing: Option<crate::wounds::dressing::Dressing>,
+    /// The bleeding comrade he is on his way to, by unit index; chosen each tick (`battle::aid`).
+    pub aiding: Option<usize>,
     /// The finished rifle-pit scrape he is in, refreshed after movement (ADR 0031 §5).
     pub scrape: Option<crate::earthworks::ScrapeCover>,
     /// Share of his cell's scrape done, on a tick he dug it (ADR 0031 §5); `None` otherwise.
@@ -124,6 +126,7 @@ impl CombatState {
             command_area: Default::default(),
             duck: DuckState::default(),
             dressing: None,
+            aiding: None,
             scrape: None,
             digging: None,
         }
