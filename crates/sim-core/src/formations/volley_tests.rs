@@ -21,6 +21,10 @@ const WINDOW_TICKS: u32 = 8;
 /// An 8-man `Volley` squad (`definitions[i]` for man `i + 1`, the leader first) in Line, holding
 /// 120 m from one unarmed, standing target (20) and 130 m from another (21).
 fn squad_battle(definitions: &[&str]) -> Battle {
+    squad_battle_on(ArenaMap::flat(180, 40), definitions)
+}
+
+fn squad_battle_on(map: ArenaMap, definitions: &[&str]) -> Battle {
     let squad = (1..=SQUAD).map(|id| UnitPlacement {
         id,
         faction: 0,
@@ -65,7 +69,7 @@ fn squad_battle(definitions: &[&str]) -> Battle {
             },
             standing_plan: None,
         }],
-        ..crate::test_builders::scenario(ArenaMap::flat(180, 40), squad.chain(targets).collect())
+        ..crate::test_builders::scenario(map, squad.chain(targets).collect())
     })
     .unwrap()
 }
@@ -408,4 +412,81 @@ fn a_man_whose_aim_has_lapsed_is_not_ready_for_the_order() {
     assert!(!breaks_step(1), "he is lined up");
     assert!(!breaks_step(lapse), "an aim lasts a far sample interval");
     assert!(breaks_step(lapse + 1), "he has to line up again");
+}
+
+#[test]
+fn a_squad_still_volleys_at_men_who_keep_ducking_and_showing_elsewhere() {
+    // The two targets take turns to show for 2.5 s, with half a second when neither does: less
+    // than the leader needs to command a new target and have it aimed at.
+    let mut map = ArenaMap::flat(180, 40);
+    map.obstacles.push(Obstacle {
+        x: 155,
+        y: 1,
+        width: 1,
+        height: 38,
+        height_metres: 3.0,
+    });
+    let mut battle = squad_battle_on(map, &["fr-infantry-1914"]);
+    let rec = run(&mut battle, 60.0, |b, _| {
+        let phase = b.tick() % 121;
+        for u in b.units_mut_for_test() {
+            let shows = match u.placement.id {
+                20 => phase < 50,
+                21 => (60..110).contains(&phase),
+                _ => continue,
+            };
+            u.nav.position = if shows {
+                u.placement.position
+            } else {
+                Point { x: 165.5, y: 20.5 }
+            };
+        }
+    });
+    assert!(rec.orders.len() >= 5, "orders {:?}", rec.orders);
+    assert!(rec.shots.len() >= 10, "{} rounds", rec.shots.len());
+    // A new target lengthens an interval once: the 2.0 s command and the aim, no more, and then
+    // the wait for a man to show.
+    let longest = drill_ticks(&battle, 21) + timing::seconds_to_ticks(2.0 + 4.0 + 2.0);
+    let gaps = rec.gaps();
+    assert!(gaps.iter().all(|&g| g <= longest), "{gaps:?} v {longest}");
+}
+
+#[test]
+fn an_order_worked_out_for_men_long_gone_is_dropped() {
+    let mut map = ArenaMap::flat(180, 40);
+    map.obstacles.push(Obstacle {
+        x: 155,
+        y: 1,
+        width: 1,
+        height: 38,
+        height_metres: 3.0,
+    });
+    let mut battle = squad_battle_on(map, &["fr-infantry-1914"]);
+    // Both show until the second order, then hide for 20 s.
+    let mut hidden_at = None;
+    let mut back_at = 0;
+    let rec = run(&mut battle, 60.0, |b, rec| {
+        if rec.orders.len() >= 2 && hidden_at.is_none() {
+            hidden_at = Some(b.tick());
+            back_at = b.tick() + timing::seconds_to_ticks(20.0);
+        }
+        let hide = hidden_at.is_some() && b.tick() < back_at;
+        for u in b.units_mut_for_test() {
+            if u.placement.faction == 1 {
+                u.nav.position = if hide {
+                    Point { x: 165.5, y: 20.5 }
+                } else {
+                    u.placement.position
+                };
+            }
+        }
+    });
+    assert!(rec.orders.len() >= 3, "orders {:?}", rec.orders);
+    // The leader commands the target anew: no order the moment a man shows again.
+    let command = timing::seconds_to_ticks(2.0);
+    assert!(
+        rec.orders[2] >= back_at + command,
+        "order at {}, men back at {back_at}",
+        rec.orders[2]
+    );
 }

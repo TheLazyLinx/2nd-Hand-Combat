@@ -21,7 +21,7 @@ Until now a soldier went prone only when pinned (ADR 0014 §8). A squad ordered 
    - **Hidden:** upright. When his goal is within 8 m and the enemy can see it, he crawls into that firing position. When the ground 8 m ahead is seen and his way goes on beyond, he steps onto it crouched.
    - **In view, not under fire:** crouched walk, in the kneeling body. Kneeling speed is now 0.6 of walking. A soldier who was already crawling keeps crawling.
    - **In view and under fire** (any suppression): rushes. He runs upright at 1.6× walking pace for 7 s, then lies prone for 5 s. He is stationary while dropping, lying, or getting up. Odd and even unit IDs are half a cycle apart, so half the squad is down while the other half runs. A rush keeps its cycle until he leaves view or stops.
-   - **Exceptions:** Close Order (`formationOverCover`) marches upright. Pinned soldiers go prone and broken ones stand, as before. Units without low postures are unchanged.
+   - **Exceptions:** Close Order (`formationOverCover`, in any formation but Loose) marches upright. Pinned soldiers go prone and broken ones stand, as before. Units without low postures are unchanged.
    - **Firing while down:** doctrine `fireWhileRushing` (on by default, inherited like the other fields) lets a soldier lying down between rushes fire from there. `fireWhileMoving` keeps its meaning: it governs shooting on the move. With `fireWhileRushing: off` he fires while down only under `fireWhileMoving: on`.
    - **Timing:** the approach is re-checked every 0.5 s, staggered by unit ID.
 

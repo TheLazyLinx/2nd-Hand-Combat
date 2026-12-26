@@ -350,3 +350,23 @@ fn a_man_in_a_firefight_leaves_his_comrades_wound_for_a_lull() {
     let waited = f64::from(started - seen) * STEP;
     assert!((10.0..11.0).contains(&waited), "waited {waited:.2} s");
 }
+
+#[test]
+fn a_sick_man_at_his_best_keeps_his_dressing() {
+    // Dysentery holds him at 72: under a threshold of 80 he used to spend every dressing he had.
+    let mut sick = place(1, 0, 10.5, MedicalPolicy::LowHealth);
+    sick.non_battle_condition = Some(NonBattleCondition::Dysentery);
+    let mut doctrine = MedicalDoctrine {
+        policy: MedicalPolicy::LowHealth,
+        ..Default::default()
+    };
+    doctrine.hp_threshold = 80.0;
+    let ready = |hp: f64| {
+        let mut u = crate::unit::Unit::new(sick.clone());
+        u.doctrine.medical = doctrine.clone();
+        u.vitals.hp = hp;
+        select_self_medical(&u, 100, true).is_some()
+    };
+    assert!(!ready(72.0));
+    assert!(ready(60.0), "a dressing still helps him below that");
+}

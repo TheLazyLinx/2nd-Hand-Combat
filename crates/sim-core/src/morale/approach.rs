@@ -100,7 +100,7 @@ pub(crate) fn beat_id(u: &Unit) -> u32 {
 
 /// The goal `u` is still moving to, when it moves the way this module governs.
 fn moving_goal(u: &Unit) -> Option<Point> {
-    if u.doctrine.formation_over_cover
+    if u.combat.close_order
         || !matches!(
             u.combat.behavior,
             Behavior::Advancing | Behavior::Searching | Behavior::Investigating

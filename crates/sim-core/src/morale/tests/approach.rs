@@ -12,6 +12,10 @@ const GERMAN: u32 = 9;
 /// French riflemen (IDs from `french`) at `x = 20.5` advancing under the default mission on an
 /// unarmed German held upright at `(140.5, 10.5)`, in full view across open ground.
 fn advance(french: &[(u32, f64)], doctrine: impl Fn(&mut DoctrineOverrides)) -> Battle {
+    Battle::new(advancing(french, doctrine)).unwrap()
+}
+
+fn advancing(french: &[(u32, f64)], doctrine: impl Fn(&mut DoctrineOverrides)) -> Scenario {
     let mut units: Vec<UnitPlacement> = french
         .iter()
         .map(|&(id, y)| {
@@ -25,7 +29,7 @@ fn advance(french: &[(u32, f64)], doctrine: impl Fn(&mut DoctrineOverrides)) -> 
     de.doctrine.fire_posture = Some(FirePosture::Standing);
     de.loadout = Some(UnitLoadout::Inline { entries: vec![] });
     units.push(de);
-    Battle::new(scenario(ArenaMap::flat(200, 20), 7, vec![], units)).unwrap()
+    scenario(ArenaMap::flat(200, 20), 7, vec![], units)
 }
 
 fn step_seconds(battle: &mut Battle, seconds: f64, mut each: impl FnMut(&mut Battle)) {
@@ -51,10 +55,29 @@ fn rifleman_in_view_but_not_under_fire_advances_crouched() {
 
 #[test]
 fn close_order_marches_upright_in_view() {
-    let mut b = advance(&[(1, 10.5)], |d| d.formation_over_cover = Some(true));
-    step_seconds(&mut b, 8.0, |_| {});
-    assert_eq!(unit_by_id(&b, 1).combat.behavior, Behavior::Advancing);
-    assert_eq!(morale_of(&b, 1).stance, Stance::Standing);
+    let stance_in = |formation: Formation| {
+        let mut s = advancing(&[(1, 10.5)], |d| d.formation_over_cover = Some(true));
+        s.units[0].group = Some(1);
+        s.groups = vec![GroupDefinition {
+            id: 1,
+            name: "Squad".into(),
+            faction: 0,
+            parent: None,
+            leader: Some(1),
+            doctrine: DoctrineOverrides {
+                formation: Some(formation),
+                ..Default::default()
+            },
+            standing_plan: None,
+        }];
+        let mut b = Battle::new(s).unwrap();
+        step_seconds(&mut b, 8.0, |_| {});
+        assert_eq!(unit_by_id(&b, 1).combat.behavior, Behavior::Advancing);
+        morale_of(&b, 1).stance
+    };
+    assert_eq!(stance_in(Formation::Line), Stance::Standing);
+    // In Loose there are no ranks to keep: he crouches like anyone else (ADR 0018 §3).
+    assert_eq!(stance_in(Formation::Loose), Stance::Kneeling);
 }
 
 #[test]

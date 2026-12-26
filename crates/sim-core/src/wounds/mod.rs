@@ -255,7 +255,11 @@ pub(crate) fn select_self_medical(
 ) -> Option<crate::inventory::ItemId> {
     let med = &u.doctrine.medical;
     let hp_cutoff = u.vitals.max_hp * med.hp_threshold / 100.0;
-    if !((u.vitals.hp <= hp_cutoff && u.vitals.hp < u.vitals.max_hp) || u.is_bleeding()) {
+    // A sick man's condition cannot rise above his ceiling: a dressing would do him no good there.
+    let best = u.vitals.wounds.as_ref().map_or(u.vitals.max_hp, |w| {
+        w.condition_ceiling.min(u.vitals.max_hp)
+    });
+    if !((u.vitals.hp <= hp_cutoff && u.vitals.hp < best) || u.is_bleeding()) {
         return None;
     }
     let due = u.combat.last_medical.is_none_or(|last| {

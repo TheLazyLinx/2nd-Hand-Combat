@@ -192,7 +192,11 @@ impl Battle {
             .directive(i, &self.units, &self.scenario, terrain);
         let delivered = order.as_ref().map(|o| o.delivered_tick);
         let commander_self = order.as_ref().is_some_and(|o| o.is_commander_self);
-        let outcome = decisions::decide_with_compliance(
+        let sent_back = commander_self
+            || order
+                .as_ref()
+                .is_some_and(|o| matches!(o.payload, OrderPayload::FallBackRally { .. }));
+        let mut outcome = decisions::decide_with_compliance(
             &decisions::DecisionInput {
                 unit,
                 visible_enemy,
@@ -217,6 +221,16 @@ impl Battle {
             self.scratch.compliance.push((i, kind));
         }
         self.scratch.investigation.record(i, outcome.investigation);
+        if outcome.decision.behavior == Behavior::FallingBack
+            && !sent_back
+            && self.throws_before_leaving(i)
+        {
+            let (goal, patrol) = (
+                outcome.decision.fallback_goal,
+                outcome.decision.patrol_index,
+            );
+            outcome.decision = Decision::hold(Behavior::Engaging, goal, patrol);
+        }
         // Morale decides whether this soldier complies (ADR 0014 §10), unless a pinned soldier
         // settled to obey his order (ADR 0024 §4).
         let decision = if outcome.pin_overridden {
@@ -353,6 +367,9 @@ fn apply_decision(u: &mut Unit, decision: Decision, planned: bool, awaiting: boo
     }
     if decision.mark_investigated {
         u.perception.mark_primary_unreachable();
+    }
+    if decision.looked {
+        u.perception.mark_primary_investigated();
     }
     // A soldier waiting for this tick's search budget (interim fastest retreat or held on a
     // blocked straight-back edge) keeps asking; a full plan holds until replan.

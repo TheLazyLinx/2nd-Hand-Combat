@@ -9,6 +9,7 @@
 //!   own `Seen`/`Reported` memories — never unseen enemy positions.
 //! - Zero RNG is consumed by formation geometry or volley cadence.
 
+mod close_order;
 mod corridor;
 mod escort;
 mod halt;
@@ -334,6 +335,7 @@ impl FormationSystem {
             if g.members.is_empty() {
                 continue;
             }
+            close_order::mark(g, units);
             let leader_idx = g.combat_effective_leader(units);
             succession::update(g, units, leader_idx, tick);
 

@@ -120,3 +120,9 @@ A first full-power rifle hit (55 damage) on a healthy soldier:
 - A dressing now closes only the wounds it was put on. A hit on the tick it was finished used to be healed with the old wound; the new wound now bleeds.
 - The extra water a man with dysentery loses is now a share of the normal drain (35% more). It was a fixed rate from before the normal drain was lowered on 11 December, and had become about 120 times that drain. ADR 0023 calls it mild.
 - `report:conduct` before and after, six seeds: *Bois-le-Comte*, *Vaux*, *Château-Bois* and the mill hamlet are unchanged. At *La Ferté* all 4 dressings of comrades were finished, against 4 of 6 before.
+
+## Amendment: a sick man keeps his dressing (26 December 2026)
+
+A sick man's condition cannot rise above his ceiling (ADR 0023). He was still below full health there, so he used up one dressing after another that could do nothing for him. He now treats himself only while bleeding or below that ceiling (`wounds::select_self_medical`).
+
+**Test.** `wounds/care_tests.rs`, `a_sick_man_at_his_best_keeps_his_dressing` (fails without the change).

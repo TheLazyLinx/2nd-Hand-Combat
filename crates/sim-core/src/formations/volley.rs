@@ -7,7 +7,9 @@
 //! §6, which used the slowest rifle's cycle), and `aim` is the squad's tempo on the target (zero
 //! for soldiers without an aiming skill). Each rifle keeps its own cycle for readiness and at will. A new target needs a 2.0 s command (0.8 s to
 //! repeat), scaled by the leader's stress and the din around him. It lengthens that one interval
-//! only when the command and aim do not fit. At the order the men fire with the 0.40 s ripple.
+//! only when the command and aim do not fit, and only once between two orders, however often his men's
+//! targets duck. While nobody shows, he keeps an order he has worked out for as long as a rifleman
+//! holds his aim, and gives it when one shows again. At the order the men fire with the 0.40 s ripple.
 //! A man not ready (cycling, reloading, not yet lined up) holds for the next order, or, with
 //! probability `(1 − drill)(1 + suppression / 100)`, breaks step and fires once on his own.
 //!
@@ -55,6 +57,10 @@ pub(crate) struct VolleyState {
     target: Option<AimKey>,
     /// Tick of the next fire order, once the leader has worked it out.
     next_order_tick: Option<u32>,
+    /// A new target has already lengthened the interval running now.
+    lengthened: bool,
+    /// Tick the squad last had something to fire at.
+    last_target_tick: u32,
     /// Tick of the last fire order: its window and ripple run from it.
     last_order_tick: Option<u32>,
     /// Men who broke step at the last order, with their shot count then: each may fire once on
@@ -247,32 +253,47 @@ pub(super) fn step_group(
         in_voice_scratch.push(idx);
     }
 
-    match leader_target(lidx, in_voice_scratch, units, observations, state.target) {
+    let target = leader_target(lidx, in_voice_scratch, units, observations, state.target);
+    match target {
         None => {
-            state.target = None;
-            state.next_order_tick = None;
+            let hold = timing::seconds_to_ticks(aim::AIM_HOLD_SECONDS);
+            if tick.saturating_sub(state.last_target_tick) > hold {
+                state.target = None;
+                state.next_order_tick = None;
+            }
         }
         Some((key, aim)) => {
             let new_target = state.target != Some(key);
-            if new_target || state.next_order_tick.is_none() {
-                let command = command_seconds(leader, new_target);
-                let earliest = tick + timing::seconds_to_ticks(command + aim);
-                let drill = timing::seconds_to_ticks(
-                    VOLLEY_DRILL_CYCLE_SECONDS + aim + VOLLEY_MARGIN_SECONDS,
-                );
-                // The drill interval runs from the last order; a command that does not fit in it
-                // lengthens that one interval.
-                state.next_order_tick = Some(
-                    state
-                        .last_order_tick
-                        .map_or(earliest, |last| (last + drill).max(earliest)),
-                );
-                state.target = Some(key);
+            let command = command_seconds(leader, new_target);
+            let earliest = tick + timing::seconds_to_ticks(command + aim);
+            match state.next_order_tick {
+                None => {
+                    let drill = timing::seconds_to_ticks(
+                        VOLLEY_DRILL_CYCLE_SECONDS + aim + VOLLEY_MARGIN_SECONDS,
+                    );
+                    // The drill interval runs from the last order; a command that does not fit in
+                    // it lengthens that one interval.
+                    state.next_order_tick = Some(
+                        state
+                            .last_order_tick
+                            .map_or(earliest, |last| (last + drill).max(earliest)),
+                    );
+                    state.lengthened = false;
+                }
+                // Men who bob up behind cover change his target all the time: he shifts the squad
+                // once, then gives the order he has.
+                Some(due) if new_target && !state.lengthened => {
+                    state.next_order_tick = Some(due.max(earliest));
+                    state.lengthened = true;
+                }
+                Some(_) => {}
             }
+            state.target = Some(key);
+            state.last_target_tick = tick;
         }
     }
 
-    if state.next_order_tick.is_some_and(|t| tick >= t) {
+    if target.is_some() && state.next_order_tick.is_some_and(|t| tick >= t) {
         state.last_order_tick = Some(tick);
         state.next_order_tick = None;
         state.out_of_step.clear();

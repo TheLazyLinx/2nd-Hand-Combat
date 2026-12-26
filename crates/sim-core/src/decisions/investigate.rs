@@ -11,6 +11,8 @@ use crate::{map, navigation::SearchScratch, types::*, unit::Body};
 pub(crate) enum InvestigateOutcome {
     Decision(Decision),
     Unreachable,
+    /// He sees the remembered spot from where he stands: he has looked.
+    Looked,
     None,
 }
 
@@ -25,13 +27,13 @@ fn claim_search(ctx: &DecisionContext<'_>, search: &mut InvestigationSearch) -> 
     }
 }
 
-/// Still on his way to where he was going to look, he keeps going; otherwise nothing.
-fn carry_on(ctx: &DecisionContext<'_>) -> InvestigateOutcome {
+/// Still on his way as `behavior`, he keeps going; otherwise nothing.
+fn carry_on(ctx: &DecisionContext<'_>, behavior: Behavior) -> InvestigateOutcome {
     let me = ctx.input.unit;
     match me.nav.goal {
-        Some(goal) if me.combat.behavior == Behavior::Investigating && me.en_route() => {
+        Some(goal) if me.combat.behavior == behavior && me.en_route() => {
             InvestigateOutcome::Decision(Decision::move_to(
-                Behavior::Investigating,
+                behavior,
                 goal,
                 None,
                 me.nav.patrol_index,
@@ -87,7 +89,7 @@ pub(crate) fn propose(
             ));
         }
         if !claim_search(ctx, search) {
-            return carry_on(ctx);
+            return carry_on(ctx, Behavior::Investigating);
         }
         scratch.run_astar(ctx.terrain, &params, memory.position);
         if scratch.cost(memory.position).is_some() {
@@ -164,15 +166,24 @@ pub(crate) fn propose(
     } else {
         max_radius
     };
-    // On his way to a spot that will show him the place: he sees it through.
-    let on_his_way = carry_on(ctx);
-    if let InvestigateOutcome::Decision(Decision {
-        goal: Some(goal), ..
-    }) = &on_his_way
-    {
-        if within_hold(*goal) && observes(*goal) {
-            return on_his_way;
-        }
+    // On his way to a spot that will show him the place, to look or to fire: he sees it through.
+    // A protected way to a firing position leads out of sight; were he to turn back for a look, he
+    // would see the enemy, set out again, and never get there.
+    let shows_him = |going: &InvestigateOutcome| {
+        matches!(going, InvestigateOutcome::Decision(Decision { goal: Some(goal), .. })
+            if within_hold(*goal) && observes(*goal))
+    };
+    let to_fire = carry_on(ctx, Behavior::Advancing);
+    if shows_him(&to_fire) {
+        return to_fire;
+    }
+    let on_his_way = carry_on(ctx, Behavior::Investigating);
+    if shows_him(&on_his_way) {
+        return on_his_way;
+    }
+    // Sent to look from where he stands, he would halt, and with a report every second never march on.
+    if observes(start_pos) {
+        return InvestigateOutcome::Looked;
     }
     if !claim_search(ctx, search) {
         return on_his_way;
@@ -186,6 +197,9 @@ pub(crate) fn propose(
         search_radius,
         |p| p.distance(start_pos) <= max_radius && within_hold(p) && observes(p),
     ) {
+        if goal.distance(start_pos) < crate::definitions::TUNING.advance_arrive_distance {
+            return InvestigateOutcome::Looked;
+        }
         let route = scratch.route_with_threats(ctx.terrain, goal, params.threats, ctx.preference);
         return InvestigateOutcome::Decision(Decision::move_to(
             Behavior::Investigating,

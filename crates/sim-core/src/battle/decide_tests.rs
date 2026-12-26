@@ -104,3 +104,86 @@ fn an_unused_turn_frees_the_budget_for_later_soldiers() {
     budget.record(1, InvestigationSearch::NotNeeded);
     assert!(budget.allows(2));
 }
+
+/// One man of each side; `each` sets what the test changes.
+fn duel(map: ArenaMap, at: [Point; 2], each: impl Fn(&mut [UnitPlacement])) -> Battle {
+    let mut units: Vec<UnitPlacement> = [(1, 0), (2, 1)]
+        .iter()
+        .zip(at)
+        .map(|(&(id, faction), at)| {
+            let kind = ["fr-infantry-1914", "de-infantry-1914"][faction as usize];
+            let mut u = crate::test_builders::soldier(id, faction, kind, at);
+            u.doctrine.fallback_hp = Some(0.0);
+            u
+        })
+        .collect();
+    units[1].doctrine.mission = Some(Mission::Hold);
+    units[1].doctrine.fire_discipline = Some(FireDiscipline::HoldFire);
+    units[1].doctrine.fire_posture = Some(FirePosture::Standing);
+    each(&mut units);
+    Battle::new(crate::test_builders::scenario(map, units)).unwrap()
+}
+
+#[test]
+fn a_man_whose_protected_way_leads_out_of_sight_does_not_turn_back_for_a_look() {
+    // The covered way to a firing position runs behind a long wall. He used to step back out to
+    // look for the enemy as soon as he lost sight of him, see him, and set out again, for ever.
+    let mut map = ArenaMap::flat(260, 140);
+    map.obstacles.push(Obstacle {
+        x: 40,
+        y: 95,
+        width: 150,
+        height: 1,
+        height_metres: 2.0,
+    });
+    map.patrol = vec![Point { x: 20.5, y: 70.5 }, Point { x: 230.5, y: 70.5 }];
+    let at = [Point { x: 20.5, y: 70.5 }, Point { x: 220.5, y: 72.5 }];
+    let mut b = duel(map, at, |u| {
+        u[0].doctrine.route_preference = Some(RoutePreference::Protected);
+        u[0].doctrine.engagement_distance = Some(30.0);
+    });
+    for _ in 0..(110.0 / crate::definitions::STEP) as usize {
+        b.step();
+    }
+    let x = b.units[0].nav.position.x;
+    assert!(x > 80.0, "still at {:?}", b.units[0].nav.position);
+}
+
+#[test]
+fn grenades_kept_for_an_empty_rifle_are_thrown_before_he_withdraws() {
+    let run = |policy: GrenadePolicy| {
+        let at = [Point { x: 30.5, y: 10.5 }, Point { x: 35.5, y: 10.5 }];
+        let mut b = duel(ArenaMap::flat(60, 20), at, |u| {
+            let e = |item_id: &str, quantity: u32| LoadoutEntry {
+                item_id: item_id.into(),
+                quantity,
+            };
+            u[0].loadout = Some(UnitLoadout::Inline {
+                entries: vec![e("lebel-1886", 1), e("frag-grenade", 2)],
+            });
+            u[0].doctrine.grenades = Some(GrenadeDoctrine {
+                policy,
+                ..Default::default()
+            });
+            u[1].loadout = Some(UnitLoadout::Inline { entries: vec![] });
+        });
+        let mut left_after_throwing = false;
+        for _ in 0..(30.0 / crate::definitions::STEP) as usize {
+            // The enemy cannot be hurt, so he is there until the last grenade.
+            b.units[1].vitals.wounds = None;
+            (b.units[1].vitals.hp, b.units[1].vitals.max_hp) = (10_000.0, 10_000.0);
+            if let Some(m) = b.units[1].morale.as_mut() {
+                (m.morale, m.suppression) = (100.0, 0.0);
+            }
+            b.step();
+            left_after_throwing |= b.units[0].combat.behavior == Behavior::FallingBack;
+        }
+        (
+            b.units[0].inventory.count("frag-grenade"),
+            left_after_throwing,
+        )
+    };
+    assert_eq!(run(GrenadePolicy::EmptyRifleOnly), (0, true));
+    // Under any other policy he had his chance while he still had rounds.
+    assert_eq!(run(GrenadePolicy::Never), (2, true));
+}
