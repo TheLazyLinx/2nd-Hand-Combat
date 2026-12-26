@@ -106,7 +106,7 @@ fn without_formation_orders(s: &mut Scenario, faction: u32) {
 }
 
 /// Doctrine alone: nobody has standing orders, as these presets were before issues #154 and #155.
-fn without_standing_plans(s: &mut Scenario) {
+pub(crate) fn without_standing_plans(s: &mut Scenario) {
     for g in &mut s.groups {
         g.standing_plan = None;
     }
