@@ -25,6 +25,7 @@
   import type { Catalog, OfficerExperience, Scenario, Viewer } from '../lib/types';
   import { preferences } from './preferences.svelte';
   import StageHead from './StageHead.svelte';
+  import HandoverBanner from './officer/HandoverBanner.svelte';
   import OfficerBriefing from './officer/OfficerBriefing.svelte';
   import OfficerCommandPanel from './officer/OfficerCommandPanel.svelte';
   import OfficerMapFrame from './officer/OfficerMapFrame.svelte';
@@ -330,12 +331,7 @@
           {scenario?.map.width} × {scenario?.map.height} m · SEED {scenario?.seed}
         </span>
       </StageHead>
-      {#if officer?.lastHandover}
-        <div class="handover-banner" role="status" data-testid="officer-handover-banner">
-          Command passed: #{officer.lastHandover.previousCommanderId} &rarr; #{officer.lastHandover
-            .newCommanderId}
-        </div>
-      {/if}
+      <HandoverBanner {battle} {scenario} />
 
       <OfficerMapFrame
         {scenario}

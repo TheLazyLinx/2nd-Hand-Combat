@@ -159,6 +159,7 @@
             onStart: (p, m) => deploy.gestureStart(p, m),
             onMove: (p) => deploy.gestureMove(p),
             onEnd: (p, m) => void deploy.gestureEnd(p, m),
+            onCancel: () => deploy.gestureCancel(),
           }
         : null,
     );

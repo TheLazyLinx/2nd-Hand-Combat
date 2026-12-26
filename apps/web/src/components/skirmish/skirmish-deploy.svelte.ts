@@ -235,6 +235,11 @@ export class SkirmishDeploy {
     if (this.drag) this.drag = { ...this.drag, to: point };
   }
 
+  /** An interrupted press places and moves nothing; an armed placement stays armed. */
+  gestureCancel() {
+    this.drag = null;
+  }
+
   async gestureEnd(point: Point, modifiers: PointerModifiers) {
     const scenario = this.setup.scenario;
     if (!scenario) return;

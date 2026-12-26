@@ -1,8 +1,9 @@
 /**
  * Pointer input on the map canvas (split from `map-view.ts`): left clicks, hover, left-button
  * gestures for screens that capture them, right- or middle-drag panning (a short right press is
- * a secondary click instead) and wheel zoom. Presentation only: it moves the camera and reports
- * map points to `PointerCallbacks`.
+ * a secondary click instead) and wheel zoom. A press the browser cancels (a touch it takes over)
+ * is not a release: it ends a pan and cancels a gesture. Presentation only: it moves the camera
+ * and reports map points to `PointerCallbacks`.
  */
 import type { MapView, PointerCallbacks, PointerModifiers } from './map-view';
 
@@ -30,7 +31,7 @@ export class MapPointer {
     canvas.addEventListener('pointermove', this.hover);
     canvas.addEventListener('pointerdown', this.pointerDown);
     canvas.addEventListener('pointerup', this.pointerUp);
-    canvas.addEventListener('pointercancel', this.pointerUp);
+    canvas.addEventListener('pointercancel', this.pointerCancel);
     canvas.addEventListener('wheel', this.wheel, { passive: false });
     canvas.addEventListener('contextmenu', this.contextMenu);
   }
@@ -40,7 +41,7 @@ export class MapPointer {
     canvas.removeEventListener('pointermove', this.hover);
     canvas.removeEventListener('pointerdown', this.pointerDown);
     canvas.removeEventListener('pointerup', this.pointerUp);
-    canvas.removeEventListener('pointercancel', this.pointerUp);
+    canvas.removeEventListener('pointercancel', this.pointerCancel);
     canvas.removeEventListener('wheel', this.wheel);
     canvas.removeEventListener('contextmenu', this.contextMenu);
   }
@@ -104,6 +105,13 @@ export class MapPointer {
         this.suppressClick = false;
       }, 0);
     }
+    this.pointer = null;
+    this.panning = false;
+  };
+
+  private pointerCancel = (event: PointerEvent) => {
+    if (this.pointer !== event.pointerId) return;
+    if (!this.panning) this.callbacks.onGestureCancel?.();
     this.pointer = null;
     this.panning = false;
   };

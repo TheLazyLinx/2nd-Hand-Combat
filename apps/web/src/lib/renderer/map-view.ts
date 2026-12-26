@@ -39,6 +39,8 @@ export interface PointerCallbacks {
   onGestureStart?: (point: Point, modifiers: PointerModifiers) => void;
   onGestureMove?: (point: Point) => void;
   onGestureEnd?: (point: Point, modifiers: PointerModifiers) => void;
+  /** The browser took the pointer away mid-gesture; nothing was released on the map. */
+  onGestureCancel?: () => void;
   /** A right click that did not pan the camera. */
   onSecondaryClick?: (point: Point) => void;
   onCameraChange?: (camera: Camera) => void;

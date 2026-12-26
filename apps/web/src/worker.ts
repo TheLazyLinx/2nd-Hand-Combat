@@ -328,8 +328,8 @@ async function command(message: WorkerCommand) {
     publish();
     send({ type: 'state', battleId, state: 'paused' });
   } else if (message.type === 'resume') {
-    if (emittedResult) throw new Error('Reset the finished battle before starting again.');
-    if (!running) run();
+    // A resume queued behind End battle does not restart it.
+    if (!emittedResult && !running) run();
   } else if (message.type === 'stop') {
     if (emittedResult) return;
     stop();

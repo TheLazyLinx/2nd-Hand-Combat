@@ -121,6 +121,28 @@ test('time limit history remembers numeric values and branches only for valid ch
   await expect(redo).toBeDisabled();
 });
 
+test('a saved scenario with no time limit in its file loads and shows as unlimited', async ({
+  page,
+}) => {
+  const document = fixture('No time limit');
+  delete (document.scenario as { timeLimit?: number }).timeLimit;
+  await openMaker(page);
+  await makerTab(page, 'Library');
+  await importFile(page, document);
+  await makerTab(page, 'Scenario');
+  await expect(page.getByLabel('No time limit')).toBeChecked();
+
+  await openSkirmish(page);
+  const id = (await stored(page))[0].id;
+  await page.getByTestId('map-preset').selectOption(`saved:${id}`);
+  await expect(page.getByTestId('battle-clock')).toContainText('NO LIMIT');
+
+  await page.getByRole('button', { name: /Main menu/ }).click();
+  await page.getByTestId('open-officer-mode').click();
+  await page.getByTestId('officer-scenario-select').selectOption(`saved:${id}`);
+  await expect(page.locator('.map-top')).toContainText('NO LIMIT');
+});
+
 test('missing squad viewer falls back in the picker, start request and first frame', async ({
   page,
 }) => {

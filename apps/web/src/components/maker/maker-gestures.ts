@@ -4,10 +4,11 @@
  * multi-selection drags together, whole metres at a time), obstacle rectangles, patrol points,
  * soldier / squad template / objective / heavy MG placement, standing-plan step recording, and
  * the keyboard "Apply at coordinates" equivalent. A gesture edits the session's document in
- * place and ends with one `commit`, so a whole stroke is a single undo step. Recording a standing
- * plan for the selected group replaces the active tool for the whole gesture.
+ * place and ends with one `commit`, so a whole stroke is a single undo step; an interrupted one
+ * puts the document and selection back. Recording a standing plan for the selected group replaces
+ * the active tool for the whole gesture.
  */
-import { applyBrushStroke, copy, isBrushTool } from '../../lib/editor';
+import { applyBrushStroke, copy, isBrushTool, type EditorSelection } from '../../lib/editor';
 import {
   placeEmplaced,
   placeObjectiveZone,
@@ -54,6 +55,11 @@ const STANDING_BEATEN_RADIUS_M = 8;
 
 export class MakerGestures {
   private before: ScenarioDocument | null = null;
+  /** The selection when the gesture began, for `cancel`. */
+  private selected: { entity: EditorSelection | null; units: number[] } = {
+    entity: null,
+    units: [],
+  };
   private start: Point | null = null;
   private last: Point | null = null;
   private visited = new Set<string>();
@@ -74,6 +80,7 @@ export class MakerGestures {
     if (!session || !catalog) return;
     const tools = this.tools();
     this.before = copy(session.document);
+    this.selected = { entity: session.selection, units: this.m.multiUnits };
     session.document = copy(session.document);
     const current = session.document.scenario;
     this.start = point;
@@ -191,6 +198,17 @@ export class MakerGestures {
     this.before = null;
     this.start = null;
     this.m.commit(before);
+  }
+
+  /** The gesture was interrupted: takes back everything it did, leaving no undo step. */
+  cancel() {
+    if (!this.before) return;
+    this.m.multiUnits = this.selected.units;
+    this.m.selectionBox = null;
+    this.m.update({ document: this.before, selection: this.selected.entity });
+    this.selectDrag = null;
+    this.before = null;
+    this.start = null;
   }
 
   /**

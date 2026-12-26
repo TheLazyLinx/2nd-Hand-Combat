@@ -38,6 +38,7 @@ export function drawMakerDocument(
     onStart: (p, mods) => gestures.begin(p, mods),
     onMove: (p) => gestures.move(p),
     onEnd: (p, mods) => gestures.end(p, mods),
+    onCancel: () => gestures.cancel(),
     camera: session.camera ?? undefined,
     onCameraChange: (camera) => {
       if (!m.session) return;
