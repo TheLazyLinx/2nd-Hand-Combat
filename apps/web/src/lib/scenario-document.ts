@@ -7,7 +7,7 @@
  *   forward (owner, 10 December 2026), so there is no migration: any other
  *   version raises `UnsupportedScenarioVersionError`, which says which version it found.
  * - Parsing makes a detached plain-data document; doctrine overrides are normalized to their
- *   partial shape.
+ *   partial shape. A missing time limit is no limit, as Rust reads it.
  */
 
 import { normalizeOverrides } from './doctrine-overrides';
@@ -180,6 +180,7 @@ export function parseScenarioDocument(json: string): ScenarioDocument {
     description,
     scenario: {
       ...scenario,
+      timeLimit: scenario.timeLimit ?? null,
       factions,
       groups,
       loadouts,

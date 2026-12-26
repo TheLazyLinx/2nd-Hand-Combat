@@ -47,6 +47,8 @@ export interface GestureHandlers {
   onStart: (point: Point, modifiers: PointerModifiers) => void;
   onMove: (point: Point) => void;
   onEnd: (point: Point, modifiers: PointerModifiers) => void;
+  /** The gesture was interrupted: nothing is placed, moved or painted. */
+  onCancel: () => void;
 }
 
 /** A presentation of scenario and snapshots. Interpolation never changes simulation state. */
@@ -73,6 +75,7 @@ export class Battlefield {
       onGestureStart: (point, modifiers) => active()?.onStart(point, modifiers),
       onGestureMove: (point) => active()?.onMove(point),
       onGestureEnd: (point, modifiers) => active()?.onEnd(point, modifiers),
+      onGestureCancel: () => active()?.onCancel(),
       onSecondaryClick: input.onSecondaryClick,
       onCameraChange: (camera) => this.editorOverlay.options?.onCameraChange?.(camera),
       capturesGestures: () => active() !== null,

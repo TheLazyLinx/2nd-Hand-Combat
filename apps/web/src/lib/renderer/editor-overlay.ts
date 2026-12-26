@@ -16,6 +16,7 @@ export interface EditorOptions {
   onStart: (point: Point, modifiers: PointerModifiers) => void;
   onMove: (point: Point) => void;
   onEnd: (point: Point, modifiers: PointerModifiers) => void;
+  onCancel: () => void;
   camera?: Camera;
   onCameraChange?: (camera: Camera) => void;
   issues?: { severity: AnalysisIssue['severity']; position: Point | null }[];
