@@ -354,6 +354,8 @@ The single-escouade variant of `report1914` tests something else and keeps the o
 | All five battles: moves begun in contact | 2.26 / 0.89 | 1.92 / 0.84 |
 | All five battles: changes of mind | 0.23 / 0.26 | 0.21 / 0.35 |
 
+Six battles are few for this: two sets of 20 hamlet battles with the same rules gave 3.21 and 4.17 moves. Over 40 hamlet battles the French went from 4.39 to 3.65 moves, and from getting up 0.91 times to 0.65.
+
 French wins in 20 battles: *Bois-le-Comte* 1, now 0; *Château-Bois* 0, now 0; *Vaux* 11, now 8; *La Ferté* 4, now 7; *The mill hamlet* 7, now 4. Each difference is within chance.
 
 **Rejected.**

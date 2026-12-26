@@ -28,6 +28,8 @@ pub(crate) struct DecisionInput<'a> {
     pub allies: &'a [Point],
     pub tick: u32,
     pub visible_enemy_revealed: bool,
+    /// Tick since which he has had `visible_enemy` in view without a break.
+    pub visible_enemy_since: u32,
     /// Optional 1914 squad formation / initiative directive (ADR 0018); `None` for `Loose`/ungrouped.
     pub formation: Option<crate::formations::FormationDirective>,
     /// Optional delivered Officer Mode order directive (ADR 0021 Part B); `None` outside Officer Mode.
