@@ -4,7 +4,9 @@
 //! every query accelerated by `TerrainCache` must match the uncached reference oracles in
 //! `oracles.rs` for obstacle occlusion, corner grazing, swept-radius clearance, and travel times.
 
-use crate::{definitions::surface_definition, map, types::*};
+use crate::{
+    definitions::surface_definition, fit_memo::FitMemo, map, sight_memo::SightMemo, types::*,
+};
 
 /// 8-connected neighbor directions matching `navigation::Search` expansion order.
 pub(crate) const DIRS: [(i32, i32); 8] = [
@@ -64,6 +66,10 @@ pub(crate) struct TerrainCache {
     pub chunk_uniform_surface: Vec<Option<CellSurface>>,
     pub chunk_max_ground: Vec<f64>,
     pub chunk_max_obstacle_top: Vec<f64>,
+    /// Sight checks and fire postures already worked out on this ground; a rebuilt cache starts
+    /// with none.
+    pub sight_memo: SightMemo,
+    pub fit_memo: FitMemo,
 }
 
 impl TerrainCache {
@@ -223,6 +229,8 @@ impl TerrainCache {
             chunk_uniform_surface,
             chunk_max_ground,
             chunk_max_obstacle_top,
+            sight_memo: SightMemo::default(),
+            fit_memo: FitMemo::default(),
         }
     }
 

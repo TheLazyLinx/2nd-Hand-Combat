@@ -261,6 +261,15 @@ pub fn run_benchmarks(config: &BenchConfig) -> Vec<BenchResult> {
         },
         config.max_secs_per_scenario,
     ));
+    // A long fire fight at close quarters, men weighing new firing positions all the while.
+    let mut bois_le_comte = crate::report1914::preset_scenario("bois-le-comte-1914");
+    bois_le_comte.seed = 1;
+    results.push(run_scenario(
+        BOIS_LE_COMTE_ROW,
+        bois_le_comte,
+        if config.quick { 600 } else { 3600 },
+        config.max_secs_per_scenario,
+    ));
     // Ten high-explosive shells, one every 100 ticks from tick 200, on and around a house.
     results.push(run_battle(
         HAMLET_SHELLING_ROW,

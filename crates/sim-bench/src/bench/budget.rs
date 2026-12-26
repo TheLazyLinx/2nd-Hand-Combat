@@ -24,12 +24,14 @@ pub const NATIVE_LIMITS: StepLimits = StepLimits {
 pub const SCALE_1914_ROW: &str = "1914-fr48-vs-de32";
 /// The *Vaux-sur-Semois* preset under the Loose Skirmish variant.
 pub const VAUX_LOOSE_ROW: &str = "1914-vaux-loose";
+/// The *Bois-le-Comte* preset as authored: the built-in battle with the longest steps.
+pub const BOIS_LE_COMTE_ROW: &str = "1914-bois-le-comte";
 /// The mill hamlet preset, whose French battery shells a house at an officer's request.
 pub const HAMLET_SHELLING_ROW: &str = "1914-hamlet-shelling";
 
 /// 1914-scale rows whose limits the project owner accepted in place of `NATIVE_LIMITS`, with the
 /// decision record that holds them.
-pub const ACCEPTED_LIMITS: [(&str, &str, StepLimits); 3] = [
+pub const ACCEPTED_LIMITS: [(&str, &str, StepLimits); 4] = [
     (
         SCALE_1914_ROW,
         "ADR 0016",
@@ -45,6 +47,15 @@ pub const ACCEPTED_LIMITS: [(&str, &str, StepLimits); 3] = [
         StepLimits {
             mean_ms: 16.0,
             p99_ms: 40.0,
+            worst_ms: 50.0,
+        },
+    ),
+    (
+        BOIS_LE_COMTE_ROW,
+        "ADR 0001",
+        StepLimits {
+            mean_ms: 9.0,
+            p99_ms: 25.0,
             worst_ms: 50.0,
         },
     ),

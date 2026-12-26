@@ -4,7 +4,10 @@
 //! `SpatialEntry` records, with zero per-tick heap allocations after warm-up and conservative
 //! cell padding so radius queries never miss boundary units compared to a full linear scan.
 
-use crate::{types::Point, unit::Unit};
+use crate::{
+    types::{is_hostile, Point},
+    unit::Unit,
+};
 
 pub(crate) const CELL_SIZE: f64 = 4.0;
 const INV_CELL_SIZE: f64 = 1.0 / CELL_SIZE;
@@ -237,8 +240,9 @@ impl SpatialGrid {
         }
     }
 
-    /// Visits every living unit in cells overlapping `(center, radius)` that may contain
-    /// units hostile to `my_faction`, skipping purely friendly/empty cells in O(1).
+    /// Visits every living unit hostile to `my_faction` in cells overlapping `(center, radius)`.
+    /// The cells of one row hold consecutive entries, so each row is read in one go: at 1914
+    /// spotting ranges the circle covers thousands of cells and only a few dozen men.
     #[inline]
     pub(crate) fn query_hostile_radius(
         &self,
@@ -250,21 +254,12 @@ impl SpatialGrid {
         let Some((x0, x1, y0, y1)) = self.cell_bounds(center, radius) else {
             return;
         };
-        let exclude = if my_faction < 63 {
-            1u64 << my_faction
-        } else {
-            0
-        };
         for cy in y0..=y1 {
             let row = cy * self.cols;
-            for cx in x0..=x1 {
-                let cell = row + cx;
-                if (self.cell_factions[cell] & !exclude) == 0 {
-                    continue;
-                }
-                let start = self.offsets[cell] as usize;
-                let end = self.offsets[cell + 1] as usize;
-                for &entry in &self.entries[start..end] {
+            let start = self.offsets[row + x0] as usize;
+            let end = self.offsets[row + x1 + 1] as usize;
+            for &entry in &self.entries[start..end] {
+                if is_hostile(my_faction, entry.faction) {
                     f(entry);
                 }
             }
@@ -334,6 +329,10 @@ impl SpatialGrid {
         false
     }
 }
+
+#[cfg(test)]
+#[path = "spatial_row_tests.rs"]
+mod row_tests;
 
 #[cfg(test)]
 mod tests {
