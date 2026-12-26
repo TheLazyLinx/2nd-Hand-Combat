@@ -34,6 +34,7 @@ mod intel;
 mod known_orders;
 mod overtaken;
 mod pinned;
+mod places;
 mod plans;
 mod queue;
 mod recipients;
@@ -52,6 +53,10 @@ mod coordination_validation_tests;
 mod friendly_tests;
 #[cfg(test)]
 mod overtaken_tests;
+#[cfg(test)]
+mod own_squad_tests;
+#[cfg(test)]
+mod places_tests;
 #[cfg(test)]
 mod recipients_tests;
 #[cfg(test)]

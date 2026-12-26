@@ -2,7 +2,8 @@
 //! Mode presentation snapshots (ADR 0021, ADR 0024). Mutating per-tick stages live in `plans.rs`.
 
 use super::{
-    compliance, experience, hierarchy, transport, CommanderSelfState, OrderDirective, OrderSystem,
+    compliance, experience, hierarchy, places, transport, CommanderSelfState, OrderDirective,
+    OrderSystem,
 };
 use crate::{terrain::Terrain, types::*, unit::Unit};
 
@@ -20,7 +21,7 @@ impl OrderSystem {
         }
         let unit = &units[unit_idx];
         if Some(unit.placement.id) == self.active_commander_id {
-            return match self.commander_self {
+            let own = match self.commander_self {
                 CommanderSelfState::None => None,
                 CommanderSelfState::Move {
                     destination,
@@ -65,6 +66,10 @@ impl OrderSystem {
                     resolved_point: position,
                 }),
             };
+            // Without an order of his own he carries out what the squad he leads was ordered.
+            if own.is_some() || self.commanders_squad(scenario, units).is_none() {
+                return own;
+            }
         }
 
         let mut group_match: Option<(u32, OrderPayload, u32)> = None;
@@ -73,6 +78,7 @@ impl OrderSystem {
         while let Some(gid) = cursor {
             if let Some(entry) = self.group_orders.iter().find(|g| g.group_id == gid) {
                 if let Some(payload) = entry.maneuver {
+                    let payload = places::for_squad(&entry.places, unit.placement.group, payload);
                     group_match = Some((gid, payload, entry.delivered_tick));
                     break;
                 }
@@ -124,6 +130,16 @@ impl OrderSystem {
             pinned_obeys: self.pinned_verdict(unit_idx, delivered_tick, payload),
             resolved_point,
         })
+    }
+
+    /// The squad the commander leads in person, if any. An officer with squads under him leads none:
+    /// he goes where the player sends him.
+    pub(super) fn commanders_squad(&self, scenario: &Scenario, units: &[Unit]) -> Option<u32> {
+        let id = self.active_commander_id?;
+        let group = units[self.active_commander_idx(units)?].placement.group?;
+        (hierarchy::combat_effective_own_leader(scenario, units, group) == Some(id)
+            && !crate::groups::is_command_group(scenario, group))
+        .then_some(group)
     }
 
     /// Presentation snapshot for Officer Mode HUD & map overlays, filtered by `viewer` so

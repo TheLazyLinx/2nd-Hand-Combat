@@ -165,7 +165,7 @@ impl FormationSystem {
                     group_id: g.id,
                     faction: g.faction,
                     parent_id: g.parent,
-                    commands_squads: false,
+                    commands_squads: crate::groups::is_command_group(scenario, g.id),
                     designated_leader_idx: g
                         .leader
                         .and_then(|uid| unit_idx_by_id.get(&uid).copied()),
@@ -198,7 +198,6 @@ impl FormationSystem {
         for g in &mut groups {
             g.last_leader_idx = g.combat_effective_leader(units);
         }
-        escort::mark_command_groups(&mut groups);
 
         let enabled = units.iter().any(|u| {
             u.placement.group.is_some()
@@ -449,11 +448,13 @@ impl FormationSystem {
         self.place_officers(units, terrain);
     }
 
-    /// Read-only formation & initiative guidance for `decisions::decide_with`.
+    /// Read-only formation & initiative guidance for `decisions::decide_with`. `ordered`: his squad
+    /// is carrying out an order, so a man out of earshot keeps up with it (ADR 0018 §5).
     pub(crate) fn directive(
         &self,
         unit_idx: usize,
         units: &[Unit],
+        ordered: bool,
         tick: u32,
     ) -> Option<FormationDirective> {
         if !self.enabled {
@@ -480,7 +481,7 @@ impl FormationSystem {
             u.nav.position.distance(l.nav.position) <= voice + 1e-9
         });
 
-        let hold_in_place = is_low_init && (succession_stalled || !leader_in_voice);
+        let hold_in_place = is_low_init && (succession_stalled || !(leader_in_voice || ordered));
         let escorted = self.escorted_leader(unit_idx, units);
         let wait_on_leader = is_low_init && (!is_leader || escorted.is_some()) && !hold_in_place;
         let leader = escorted.or(leader_idx).map(|lidx| &units[lidx]);

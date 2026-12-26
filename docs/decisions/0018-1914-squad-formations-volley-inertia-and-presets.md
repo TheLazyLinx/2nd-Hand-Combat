@@ -307,3 +307,10 @@ The single-escouade variant of `report1914` tests something else and keeps the o
 **Rejected.** Opening the gun when the 3e sets out gave the French 20–8, but the MG 08s hardly fired: 76 to 93 rounds in their first 80 s, against 181.
 
 **Tests.** `definitions/scenarios_orders_tests.rs` and `la_ferte_mg_08s_fire_grazing_bursts_into_the_french_assault`, unchanged.
+
+## Amendment: orders move a low-initiative squad, and a new preset replaces the old one (26 December 2026)
+
+- The exemption in §5 for a squad holding a delivered order was never built: a man beyond his leader's voice stood still, so the end of a long line or column stayed behind when the squad was ordered to move. He now follows the order. Without an order he still waits. The pause after a leader falls holds either way.
+- This tips *Vaux*, where both sides now bring their whole strength to the bridge and the larger German one wins: French–German wins 6–14 before, 0–20 after, 20 seeds. The other four 1914 battles are unchanged. The owner accepted this; *Vaux* is to be evened out with the balance of the 1914 battles.
+- Applying a preset (§7) only wrote its settings over those already there, so whatever the new preset does not mention stayed from the old one: German drill followed by March Column left a column that still held its charge until the enemy was suppressed. What is left of the old preset now goes back to inheriting, and settings changed by hand stay.
+- A scenario stores no preset name, so the old preset is recognised by its settings: the preset of which most is unchanged, if that is more than half of it (`lib/doctrine-presets.ts`). A hand-made setting that equals the old preset's cannot be told from it and goes too.
