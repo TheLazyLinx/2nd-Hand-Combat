@@ -1,6 +1,7 @@
 //! The standing orders of the built-in 1914 scenarios do what they are written to do: in the
 //! *Encounter* both sides fight for the bridge under the same orders (issue #154), at *La Ferté*
-//! the flank comes down the sunken lane unseen and under covering fire (issue #155), and at
+//! and the *Mill hamlet* the flank comes down the sunken lane unseen and under covering fire
+//! (issue #155), and at
 //! *Château-Bois* the base of fire opens before the assault crosses the fold (issue #156).
 
 use super::*;
@@ -155,6 +156,44 @@ fn chateau_bois_base_of_fire_opens_before_the_assault_crosses_the_fold() {
             "group {assault} crossed the fold uncovered at {:.0} s",
             battle.elapsed()
         );
+    }
+}
+
+/// The hamlet's escouades have La Ferté's orders; there the 75 and the battery fire first.
+#[test]
+fn the_hamlets_flank_nears_its_assault_line_unhurt_behind_the_75() {
+    const FLANK: [u32; 2] = [2, 3];
+    const COVER: [u32; 2] = [4, 5];
+    let mut battle = Battle::new(preset("hamlet-1914")).unwrap();
+    let strength = FLANK.map(|g| effective(&battle, g).count());
+    while easternmost(&battle, FLANK[0]) < 200.0 {
+        assert!(battle.elapsed() < 400.0, "the flank stopped in the lane");
+        assert!(
+            COVER.iter().all(|&g| !has_fired(&battle, g)),
+            "the covering escouades showed themselves too soon"
+        );
+        battle.step();
+    }
+    let guns = battle.snapshot().emplaced_weapons;
+    assert!(guns
+        .iter()
+        .any(|m| m.definition_id == "canon-75" && m.shots_fired > 0));
+    while easternmost(&battle, FLANK[0]) < 282.0 {
+        assert!(battle.elapsed() < 400.0, "the flank stopped in the lane");
+        battle.step();
+    }
+    assert_eq!(
+        FLANK.map(|g| effective(&battle, g).count()),
+        strength,
+        "the lane hides them"
+    );
+    let assault_at = battle.elapsed();
+    while COVER.iter().any(|&g| !has_fired(&battle, g)) {
+        assert!(
+            battle.elapsed() < assault_at + 60.0,
+            "the crest escouades never joined in"
+        );
+        battle.step();
     }
 }
 

@@ -10,6 +10,9 @@
 //!
 //! Every part starts on word of another, never on a clock, so a change in how fast men walk moves
 //! them all together.
+//!
+//! *The mill hamlet* (`hamlet1914`) lies on the same ground, and its four escouades have the same
+//! orders; its 75 fires at will from the start.
 
 use super::la_ferte1914::SUNKEN_LANE;
 use crate::types::*;
@@ -120,23 +123,34 @@ fn st_etienne_steps() -> Vec<OrderStep> {
     ]
 }
 
-/// Gives the French squads among `groups` their orders.
+/// Gives the French squads among `groups` their orders at *La Ferté*.
 pub(super) fn give(groups: &mut [GroupDefinition]) {
+    give_escouades(groups);
+    for group in groups.iter_mut().filter(|g| g.id == ST_ETIENNE) {
+        group.standing_plan = Some(plan(st_etienne_steps()));
+    }
+}
+
+/// Gives the four French escouades among `groups` their orders: two flank, two cover them.
+pub(super) fn give_escouades(groups: &mut [GroupDefinition]) {
     for group in groups {
         let steps = match group.id {
             FIRST_ESCOUADE => flank_steps(FIRST_SIGNAL_X_M, SUNKEN_LANE[3], NORTH_MG),
             SECOND_ESCOUADE => flank_steps(SECOND_SIGNAL_X_M, WALL_LINE, WALL),
             THIRD_ESCOUADE => cover_steps(146.5),
             FOURTH_ESCOUADE => cover_steps(180.5),
-            ST_ETIENNE => st_etienne_steps(),
             _ => continue,
         };
         if matches!(group.id, FIRST_ESCOUADE | SECOND_ESCOUADE) {
             group.doctrine.formation = Some(Formation::Column);
         }
-        group.standing_plan = Some(OrderPlan {
-            steps,
-            contingencies: vec![],
-        });
+        group.standing_plan = Some(plan(steps));
+    }
+}
+
+fn plan(steps: Vec<OrderStep>) -> OrderPlan {
+    OrderPlan {
+        steps,
+        contingencies: vec![],
     }
 }

@@ -206,7 +206,7 @@ A decision that would move him on (Advancing, Searching, Investigating with a go
 **Decision.** Standing plans only (ADR 0024); no change to forces, ground, or doctrine except where noted.
 
 - **Vaux.** Both sides get the same plan, mirrored. The leading half of the squads shakes out behind its own crest and charges the bridge from 34 m; the other half covers it from the crest for 90 s, then follows.
-- **La Ferté** (`definitions/la_ferte_orders1914.rs`). The 1re and 2e escouades file down the lane, now in Column, and charge the northern MG 08 and the end of the terrace wall. The 3e and 4e and the St-Étienne wait for word that the 1re is over the crest, then open fire as it nears the lane's end. A halt anywhere in the lane is fatal: a halted squad spreads up the banks into view. *The mill hamlet* shares this ground and is unchanged.
+- **La Ferté** (`definitions/la_ferte_orders1914.rs`). The 1re and 2e escouades file down the lane, now in Column, and charge the northern MG 08 and the end of the terrace wall. The 3e and 4e and the St-Étienne wait for word that the 1re is over the crest, then open fire as it nears the lane's end. A halt anywhere in the lane is fatal: a halted squad spreads up the banks into view. *The mill hamlet* shares this ground and was unchanged then; the amendment of 26 December 2026 gives it these orders.
 - **Château-Bois.** The fire base forms Line behind the fold, steps up to its crest, and fires on the walls. The assault waits for word that it is there, then charges from behind the fold; ordered to walk over it, the squads stopped on the crest at their first losses. After Plan B (pinned: suppress) they charge again.
 
 **Consequences.** Seeds 1 to 20 each, before and after both amendments of this date. The distance is how near a Frenchman gets to an objective, the median of the 20 battles.
@@ -364,3 +364,29 @@ French wins in 20 battles: *Bois-le-Comte* 1, now 0; *Château-Bois* 0, now 0; *
 - Freezing the places in the line of a halted squad in a fight: 16% fewer moves for the French, but about half as many changes of mind again.
 
 **Tests.** `decisions/settled_tests.rs`, one for each; both fail without the rule.
+
+## Amendment: the mill hamlet has an attack plan (26 December 2026, owner decision; numbers provisional)
+
+**Context.** *The mill hamlet* had no French orders. The section shot from its own crest and bled away there. In a battle traced step by step its battery and its 75 silenced both German guns within about 90 s, and nobody used the opening.
+
+**Decision** (`definitions/la_ferte_orders1914.rs`, `give_escouades`). The four escouades have the orders of *La Ferté*, which lies on the same ground. The 1re and 2e go down the sunken lane and charge the MG 08 and the end of the terrace wall. The 3e and 4e wait in the wood, then line the crest while the flank is still in the lane. The 75 fires at will from the start, and the battery as before.
+
+**Consequences.** Before and after: French wins over 40 battles, the rest over 6 battles, French / Germans.
+
+| | Before | After |
+| --- | ---: | ---: |
+| French wins | 10 of 40 | 32 of 40 |
+| Moves begun in contact, per man and minute | 3.57 / 0.58 | 0.55 / 1.02 |
+| Changes of mind, per man and minute | 0.36 / 0.98 | 0.20 / 1.25 |
+
+*La Ferté* plays as before. Over 40 battles each on the same rules, the French win 2 at *Bois-le-Comte*, none at *Château-Bois*, 13 at Vaux and 15 at *La Ferté*. The owner left all four as they are: at *La Ferté*, which leaned French at 24–6 on 23 December, the turn came from defenders who keep to their cover.
+
+**Rejected**, with French wins in 10 battles unless noted:
+
+- Two escouades cross the valley to the cottages, or charge the wall's middle, once the guns are silent: 3 or 4. They stopped on the crest's forward slope and never reached the cottages.
+- The crest escouades open fire from the start: 3.
+- The crest escouades follow to the cottages: none.
+- The crest escouades wait until the flank leaves the lane: 13 of 20, at a higher cost to the French.
+- One escouade flanks and three cover it: 19 of 20, too sure a win.
+
+**Tests.** `definitions/scenarios_orders_tests.rs`: `the_hamlets_flank_nears_its_assault_line_unhurt_behind_the_75`. `report1914` has a "no standing plans" control for the hamlet.

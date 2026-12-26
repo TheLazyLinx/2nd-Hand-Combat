@@ -6,7 +6,7 @@ pub(super) fn hamlet() -> ScenarioPreset {
     let mut preset = la_ferte_without_orders();
     preset.id = "hamlet-1914".into();
     preset.name = "The mill hamlet, September 1914".into();
-    preset.description = "A French section on the crest and Germans behind the terrace walls of the ridge shoot it out across a valley with two cottages. A 75 and scheduled HE support the French; a 77 and an MG 08 guard the ridge. Watch the first shells fall at 10 seconds, or redirect your battery in Officer Mode.".into();
+    preset.description = "A French section attacks a German Halbzug behind the terrace walls of a ridge, across a valley with two cottages. While a 75 and scheduled HE shell the ridge, two escouades turn it through a sunken lane on the northern flank and the rest cover them from the crest. A 77 and an MG 08 guard the ridge. Watch the first shells fall at 10 seconds, or redirect your battery in Officer Mode.".into();
     let s = &mut preset.scenario;
     // Keep the ridge's command hierarchy, facing and original leader IDs.
     for (group, team) in [
@@ -63,6 +63,7 @@ pub(super) fn hamlet() -> ScenarioPreset {
             _ => {}
         }
     }
+    super::la_ferte_orders1914::give_escouades(&mut s.groups);
     s.map.battlefield = Some(Battlefield {
         rooms: vec![
             Room {
