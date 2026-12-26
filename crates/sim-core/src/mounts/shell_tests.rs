@@ -160,6 +160,31 @@ fn a_gunner_with_an_empty_gun_uses_his_own_weapon() {
 }
 
 #[test]
+fn a_crew_serves_a_lost_gun_once_it_is_empty_or_destroyed() {
+    let served = |ammo: u32, wreck: bool| {
+        let mut battle = Battle::new(scenario("fk-77", ammo, 60.0, pt(5.5, 5.5))).unwrap();
+        battle.step();
+        if wreck {
+            let gun = &mut battle.mounts_mut_for_test()[0];
+            gun.destroyed = true;
+            gun.crew.clear();
+        }
+        battle.step();
+        let units = battle.units_for_test();
+        (0..units.len())
+            .filter(|&i| battle.serves_lost_gun_for_test(i))
+            .map(|i| units[i].placement.id)
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        served(20, false).is_empty(),
+        "with rounds it is in the battle"
+    );
+    assert_eq!(served(0, false), [1, 2, 3], "empty");
+    assert_eq!(served(20, true), [1, 2, 3], "destroyed");
+}
+
+#[test]
 fn a_gunner_who_cannot_clear_a_jam_uses_his_own_weapon() {
     let mut s = scenario("mg-08", 500, 18.0, pt(20.5, 50.5));
     for crewman in &mut s.units[..3] {

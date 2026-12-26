@@ -70,12 +70,27 @@ const REMNANT_SHARE: f64 = 0.05;
 /// battle is lost (provisional): long enough for those who can recover to do so.
 const LEFT_IN_PEACE_SECONDS: f64 = 60.0;
 
+/// What decides whether a battle is over, beyond the scenario, its men and its objectives.
+pub(crate) struct Circumstances<'a> {
+    /// Nothing has happened, or no man been lost, for long enough (`battle/stalemate.rs`).
+    pub stalemate: bool,
+    /// The side whose officer the player is, while he can give orders.
+    pub commanded: Option<u32>,
+    /// Whether the soldier at this index serves a gun that will not fire again.
+    pub gun_lost: &'a dyn Fn(usize) -> bool,
+}
+
 /// A side with Shaken men and hardly anyone else: they defend themselves, but its battle is lost.
+/// Steady men left only with a gun that will not fire again do not count as anyone else.
 /// At once if some of them have broken and rallied; otherwise only when none of its men has seen
 /// an enemy or a comrade fall for `LEFT_IN_PEACE_SECONDS`, and none is suppressed.
-fn beaten(units: &[Unit], faction: u32, tick: u32) -> bool {
+fn beaten(units: &[Unit], faction: u32, tick: u32, gun_lost: &dyn Fn(usize) -> bool) -> bool {
     let effective = |u: &Unit| u.placement.faction == faction && u.is_combat_effective();
-    let men = count(units, faction, Unit::is_combat_effective);
+    let men = units
+        .iter()
+        .enumerate()
+        .filter(|&(i, u)| effective(u) && (u.is_shaken() || !gun_lost(i)))
+        .count();
     let strength = count(units, faction, |_| true);
     let nobody_but =
         |shaken: usize| shaken > 0 && (men - shaken) as f64 <= REMNANT_SHARE * strength as f64;
@@ -142,9 +157,13 @@ pub(crate) fn evaluate(
     objectives: &ObjectiveSystem,
     tally: &[ShotTally],
     tick: u32,
-    stalemate: bool,
-    commanded: Option<u32>,
+    circumstances: &Circumstances<'_>,
 ) -> Option<BattleResult> {
+    let &Circumstances {
+        stalemate,
+        commanded,
+        gun_lost,
+    } = circumstances;
     let factions = faction_results(scenario, units, tally);
     // Elimination counts every non-casualty living unit (including fled and surrendered, excluding
     // KIA and incapacitated WIA per ADR 0023 Q2), so a side that ran or gave up loses by `rout`,
@@ -163,7 +182,7 @@ pub(crate) fn evaluate(
         .collect();
     // Two beaten sides fight on until one gives way.
     let mut holding = effective_factions.clone();
-    holding.retain(|&f| commanded == Some(f) || !beaten(units, f, tick));
+    holding.retain(|&f| commanded == Some(f) || !beaten(units, f, tick, gun_lost));
     if holding.is_empty() {
         holding = effective_factions.clone();
     }

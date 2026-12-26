@@ -4,7 +4,7 @@
 //! Invariants: reads only what the gunner knows (friends he can hear or see, his own threat
 //! memory) and the ground; draws no randomness.
 
-use super::{crew::LOADER_ASSIST_RADIUS_M, targeting::sigma_rad, MountRuntime};
+use super::{crew::LOADER_ASSIST_RADIUS_M, targeting::sigma_rad, MountRuntime, MountSystem};
 use crate::{
     aim::{is_known_friendly, FRIENDLY_ZONE_MARGIN_M},
     artillery::HE_BLAST_RADIUS_M,
@@ -129,6 +129,24 @@ pub(super) fn out_of_rounds(mount: &MountRuntime, units: &[Unit]) -> bool {
                     && units[c].nav.position.distance(mount.position) <= LOADER_ASSIST_RADIUS_M
                     && units[c].inventory.count_item(mount.spec.ammo_item) > 0
             }))
+}
+
+impl MountSystem {
+    /// True when `unit_idx` serves a gun that will not fire again: he is with one that has nothing
+    /// left to fire, or is a trained man of the team whose gun was destroyed.
+    pub(crate) fn serves_lost_gun(&self, unit_idx: usize, units: &[Unit]) -> bool {
+        let man = &units[unit_idx];
+        let group = man.placement.group;
+        let crewing = self.unit_crewing.get(unit_idx).copied().flatten();
+        crewing.is_some_and(|m| out_of_rounds(&self.mounts[m], units))
+            || (crewing.is_none()
+                && group.is_some()
+                && self.mounts.iter().any(|m| {
+                    m.destroyed
+                        && m.original_assigned_group == group
+                        && man.has_proficiency(m.spec.proficiency())
+                }))
+    }
 }
 
 #[cfg(test)]

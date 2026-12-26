@@ -5,10 +5,10 @@
 //! - Reads only his own state, his remembered main threat and the terrain. No RNG.
 //! - Never holds back a withdrawal, a charge, an order or a march: those are decided first.
 
-use super::DecisionContext;
+use super::{Decision, DecisionContext};
 use crate::{
     formations::{FormationDirective, FORMATION_LOCAL_COVER_RADIUS_M},
-    types::Mission,
+    types::{Behavior, Mission, Point},
     unit::Unit,
 };
 
@@ -36,6 +36,39 @@ const MIN_START_M: f64 = 1.2;
 /// He is walking already, or his place `slot_dist` metres off is far enough to set off for.
 pub(super) fn worth_starting(me: &Unit, slot_dist: f64) -> bool {
     me.nav.movement_multiplier > 0.0 || slot_dist >= MIN_START_M
+}
+
+/// How long a halted man keeps watching for an enemy who has gone out of sight before he goes to
+/// look for him or marches on (provisional). Half of `TUNING.memory_expiry_ticks`: were it as long,
+/// he would have forgotten the enemy by then and never go to look.
+const WATCH_SECONDS: f64 = 5.0;
+
+/// He has halted, sees nobody now, and saw an enemy or was hit less than `WATCH_SECONDS` ago: the
+/// enemy has most likely only ducked, so he stays where he can fire when he shows himself again.
+pub(super) fn watches(ctx: &DecisionContext<'_>) -> bool {
+    let me = ctx.input.unit;
+    let since = me.perception.last_contact;
+    ctx.input.visible_enemy.is_none()
+        && me.nav.goal.is_none()
+        && since > 0
+        && f64::from(ctx.input.tick.saturating_sub(since)) * crate::definitions::STEP
+            < WATCH_SECONDS
+}
+
+/// A man in formation on his way to a spot within `radius` of his place `slot` goes on to it when
+/// the enemy drops out of sight, instead of stopping in the open half way.
+pub(super) fn sees_it_through(
+    ctx: &DecisionContext<'_>,
+    slot: Point,
+    radius: f64,
+) -> Option<Decision> {
+    let me = ctx.input.unit;
+    let on_his_way = ctx.input.visible_enemy.is_none()
+        && me.combat.behavior == Behavior::Advancing
+        && me.en_route();
+    let goal = me.nav.goal.filter(|g| g.distance(slot) <= radius + 1e-9)?;
+    on_his_way
+        .then(|| Decision::move_to(Behavior::Advancing, goal, None, me.nav.patrol_index, None))
 }
 
 /// He lies in a finished pit whose berm stands between him and `ctx.threat`, or knows no threat.

@@ -340,6 +340,10 @@ impl Battle {
         &self.earthworks
     }
     #[cfg(test)]
+    pub(crate) fn serves_lost_gun_for_test(&self, unit_idx: usize) -> bool {
+        self.mounts.serves_lost_gun(unit_idx, &self.units)
+    }
+    #[cfg(test)]
     pub(crate) fn mounts_for_test(&self) -> &[crate::mounts::MountRuntime] {
         self.mounts.mounts_for_test()
     }
