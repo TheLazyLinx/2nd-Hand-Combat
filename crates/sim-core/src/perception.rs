@@ -26,7 +26,6 @@ use crate::{
     held_sight::HeldMarks,
     map,
     recognition::{self, Cue, Recognition},
-    types::is_hostile,
     types::Point,
     unit::{Body, Unit},
     world::WorldView,
@@ -138,7 +137,7 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
     });
 }
 
-/// Sight of hostile `j` at `target_pos` by observer `me`, whose spotting range against a
+/// Sight of hostile `j` at `target_pos` by observer `i`, whose spotting range against a
 /// conspicuity-1.0 target is `range` (`Unit::spotting_range`, read once per pass). `held` is `Some(previous_sighting)`
 /// when the pass does not sample far pairs fresh; held far sightings retain their earlier sampled
 /// position, posture, and tick instead of disclosing live movement between samples. An observer
@@ -151,7 +150,7 @@ fn sort_seen(units: &[Unit], observer_pos: Point, seen: &mut [Sighting]) {
 )]
 fn sight(
     world: WorldView<'_>,
-    me: &Unit,
+    i: usize,
     range: f64,
     j: usize,
     target_pos: Point,
@@ -159,6 +158,7 @@ fn sight(
     held: Option<Option<Sighting>>,
     rec: &mut Recognition,
 ) -> Option<Sighting> {
+    let me = &world.units[i];
     let (units, terrain, tick) = (world.units, world.terrain, world.tick);
     let target = &units[j];
     // Per-target budget: exactly `range` for conspicuity 1.0 (legacy-identical).
@@ -192,15 +192,12 @@ fn sight(
             }
         }
     }
-    if !map::detectable_t(
-        terrain,
-        me.nav.position,
-        target_pos,
-        me.body(),
-        range,
-        target.body(),
-        revealed,
-    ) {
+    let (from, my_body, his_body) = (me.nav.position, me.body(), target.body());
+    if !terrain.cache.sight_memo.detects(i, j, revealed, || {
+        map::detectable_t(
+            terrain, from, target_pos, my_body, range, his_body, revealed,
+        )
+    }) {
         return None;
     }
     let mut range_error = 0.0;
@@ -231,6 +228,23 @@ fn sight(
         range_error,
         in_view_since: rec.in_view_since(j).unwrap_or(0),
     })
+}
+
+/// The pre-movement pass: every observer's sightings into `pre`, holding far pairs from `post`, his
+/// sight after last tick's movement, unless this is his sample tick.
+pub(crate) fn observe_everyone(
+    world: WorldView<'_>,
+    post: &[Vec<Sighting>],
+    marks: &mut SightMarks,
+    pre: &mut [Vec<Sighting>],
+) {
+    let memo = &world.terrain.cache.sight_memo;
+    memo.begin_pass(world.units);
+    for (i, (previous, out)) in post.iter().zip(pre).enumerate() {
+        let sample = far_sample_due(world.units[i].placement.id, world.tick);
+        observe_all_with_grid(world, i, previous, sample, marks, out);
+    }
+    memo.end_pass();
 }
 
 /// Full observation pass for one observer. `previous` is the observer's last sight list, held
@@ -264,15 +278,12 @@ pub(crate) fn observe_all_with_grid(
     let range = me.spotting_range();
     let query = range * crate::definitions::max_conspicuity();
     spatial.query_hostile_radius(me.nav.position, query, my_faction, |entry| {
-        if !is_hostile(my_faction, entry.faction) {
-            return;
-        }
         let j = entry.index();
         let fresh = sample || (look_again && marks.crosses_changed(me, entry.position));
         let held = (!fresh).then(|| marks.get(j));
         if let Some(s) = sight(
             world,
-            me,
+            index,
             range,
             j,
             entry.position,
@@ -307,6 +318,8 @@ pub(crate) fn refresh_post_movement(
         }
         return;
     }
+    let memo = &world.terrain.cache.sight_memo;
+    memo.begin_pass(units);
     for (i, u) in units.iter().enumerate() {
         if !u.can_act() {
             post[i].clear();
@@ -332,12 +345,12 @@ pub(crate) fn refresh_post_movement(
         let query = range * crate::definitions::max_conspicuity();
         spatial.query_hostile_radius(u.nav.position, query, my_faction, |entry| {
             let j = entry.index();
-            if !moved[j] || !is_hostile(my_faction, entry.faction) {
+            if !moved[j] {
                 return;
             }
             if let Some(s) = sight(
                 world,
-                u,
+                i,
                 range,
                 j,
                 entry.position,
@@ -353,6 +366,7 @@ pub(crate) fn refresh_post_movement(
             sort_seen(units, u.nav.position, dst);
         }
     }
+    memo.end_pass();
 }
 
 #[cfg(test)]

@@ -61,16 +61,12 @@ impl Battle {
             terrain,
             tick: self.tick,
         };
-        for i in 0..self.units.len() {
-            perception::observe_all_with_grid(
-                world,
-                i,
-                &self.post_observations[i],
-                perception::far_sample_due(self.units[i].placement.id, self.tick),
-                &mut self.sight_marks,
-                &mut self.pre_observations[i],
-            );
-        }
+        perception::observe_everyone(
+            world,
+            &self.post_observations,
+            &mut self.sight_marks,
+            &mut self.pre_observations,
+        );
         for (i, u) in self.units.iter_mut().enumerate() {
             u.perception.cue = self.sight_marks.cue(i);
         }

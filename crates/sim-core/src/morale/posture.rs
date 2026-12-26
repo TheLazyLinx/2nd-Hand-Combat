@@ -26,6 +26,7 @@
 
 use crate::{
     definitions::{UnitSpec, STEP},
+    fit_memo::FitKey,
     map,
     morale::posture_def,
     terrain::Terrain,
@@ -105,6 +106,23 @@ pub(crate) fn fitted_firing_body(
     target: Point,
     target_body: Body,
 ) -> Option<Fit> {
+    let key = FitKey {
+        at,
+        standing,
+        target,
+        body: target_body,
+    };
+    terrain.cache.fit_memo.recall(key, || fit(terrain, key))
+}
+
+/// `fitted_firing_body` worked out afresh. It may read only `key` and the ground (`fit_memo.rs`).
+pub(crate) fn fit(terrain: Terrain<'_>, key: FitKey) -> Option<Fit> {
+    let FitKey {
+        at,
+        standing,
+        target,
+        body: target_body,
+    } = key;
     let mut standing_cost = None;
     let mut cost_limit = || {
         *standing_cost.get_or_insert_with(|| {

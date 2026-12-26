@@ -36,16 +36,18 @@ Because native release builds are roughly 2× faster than WASM in the browser, u
 
 Accepted exceptions (`ACCEPTED_LIMITS` in `crates/sim-bench/src/bench/budget.rs`). None may have a step over 50 ms:
 
-| Row | Mean | p99 | Worst | Measured 21 Dec 2026, three runs |
+| Row | Mean | p99 | Worst | Measured 21 Dec 2026, three runs (*Bois-le-Comte*: 26 Dec, two full and three quick runs) |
 | --- | ---: | ---: | ---: | --- |
 | `1914-fr48-vs-de32` | ≤ 4 ms | ≤ 10 ms | ≤ 40 ms | 1.6 / 2.8–3.2 / 5.9–6.7 ms |
 | `1914-vaux-loose` | ≤ 16 ms | ≤ 40 ms | ≤ 50 ms | 10.9 / 33.6–35.1 / 38–50 ms |
+| `1914-bois-le-comte` | ≤ 9 ms | ≤ 25 ms | ≤ 50 ms | 5.0–6.1 / 13.1–19.0 / 15.5–38.7 ms |
 | `1914-hamlet-shelling` | ≤ 9 ms | ≤ 30 ms | ≤ 40 ms | 5.6 / 18.9–20.4 / 28–35 ms |
 
 Measured on a quiet development machine. The CI runner takes about half as long. The same machine under load runs up to 40% slower and can miss the `1914-vaux-loose` limits, so re-check a miss on a quiet machine.
 
 - `1914-fr48-vs-de32`: the worst-step limit was accepted on 29 Nov 2026 (ADR 0016 §7). The mean and p99 limits were added on 21 Dec 2026 ([#99](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/99)).
 - `1914-vaux-loose` (*Vaux-sur-Semois* under the Loose Skirmish variant): the worst-step limit was accepted on 6 Dec 2026 (Sprint G PERF-1). The mean and p99 limits were added on 21 Dec 2026 (#99). One wide investigation search costs about 30 ms at 1914 scale, so a tick that runs one cannot meet the 20 ms proxy. Investigation searches are capped at one per tick. The quick run plays 900 steps, past the first of these searches ([#100](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/100)).
+- `1914-bois-le-comte` (the preset as authored, seed 1): added on 26 Dec 2026. It is the built-in battle with the longest steps and had no row. Its men weigh new firing positions under fire throughout, and one protected route search late in the battle takes about 36 ms.
 - `1914-hamlet-shelling` (the mill hamlet as authored, 115 soldiers): ten high-explosive shells change the ground during a battle ([#98](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/98)). Before a shell woke only the soldiers near its ground (ADR 0033), the row measured 6.2 / 42 / 126–131 ms.
 
 ### Faster playback (amendment, issue #134, 22 December 2026)
@@ -65,6 +67,26 @@ What 4× should achieve in the built-in battles, on a quiet development machine:
 Measured on 22 December 2026, one run each, headless Chromium, production build. Repeat runs of *Bois-le-Comte* the same day, with the changes for #133 and #137 included, averaged 3.0–3.6×; the 3.0× came straight after a long test run. The review behind #134 measured 2.0–3.9× over 3 s stretches, counting the start of the battle.
 
 `tests/browser/stress-playback-speed.spec.ts` (@stress) reports both figures for each battle. It fails only if a battle averages no better than 1×, because the speed depends on the machine.
+
+### Remembered sight and firing postures (amendment, 26 December 2026)
+
+Three changes cut the work of a step without changing any outcome:
+
+- `SpatialGrid::query_hostile_radius` reads the entries of a whole row of cells at once. At 1914 spotting ranges each man used to visit about 6,000 cells, twice a step, to find some 60 enemies.
+- `sight_memo.rs` keeps the answer of a sight check until either man moves, changes his body or sees farther or less far. In *Bois-le-Comte* 73% of the checks repeat one already made.
+- `fit_memo.rs` keeps the fire posture fitted to a spot against a target.
+
+Both memories belong to `TerrainCache`, which a shell that changes the ground rebuilds, and both have a fixed size. Debug builds compare every remembered answer with a fresh one, so every test battle checks them.
+
+| Mean step over the first 1,000 steps, seed 1, WASM in Node, lowest of four runs | Before | After |
+| --- | ---: | ---: |
+| *Bois-le-Comte* | 11.0 ms | 5.9 ms |
+| *Vaux-sur-Semois* | 6.2 ms | 2.2 ms |
+| Mill hamlet | 5.6 ms | 1.8 ms |
+| *La Ferté* | 4.6 ms | 1.2 ms |
+| *Château-Bois* | 4.3 ms | 1.3 ms |
+
+Tried without a measurable gain, so not adopted: link-time optimisation with one codegen unit, and WASM SIMD (`simd128`).
 
 ### Larger unit counts
 

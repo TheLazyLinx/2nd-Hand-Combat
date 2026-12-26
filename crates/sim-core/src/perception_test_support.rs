@@ -1,7 +1,11 @@
 //! Test-only spotting entry points on a raw `&ArenaMap`: a full pairwise pass for one observer.
 
 use super::*;
-use crate::{spatial::SpatialGrid, terrain::TerrainCache, types::ArenaMap};
+use crate::{
+    spatial::SpatialGrid,
+    terrain::TerrainCache,
+    types::{is_hostile, ArenaMap},
+};
 
 impl SightMarks {
     /// Sight state in which every observer has just identified every hostile where he stands, for
