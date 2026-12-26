@@ -99,5 +99,5 @@ fn vaux_french_loose_comparison_has_at_will_fire_on_both_sides() {
             unit.id
         );
     }
-    assert_eq!(counts, [61, 73]);
+    assert_eq!(counts, [61, 64]);
 }

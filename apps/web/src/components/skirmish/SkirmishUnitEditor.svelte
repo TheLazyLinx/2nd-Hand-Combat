@@ -52,7 +52,7 @@
   {onClose}
   onChange={(field, value) => onDoctrine(unitDoctrineAfter(unit, { set: field, value }))}
   onReset={(fields) => onDoctrine(unitDoctrineAfter(unit, { reset: fields }))}
-  onApplyPreset={(preset) => onDoctrine(unitDoctrineAfter(unit, { preset }))}
+  onApplyPreset={onDoctrine}
   {onRemove}
 />
 {#if inventory.inventory}

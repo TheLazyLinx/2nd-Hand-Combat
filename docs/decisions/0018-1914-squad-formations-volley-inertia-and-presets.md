@@ -307,3 +307,12 @@ The single-escouade variant of `report1914` tests something else and keeps the o
 **Rejected.** Opening the gun when the 3e sets out gave the French 20–8, but the MG 08s hardly fired: 76 to 93 rounds in their first 80 s, against 181.
 
 **Tests.** `definitions/scenarios_orders_tests.rs` and `la_ferte_mg_08s_fire_grazing_bursts_into_the_french_assault`, unchanged.
+
+## Amendment: orders move a low-initiative squad, and a new preset replaces the old one (26 December 2026)
+
+- The exemption in §5 for a squad holding a delivered order was never built: a man beyond his leader's voice stood still, so the end of a long line or column stayed behind when the squad was ordered to move. He now follows the order. Without an order he still waits. The pause after a leader falls holds either way.
+- Of the 1914 battles this changes only *Vaux*, where both sides now bring their whole strength to the bridge. As written, 61 French against a full *Zug* of 73, the French went from 6 wins in 20 to 2 in 40.
+- Numbers alone decide that. With equal numbers the west (French) end won 73 of 140 battles, over seven set-ups that varied the size of the squads and the nations. With 64, 67 and 70 Germans the French won 8, 4 and 4 of 20.
+- By owner decision the last German *Gruppe* is removed from *Vaux*, which leaves 61 against 64: the French win 13 of 40. Four German squads still lead, as before.
+- Applying a preset (§7) only wrote its settings over those already there, so whatever the new preset does not mention stayed from the old one: German drill followed by March Column left a column that still held its charge until the enemy was suppressed. What is left of the old preset now goes back to inheriting, and settings changed by hand stay.
+- A scenario stores no preset name, so the old preset is recognised by its settings: the preset of which most is unchanged, if that is more than half of it (`lib/doctrine-presets.ts`). A hand-made setting that equals the old preset's cannot be told from it and goes too.

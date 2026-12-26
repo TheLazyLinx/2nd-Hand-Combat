@@ -119,6 +119,23 @@ pub(crate) fn group_subtree_ids(groups: &[GroupDefinition], root_group_id: u32) 
     subtree_ids(groups.iter().map(|g| (g.id, g.parent)), root_group_id)
 }
 
+/// Whether `group_id` is a command group, with fewer men of its own than any squad directly under
+/// it: its leader commands those squads rather than a squad of his own.
+pub(crate) fn is_command_group(scenario: &Scenario, group_id: u32) -> bool {
+    let men = |id: u32| {
+        let own = scenario.units.iter().filter(|u| u.group == Some(id));
+        own.count()
+    };
+    scenario
+        .groups
+        .iter()
+        .filter(|g| g.parent == Some(group_id))
+        .map(|g| men(g.id))
+        .filter(|&n| n > 0)
+        .min()
+        .is_some_and(|smallest| men(group_id) < smallest)
+}
+
 /// Acting-leader query (ADR 0010): returns the designated leader if alive and a direct member of
 /// `group_id`; otherwise returns the lowest unit ID among living direct members; else `None`.
 /// Surrendered and fled units count as absent (ADR 0014); for legacy units this is `hp > 0.0`.

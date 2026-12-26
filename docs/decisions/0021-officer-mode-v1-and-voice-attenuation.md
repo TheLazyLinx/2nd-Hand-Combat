@@ -253,3 +253,10 @@ Every squad read "Steady" in Commander view unless it was pinned or running, bec
 - The commander is now told how his men are holding up (§8). It changes only what is shown.
 - `COMPACT_FLAG_STATE_WITHHELD` marks every soldier whose own state the viewer is not told. A squad under fog of war then reads "Morale unknown", and a soldier's contacts "Not known to you", in Skirmish too.
 - A contact reported to the commander fades on the map over the 90 s he keeps it, not over a soldier's 10 s memory. Two in three of the contacts he no longer saw were older than 10 s, so they were drawn at their faintest.
+
+## Amendment: the commander leads his own squad (26 December 2026)
+
+A commander who leads a squad himself did not go where he ordered it: his men followed him, and he stayed. Such a squad ended 40 m short of its goal after a minute.
+
+- He now carries out the orders he gives to the squad he leads, like any other leader. An order to himself still comes first, and the latest of the two counts.
+- An officer who has squads under him and only a few men of his own (`groups::is_command_group`) is not marched off by orders to his command; he goes where he is sent himself.

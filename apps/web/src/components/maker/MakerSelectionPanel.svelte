@@ -11,9 +11,9 @@
     unitEffectiveDoctrine,
   } from '../../lib/doctrine';
   import {
-    applyDoctrinePreset,
     resetDoctrineFields,
     setDoctrineField,
+    setDoctrineOverrides,
     type DoctrineLevel,
   } from '../../lib/editor-doctrine';
   import { assignUnitGroup } from '../../lib/editor-entities';
@@ -121,7 +121,7 @@
       onReset: (fields: (keyof Doctrine)[]) =>
         onEdit((s) => resetDoctrineFields(s, level, id, fields)),
       onApplyPreset: (overrides: DoctrineOverrides) =>
-        onEdit((s) => applyDoctrinePreset(s, level, id, overrides)),
+        onEdit((s) => setDoctrineOverrides(s, level, id, overrides)),
     };
   }
 </script>

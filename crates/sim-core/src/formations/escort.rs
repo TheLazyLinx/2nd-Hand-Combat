@@ -21,19 +21,6 @@ const MAX_SQUAD_DEPTH_M: f64 = 20.0;
 /// The officer is on his way to his slot when his goal lies this close to it (it moves each tick).
 const SAME_GOAL_M: f64 = 5.0;
 
-/// Marks the command groups among `groups` once at battle start.
-pub(super) fn mark_command_groups(groups: &mut [GroupFormationState]) {
-    for i in 0..groups.len() {
-        let id = groups[i].group_id;
-        let smallest_squad = groups
-            .iter()
-            .filter(|g| g.parent_id == Some(id) && !g.members.is_empty())
-            .map(|g| g.members.len())
-            .min();
-        groups[i].commands_squads = smallest_squad.is_some_and(|n| groups[i].members.len() < n);
-    }
-}
-
 impl FormationSystem {
     /// Gives every officer who goes with his squads his slot for this tick.
     pub(super) fn place_officers(&mut self, units: &[Unit], terrain: Terrain<'_>) {

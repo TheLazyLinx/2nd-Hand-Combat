@@ -56,15 +56,15 @@ export function resetDoctrineFields(
   target.doctrine = next;
 }
 
-/** Merges a doctrine preset's overrides over the existing ones. */
-export function applyDoctrinePreset(
+/** Replaces every doctrine override of the unit, group or faction `id`. */
+export function setDoctrineOverrides(
   s: Scenario,
   level: DoctrineLevel,
   id: number,
   overrides: DoctrineOverrides,
 ) {
   const target = holder(s, level, id);
-  if (target) target.doctrine = { ...target.doctrine, ...copy(overrides) };
+  if (target) target.doctrine = copy(overrides);
 }
 
 /** Whether `name` (already trimmed) is an acceptable group or faction name. */

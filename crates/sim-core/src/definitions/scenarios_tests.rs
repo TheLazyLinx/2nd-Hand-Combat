@@ -141,8 +141,8 @@ fn encounter_1914_starts_in_fog_and_columns_deploy_to_contest_bridge() {
     let count = |faction: u32| s.units.iter().filter(|u| u.faction == faction).count();
     assert_eq!(
         (count(0), count(1)),
-        (61, 73),
-        "a French section v a German Zug (H6)"
+        (61, 64),
+        "a French section v a German Zug one Gruppe short"
     );
     assert_eq!((s.map.width, s.map.height), (384, 256));
     assert_eq!(s.objective_zones.len(), 1);

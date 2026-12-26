@@ -32,7 +32,8 @@
     onChange: (field: keyof Doctrine, value: Doctrine[keyof Doctrine]) => void;
     /** Clears these local overrides in one edit. */
     onReset?: (fields: (keyof Doctrine)[]) => void;
-    onApplyPreset?: (presetOverrides: DoctrineOverrides) => void;
+    /** Replaces the local overrides with these: what they are once a preset is applied. */
+    onApplyPreset?: (overrides: DoctrineOverrides) => void;
     onRemove?: () => void;
     removeLabel?: string;
     /** Engagement-distance slider maximum (weapon range); defaults to the doctrine rule. */
@@ -88,7 +89,7 @@
   </div>
 
   {#if onApplyPreset && catalog.doctrinePresets.length > 0}
-    <PresetPicker {catalog} {busy} {tid} onApply={onApplyPreset} />
+    <PresetPicker {catalog} {overrides} {busy} {tid} onApply={onApplyPreset} />
   {/if}
 
   <DoctrineSection {ctx} section={engagement}>

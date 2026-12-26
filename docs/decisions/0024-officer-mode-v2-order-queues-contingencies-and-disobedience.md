@@ -144,3 +144,11 @@ An obeying soldier carries the order out and `morale::gate`'s pin hold is lifted
 
 1. **Vanilla Doctrine Mode standing plans:** Should `GroupDefinition.standing_plan` be enabled in Vanilla Doctrine Skirmish from Phase 30 (recommended — lets both modes share Plan B/C tactics cleanly without live micromanagement), or restricted to Officer Mode only? *(Recommended: **both modes** — explicitly called out in `SPRINT_F.md`.)*
 2. **`BrokeFireDiscipline` threshold:** Should `BrokeFireDiscipline` trigger deterministically once `Shaken && suppression >= 40 && visible_enemy <= 40 m`, or use a seeded per-second probability roll (`~20%/s`) so not every soldier in a volley line snaps on the exact same tick? *(Recommended: **seeded per-second roll (`25%/s`)** so 1–2 rattled soldiers pop early shots realistically instead of firing a simultaneous accidental volley.)*
+
+## Amendment: a platoon keeps its shape and does not wait for its last squad (26 December 2026)
+
+An order to a platoon sent every squad to the same point: three squads 20 m apart ended with their leaders within half a metre of each other. A platoon's plan also waited for its officer to arrive, who does not march with the squads, so its second step never began.
+
+- The squads keep their places relative to each other, centred on the point ordered. A squad more than 60 m from the centre is drawn in to 60 m, about the half width of a platoon. An assault still has one target for all.
+- "On arrival" is met for a platoon once more than half of its squads that can still fight have reached their places. A single squad still arrives with its leader.
+- `orders/places.rs` holds both rules; its tests are in `orders/places_tests.rs`.

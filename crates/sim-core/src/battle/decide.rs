@@ -201,7 +201,9 @@ impl Battle {
                 }),
                 tick: self.tick,
                 allies: &self.scratch.allies,
-                formation: self.formations.directive(i, &self.units, self.tick),
+                formation: self
+                    .formations
+                    .directive(i, &self.units, order.is_some(), self.tick),
                 order,
                 mount: self.mounts.directive(i, &self.units, terrain),
                 investigation_search_allowed: self.scratch.investigation.allows(i),

@@ -22,6 +22,8 @@ use std::collections::BTreeSet;
 pub(crate) struct GroupPlanRuntime {
     pub group_id: u32,
     pub maneuver: Option<OrderPayload>,
+    /// Each squad's place in the platoon for `maneuver`.
+    pub places: Vec<super::places::SquadPlace>,
     pub beaten_zone: Option<(Point, f64)>,
     pub delivered_tick: u32,
     pub steps: Vec<OrderStep>,
@@ -68,6 +70,7 @@ impl GroupPlanRuntime {
         Self {
             group_id,
             maneuver: None,
+            places: Vec::new(),
             beaten_zone: None,
             delivered_tick,
             steps: Vec::new(),
@@ -124,15 +127,22 @@ pub(crate) struct OrderSubjects<'a> {
 pub(crate) fn apply_payload_to_group(
     plan: &mut GroupPlanRuntime,
     subtree: &BTreeSet<u32>,
-    group_faction: u32,
+    scenario: &Scenario,
     payload: OrderPayload,
     unit_overrides: &mut [Option<super::UnitOrderOverride>],
     subj: &mut OrderSubjects<'_>,
 ) {
     let tick = subj.tick;
+    let Some(group_faction) = scenario.group(plan.group_id).map(|g| g.faction) else {
+        return;
+    };
+    if payload.is_maneuver() {
+        plan.places = super::places::of(scenario, subj.units, plan.group_id, subtree);
+    }
     for &gid in subtree {
+        let own = super::places::for_squad(&plan.places, Some(gid), payload);
         subj.mounts
-            .apply_order(Receivers::Squad(gid), subj.units, group_faction, payload);
+            .apply_order(Receivers::Squad(gid), subj.units, group_faction, own);
     }
     let member_indices: Vec<usize> = subj
         .units
@@ -228,21 +238,18 @@ pub(crate) fn install_steps(
     subj: &mut OrderSubjects<'_>,
 ) {
     let tick = subj.tick;
-    let Some(group_faction) = scenario.group(plan.group_id).map(|g| g.faction) else {
-        return;
-    };
     plan.steps = steps;
     plan.step_index = 0;
     plan.step_started_tick = tick;
     plan.delivered_tick = tick;
     plan.cancelled = false;
-    activate_current_step(plan, subtree, group_faction, unit_overrides, subj);
+    activate_current_step(plan, subtree, scenario, unit_overrides, subj);
 }
 
 fn activate_current_step(
     plan: &mut GroupPlanRuntime,
     subtree: &BTreeSet<u32>,
-    group_faction: u32,
+    scenario: &Scenario,
     unit_overrides: &mut [Option<super::UnitOrderOverride>],
     subj: &mut OrderSubjects<'_>,
 ) {
@@ -252,14 +259,7 @@ fn activate_current_step(
             return;
         };
         plan.step_started_tick = subj.tick;
-        apply_payload_to_group(
-            plan,
-            subtree,
-            group_faction,
-            step.payload,
-            unit_overrides,
-            subj,
-        );
+        apply_payload_to_group(plan, subtree, scenario, step.payload, unit_overrides, subj);
         if plan.cancelled {
             return;
         }
@@ -311,7 +311,7 @@ pub(crate) fn step_progression(
         plan.mark_step_completed(plan.step_index);
         if !last {
             plan.step_index += 1;
-            activate_current_step(plan, subtree, group_faction, unit_overrides, subj);
+            activate_current_step(plan, subtree, scenario, unit_overrides, subj);
         }
     }
 }
@@ -328,33 +328,15 @@ fn step_done(
     let tick = subj.tick;
     match step.advance_when {
         StepCompletion::Immediate => true,
-        StepCompletion::OnArrival { radius_m } => {
-            let target = match step.payload {
-                OrderPayload::MoveAdvance { destination, .. }
-                | OrderPayload::FallBackRally { destination }
-                | OrderPayload::RelocateEmplaced { destination, .. } => {
-                    Some(crate::formations::project_clear(terrain, destination))
-                }
-                OrderPayload::Hold { position } => {
-                    position.map(|p| crate::formations::project_clear(terrain, p))
-                }
-                OrderPayload::AssaultCharge { target_point } => {
-                    Some(crate::formations::project_clear(terrain, target_point))
-                }
-                _ => None,
-            };
-            target.is_some_and(|dest| {
-                super::hierarchy::combat_effective_group_leader(scenario, subj.units, plan.group_id)
-                    .and_then(|id| {
-                        subj.units
-                            .binary_search_by_key(&id, |u| u.placement.id)
-                            .ok()
-                    })
-                    .is_some_and(|lidx| {
-                        subj.units[lidx].nav.position.distance(dest) <= radius_m + 1e-9
-                    })
-            })
-        }
+        StepCompletion::OnArrival { radius_m } => super::places::arrived(
+            &plan.places,
+            plan.group_id,
+            step.payload,
+            radius_m,
+            scenario,
+            subj.units,
+            terrain,
+        ),
         StepCompletion::OnFormationReady => {
             tick > plan.step_started_tick && !subj.formations.is_reorganizing(plan.group_id, tick)
         }

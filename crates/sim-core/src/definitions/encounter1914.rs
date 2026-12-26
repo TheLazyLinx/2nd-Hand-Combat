@@ -130,11 +130,12 @@ const NEAR_BANK_M: f64 = 6.0;
 /// How long the following squads take to line the crest and fire before they go down too.
 const COVER_SECONDS: f64 = 90.0;
 
-/// Gives `squads`, in march order, their side's orders. The leading half shakes out astride the
-/// road and goes straight for the bridge; the following half shakes out wider, covers it from the
-/// crest, then goes down to the bridge as well. `toward_home` is `-1.0` for the French (west).
+/// Gives `squads`, in march order, their side's orders. The leading half, the larger one of an odd
+/// number, shakes out astride the road and goes straight for the bridge; the following half shakes
+/// out wider, covers it from the crest, then goes down to the bridge as well. `toward_home` is
+/// `-1.0` for the French (west).
 fn vanguard_plans(squads: &mut [GroupDefinition], toward_home: f64) {
-    let leading = squads.len() / 2;
+    let leading = squads.len().div_ceil(2);
     for (k, squad) in squads.iter_mut().enumerate() {
         let (leads, place) = (k < leading, k % leading);
         // Alternately north and south of the road, later pairs filling in beside the first.
@@ -232,10 +233,11 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
         lt.doctrine.engagement_distance = Some(25.0);
     }
 
-    // Germany: a full Zug at paper strength: officer + 8 Gruppen of 9 marching west in road
-    // columns, each 8 m long, the officer behind the leading Gruppe. Its head starts as far from
-    // the bridge as the French head (91.5 m).
-    let de_cols: Vec<Vec<Point>> = [283.5, 296.5, 307.5, 318.5, 329.5, 340.5, 351.5, 362.5]
+    // Germany: a Zug one Gruppe short, 64 men against the French 61, for an even battle (a full Zug
+    // won 38 of 40): officer + 7 Gruppen of 9 marching west in road columns, each 8 m long, the
+    // officer behind the leading Gruppe. Its head starts as far from the bridge as the French head
+    // (91.5 m).
+    let de_cols: Vec<Vec<Point>> = [283.5, 296.5, 307.5, 318.5, 329.5, 340.5, 351.5]
         .iter()
         .map(|&head| road_column(head, 1.0, 9))
         .collect();
@@ -253,7 +255,6 @@ pub(crate) fn encounter_1914() -> ScenarioPreset {
             "5. Gruppe",
             "6. Gruppe",
             "7. Gruppe",
-            "8. Gruppe",
         ],
         "de-infantry-1914",
         &de_cols,

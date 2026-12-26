@@ -8,7 +8,7 @@ use super::{
     overtaken::{self, AppliedOrder},
     queue::{self, OrderSubjects},
     recipients::listed_group_leader,
-    OrderSystem, UnitOrderOverride,
+    CommanderSelfState, OrderSystem, UnitOrderOverride,
 };
 use crate::{mounts::Receivers, terrain::Terrain, types::*, unit::Unit};
 use std::collections::BTreeSet;
@@ -113,6 +113,13 @@ impl OrderSystem {
             return false;
         }
         if order.plan.is_some() || order.payload.is_maneuver() {
+            // A squad he leads himself takes him along, whatever he had set out to do before.
+            if self
+                .commanders_squad(scenario, subj.units)
+                .is_some_and(|g| takers.contains(&g))
+            {
+                self.commander_self = CommanderSelfState::None;
+            }
             // The squads under it follow the new order, not what they were told before.
             self.group_orders
                 .retain(|g| g.group_id == group_id || !takers.contains(&g.group_id));
@@ -126,14 +133,7 @@ impl OrderSystem {
         if let Some(plan) = order.plan.clone() {
             self.install_group_plan(scenario, subj, group_id, &takers, plan);
         } else {
-            self.apply_single_group_payload(
-                scenario,
-                subj,
-                player_faction,
-                group_id,
-                &takers,
-                order.payload,
-            );
+            self.apply_single_group_payload(scenario, subj, group_id, &takers, order.payload);
         }
         for (i, n) in newer.iter().enumerate() {
             if overtaken::disturbs(order, &n.order) {
@@ -179,14 +179,7 @@ impl OrderSystem {
                 if some.is_empty() {
                     return;
                 }
-                self.apply_single_group_payload(
-                    scenario,
-                    subj,
-                    player_faction,
-                    group_id,
-                    &some,
-                    payload,
-                );
+                self.apply_single_group_payload(scenario, subj, group_id, &some, payload);
                 self.intel
                     .friendly
                     .order_sent(&n.order, group_id, &all, subj.tick);
@@ -294,7 +287,6 @@ impl OrderSystem {
         &mut self,
         scenario: &Scenario,
         subj: &mut OrderSubjects<'_>,
-        player_faction: u32,
         group_id: u32,
         subtree: &BTreeSet<u32>,
         payload: OrderPayload,
@@ -305,7 +297,7 @@ impl OrderSystem {
             queue::apply_payload_to_group(
                 &mut dummy,
                 subtree,
-                player_faction,
+                scenario,
                 payload,
                 &mut self.unit_overrides,
                 subj,
@@ -331,7 +323,7 @@ impl OrderSystem {
         queue::apply_payload_to_group(
             entry,
             subtree,
-            player_faction,
+            scenario,
             payload,
             &mut self.unit_overrides,
             subj,
