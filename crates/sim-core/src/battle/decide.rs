@@ -81,6 +81,7 @@ impl Battle {
         self.scratch.routing.last_step_searches = 0;
         self.grant_routing_searches();
         self.scratch.investigation.start_tick(&self.units);
+        self.send_helpers();
         self.scratch.compliance.clear();
         self.scratch.decisions.clear();
         for i in 0..n_units {
@@ -231,6 +232,7 @@ impl Battle {
             );
             outcome.decision = Decision::hold(Behavior::Engaging, goal, patrol);
         }
+        outcome.decision = self.go_to_comrade(i, outcome.decision);
         // Morale decides whether this soldier complies (ADR 0014 §10), unless a pinned soldier
         // settled to obey his order (ADR 0024 §4).
         let decision = if outcome.pin_overridden {

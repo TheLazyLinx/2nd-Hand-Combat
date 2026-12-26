@@ -154,6 +154,12 @@ impl Unit {
         self.is_present() && self.morale.as_ref().is_none_or(|m| !m.surrendered)
     }
 
+    /// May use his hands on his own wound: any man who can act, and a prisoner.
+    #[inline]
+    pub(crate) fn can_dress_himself(&self) -> bool {
+        self.is_present() && (self.is_surrendered() || !self.is_broken())
+    }
+
     /// On his way somewhere: he has a goal and is farther from it than `advance_arrive_distance`.
     /// A man who has reached his goal keeps it until his next decision (#129); from the tick he
     /// arrives he no longer counts as moving.

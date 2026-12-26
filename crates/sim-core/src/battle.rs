@@ -23,6 +23,7 @@ pub const MAX_RECENT_IMPACTS: usize = 256;
 pub use conduct::{ConductRecord, DressingRecord};
 pub use frame::ViewerFrame;
 
+mod aid;
 mod conduct;
 mod decide;
 mod frame;

@@ -227,6 +227,12 @@ impl MoraleSystem {
         }
     }
 
+    /// He leads a group.
+    pub(crate) fn leads(&self, unit: &Unit) -> bool {
+        let id = unit.placement.id;
+        self.leaders.iter().any(|g| g.leader == Some(id))
+    }
+
     fn leader_of(&self, group: u32) -> Option<u32> {
         self.leaders
             .iter()

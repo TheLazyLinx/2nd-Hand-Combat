@@ -69,20 +69,13 @@ pub(crate) fn interrupt(unit: &mut Unit) {
 
 fn interrupted(units: &[Unit], idx: usize, dressing: Dressing) -> bool {
     let u = &units[idx];
-    if !u.can_act() || u.is_broken() || u.combat.behavior == Behavior::Routing || u.melee.contact {
+    if !u.can_dress_himself() || u.combat.behavior == Behavior::Routing || u.melee.contact {
         return true;
     }
     dressing.patient.is_some_and(|p| {
         let patient = &units[p];
-        let reach = u
-            .vitals
-            .wounds
-            .as_ref()
-            .map_or(super::STANDARD_WOUNDS.buddy_stabilize_radius, |w| {
-                w.spec.buddy_stabilize_radius
-            });
         !(patient.is_incapacitated() && patient.is_bleeding())
-            || u.nav.position.distance(patient.nav.position) > reach
+            || u.nav.position.distance(patient.nav.position) > super::aid::reach(u)
     })
 }
 
@@ -106,9 +99,8 @@ pub(crate) fn advance(
         if tick < dressing.done_tick {
             continue;
         }
-        let u = &mut units[i];
-        u.combat.dressing = None;
-        if u.inventory.use_item_by_id(dressing.item).is_err() {
+        units[i].combat.dressing = None;
+        if !super::aid::spend(units, i, dressing.patient.unwrap_or(i), dressing.item) {
             continue;
         }
         match dressing.patient {

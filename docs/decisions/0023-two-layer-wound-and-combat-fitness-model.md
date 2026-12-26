@@ -83,6 +83,7 @@ Scale incoming damage `d` relative to `REF_DAMAGE = 55.0` (`severity = d / 55.0`
     - `LightlyWounded` soldiers obey existing `MedicalDoctrine` (`OutOfContact` / `LowHealth`) to stop bleeding and restore `+15` condition (`field-dressing`) or `+25` (`medical-supply`).
     - A `Healthy` or `LightlyWounded` ally out of contact within `1.5 m` carrying a spare dressing may stabilize an unstabilized `Incapacitated` comrade (stops bleeding so they survive the battle as **WIA** instead of dying as **KIA** — deterministic, no pathfinding spam!).
     - *Amendment (23 December 2026, [#163](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/163), [#164](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/164)):* "out of contact" means a lull, as for a magazine top-up (ADR 0016 §3): no fire on him and, for 10 s, nobody fired at, seen or reported. An enemy who has ducked for a moment no longer counts. A Broken man does not start to bandage himself; he only broke it off again on the next tick.
+    - *Amendment (26 December 2026, decided by the owner):* this replaces Q1's "opportunistic only". An idle man now walks up to 10 m to a bleeding comrade, and the wounded man's own dressing is used first. See the amendment of the same date, "seeing to the wounded", in [ADR 0031](0031-wound-lethality-timed-dressing-pacing-and-rifle-pit-scrapes.md).
 
 ### 4. Victory, Results & Compact Snapshot Compatibility
 

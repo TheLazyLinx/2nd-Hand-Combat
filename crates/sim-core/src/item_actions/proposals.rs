@@ -11,7 +11,7 @@ use crate::{
 pub(super) fn propose_medical(ctx: &ActionContext<'_>) -> Option<ActionProposal> {
     // A man running away does not stop to bandage himself (breaking ends a dressing, ADR 0031 §2).
     // Nor does he start with his hands on the bolt or a half-done reload.
-    if ctx.unit.is_broken() || !ctx.unit.combat.attack_ready() {
+    if !ctx.unit.can_dress_himself() || !ctx.unit.combat.attack_ready() {
         return None;
     }
     let item = crate::wounds::select_self_medical(ctx.unit, ctx.tick, ctx.observed.is_empty())?;
@@ -25,7 +25,7 @@ pub(super) fn propose_buddy_stabilize(ctx: &ActionContext<'_>) -> Option<ActionP
     if !ctx.has_bleeding_wia {
         return None;
     }
-    let (item, patient_idx) = crate::wounds::select_buddy_stabilize(
+    let (item, patient_idx) = crate::wounds::aid::select_buddy_stabilize(
         ctx.unit_idx,
         ctx.unit,
         ctx.units,

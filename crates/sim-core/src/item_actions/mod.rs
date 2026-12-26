@@ -183,8 +183,12 @@ const PROPOSERS: [Proposer; 8] = [
 
 fn select_for_unit(ctx: &ActionContext<'_>) -> Option<Action> {
     // Bandaging (ADR 0031 §2) occupies him until it is done or interrupted.
-    if !ctx.unit.can_act() || ctx.unit.combat.dressing.is_some() {
+    if ctx.unit.combat.dressing.is_some() {
         return None;
+    }
+    if !ctx.unit.can_act() {
+        // All a prisoner still does is see to his own wound.
+        return propose_medical(ctx).map(|p| p.action);
     }
     if let Some(target_idx) = ctx.unit.melee.free_strike {
         if crate::melee::melee_spec(ctx.unit, ctx.tick).is_some() {

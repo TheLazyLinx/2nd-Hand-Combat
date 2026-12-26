@@ -124,7 +124,8 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
     }
     timer.mark_post_perception();
     for u in units.iter_mut() {
-        if u.can_act() {
+        // A prisoner's hands come free too, for his own wound.
+        if u.is_present() {
             u.combat.tick_cooldowns();
             if u.melee.strike_cooldown > 0 {
                 u.melee.strike_cooldown -= 1;
@@ -207,9 +208,10 @@ pub(crate) fn execute_with_context<T: StepTimer>(stage: CombatStage<'_>, timer: 
                 // Timed: `dressing::advance` stabilizes him when it is done; instant for legacy
                 // units without wounds.
                 if !crate::wounds::dressing::begin(unit, item, Some(patient_idx), tick)
-                    && unit.inventory.use_item_by_id(item).is_ok()
+                    && crate::wounds::aid::spend(ctx.units, i, patient_idx, item)
                 {
-                    unit.combat
+                    ctx.units[i]
+                        .combat
                         .set_attack_cooldown((2.0 / crate::definitions::STEP) as u32);
                     buddy_aids.push((i, patient_idx));
                 }
