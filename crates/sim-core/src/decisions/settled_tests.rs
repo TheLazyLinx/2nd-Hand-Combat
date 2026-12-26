@@ -56,6 +56,7 @@ fn input(u: &Unit, sees: bool, off: Option<f64>, marching: bool) -> DecisionInpu
         allies: &[],
         tick: 1,
         visible_enemy_revealed: false,
+        visible_enemy_since: 0,
         formation: off.map(|off| FormationDirective {
             slot: Some(Point {
                 x: u.nav.position.x - off,

@@ -5,6 +5,7 @@
 //! amendment, options P and Q) weigh only the nearest threats and score a ring sample of cells.
 //! Soldiers with low postures judge each cell in the fire posture they would take there (ADR
 //! 0025), so a crest line or the lee of a low wall counts as a firing position at its real value.
+//! A man whose own cover keeps him from firing takes any spot he can fire from.
 
 use super::{grid_window, scored_threats, settled, Decision, DecisionContext};
 use crate::{
@@ -34,6 +35,29 @@ impl PositionCandidate {
 /// How much less exposed (of 1.0) another spot must leave him before he gets up under the eyes of
 /// the enemy to take it.
 const MIN_GAIN: f64 = 0.05;
+
+/// How long a man must have had an enemy in view and fired at nobody before he gives up a spot from
+/// which he cannot hit him (provisional).
+const NO_SHOT_SECONDS: f64 = 10.0;
+
+/// He sees `enemy` over a wall between the height of his muzzle and of his eyes, could not fire at
+/// him from here even were that man standing upright, and has not fired at anybody else either, all
+/// that for `NO_SHOT_SECONDS`.
+/// An enemy who only keeps low does not make a spot useless.
+fn cannot_fire_from_here(ctx: &DecisionContext<'_>, enemy: ThreatInfo) -> bool {
+    let me = ctx.input.unit;
+    let lately = |tick: u32| {
+        f64::from(ctx.input.tick.saturating_sub(tick)) * crate::definitions::STEP < NO_SHOT_SECONDS
+    };
+    let waits = lately(ctx.input.visible_enemy_since)
+        || me.combat.fire_target.is_some_and(|(_, tick)| lately(tick));
+    let standing = ThreatInfo {
+        body: Body::upright(me.standing_def),
+        ..enemy
+    };
+    let blocked = |enemy| firing_body(ctx, me.nav.position, enemy).is_none();
+    me.standing_def.prone.is_some() && !waits && blocked(enemy) && blocked(standing)
+}
 
 /// Candidate cell centres within `radius` of `anchor`: every free cell (legacy or tiny radius),
 /// or a ring sample spaced `spacing` apart radially and about `2 * spacing` along each ring (option Q).
@@ -176,7 +200,13 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     let tol = TUNING.score_tolerance;
     let threats = scored_threats(ctx);
     let here = firing_body(ctx, me.nav.position, enemy).unwrap_or_else(|| me.body());
-    let current = position_score(ctx, &threats, me.nav.position, here);
+    let blind = cannot_fire_from_here(ctx, enemy);
+    // Any spot he can fire from beats one he cannot.
+    let current = if blind {
+        f64::INFINITY
+    } else {
+        position_score(ctx, &threats, me.nav.position, here)
+    };
     if let Some(goal) = me.nav.goal {
         if me.combat.behavior == Behavior::Advancing
             && me.nav.position.distance(goal) > TUNING.advance_arrive_distance
@@ -215,7 +245,11 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         candidates.push((p, score));
     }
 
+    // With no such spot near, he goes on as if he saw nobody: a man on the attack closes in.
     if candidates.is_empty() {
+        if blind {
+            return None;
+        }
         return Some(Decision::hold(
             Behavior::Engaging,
             None,
@@ -273,6 +307,9 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
             Some(route),
         ));
     }
+    if blind {
+        return None;
+    }
 
     Some(Decision::hold(
         Behavior::Engaging,
@@ -280,3 +317,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         me.nav.patrol_index,
     ))
 }
+
+#[cfg(test)]
+#[path = "reposition_tests.rs"]
+mod tests;

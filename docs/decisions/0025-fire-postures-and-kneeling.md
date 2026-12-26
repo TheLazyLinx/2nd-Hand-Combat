@@ -38,3 +38,18 @@ Until now a soldier went prone only when pinned (ADR 0014 §8). A squad ordered 
 *Fire between rushes* rarely gave a shot: 5 s on the ground are not enough to drop, line up and take a careful aim. A man whose doctrine has him fire there now stays down as long as one shot takes him at his tempo and range, between 5 s and 15 s, worked out anew for each rush (`morale/approach.rs`). Others still get up after 5 s. The setting is on by default, so this changes two standard scenarios in which men advance at long range: `engagement_long` (20 seeds: the side with the long approach distance wins 15 instead of 16) and `position_cover` (same wins). With the time held at 5 s, every other standard scenario gives its old result.
 
 **Test.** `morale/tests/approach.rs`, `a_man_who_fires_between_rushes_stays_down_long_enough_for_a_careful_shot`.
+
+## Amendment: a spot he can only see from is no firing position (26 December 2026; numbers provisional)
+
+**Context.** Behind a wall between the height of a standing man's muzzle (1.4 m) and of his eyes (1.6 m) he sees the enemy and cannot fire at him. Repositioning (§4) only takes a spot that leaves him less exposed, and behind such a wall there is none. In a test at 100 m, three men stood there for 100 s in each of four battles without a shot, whatever their mission or formation. Behind a 1.3 m wall they fired 189 to 252 rounds. No built-in 1914 battle has such a wall. The standard scenario `route_protected` does, and all its battles ended undecided.
+
+**Decision.**
+
+- **He leaves it** (`decisions/reposition.rs`). A man who has had an enemy in view for 10 s (`NO_SHOT_SECONDS`), has fired at nobody in that time, and could not hit that enemy from here even if he stood upright, takes the least exposed spot nearby from which he can fire. With none near, he goes on as if he saw nobody: on the attack he closes in, on a post he stays. An enemy who only keeps low never makes a man leave his spot.
+- **He closes in by what he will see on his feet** (`decisions/engage.rs`). A man lying down looked for a spot from which he could fire lying down, and often found none.
+
+**Consequences.** In the test the same men fire 120 to 132 rounds, or 40 when a skirmish line is told to hold, since there most of them find no spot near enough. In the 1914 battles the rule is rarely needed: about 9 times a battle in 40 battles of *The mill hamlet*. French wins in 20 battles, before and after: *Bois-le-Comte* 0 and 0, *Château-Bois* 0 and 0, *Vaux* 8 and 8, *La Ferté* 7 and 7, *The mill hamlet* 4 and 5. `route_protected` is now always decided, 10% of the time for the side with protected routes.
+
+**Rejected.** Without the wait for 10 s in view, a man who had had nobody to fire at moved the moment an enemy appeared.
+
+**Tests.** `decisions/reposition_tests.rs`; each fails without its rule.

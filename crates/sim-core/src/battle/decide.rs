@@ -204,6 +204,9 @@ impl Battle {
                 visible_enemy_revealed: self.pre_observations[i].first().is_some_and(|s| {
                     s.fresh && self.tick < self.units[s.index].combat.revealed_until
                 }),
+                visible_enemy_since: self.pre_observations[i]
+                    .first()
+                    .map_or(self.tick, |s| s.in_view_since),
                 tick: self.tick,
                 allies: &self.scratch.allies,
                 formation: self

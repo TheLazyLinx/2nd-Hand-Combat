@@ -81,7 +81,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
                     ctx.terrain,
                     p,
                     enemy.position,
-                    Body::upright(me.def),
+                    Body::upright(me.standing_def),
                     enemy.body,
                     ctx.input.visible_enemy_revealed,
                 )
