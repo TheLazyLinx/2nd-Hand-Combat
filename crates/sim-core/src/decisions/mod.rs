@@ -358,6 +358,9 @@ fn decide_doctrine(
                     return decision;
                 }
             }
+            if let Some(decision) = settled::sees_it_through(ctx, slot, stationary_tol) {
+                return decision;
+            }
             if out_of_place && input.visible_enemy.is_none() && !keeps_shelter {
                 return move_to_slot(ctx, slot);
             }
@@ -377,6 +380,9 @@ fn decide_doctrine(
         if mission::allows(ctx, &decision) {
             return decision;
         }
+    }
+    if settled::watches(ctx) {
+        return hold_position(ctx);
     }
     let (mut mark_investigated, mut looked) = (false, false);
     // The morale gate turns any investigation by a Pinned soldier into a Pinned hold and drops

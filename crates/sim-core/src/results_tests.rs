@@ -144,6 +144,18 @@ fn standing(
     german_rallied: u32,
     commanded: Option<u32>,
 ) -> Option<(ResultReason, Option<u32>)> {
+    standing_beside_a_lost_gun(french, rallied, running, german_rallied, commanded, 0..0)
+}
+
+/// The same, when the Frenchmen `gunners` serve a gun that will not fire again.
+fn standing_beside_a_lost_gun(
+    french: u32,
+    rallied: u32,
+    running: u32,
+    german_rallied: u32,
+    commanded: Option<u32>,
+    gunners: std::ops::Range<u32>,
+) -> Option<(ResultReason, Option<u32>)> {
     use crate::morale::{Band, Rallied};
     let mut placements = vec![];
     for (faction, x) in [(0, 10.5), (1, 60.5)] {
@@ -175,7 +187,12 @@ fn standing(
         }
     }
     let tally = [ShotTally::default(); 2];
-    evaluate(&scenario, &units, &objectives, &tally, 1, false, commanded)
+    let circumstances = Circumstances {
+        stalemate: false,
+        commanded,
+        gun_lost: &|i| units[i].placement.faction == 0 && gunners.contains(&(i as u32)),
+    };
+    evaluate(&scenario, &units, &objectives, &tally, 1, &circumstances)
         .map(|r| (r.reason, r.winner))
 }
 
@@ -191,6 +208,20 @@ fn a_side_left_with_rallied_men_and_hardly_anyone_else_is_beaten() {
 fn a_side_that_never_rallied_or_is_small_is_not_beaten_early() {
     assert_eq!(standing(40, 0, 39, 0, None), None, "one man who never ran");
     assert_eq!(standing(4, 1, 2, 0, None), None, "one of four still stands");
+}
+
+#[test]
+fn the_crew_of_a_lost_gun_does_not_keep_a_beaten_side_in_the_battle() {
+    let routed = Some((ResultReason::Rout, Some(1)));
+    let left = |running, gunners| standing_beside_a_lost_gun(40, 6, running, 0, None, gunners);
+    assert_eq!(left(29, 0..0), None, "five others hold on");
+    assert_eq!(left(29, 35..40), routed, "but not beside a lost gun");
+    assert_eq!(left(26, 35..40), None, "three riflemen besides them do");
+    assert_eq!(
+        standing_beside_a_lost_gun(40, 0, 35, 0, None, 35..40),
+        None,
+        "a crew alone, with nobody shaken, is no beaten side"
+    );
 }
 
 #[test]
@@ -229,7 +260,12 @@ fn shaken_but_never_broken(steady: usize, tick: u32, spoil: impl Fn(&mut Unit)) 
     spoil(&mut units[0]);
     let objectives = ObjectiveSystem::new(&scenario);
     let tally = [ShotTally::default(); 2];
-    let result = evaluate(&scenario, &units, &objectives, &tally, tick, false, None)?;
+    let circumstances = Circumstances {
+        stalemate: false,
+        commanded: None,
+        gun_lost: &|_| false,
+    };
+    let result = evaluate(&scenario, &units, &objectives, &tally, tick, &circumstances)?;
     assert_eq!(result.reason, ResultReason::Rout);
     result.winner
 }

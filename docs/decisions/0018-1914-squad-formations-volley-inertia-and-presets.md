@@ -335,3 +335,30 @@ The single-escouade variant of `report1914` tests something else and keeps the o
 - The editor hides *Formation* for a soldier in a squad, *Deployment inertia* for one who follows, and *Mission* for one who keeps with his leader: they had no effect there. A soldier who already overrides one still sees it, so that it can be reset.
 
 **Tests.** `command_tests.rs`, `formations/word_tests.rs`, `formations/shakeout_tests.rs` and `definitions/presets.rs`.
+
+## Amendment: watching for an enemy who ducks, and reaching cover (26 December 2026; numbers provisional)
+
+**Context.** In *The mill hamlet* the French shuffled about on their crest: over four moves per man and minute in contact, half of them under 1.5 m. Counting what set off each move over 12 battles showed two causes the amendments of 23 December had not covered.
+
+**Decision** (`decisions/settled.rs`).
+
+- **A halted man watches for 5 s** (`WATCH_SECONDS`) after he last saw an enemy or was hit before he goes to look for him or marches on. An enemy who drops out of sight has usually only ducked. Leaders used to set off for an objective 250 m away within a second, take their squads with them, and stop again when the enemy showed himself. The watch must stay well under the 10 s for which a contact is remembered: at 10 s nobody would ever go to look.
+- **A man in formation reaches the cover he set out for.** When the enemy dropped out of sight on the way, he stopped in the open, and set out again when he saw him. He now goes on, as long as the spot lies within the distance from his place that a halted man is allowed.
+
+**Consequences.** Seeds 1 to 6 of each 1914 battle, before and after, with the ending rule of the same date (ADR 0014). French / Germans, per man and minute:
+
+| | Before | After |
+| --- | ---: | ---: |
+| *The mill hamlet*: moves begun in contact | 4.34 / 0.55 | 3.41 / 0.60 |
+| *The mill hamlet*: getting up while halted | 1.05 / 0.38 | 0.68 / 0.45 |
+| All five battles: moves begun in contact | 2.26 / 0.89 | 1.92 / 0.84 |
+| All five battles: changes of mind | 0.23 / 0.26 | 0.21 / 0.35 |
+
+French wins in 20 battles: *Bois-le-Comte* 1, now 0; *Château-Bois* 0, now 0; *Vaux* 11, now 8; *La Ferté* 4, now 7; *The mill hamlet* 7, now 4. Each difference is within chance.
+
+**Rejected.**
+
+- Letting a leader shift to cover without his men in every squad, not only in one that holds: at *Vaux* French charges fell from 21.6 to 4.4 a battle, as in the trial of 23 December.
+- Freezing the places in the line of a halted squad in a fight: 16% fewer moves for the French, but about half as many changes of mind again.
+
+**Tests.** `decisions/settled_tests.rs`, one for each; both fail without the rule.

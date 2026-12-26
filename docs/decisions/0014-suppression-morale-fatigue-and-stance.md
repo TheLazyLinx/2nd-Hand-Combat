@@ -273,6 +273,14 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Test:** `results_tests.rs`, `a_side_of_shaken_men_left_in_peace_is_beaten_though_nobody_rallied`.
 - **Owner decision:** 24 December 2026.
 
+### Amendment: the crew of a lost gun does not keep a beaten side in the battle (26 December 2026)
+
+- **Problem:** in 13 of 20 battles of *The mill hamlet* the French attack was spent, but the crew of their 75, which has no shells left after about 145 s, was still Steady. Those men were more than 5% of the side, so the battle went on for 300 s after the last shot and ended as a stalemate.
+- **Rule** (`results::beaten`, `MountSystem::serves_lost_gun`): when it is judged whether a side has hardly anyone left but Shaken men, Steady men who serve a gun that will not fire again are left out. That is the crew of a gun with nothing left to fire, and the trained men of the team whose gun was destroyed. A side with no Shaken men is judged as before, and so is the player's side while his officer can give orders.
+- **Measured** on the same 20 battles with and without the rule: 14 end by `Rout` about 300 s sooner with the same winner, 5 are unchanged, and one that the French would have won 226 s later is now lost. The mean length falls from 646 s to 388 s.
+- **Tests:** `results_tests.rs`, `the_crew_of_a_lost_gun_does_not_keep_a_beaten_side_in_the_battle`; `mounts/shell_tests.rs`, `a_crew_serves_a_lost_gun_once_it_is_empty_or_destroyed`.
+- **Owner decision:** 26 December 2026.
+
 ## Consequences
 
 - Units can now be suppressed, pinned, broken, routed, or surrendered, so fights can end in a `Rout` before anyone is eliminated.

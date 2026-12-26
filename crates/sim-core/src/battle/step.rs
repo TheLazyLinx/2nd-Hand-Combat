@@ -264,8 +264,11 @@ impl Battle {
             &self.objectives,
             &self.shot_tally,
             self.tick,
-            stalemate,
-            commanded,
+            &crate::results::Circumstances {
+                stalemate,
+                commanded,
+                gun_lost: &|i| self.mounts.serves_lost_gun(i, &self.units),
+            },
         );
     }
 }

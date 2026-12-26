@@ -6,7 +6,7 @@ pub(super) fn hamlet() -> ScenarioPreset {
     let mut preset = la_ferte_without_orders();
     preset.id = "hamlet-1914".into();
     preset.name = "The mill hamlet, September 1914".into();
-    preset.description = "A French 75 and scheduled HE support an advance past two cottages. A German 77 and an MG 08 guard the ridge. Watch the first shells fall at 10 seconds, or redirect your battery in Officer Mode.".into();
+    preset.description = "A French section on the crest and Germans behind the terrace walls of the ridge shoot it out across a valley with two cottages. A 75 and scheduled HE support the French; a 77 and an MG 08 guard the ridge. Watch the first shells fall at 10 seconds, or redirect your battery in Officer Mode.".into();
     let s = &mut preset.scenario;
     // Keep the ridge's command hierarchy, facing and original leader IDs.
     for (group, team) in [

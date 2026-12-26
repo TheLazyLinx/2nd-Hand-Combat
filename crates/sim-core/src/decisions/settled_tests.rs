@@ -1,5 +1,5 @@
 //! A halted man with a pit or cover stays in it (`settled`), a halted squad keeps its front, and
-//! nobody sets off for a step or turns back half way.
+//! nobody sets off for a step, turns back half way, or leaves the moment the enemy ducks.
 
 use super::super::{decide, Decision, DecisionInput};
 use crate::{
@@ -196,4 +196,58 @@ fn a_man_left_a_pace_behind_waits_until_there_is_a_walk_worth_starting() {
     assert!(goal(&u, 1.5).is_some(), "then he sets off");
     u.nav.movement_multiplier = 1.0;
     assert!(goal(&u, 1.0).is_some(), "walking, he keeps up");
+}
+
+#[test]
+fn a_man_on_his_way_to_cover_does_not_stop_in_the_open_when_the_enemy_ducks() {
+    let mut map = ground(false);
+    map.obstacles.push(low_wall(22, 23));
+    let mut u = man(Mission::Hold);
+    let started = decision(&u, &map, true, Some(0.0), false);
+    assert_eq!(
+        started.behavior,
+        Behavior::Advancing,
+        "he makes for the wall"
+    );
+    let goal = started.goal.expect("a spot behind the wall");
+    assert_eq!(
+        decision(&u, &map, false, Some(0.0), false).goal,
+        None,
+        "with nobody in sight he would not have set out"
+    );
+    u.combat.behavior = Behavior::Advancing;
+    u.nav.goal = Some(goal);
+    assert_eq!(
+        decision(&u, &map, false, Some(0.0), false).goal,
+        Some(goal),
+        "on his way, he goes on to it"
+    );
+    assert_ne!(
+        decision(&u, &map, false, Some(30.0), false).goal,
+        Some(goal),
+        "but not once his squad is well away"
+    );
+}
+
+#[test]
+fn a_halted_man_watches_for_an_enemy_who_ducked_before_he_moves_on() {
+    let mut map = ground(false);
+    map.patrol = vec![Point { x: 110.5, y: 20.5 }];
+    let mut u = man(Mission::Patrol);
+    u.perception.last_contact = 1;
+    let after = |u: &Unit, seconds: f64| {
+        let input = DecisionInput {
+            tick: 1 + (seconds / crate::definitions::STEP).round() as u32,
+            ..input(u, false, None, false)
+        };
+        decide(&input, &map, PatrolDirection::Forward)
+    };
+    let watching = after(&u, 3.0);
+    assert_eq!(
+        (watching.behavior, watching.goal),
+        (Behavior::Defending, None)
+    );
+    assert!(after(&u, 6.0).goal.is_some(), "then he goes after him");
+    u.nav.goal = Some(map.patrol[0]);
+    assert!(after(&u, 3.0).goal.is_some(), "a man on the move goes on");
 }
