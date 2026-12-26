@@ -7,10 +7,10 @@
    */
   import { groupEffectiveDoctrine, groupSubtreeIds, validParentOptions } from '../../lib/doctrine';
   import {
-    applyDoctrinePreset,
     NAME_MAX,
     resetDoctrineFields,
     setDoctrineField,
+    setDoctrineOverrides,
     setGroupLink,
   } from '../../lib/editor-doctrine';
   import { engagementMax, unitDefinition } from '../../lib/factions';
@@ -125,7 +125,7 @@
     onChange={(field, value) => onEdit((s) => setDoctrineField(s, 'group', group.id, field, value))}
     onReset={(fields) => onEdit((s) => resetDoctrineFields(s, 'group', group.id, fields))}
     onApplyPreset={(overrides) =>
-      onEdit((s) => applyDoctrinePreset(s, 'group', group.id, overrides))}
+      onEdit((s) => setDoctrineOverrides(s, 'group', group.id, overrides))}
     onRemove={() => onDelete(group.id)}
     removeLabel="Delete group"
   />

@@ -2,24 +2,28 @@
   /**
    * The doctrine preset picker at the top of the Doctrine Editor: choosing a preset
    * shows its catalog description before the player applies it. Applying writes the preset's
-   * `DoctrineOverrides` into the edited level, so portable scenarios stay self-contained.
+   * `DoctrineOverrides` into the edited level, in place of what is left of the preset before it
+   * (`lib/doctrine-presets.ts`), so portable scenarios stay self-contained.
    */
+  import { withPreset } from '../../lib/doctrine-presets';
   import type { Catalog, DoctrineOverrides } from '../../lib/types';
 
   interface Props {
     catalog: Catalog;
+    /** The edited level's own overrides. */
+    overrides: DoctrineOverrides;
     busy: boolean;
     tid: (name: string) => string;
-    onApply: (presetOverrides: DoctrineOverrides) => void;
+    onApply: (overrides: DoctrineOverrides) => void;
   }
 
-  let { catalog, busy, tid, onApply }: Props = $props();
+  let { catalog, overrides, busy, tid, onApply }: Props = $props();
 
   let selectedPresetId = $state('');
   const selected = $derived(catalog.doctrinePresets.find((p) => p.id === selectedPresetId));
 
   function apply() {
-    if (selected) onApply(structuredClone(selected.doctrine));
+    if (selected) onApply(withPreset(overrides, selected, catalog.doctrinePresets));
   }
 </script>
 

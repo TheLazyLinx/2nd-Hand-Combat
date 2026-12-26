@@ -7,9 +7,9 @@
    */
   import { resolveFactionDoctrineLocal } from '../../lib/doctrine';
   import {
-    applyDoctrinePreset,
     resetDoctrineFields,
     setDoctrineField,
+    setDoctrineOverrides,
   } from '../../lib/editor-doctrine';
   import { engagementMax } from '../../lib/factions';
   import type { Catalog, FactionDefinition, Scenario, ScenarioAnalysis } from '../../lib/types';
@@ -49,5 +49,5 @@
     onEdit((s) => setDoctrineField(s, 'faction', faction.id, field, value))}
   onReset={(fields) => onEdit((s) => resetDoctrineFields(s, 'faction', faction.id, fields))}
   onApplyPreset={(overrides) =>
-    onEdit((s) => applyDoctrinePreset(s, 'faction', faction.id, overrides))}
+    onEdit((s) => setDoctrineOverrides(s, 'faction', faction.id, overrides))}
 />

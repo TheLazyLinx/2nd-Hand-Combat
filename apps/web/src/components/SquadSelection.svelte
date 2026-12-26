@@ -9,11 +9,11 @@
   import Icon from './Icon.svelte';
   import { copy } from '../lib/editor';
   import {
-    applyDoctrinePreset,
     NAME_MAX,
     renameEntity,
     resetDoctrineFields,
     setDoctrineField,
+    setDoctrineOverrides,
     validName,
   } from '../lib/editor-doctrine';
   import { engagementMax, factionName } from '../lib/factions';
@@ -160,6 +160,6 @@
       onEdit(edited((s) => setDoctrineField(s, 'group', squad.id, field, value)))}
     onReset={(fields) => onEdit(edited((s) => resetDoctrineFields(s, 'group', squad.id, fields)))}
     onApplyPreset={(overrides) =>
-      onEdit(edited((s) => applyDoctrinePreset(s, 'group', squad.id, overrides)))}
+      onEdit(edited((s) => setDoctrineOverrides(s, 'group', squad.id, overrides)))}
   />
 {/if}

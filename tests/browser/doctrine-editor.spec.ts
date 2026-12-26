@@ -142,6 +142,46 @@ test('a preset previews its description, and each section counts, marks and rese
     ]);
 });
 
+test('a new preset replaces what is left of the old one and keeps settings made by hand', async ({
+  page,
+}) => {
+  await openSkirmish(page);
+  await place(page, 0, 20.5, 40.5);
+  const applied = async (preset: string) => {
+    await page.getByTestId('faction-doctrine-preset').selectOption(preset);
+    await page.getByTestId('faction-apply-doctrine-preset').click();
+  };
+  const doctrine = async () => (await analyzed(page))?.factions[0].doctrine;
+  const marchColumn = {
+    formation: 'column',
+    routePreference: 'fastest',
+    fireWhileMoving: false,
+    initiative: 'low',
+    deploymentInertia: 1,
+    chargeDistance: 0,
+  };
+
+  // A few settings made by hand are no preset, even where one has the same.
+  await page.getByTestId('faction-doctrine-button-0').click();
+  await openDoctrineSection(page, 'supplies', 'faction-');
+  await page.getByTestId('faction-field-grenades').locator('summary').click();
+  await page.getByTestId('faction-grenade-policy').selectOption('never');
+  await applied('1906-german-drill');
+  await expect.poll(doctrine).toMatchObject({
+    chargeTrigger: 'enemySuppressed',
+    grenades: { policy: 'never' },
+  });
+
+  // The tempo is changed by hand after the preset; the rest of the preset gives way to the next.
+  await openDoctrineSection(page, 'fire', 'faction-');
+  await page.getByTestId('faction-fire-tempo').selectOption('rapid');
+  await applied('1914-march-column');
+  await expect.poll(async () => (await doctrine())?.formation).toBe('column');
+  const { grenades, ...rest } = (await doctrine())!;
+  expect(grenades).toMatchObject({ policy: 'never' });
+  expect(rest).toEqual({ ...marchColumn, fireTempo: 'rapid' });
+});
+
 test('a faction preset set in Skirmish setup is inherited by its squads and starts the battle', async ({
   page,
 }) => {
