@@ -88,6 +88,17 @@ Both memories belong to `TerrainCache`, which a shell that changes the ground re
 
 Tried without a measurable gain, so not adopted: link-time optimisation with one codegen unit, and WASM SIMD (`simd128`).
 
+### Route searches spread over ticks (amendment, 27 December 2026)
+
+The first tick of `1914-vaux-loose` took about 50 ms ([#213](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/213)). First decisions are staggered (ADR 0016 §7, option F), but not those of men under orders, and there every man is: 123 men each searched for a long way in one tick, 240,000 map cells in all. An order that reaches many men in mid-battle does the same. In *Château-Bois* 16 men plan again on one tick after about 210 s, 142,000 cells.
+
+One tick's movement now starts no further route search once `ROUTE_CELLS_PER_TICK` (50,000) cells have been expanded. The men still without a route carry on as they were and are served first on the next tick (`navigation/route_budget.rs`). The count is of cells, never of time, so a battle still plays the same on every machine.
+
+- The first tick of `1914-vaux-loose` takes about 25 ms.
+- No tick of the other four built-in battles reaches 50,000 cells (up to five seeds each, the highest 44,494), so they play exactly as before. *Château-Bois* and the loose Vaux variant differ in detail.
+
+Tried and not adopted: a four-way heap with each cell's data in one record (slower), and dropping cells that cannot beat the straight way (22% fewer cells on `1914-vaux-loose`, whose road keeps most detours plausible).
+
 ### Larger unit counts
 
 Targets for 100, 1,000, and 5,000 units ([SCALE.md](../../SCALE.md)) will be established after Phase 6 measurements once unit caps are decoupled from Skirmish mode limits.

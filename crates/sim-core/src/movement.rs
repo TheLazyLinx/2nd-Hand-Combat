@@ -1,5 +1,6 @@
 //! Executes per-tick unit movement along cached routes and records which units changed position. A
-//! man standing still may shuffle a step aside to shoot past a friend (ADR 0019 §4).
+//! man standing still may shuffle a step aside to shoot past a friend (ADR 0019 §4). A man whose
+//! new route has to wait for the next tick (`navigation::RouteBudget`) carries on as he was.
 
 use crate::{
     navigation::{RouteRequest, SearchScratch},
@@ -17,7 +18,10 @@ pub(crate) fn execute_with(
     speed_multipliers: &[f64],
     moved: &mut [bool],
 ) {
-    for (idx, (u, has_moved)) in units.iter_mut().zip(moved.iter_mut()).enumerate() {
+    // Each man moves on his own account, so whom the tick starts with decides only who has to wait.
+    let first = scratch.budget.start_tick(units.len());
+    for idx in (first..units.len()).chain(0..first) {
+        let (u, has_moved) = (&mut units[idx], &mut moved[idx]);
         *has_moved = false;
         u.nav.movement_multiplier = 0.0;
         let side_step = u.nav.side_step.take();
@@ -51,7 +55,7 @@ pub(crate) fn execute_with(
                         tick,
                         crate::definitions::TUNING.decision_interval_ticks,
                     );
-                u.nav.route.prepare_with(
+                let planned = u.nav.route.prepare_with(
                     terrain,
                     scratch,
                     RouteRequest {
@@ -64,6 +68,9 @@ pub(crate) fn execute_with(
                         allow_threat_replan,
                     },
                 );
+                if !planned {
+                    scratch.budget.refuse(idx);
+                }
             }
             let mut budget = crate::definitions::STEP
                 * u.inventory.load_factor()

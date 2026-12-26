@@ -4,6 +4,10 @@
 /// to soldiers who were deferred. One wide search costs about 30 ms at 1914 scale.
 pub(crate) const INVESTIGATION_SEARCHES_PER_TICK: u32 = 1;
 
+/// Map cells that route searches may expand in one tick's movement before the men still without a
+/// route wait for the next one (`navigation::RouteBudget`). About 10 ms of searching; provisional.
+pub(crate) const ROUTE_CELLS_PER_TICK: usize = 50_000;
+
 /// Centralized simulation tuning constants for decision cadence, tactical radii, sustainment,
 /// and consumables. Keeps gameplay parameters in one place rather than scattered literals.
 pub(crate) struct Tuning {

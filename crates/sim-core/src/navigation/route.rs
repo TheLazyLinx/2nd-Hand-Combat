@@ -69,12 +69,14 @@ impl Route {
         })
     }
 
+    /// Plans the way to `req.goal` unless this route still serves. Returns false when that takes a
+    /// search this tick has no allowance left for (`RouteBudget`): the route stays as it was.
     pub(crate) fn prepare_with(
         &mut self,
         terrain: Terrain<'_>,
         scratch: &mut SearchScratch,
         req: RouteRequest<'_>,
-    ) {
+    ) -> bool {
         let coarse = req.preference == RoutePreference::Protected
             && req.unit_def.tactics.reposition_sample_spacing > 0.0;
         let threat_limit = req.unit_def.tactics.reposition_threat_limit;
@@ -109,7 +111,7 @@ impl Route {
             && ((!req.allow_threat_replan && self.is_following(req.goal))
                 || (same_threat && self.revealed == req.revealed && !self.stale))
         {
-            return;
+            return true;
         }
         if req.preference == RoutePreference::Fastest {
             if let Some(direct_route) = Self::direct_optimal_fastest_route(
@@ -121,8 +123,11 @@ impl Route {
                 req.revealed,
             ) {
                 *self = direct_route;
-                return;
+                return true;
             }
+        }
+        if !scratch.budget.allows() {
+            return false;
         }
         let params = SearchParams {
             start: req.from,
@@ -134,6 +139,7 @@ impl Route {
         };
         scratch.run_astar(terrain, &params, req.goal);
         *self = scratch.route_with_threats(terrain, req.goal, &active_threats, req.preference);
+        true
     }
 
     pub(crate) fn advance_t(
