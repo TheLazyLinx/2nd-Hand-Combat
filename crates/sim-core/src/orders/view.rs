@@ -154,11 +154,9 @@ impl OrderSystem {
     ) -> Option<OfficerSnapshot> {
         let cfg = self.config.as_ref()?;
         let cap = experience::profile(self.commander_experience);
-        let (effective_voice_range, effective_whistle_range) =
-            self.active_commander_idx(units).map_or((0.0, 0.0), |idx| {
-                let vr = transport::commander_voice_range(&units[idx]);
-                (vr, vr * transport::WHISTLE_RANGE_MULTIPLIER)
-            });
+        let commander = self.active_commander_idx(units).map(|idx| &units[idx]);
+        let effective_voice_range = commander.map_or(0.0, transport::commander_voice_range);
+        let area = commander.map_or_else(Default::default, |c| c.combat.command_area);
         let (commander_move, follow_group_id, follow_distance_m) = match self.commander_self {
             CommanderSelfState::Move { destination, .. } => (Some(destination), None, None),
             CommanderSelfState::Follow {
@@ -202,7 +200,9 @@ impl OrderSystem {
             max_queue_steps: cap.max_queue_steps,
             max_contingencies: cap.max_contingencies,
             effective_voice_range,
-            effective_whistle_range,
+            effective_whistle_range: effective_voice_range * transport::WHISTLE_RANGE_MULTIPLIER,
+            command_stretch: area.stretch(effective_voice_range),
+            command_axis: area.axis(),
             handover_until_tick: self.handover_disruption_until,
             last_handover: self.last_handover,
             commander_move,

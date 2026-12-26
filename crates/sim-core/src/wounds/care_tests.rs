@@ -350,3 +350,45 @@ fn a_man_in_a_firefight_leaves_his_comrades_wound_for_a_lull() {
     let waited = f64::from(started - seen) * STEP;
     assert!((10.0..11.0).contains(&waited), "waited {waited:.2} s");
 }
+
+#[test]
+fn a_sick_man_at_his_best_keeps_his_dressing() {
+    // Dysentery holds him at 72: with nothing to stop he used to spend every dressing he had.
+    let mut sick = place(1, 0, 10.5, MedicalPolicy::LowHealth);
+    sick.non_battle_condition = Some(NonBattleCondition::Dysentery);
+    let doctrine = MedicalDoctrine {
+        policy: MedicalPolicy::LowHealth,
+        ..Default::default()
+    };
+    let ready = |bleeding: f64| {
+        let mut u = crate::unit::Unit::new(sick.clone());
+        u.doctrine.medical = doctrine.clone();
+        u.vitals.hp = 72.0;
+        u.vitals.wounds.as_mut().unwrap().bleeding_rate = bleeding;
+        select_self_medical(&u, 100, true).is_some()
+    };
+    assert!(!ready(0.0));
+    assert!(ready(1.0), "a wound that bleeds he dresses");
+}
+
+/// Whether the rescuer beside a bleeding comrade starts to bandage him within 12 s.
+fn helps_his_comrade(policy: MedicalPolicy, aid_comrades: bool) -> bool {
+    let mut battle = beside_a_fallen_comrade();
+    let medical = &mut battle.units_mut_for_test()[1].doctrine.medical;
+    medical.policy = policy;
+    medical.aid_comrades = aid_comrades;
+    (0..(12.0 / STEP) as u32).any(|_| {
+        battle.step();
+        battle.units_for_test()[1].combat.dressing.is_some()
+    })
+}
+
+#[test]
+fn whether_a_man_bandages_comrades_is_a_setting_of_its_own() {
+    // Leaving his own wounds alone does not stop him from helping others, and the other way round.
+    assert!(helps_his_comrade(MedicalPolicy::Never, true));
+    assert!(!helps_his_comrade(MedicalPolicy::LowHealth, false));
+    let mut battle = walled_battle(&[(5.5, MedicalPolicy::LowHealth)]);
+    battle.units_mut_for_test()[0].doctrine.medical.aid_comrades = false;
+    dressing_started(&mut battle, 0);
+}

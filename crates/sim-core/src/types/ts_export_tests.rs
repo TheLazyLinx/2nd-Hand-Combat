@@ -831,11 +831,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
     assert_enum_variants_match_ts(
         &decls,
         "PositionPreference",
-        &[
-            PositionPreference::Balanced,
-            PositionPreference::Cover,
-            PositionPreference::Concealment,
-        ],
+        &[PositionPreference::Cover, PositionPreference::Concealment],
     );
     assert_enum_variants_match_ts(
         &decls,

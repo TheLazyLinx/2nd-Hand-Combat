@@ -13,6 +13,8 @@ mod patrol;
 mod reposition;
 mod settled;
 
+pub(crate) use charge::fire_superiority;
+
 use crate::{
     navigation::{Route, SearchParams, SearchScratch},
     terrain::Terrain,
@@ -79,6 +81,8 @@ pub(crate) struct Decision {
     pub route_preference: Option<RoutePreference>,
     /// Set only when investigation found the primary contact unreachable (`InvestigateOutcome`).
     pub mark_investigated: bool,
+    /// Set only when he already sees the primary contact's spot from where he stands.
+    pub looked: bool,
 }
 
 impl Decision {
@@ -95,6 +99,7 @@ impl Decision {
             route: None,
             route_preference: None,
             mark_investigated: false,
+            looked: false,
         }
     }
 
@@ -113,6 +118,7 @@ impl Decision {
             route,
             route_preference: None,
             mark_investigated: false,
+            looked: false,
         }
     }
 }
@@ -372,7 +378,7 @@ fn decide_doctrine(
             return decision;
         }
     }
-    let mut mark_investigated = false;
+    let (mut mark_investigated, mut looked) = (false, false);
     // The morale gate turns any investigation by a Pinned soldier into a Pinned hold and drops
     // `mark_investigated`, so the (costly) search is skipped: outcomes are unchanged.
     let pinned = me
@@ -391,10 +397,12 @@ fn decide_doctrine(
             }
         }
         investigate::InvestigateOutcome::Unreachable => mark_investigated = true,
+        investigate::InvestigateOutcome::Looked => looked = true,
         investigate::InvestigateOutcome::None => {}
     }
     let mut decision = mission::hold_position(ctx).unwrap_or_else(|| patrol::propose(ctx));
     decision.mark_investigated = mark_investigated;
+    decision.looked = looked;
     decision
 }
 

@@ -53,9 +53,10 @@ impl CompletedStep {
             self.voice_range.min(receiver.def.voice_range),
             self.noise.max(receiver.local_noise),
         );
+        let distance = self.position.distance(receiver.nav.position);
         let delay = transport::report_delay_ticks(
-            self.position.distance(receiver.nav.position),
-            voice_range,
+            distance,
+            distance <= voice_range + 1e-9,
             self.report_delay_seconds,
         );
         self.tick.saturating_add(delay)

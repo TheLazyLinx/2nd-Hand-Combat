@@ -43,10 +43,7 @@ impl MoraleSystem {
             return false;
         };
         let l = &units[idx];
-        l.can_act()
-            && !l.is_broken()
-            && l.nav.position.distance(u.nav.position)
-                <= crate::morale::noise::effective_voice_range(u, l)
+        l.can_act() && !l.is_broken() && crate::command::hears(u, l)
     }
 
     pub(super) fn gather(

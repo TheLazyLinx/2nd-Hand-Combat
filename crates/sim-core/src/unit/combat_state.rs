@@ -74,6 +74,11 @@ pub(crate) struct CombatState {
     /// Crewing a gun on the move: the ID of the gunner dragging it and how he is moving, which the
     /// crew match so that they stay with him; refreshed each tick by the mount system (ADR 0022 §7).
     pub drags_with: Option<(u32, crate::morale::approach::Approach)>,
+    /// He keeps his place in a formation whatever the cover (`formationOverCover`), so he marches
+    /// upright; refreshed each tick by the formation system, never set in Loose (ADR 0018 §3).
+    pub close_order: bool,
+    /// The ground his voice covers as a leader; a circle for everyone else (`command.rs`).
+    pub command_area: crate::command::CommandArea,
     pub duck: DuckState,
     /// Field dressing in progress (ADR 0031 §2): no other action until it is done.
     pub dressing: Option<crate::wounds::dressing::Dressing>,
@@ -115,6 +120,8 @@ impl CombatState {
             gun_sight: None,
             gun_shield: None,
             drags_with: None,
+            close_order: false,
+            command_area: Default::default(),
             duck: DuckState::default(),
             dressing: None,
             scrape: None,

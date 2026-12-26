@@ -194,3 +194,8 @@ fn a_man_back_from_a_lapsed_aim_takes_his_old_target_only_if_there_is_room() {
     assert_eq!(after(lapsed, false), 50, "his place is still open");
     assert_eq!(after(lapsed, true), 51, "a friend has taken his place");
 }
+
+#[test]
+fn with_every_target_at_the_limit_the_extra_men_share_themselves_out() {
+    assert_eq!(aim_split(1), [2, 2]);
+}

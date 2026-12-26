@@ -478,3 +478,22 @@ The 1914 balance does not move (as authored, seeds 1–10, before → after):
 **Decision.** Holding still keeps the rifle on the man and off others. When he shows again, the shooter lines up on him again: quickly, if he shows where the rifle is laid, and with the hurried shot of a man only just in view. "Shows again" means a break in view longer than the far sample interval, as elsewhere in this ADR.
 
 **Tests.** `aim/hold_tests.rs`, `a_man_who_shows_again_is_lined_up_again_before_the_shot` (fails without the rule). The other holding tests pass unchanged.
+
+## Amendment: a volley order outlasts a target that ducks (26 December 2026)
+
+**Context.** Each time his men's target changed, the leader worked out a new order with a full 2.0 s command and the aim after it. When nobody showed, he dropped the order altogether. Enemies who bob up behind cover do both all the time, so the order never came due: a squad on *Volley fire* against men behind a wall at 150 m fired 5 rounds where the same squad at will fired 284.
+
+**Decision** (`formations/volley.rs`).
+
+- A new target lengthens the interval once between two orders. After that the leader gives the order he has.
+- While nobody shows, he keeps the order for as long as a rifleman holds his aim (`AIM_HOLD_SECONDS`), and gives it when one shows again. No order is given with nothing to fire at.
+
+**Consequences.** At the wall the squad now fires 178 rounds. On open ground nothing changes (130 rounds before and after).
+
+**Tests.** `formations/volley_tests.rs`: `a_squad_still_volleys_at_men_who_keep_ducking_and_showing_elsewhere` (fails without the rule) and `an_order_worked_out_for_men_long_gone_is_dropped`.
+
+## Amendment: extra men share themselves out (26 December 2026, decided by the owner)
+
+With every enemy in reach already at `maxShootersPerTarget`, all further men took the nearest. Each now joins the enemy with the fewest friends on him, the nearer one first. While lining up he changes over only for fewer friends than are ahead of him where he is, so two men do not keep swapping.
+
+**Test.** `aim/spread_tests.rs`, `with_every_target_at_the_limit_the_extra_men_share_themselves_out`.

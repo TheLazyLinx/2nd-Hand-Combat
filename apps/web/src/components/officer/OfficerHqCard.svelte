@@ -68,6 +68,9 @@
     <p class="officer-meta">
       Voice: <strong>{formatFixed(officer.effectiveVoiceRange, 1)} m</strong> · Whistle:
       <strong>{formatFixed(officer.effectiveWhistleRange, 1)} m</strong>
+      {#if officer.commandStretch > 1.05}
+        · {formatFixed(officer.commandStretch, 1)}× as far along his line, less across it
+      {/if}
     </p>
     {#if officer.followGroupId !== null}
       <p class="officer-meta">

@@ -7,7 +7,7 @@
 
 use super::queue::GroupPlanRuntime;
 use crate::{
-    definitions::STEP, morale::noise, mounts::MountSystem, objectives::ObjectiveSystem, types::*,
+    command::hears, definitions::STEP, mounts::MountSystem, objectives::ObjectiveSystem, types::*,
     unit::Unit,
 };
 use std::collections::BTreeSet;
@@ -53,11 +53,7 @@ pub(crate) fn update_group_trackers(
         if let (Some(lidx), Some(cidx)) = (leader_idx, active_commander_idx) {
             let cmd = &units[cidx];
             let leader = &units[lidx];
-            if cmd.is_combat_effective()
-                && (lidx == cidx
-                    || leader.nav.position.distance(cmd.nav.position)
-                        <= noise::effective_voice_range(leader, cmd) + 1e-9)
-            {
+            if cmd.is_combat_effective() && (lidx == cidx || hears(leader, cmd)) {
                 plan.last_officer_contact_tick = tick;
             }
         }
@@ -70,9 +66,7 @@ pub(crate) fn update_group_trackers(
                 .is_some_and(|pidx| {
                     let parent = &units[pidx];
                     let leader = &units[lidx];
-                    pidx == lidx
-                        || leader.nav.position.distance(parent.nav.position)
-                            <= noise::effective_voice_range(leader, parent) + 1e-9
+                    pidx == lidx || hears(leader, parent)
                 })
         } else {
             // Root group in Vanilla Skirmish: contact holds while designated leader stays effective.

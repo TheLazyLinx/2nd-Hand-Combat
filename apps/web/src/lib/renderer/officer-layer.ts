@@ -1,6 +1,6 @@
 /**
  * Officer Mode presentation overlay (ADR 0021 Part B):
- * renders the active commander halo, attenuated voice/whistle radii, commander move waypoint,
+ * renders the active commander halo, attenuated voice/whistle areas (ovals along his unit), commander move waypoint,
  * active squad maneuver & beaten-zone markers, in-transit voice/whistle/messenger order
  * arrows with delivery progress, and Officer Mode v2 route chains (ADR 0024 §2): the remaining
  * movement steps of each active squad plan plus the draft plan being recorded.
@@ -31,6 +31,21 @@ function maneuverPoint(payload: OrderPayload | null): { point: Point; color: num
   if (payload.kind === 'assaultCharge') return { point: payload.targetPoint, color: 0xe0604c };
   if (payload.kind === 'fallBackRally') return { point: payload.destination, color: 0xe6a656 };
   return null;
+}
+
+/** Outline of the ground a call of `range` metres covers from `at`: a circle, or an oval of the
+ * same area along the commander's men. */
+function commandOval(officer: OfficerSnapshot, at: Point, range: number): Point[] {
+  const { commandAxis: axis, commandStretch: stretch } = officer;
+  const [long, short] = [range * stretch, range / stretch];
+  // Any axis draws a circle.
+  const [ux, uy] = stretch > 1 ? [axis.x, axis.y] : [1, 0];
+  const corners = 72;
+  return Array.from({ length: corners }, (_, i) => {
+    const turn = (2 * Math.PI * i) / corners;
+    const [along, across] = [long * Math.cos(turn), short * Math.sin(turn)];
+    return { x: at.x + along * ux - across * uy, y: at.y + along * uy + across * ux };
+  });
 }
 
 const ROUTE_CHAIN_COLOR = 0x8ec97f;
@@ -97,12 +112,12 @@ export class OfficerLayer {
     if (commanderPos) {
       if (officer.effectiveWhistleRange > officer.effectiveVoiceRange + 0.5) {
         this.graphics
-          .circle(commanderPos.x, commanderPos.y, officer.effectiveWhistleRange)
+          .poly(commandOval(officer, commanderPos, officer.effectiveWhistleRange))
           .stroke({ color: 0x8cc9e8, width: 0.08, alpha: 0.35 });
       }
       if (officer.effectiveVoiceRange > 0.5) {
         this.graphics
-          .circle(commanderPos.x, commanderPos.y, officer.effectiveVoiceRange)
+          .poly(commandOval(officer, commanderPos, officer.effectiveVoiceRange))
           .fill({ color: 0xf2d16b, alpha: 0.04 })
           .stroke({ color: 0xf2d16b, width: 0.1, alpha: 0.5 });
       }

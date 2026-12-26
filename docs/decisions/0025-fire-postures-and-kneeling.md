@@ -21,7 +21,7 @@ Until now a soldier went prone only when pinned (ADR 0014 §8). A squad ordered 
    - **Hidden:** upright. When his goal is within 8 m and the enemy can see it, he crawls into that firing position. When the ground 8 m ahead is seen and his way goes on beyond, he steps onto it crouched.
    - **In view, not under fire:** crouched walk, in the kneeling body. Kneeling speed is now 0.6 of walking. A soldier who was already crawling keeps crawling.
    - **In view and under fire** (any suppression): rushes. He runs upright at 1.6× walking pace for 7 s, then lies prone for 5 s. He is stationary while dropping, lying, or getting up. Odd and even unit IDs are half a cycle apart, so half the squad is down while the other half runs. A rush keeps its cycle until he leaves view or stops.
-   - **Exceptions:** Close Order (`formationOverCover`) marches upright. Pinned soldiers go prone and broken ones stand, as before. Units without low postures are unchanged.
+   - **Exceptions:** Close Order (`formationOverCover`, in any formation but Loose) marches upright. Pinned soldiers go prone and broken ones stand, as before. Units without low postures are unchanged.
    - **Firing while down:** doctrine `fireWhileRushing` (on by default, inherited like the other fields) lets a soldier lying down between rushes fire from there. `fireWhileMoving` keeps its meaning: it governs shooting on the move. With `fireWhileRushing: off` he fires while down only under `fireWhileMoving: on`.
    - **Timing:** the approach is re-checked every 0.5 s, staggered by unit ID.
 
@@ -32,3 +32,9 @@ Until now a soldier went prone only when pinned (ADR 0014 §8). A squad ordered 
 - Prone soldiers keep the existing suppression decay bonus. Kneeling has none beyond being in cover.
 - Each stopped soldier with a known threat runs up to three two-ray checks every 0.5 s. Each repositioning candidate needs up to three, where it used to need one.
 - §6: each moving soldier with a known threat runs up to two two-ray checks every 0.5 s. Approaches in the enemy's view are slower, so meeting engagements close later. Attackers take fewer losses on the way in and inflict more. Outcome fingerprints changed for 13 of the 15 standard doctrine scenarios (together with the Gewehr 98 top-up of the ADR 0016 amendment) and were refreshed with approval.
+
+## Amendment: down long enough for the shot (26 December 2026, decided by the owner; numbers provisional)
+
+*Fire between rushes* rarely gave a shot: 5 s on the ground are not enough to drop, line up and take a careful aim. A man whose doctrine has him fire there now stays down as long as one shot takes him at his tempo and range, between 5 s and 15 s, worked out anew for each rush (`morale/approach.rs`). Others still get up after 5 s. The setting is on by default, so this changes two standard scenarios in which men advance at long range: `engagement_long` (20 seeds: the side with the long approach distance wins 15 instead of 16) and `position_cover` (same wins). With the time held at 5 s, every other standard scenario gives its old result.
+
+**Test.** `morale/tests/approach.rs`, `a_man_who_fires_between_rushes_stays_down_long_enough_for_a_careful_shot`.

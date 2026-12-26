@@ -74,8 +74,7 @@ fn grenade_doctrine_valid(g: &GrenadeDoctrine) -> bool {
 
 fn medical_doctrine_valid(m: &MedicalDoctrine) -> bool {
     let r = crate::definitions::doctrine_rules();
-    rule_valid(m.hp_threshold, &r.medical_hp_threshold)
-        && rule_valid(m.safe_seconds, &r.medical_safe_seconds)
+    rule_valid(m.safe_seconds, &r.medical_safe_seconds)
         && rule_valid(m.cooldown_seconds, &r.medical_cooldown_seconds)
 }
 

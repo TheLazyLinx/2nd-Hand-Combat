@@ -316,3 +316,22 @@ The single-escouade variant of `report1914` tests something else and keeps the o
 - By owner decision the last German *Gruppe* is removed from *Vaux*, which leaves 61 against 64: the French win 13 of 40. Four German squads still lead, as before.
 - Applying a preset (§7) only wrote its settings over those already there, so whatever the new preset does not mention stayed from the old one: German drill followed by March Column left a column that still held its charge until the enemy was suppressed. What is left of the old preset now goes back to inheriting, and settings changed by hand stay.
 - A scenario stores no preset name, so the old preset is recognised by its settings: the preset of which most is unchanged, if that is more than half of it (`lib/doctrine-presets.ts`). A hand-made setting that equals the old preset's cannot be told from it and goes too.
+
+## Amendment: seeing the way through, close order, and the last grenades (26 December 2026)
+
+- **To a firing position, too.** The rule that a man on his way to look sees it through now covers a man on his way to a firing position that will show him the enemy (`decisions/investigate.rs`). A *Protected* way there leads out of sight. He used to lose the enemy, step back to look, see him, and set out again, without end.
+- **He has looked.** A man on the attack who sees the reported spot from where he stands is done looking and marches on. He used to be sent to look from that same place: he halted, went down, and with a report every second never got up again. More men reach such places now that they see the way through, so *The mill hamlet* showed it.
+- **Close order needs an order.** `formationOverCover` has no effect in *Loose* (§3), but it still made those men walk upright under fire. Whether a man marches in close order is now decided by the formation his squad is in (`CombatState::close_order`).
+- **The last grenades.** With the grenade policy *Only when the rifle is empty*, a man whose rifle is empty first throws what he has at an enemy in reach, then withdraws (`Battle::throws_before_leaving`). Before, he withdrew at once and threw nothing. A man who is badly hurt, or has been ordered back, goes at once.
+
+**Tests.** `battle/decide_tests.rs`, `decisions/acceptance_tests.rs` and `morale/tests/approach.rs`, one for each; all fail without the change.
+
+## Amendment: who leads, whom his word reaches, and slow deployment (26 December 2026, decided by the owner; numbers provisional)
+
+- **A leader who is sent back hands over.** When his wound brings him to his fall-back line, the next man leads and the squad stays; before, it went back with him. He leads on only when every other man is as badly hurt (`command::lead_order`, used by formations, contact sharing, morale and orders alike). A leader who withdraws because his rifle is empty still takes his squad along.
+- **The word passes from man to man.** A low-initiative man out of his leader's earshot stood still. He now follows as long as a chain of squadmates, each within a voice of the next, runs back to the leader (`formations/word.rs`). Where the chain breaks he still waits. Volley orders are not passed on.
+- **Deployment inertia slows the men.** It only lengthened the time in which the *leader* walks slowly, so his men reached their places as fast as ever. While the squad re-forms, inertia above 1 now divides their pace too. At 1 nothing changes.
+- **Presets that charge come near enough to do it.** A man stops at his approach distance, which these four presets left at the default 100 m, beyond their charge distance of 60 or 70 m. It is now 10 m inside it.
+- The editor hides *Formation* for a soldier in a squad, *Deployment inertia* for one who follows, and *Mission* for one who keeps with his leader: they had no effect there. A soldier who already overrides one still sees it, so that it can be reset.
+
+**Tests.** `command_tests.rs`, `formations/word_tests.rs`, `formations/shakeout_tests.rs` and `definitions/presets.rs`.

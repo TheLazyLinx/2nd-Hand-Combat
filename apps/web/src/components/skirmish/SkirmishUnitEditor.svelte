@@ -8,6 +8,7 @@
   import { unitEffectiveDoctrine } from '../../lib/doctrine';
   import { engagementMax, resolvedUnitInventory, unitDefinition } from '../../lib/factions';
   import { unitDoctrineAfter } from '../../lib/skirmish-setup';
+  import { squadRole } from '../../lib/squads';
   import type {
     Catalog,
     DoctrineOverrides,
@@ -48,6 +49,7 @@
   provenance={resolved.provenance}
   {catalog}
   engagementMax={engagementMax(catalog, analysis, [unit])}
+  squadRole={squadRole(scenario, unit)}
   {busy}
   {onClose}
   onChange={(field, value) => onDoctrine(unitDoctrineAfter(unit, { set: field, value }))}

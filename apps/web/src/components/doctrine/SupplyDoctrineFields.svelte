@@ -2,7 +2,7 @@
   /**
    * Supplies, Medical & Fieldworks doctrine: grenade and medical policies with their
    * thresholds, what to do once the rifle is empty, and whether to dig in on halting (ADR 0032
-   * §2). Shows effective values with per-field provenance and Inherit buttons; bounds come from
+   * §2). Treating his own wounds and bandaging comrades are separate settings. Shows effective values with per-field provenance and Inherit buttons; bounds come from
    * `catalog.doctrineRules`, and Rust validates the values.
    */
   import type { Doctrine } from '../../lib/types';
@@ -135,7 +135,7 @@
       Inherit medical
     </button>
   {/if}
-  <label for={tid('medical-policy')}>Medical policy</label>
+  <label for={tid('medical-policy')}>Dress his own wounds</label>
   <select
     id={tid('medical-policy')}
     data-testid={tid('medical-policy')}
@@ -149,21 +149,9 @@
   >
     <option value="never">Never</option><option value="outOfContact">
       When out of contact
-    </option><option value="lowHealth">At low health</option>
+    </option><option value="lowHealth">At once, even in contact</option>
   </select>
   {#if effective.medical.policy !== 'never'}
-    <label for={tid('medical-hp')}>Use at or below HP (%)</label><input
-      id={tid('medical-hp')}
-      data-testid={tid('medical-hp')}
-      type="number"
-      {...catalog.doctrineRules.medicalHpThreshold}
-      disabled={busy}
-      value={effective.medical.hpThreshold}
-      oninput={(e) => {
-        const hpThreshold = finiteNumber(e.currentTarget.value);
-        if (hpThreshold !== null) onChange('medical', { ...effective.medical, hpThreshold });
-      }}
-    />
     {#if effective.medical.policy === 'outOfContact'}<label for={tid('medical-safe')}>
         Time out of contact (seconds)
       </label><input
@@ -192,6 +180,18 @@
       }}
     />
   {/if}
+  <label class="toggle" for={tid('medical-aid')}>
+    <span>Bandage wounded comrades</span>
+    <input
+      id={tid('medical-aid')}
+      data-testid={tid('medical-aid')}
+      type="checkbox"
+      disabled={busy}
+      checked={effective.medical.aidComrades}
+      onchange={(e) =>
+        onChange('medical', { ...effective.medical, aidComrades: e.currentTarget.checked })}
+    />
+  </label>
 </details>
 
 <DoctrineField
@@ -216,7 +216,7 @@
 <DoctrineField
   {ctx}
   field="entrenchOnHold"
-  label="Dig in when holding (entrenching tool)"
+  label="Dig in when halted (entrenching tool)"
   inputId="entrench-on-hold"
   toggle
 />

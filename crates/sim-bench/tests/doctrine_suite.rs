@@ -46,7 +46,6 @@ fn engagement_distance_changes_first_firing_position_across_seeds() {
 #[test]
 fn position_preference_separates_cover_and_concealment_across_seeds() {
     let cover = run_scenario(&scenario("position_cover"), DEFAULT_SEEDS);
-    let balanced = run_scenario(&scenario("position_balanced"), DEFAULT_SEEDS);
     let concealment = run_scenario(&scenario("position_concealment"), DEFAULT_SEEDS);
 
     let cover_more_protected_than_concealment = cover
@@ -63,11 +62,10 @@ fn position_preference_separates_cover_and_concealment_across_seeds() {
         .count();
     assert!(
         cover_more_protected_than_concealment * 10 >= DEFAULT_SEEDS.len() * 8,
-        "expected Cover to exceed Concealment protection in >= 80% of seeds, got {cover_more_protected_than_concealment}/{} (cover mean {:.3} vs concealment {:.3}, balanced {:.3})",
+        "expected Cover to exceed Concealment protection in >= 80% of seeds, got {cover_more_protected_than_concealment}/{} (cover mean {:.3} vs concealment {:.3})",
         DEFAULT_SEEDS.len(),
         cover.mean_protection_f0,
         concealment.mean_protection_f0,
-        balanced.mean_protection_f0,
     );
     assert!(
         concealment_more_veg_than_cover * 10 >= DEFAULT_SEEDS.len() * 8,

@@ -18,9 +18,9 @@ test('map selection clears deployment and exposes authoritative terrain inspecti
   await expect(page.getByTestId('terrain-readout')).toContainText('movement x0.70');
   await place(page, 0, 10.5, 20.5);
   await page.getByTestId('route-preference').selectOption('protected');
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await place(page, 1, 20.5, 20.5);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   // Paused at first contact: one rifle hit can end this duel (ADR 0031) before the inspection.
   await page.getByTestId('pause-on-contact').check();
   await page.getByTestId('start-battle').click();

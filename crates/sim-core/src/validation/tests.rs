@@ -132,12 +132,12 @@ fn inventory_doctrine_rejects_invalid_steps_and_unsafe_ranges() {
     }));
 
     // Non-finite inventory doctrine values are still rejected at the structural gate.
-    s.units[0].doctrine.medical.as_mut().unwrap().hp_threshold = f64::NAN;
+    s.units[0].doctrine.medical.as_mut().unwrap().safe_seconds = f64::NAN;
     let non_finite = analyze_scenario(&s);
     assert!(!non_finite.structural_valid);
     assert_eq!(non_finite.issues[0].code, IssueCode::NonFiniteValue);
 
-    s.units[0].doctrine.medical.as_mut().unwrap().hp_threshold = 50.0;
+    s.units[0].doctrine.medical.as_mut().unwrap().safe_seconds = 5.0;
     s.units[0].doctrine.grenades.as_mut().unwrap().max_distance = 3.0;
     let fixed = analyze_scenario(&s);
     assert!(fixed.structural_valid);

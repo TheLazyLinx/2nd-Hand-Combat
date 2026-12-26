@@ -40,7 +40,7 @@ pub fn passive_overrides() -> DoctrineOverrides {
     DoctrineOverrides {
         engagement_distance: Some(12.0),
         fallback_hp: Some(0.0),
-        position_preference: Some(PositionPreference::Balanced),
+        position_preference: Some(PositionPreference::Cover),
         route_preference: Some(RoutePreference::Fastest),
         grenades: Some(GrenadeDoctrine {
             policy: GrenadePolicy::Never,

@@ -155,10 +155,14 @@ pub(crate) fn doctrine_rules() -> DoctrineRules {
         // 2–12 m covered the legacy rifle (range 12 m); 400 m covers 1914 rifles
         // (approved 29 November 2026). Per soldier the useful maximum is the weapon's range.
         engagement_distance: rule(2.0, 400.0, 1.0),
+        fallback_hp: rule(
+            crate::wounds::STANDARD_WOUNDS.collapse_condition + 1.0,
+            100.0,
+            1.0,
+        ),
         grenade_max_distance: rule(2.0, 6.0, 0.5),
         grenade_min_enemies: rule(2.0, 8.0, 1.0),
         grenade_safety_margin: rule(0.0, 2.0, 0.25),
-        medical_hp_threshold: rule(1.0, 99.0, 1.0),
         medical_safe_seconds: rule(0.0, 30.0, 1.0),
         medical_cooldown_seconds: rule(1.0, 60.0, 1.0),
         // Provisional: metres; 0 = never charge (ADR 0015).

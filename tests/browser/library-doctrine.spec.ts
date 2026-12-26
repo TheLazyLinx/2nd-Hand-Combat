@@ -30,7 +30,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   await page.getByTestId('grenade-policy').selectOption('clusters');
   await expect(page.getByTestId('grenade-enemies')).toHaveValue('3');
   await page.getByTestId('selected-unit').getByText('Medical supplies', { exact: true }).click();
-  await page.getByTestId('medical-hp').fill('65');
+  await page.getByTestId('medical-aid').uncheck();
   await page.getByTestId('medical-safe').fill('7');
   await page.getByTestId('medical-cooldown').fill('12');
   await page.getByTestId('medical-policy').selectOption('lowHealth');
@@ -52,7 +52,7 @@ test('inventory doctrines round trip through v5 export and the scenario library'
   expect(document.scenario.timeLimit).toBeNull();
   expect(document.scenario.units[0].doctrine).toMatchObject({
     grenades: { policy: 'clusters', maxDistance: 5.5, minEnemies: 3, safetyMargin: 0.75 },
-    medical: { policy: 'outOfContact', hpThreshold: 65, safeSeconds: 7, cooldownSeconds: 12 },
+    medical: { policy: 'outOfContact', safeSeconds: 7, cooldownSeconds: 12, aidComrades: false },
     outOfAmmoBehavior: 'continueDoctrine',
     fireWhileMoving: true,
   });
@@ -96,7 +96,7 @@ test('malformed supplied inventory doctrines are rejected without changing the d
   partialGrenades.scenario.units[0].doctrine.grenades = { policy: 'never' };
   for (const [document, error] of [
     [unknownPolicy, /unknown variant|policy/i],
-    [partialMedical, /Medical|hpThreshold|threshold/i],
+    [partialMedical, /Medical|safeSeconds/i],
     [partialGrenades, /maxDistance|Maximum throw distance/i],
   ] as const) {
     await page.locator('input[type=file]').setInputFiles({

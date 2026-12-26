@@ -50,6 +50,7 @@ impl Battle {
     /// morale, and the pre-decision steps of orders, mounts, and formations.
     fn perceive(&mut self) {
         crate::optics::update(&mut self.units, &self.moved, self.tick);
+        self.command_areas.refresh(&mut self.units);
         let terrain = self.terrain.view(&self.scenario.map);
         self.spatial.rebuild(&self.units);
         // Sight is refreshed every tick for each living unit via the spatial grid; far pairs are

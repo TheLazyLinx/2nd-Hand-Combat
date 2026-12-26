@@ -40,7 +40,9 @@ impl Default for GrenadeDoctrine {
 #[serde(rename_all = "camelCase")]
 pub enum MedicalPolicy {
     Never,
+    /// Once he has been out of contact for `safe_seconds`.
     OutOfContact,
+    /// At once, even in contact.
     LowHealth,
 }
 
@@ -48,18 +50,27 @@ pub enum MedicalPolicy {
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub struct MedicalDoctrine {
+    // When he dresses his own wounds. Only a bleeding man does.
     pub policy: MedicalPolicy,
-    pub hp_threshold: f64,
     pub safe_seconds: f64,
     pub cooldown_seconds: f64,
+    // Whether he dresses a fallen comrade's wounds, whatever `policy` says of his own; off for a
+    // man who should not leave his work, such as a gunner.
+    #[serde(default = "default_aid_comrades")]
+    pub aid_comrades: bool,
 }
+
+fn default_aid_comrades() -> bool {
+    true
+}
+
 impl Default for MedicalDoctrine {
     fn default() -> Self {
         Self {
             policy: MedicalPolicy::OutOfContact,
-            hp_threshold: 50.0,
             safe_seconds: 5.0,
             cooldown_seconds: 10.0,
+            aid_comrades: true,
         }
     }
 }
@@ -203,7 +214,8 @@ pub struct DoctrinePreset {
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
 pub enum PositionPreference {
-    Balanced,
+    /// Older scenarios may say `balanced`, a near copy of this that was removed.
+    #[serde(alias = "balanced")]
     Cover,
     Concealment,
 }
@@ -230,10 +242,11 @@ pub struct Rule {
 pub struct DoctrineRules {
     // Metres. Decisions also cap it at the equipped weapon's range (validation warns above it).
     pub engagement_distance: Rule,
+    // Below `min` a man is down before he can fall back, so an editor offers `0` (never) instead.
+    pub fallback_hp: Rule,
     pub grenade_max_distance: Rule,
     pub grenade_min_enemies: Rule,
     pub grenade_safety_margin: Rule,
-    pub medical_hp_threshold: Rule,
     pub medical_safe_seconds: Rule,
     pub medical_cooldown_seconds: Rule,
     pub charge_distance: Rule,

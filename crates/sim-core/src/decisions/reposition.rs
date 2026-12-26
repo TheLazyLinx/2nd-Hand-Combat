@@ -128,14 +128,6 @@ fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point, b
         .iter()
         .copied()
         .map(|enemy| match pref {
-            PositionPreference::Balanced => map::exposure_t(
-                ctx.terrain,
-                enemy.position,
-                p,
-                enemy.body,
-                body,
-                ctx.revealed,
-            ),
             PositionPreference::Cover => {
                 map::shot_fraction_t(ctx.terrain, enemy.position, p, enemy.body, body)
             }

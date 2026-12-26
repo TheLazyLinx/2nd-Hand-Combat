@@ -22,7 +22,7 @@ fn duel_doctrine() -> DoctrineOverrides {
     Doctrine {
         engagement_distance: 8.0,
         fallback_hp: 0.0,
-        position_preference: PositionPreference::Balanced,
+        position_preference: PositionPreference::Cover,
         route_preference: RoutePreference::Fastest,
         grenades: Default::default(),
         medical: Default::default(),

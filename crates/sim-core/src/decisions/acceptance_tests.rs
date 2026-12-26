@@ -108,6 +108,32 @@ fn unreachable_investigation_marks_investigated_and_falls_back_to_patrol() {
     assert_eq!(d.goal, Some(p(2.5, 2.5)));
 }
 #[test]
+fn a_man_who_sees_the_reported_spot_from_where_he_stands_marches_on() {
+    // Down behind a low wall he need only rise to see the spot. Sent to look from where he was, he
+    // halted, and with a report coming in every second he never marched on.
+    let mut map = arena();
+    map.patrol = vec![p(2.5, 2.5)];
+    map.obstacles.push(Obstacle {
+        x: 7,
+        y: 3,
+        width: 1,
+        height: 6,
+        height_metres: 1.0,
+    });
+    let mut u = unit(p(5.5, 5.5));
+    u.crouch = 1.0;
+    u.perception.remember_for_test(p(9.5, 5.5), 0);
+    let d = choose(&u, &map, None);
+    assert_eq!(
+        (d.behavior, d.goal),
+        (Behavior::Searching, Some(p(2.5, 2.5)))
+    );
+    assert!(
+        d.looked && !d.mark_investigated,
+        "looked at, not out of reach"
+    );
+}
+#[test]
 fn a_refused_wide_investigation_defers_without_marking_the_contact() {
     let mut map = arena();
     map.patrol = vec![p(2.5, 2.5)];

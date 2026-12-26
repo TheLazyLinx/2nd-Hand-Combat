@@ -25,11 +25,11 @@ test(
     await expect(page.getByTestId('inventory-load')).toContainText('6.20 / 15.00 L');
     await expect(page.getByTestId('inventory-hands')).toContainText('Left hand: Rifle');
     await expect(page.getByTestId('inventory-hands')).toContainText('Right hand: Rifle');
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     // Place enemy at 40 m with a short engagement distance so unit 0 fires cleanly without dying before pause.
     await place(page, 1, 43.5, 2.5);
     await page.getByTestId('engagement-distance').fill('4');
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     await page.getByTestId('start-battle').click();
     await expect
       .poll(async () => (await latestFrame(page))?.units[0].shotsFired, { timeout: 10_000 })

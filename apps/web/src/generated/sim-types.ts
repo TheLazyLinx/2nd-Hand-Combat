@@ -229,10 +229,10 @@ export type DoctrineProvenance = {
 };
 export type DoctrineRules = {
   engagementDistance: Rule;
+  fallbackHp: Rule;
   grenadeMaxDistance: Rule;
   grenadeMinEnemies: Rule;
   grenadeSafetyMargin: Rule;
-  medicalHpThreshold: Rule;
   medicalSafeSeconds: Rule;
   medicalCooldownSeconds: Rule;
   chargeDistance: Rule;
@@ -495,9 +495,9 @@ export type MapPreset = { id: string; name: string; description: string; map: Ar
 export type Material = 'stone' | 'brick' | 'timber' | 'earth';
 export type MedicalDoctrine = {
   policy: MedicalPolicy;
-  hpThreshold: number;
   safeSeconds: number;
   cooldownSeconds: number;
+  aidComrades: boolean;
 };
 export type MedicalPolicy = 'never' | 'outOfContact' | 'lowHealth';
 export type Mission = 'patrol' | 'hold';
@@ -553,6 +553,8 @@ export type OfficerSnapshot = {
   maxContingencies: number;
   effectiveVoiceRange: number;
   effectiveWhistleRange: number;
+  commandStretch: number;
+  commandAxis: Point;
   handoverUntilTick: number;
   lastHandover: HandoverEvent | null;
   commanderMove: Point | null;
@@ -589,7 +591,7 @@ export type OrderTransport = 'selfDirect' | 'voice' | 'whistle' | 'messenger';
 export type OutOfAmmoBehavior = 'withdraw' | 'continueDoctrine';
 export type PatrolDirection = 'forward' | 'reverse';
 export type Point = { x: number; y: number };
-export type PositionPreference = 'balanced' | 'cover' | 'concealment';
+export type PositionPreference = 'cover' | 'concealment';
 export type ResolvedGroupDoctrine = {
   groupId: number;
   effective: Doctrine;

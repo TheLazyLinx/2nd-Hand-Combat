@@ -11,7 +11,7 @@ fn static_doctrine(engagement_distance: f64) -> Doctrine {
     Doctrine {
         engagement_distance,
         fallback_hp: 0.0,
-        position_preference: PositionPreference::Balanced,
+        position_preference: PositionPreference::Cover,
         route_preference: RoutePreference::Fastest,
         grenades: GrenadeDoctrine {
             policy: GrenadePolicy::Never,

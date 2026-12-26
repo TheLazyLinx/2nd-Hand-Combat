@@ -5,9 +5,8 @@ use super::tests::make_squad_scenario;
 use super::*;
 use crate::Battle;
 
-/// A Column squad of `members` men (two files, 1.5 m apart) ordered into `to` after 25 ticks;
-/// returns whether it is still reorganizing at each of `checks` seconds after the order.
-fn reorganizing_after(members: u32, inertia: f64, to: Formation, checks: &[f64]) -> Vec<bool> {
+/// A Column squad of `members` men (two files, 1.5 m apart) just ordered into `to`, after 25 ticks.
+fn shaking_out(members: u32, inertia: f64, to: Formation) -> Battle {
     let mut map = ArenaMap::flat(180, 50);
     map.patrol = vec![Point { x: 160.5, y: 25.5 }];
     map.obstacles.push(Obstacle {
@@ -51,6 +50,13 @@ fn reorganizing_after(members: u32, inertia: f64, to: Formation, checks: &[f64])
         battle.step();
     }
     assert!(battle.set_group_formation(1, to));
+    battle
+}
+
+/// Whether the squad of `shaking_out` is still reorganizing at each of `checks` seconds after the
+/// order.
+fn reorganizing_after(members: u32, inertia: f64, to: Formation, checks: &[f64]) -> Vec<bool> {
+    let mut battle = shaking_out(members, inertia, to);
     let mut stepped = 0u32;
     checks
         .iter()
@@ -103,4 +109,20 @@ fn shakeout_scales_linearly_between_the_small_and_full_squad() {
         slots::reorg_seconds(Formation::Line, Formation::Column, 5),
         "forming column is not a shakeout and does not depend on squad size"
     );
+}
+
+#[test]
+fn inertia_slows_the_men_to_their_places() {
+    // How far the followers have come across the column after 4 s.
+    let spread = |inertia: f64| -> f64 {
+        let mut battle = shaking_out(12, inertia, Formation::Line);
+        for _ in 0..(4.0 / crate::definitions::STEP) as u32 {
+            battle.step();
+        }
+        let followers = &battle.units_for_test()[1..12];
+        let off = followers.iter().map(|u| (u.nav.position.y - 25.5).abs());
+        off.sum::<f64>() / 11.0
+    };
+    let (drilled, slow) = (spread(1.0), spread(3.0));
+    assert!(slow < 0.7 * drilled, "{slow:.2} m against {drilled:.2} m");
 }

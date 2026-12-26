@@ -183,6 +183,11 @@ fn needs_action_precedes_a_valid_shot() {
     assert_eq!(units[0].inventory.count("water"), 1);
     assert_eq!(units[0].combat.shots, 0);
 }
+/// Brings `u` down to `hp` with a wound that still bleeds.
+fn bleed(u: &mut Unit, hp: f64) {
+    u.vitals.hp = hp;
+    u.vitals.wounds.as_mut().unwrap().bleeding_rate = 0.1;
+}
 #[test]
 fn safe_medical_use_restores_health_and_interrupts_fallback() {
     let mut map = ArenaMap::flat(32, 6);
@@ -194,7 +199,7 @@ fn safe_medical_use_restores_health_and_interrupts_fallback() {
         height_metres: 2.5,
     });
     let mut units = vec![soldier(1, 2.5), soldier(2, 29.5)];
-    units[0].vitals.hp = 20.0;
+    bleed(&mut units[0], 20.0);
     // The field dressing takes 5 s (100 ticks) and heals when it is done (ADR 0031 §2).
     for tick in 100..=200 {
         execute(&mut units, &map, &mut 2, tick);
@@ -290,7 +295,7 @@ fn committed_medical_supply_is_spent_if_simultaneous_shot_kills() {
 fn low_health_treats_under_fire_but_out_of_contact_waits() {
     let map = ArenaMap::flat(16, 6);
     let mut units = vec![soldier(1, 2.5), soldier(2, 6.5)];
-    units[0].vitals.hp = 40.0;
+    bleed(&mut units[0], 40.0);
     units[0].doctrine.medical.policy = MedicalPolicy::LowHealth;
     // The enemy holds fire through the 5 s dressing (ADR 0031 §2): a fresh hit would interrupt it.
     units[1].combat.set_attack_cooldown(150);
@@ -299,7 +304,7 @@ fn low_health_treats_under_fire_but_out_of_contact_waits() {
     }
     assert_eq!(units[0].vitals.hp, 65.0);
     assert_eq!(units[0].inventory.count("medical-supply"), 1);
-    units[0].vitals.hp = 40.0;
+    bleed(&mut units[0], 40.0);
     units[0].combat.last_medical = None;
     units[0].doctrine.medical.policy = MedicalPolicy::OutOfContact;
     execute(&mut units, &map, &mut 2, 102);
@@ -307,7 +312,7 @@ fn low_health_treats_under_fire_but_out_of_contact_waits() {
     assert_eq!(units[0].inventory.count("medical-supply"), 1);
 }
 #[test]
-fn out_of_contact_does_not_treat_above_threshold_and_obeys_cooldown() {
+fn out_of_contact_leaves_a_wound_that_does_not_bleed_and_obeys_cooldown() {
     let mut map = ArenaMap::flat(32, 6);
     map.obstacles.push(Obstacle {
         x: 15,
@@ -317,16 +322,16 @@ fn out_of_contact_does_not_treat_above_threshold_and_obeys_cooldown() {
         height_metres: 2.5,
     });
     let mut units = vec![soldier(1, 2.5), soldier(2, 29.5)];
-    units[0].vitals.hp = 51.0;
+    units[0].vitals.hp = 40.0;
     execute(&mut units, &map, &mut 2, 100);
     assert_eq!(units[0].inventory.count("medical-supply"), 2);
-    units[0].vitals.hp = 40.0;
+    bleed(&mut units[0], 40.0);
     // Started at tick 101, the 5 s dressing heals at tick 201 (ADR 0031 §2).
     for tick in 101..=201 {
         execute(&mut units, &map, &mut 2, tick);
     }
     assert_eq!(units[0].vitals.hp, 65.0);
-    units[0].vitals.hp = 40.0;
+    bleed(&mut units[0], 40.0);
     execute(&mut units, &map, &mut 2, 202);
     assert_eq!(units[0].vitals.hp, 40.0);
     assert_eq!(units[0].inventory.count("medical-supply"), 1);

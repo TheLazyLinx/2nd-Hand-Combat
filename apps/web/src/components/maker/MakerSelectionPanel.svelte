@@ -18,6 +18,7 @@
   } from '../../lib/editor-doctrine';
   import { assignUnitGroup } from '../../lib/editor-entities';
   import { engagementMax, resolvedUnitInventory, unitDefinition } from '../../lib/factions';
+  import { squadRole } from '../../lib/squads';
   import type {
     Catalog,
     Doctrine,
@@ -189,6 +190,7 @@
     provenance={resolvedUnit.provenance}
     {catalog}
     engagementMax={engagementMax(catalog, analysis, [selectedUnit])}
+    squadRole={squadRole(scenario, selectedUnit)}
     busy={false}
     onClose={onClearSelection}
     {...doctrineEdits('unit', selectedUnit.id)}
