@@ -143,7 +143,7 @@ test('1914 Encounter Battle (Vaux-sur-Semois) runs in Officer Mode with fog of w
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('officer-battle-status')).toHaveText('RUNNING');
 
-  // 61 French vs 73 German separated by twin crests: tick 0 Commander POV sees only the 61 French.
+  // 61 French vs 64 German separated by twin crests: tick 0 Commander POV sees only the 61 French.
   await expect
     .poll(async () =>
       page.evaluate(() => {

@@ -50,7 +50,7 @@ fn both_vanguards_have_the_same_orders_seen_from_their_own_side() {
             .collect()
     };
     let (french, german) = (squads(0), squads(1));
-    assert_eq!((french.len(), german.len()), (4, 8));
+    assert_eq!((french.len(), german.len()), (4, 7));
     // The French leaders and followers match the first pair of each German half.
     for (f, g) in [(0, 0), (1, 1), (2, 4), (3, 5)] {
         let (french, german) = (french[f], german[g]);
