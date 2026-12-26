@@ -18,9 +18,9 @@ test(
     await openSkirmish(page);
     await place(page, 0, 2.5, 2.5);
     await page.getByTestId('engagement-distance').fill('4');
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     await place(page, 1, 12.5, 2.5);
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     await page.getByTestId('start-battle').click();
     await expect
       .poll(async () => (await latestFrame(page))?.units[0].position.x)
@@ -87,10 +87,10 @@ test(
     await openSkirmish(page);
     await place(page, 0, 10.5, 20.5);
     await page.getByTestId('engagement-distance').fill('15');
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     await place(page, 1, 22.5, 20.5);
     await page.getByTestId('engagement-distance').fill('6');
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     await page.getByTestId('start-battle').click();
     await expect
       .poll(async () => (await latestFrame(page))?.units[0].shotsFired, { timeout: 10_000 })
@@ -141,9 +141,9 @@ test(
 test('an elimination result is displayed and can be reset', async ({ page }) => {
   await openSkirmish(page);
   await place(page, 0, 2.5, 2.5);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await place(page, 1, 7.5, 2.5);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('FINISHED', { timeout: 20_000 });
   await expect(page.getByText('AFTER ACTION REPORT')).toBeVisible();
@@ -221,11 +221,11 @@ test('toggling fire while moving changes shots fired while advancing in real WAS
   await openSkirmish(page);
   await place(page, 0, 10.5, 10.5);
   await page.getByTestId('engagement-distance').fill('4');
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await expect(page.getByTestId('fire-while-moving')).not.toBeChecked();
   await place(page, 1, 30.5, 10.5);
   await page.getByTestId('engagement-distance').fill('4');
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await page.getByTestId('start-battle').click();
   await expect
     .poll(async () => (await latestFrame(page))?.tick ?? 0, { timeout: 10_000 })
@@ -271,9 +271,9 @@ test(
   async ({ page }) => {
     await openSkirmish(page);
     await place(page, 0, 2.5, 2.5);
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
     await place(page, 1, 8.5, 2.5);
-    await page.getByTestId('fallback-hp').fill('0');
+    await page.getByTestId('fallback-hp').press('Home');
 
     const battlefield = page.getByTestId('battlefield');
     await expect(battlefield).toHaveAttribute('data-rendered-impacts', '0');

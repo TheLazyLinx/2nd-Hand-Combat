@@ -13,6 +13,8 @@ mod patrol;
 mod reposition;
 mod settled;
 
+pub(crate) use charge::fire_superiority;
+
 use crate::{
     navigation::{Route, SearchParams, SearchScratch},
     terrain::Terrain,

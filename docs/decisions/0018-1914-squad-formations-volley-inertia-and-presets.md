@@ -325,3 +325,13 @@ The single-escouade variant of `report1914` tests something else and keeps the o
 - **The last grenades.** With the grenade policy *Only when the rifle is empty*, a man whose rifle is empty first throws what he has at an enemy in reach, then withdraws (`Battle::throws_before_leaving`). Before, he withdrew at once and threw nothing. A man who is badly hurt, or has been ordered back, goes at once.
 
 **Tests.** `battle/decide_tests.rs`, `decisions/acceptance_tests.rs` and `morale/tests/approach.rs`, one for each; all fail without the change.
+
+## Amendment: who leads, whom his word reaches, and slow deployment (26 December 2026, decided by the owner; numbers provisional)
+
+- **A leader who is sent back hands over.** When his wound brings him to his fall-back line, the next man leads and the squad stays; before, it went back with him. He leads on only when every other man is as badly hurt (`command::lead_order`, used by formations, contact sharing, morale and orders alike). A leader who withdraws because his rifle is empty still takes his squad along.
+- **The word passes from man to man.** A low-initiative man out of his leader's earshot stood still. He now follows as long as a chain of squadmates, each within a voice of the next, runs back to the leader (`formations/word.rs`). Where the chain breaks he still waits. Volley orders are not passed on.
+- **Deployment inertia slows the men.** It only lengthened the time in which the *leader* walks slowly, so his men reached their places as fast as ever. While the squad re-forms, inertia above 1 now divides their pace too. At 1 nothing changes.
+- **Presets that charge come near enough to do it.** A man stops at his approach distance, which these four presets left at the default 100 m, beyond their charge distance of 60 or 70 m. It is now 10 m inside it.
+- The editor hides *Formation* for a soldier in a squad, *Deployment inertia* for one who follows, and *Mission* for one who keeps with his leader: they had no effect there. A soldier who already overrides one still sees it, so that it can be reset.
+
+**Tests.** `command_tests.rs`, `formations/word_tests.rs`, `formations/shakeout_tests.rs` and `definitions/presets.rs`.

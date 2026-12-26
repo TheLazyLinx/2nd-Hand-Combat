@@ -50,6 +50,7 @@ pub struct Battle {
     /// Shot hits per side (`results::tally_shots`), counted as each tick's impacts land.
     shot_tally: Vec<crate::results::ShotTally>,
     sharing: SharingState,
+    command_areas: crate::command::CommandAreas,
     morale: MoraleSystem,
     formations: FormationSystem,
     mounts: crate::mounts::MountSystem,
@@ -101,6 +102,7 @@ impl Battle {
         let spatial = SpatialGrid::new(scenario.map.width, scenario.map.height);
         let scratch = scratch::BattleScratch::new(terrain.width, terrain.height);
         let sharing = SharingState::new(&scenario.groups, &units);
+        let command_areas = crate::command::CommandAreas::new(&scenario, &units);
         let morale = MoraleSystem::new(&scenario, &units);
         let formations = FormationSystem::new(&scenario, &units);
         let mounts = crate::mounts::MountSystem::new(&scenario, units.len());
@@ -124,6 +126,7 @@ impl Battle {
             shot_log: None,
             shot_tally: vec![Default::default(); faction_count],
             sharing,
+            command_areas,
             morale,
             formations,
             mounts,

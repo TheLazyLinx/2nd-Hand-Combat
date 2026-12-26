@@ -258,3 +258,23 @@ fn a_man_lying_down_shifts_aside_without_getting_up() {
     let moved = battle.units_for_test()[0].nav.position.distance(at);
     assert!((moved - 0.6).abs() < 1e-9, "shifted {moved} m");
 }
+
+#[test]
+fn a_man_waiting_for_fire_superiority_to_charge_stays_down() {
+    let stance = |trigger| {
+        let mut b = duel(70.5, vec![], |d| {
+            d.charge_distance = Some(60.0);
+            d.charge_trigger = Some(trigger);
+        });
+        // The standing German is not down, so the charge does not come yet.
+        run(&mut b, 5.0);
+        let me = unit_by_id(&b, FRENCH);
+        assert_eq!(
+            me.combat.behavior == Behavior::Charging,
+            trigger == ChargeTrigger::Distance
+        );
+        french_stance(&b)
+    };
+    assert_eq!(stance(ChargeTrigger::EnemySuppressed), Stance::Prone);
+    assert_eq!(stance(ChargeTrigger::Distance), Stance::Standing);
+}

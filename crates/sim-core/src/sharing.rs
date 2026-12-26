@@ -34,15 +34,12 @@ struct GroupRuntime {
 impl GroupRuntime {
     #[inline]
     fn acting_leader_idx(&self, units: &[Unit]) -> Option<usize> {
-        if let Some(idx) = self.designated_leader_idx {
-            if units[idx].can_act() {
-                return Some(idx);
-            }
-        }
+        let listed = self.designated_leader_idx;
         self.members
             .iter()
             .copied()
-            .find(|&idx| units[idx].can_act())
+            .filter(|&idx| units[idx].can_act())
+            .min_by_key(|&idx| crate::command::lead_order(&units[idx], Some(idx) == listed))
     }
 }
 

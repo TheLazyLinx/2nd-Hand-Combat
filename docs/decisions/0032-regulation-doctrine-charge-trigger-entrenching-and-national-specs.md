@@ -110,3 +110,11 @@ These are kept within about 5–10% and drawn from institutional structure, not 
   - `schema-v9.spec.ts`: Map Maker authoring, export, the library, and the Worker start command; a stored v8 save listed as unsupported;
   - `doctrine-editor.spec.ts`: the U6 editor, and a faction preset in Skirmish inherited by its squads.
 - **Reports:** `report:doctrine` (unchanged fingerprints), `report1914 --seeds 20` including §7, and `bench:rust:check`.
+
+## Amendment: waiting to charge, and settings that say what they do (26 December 2026, decided by the owner)
+
+- **Men who wait for fire superiority stay down.** With `enemySuppressed` a man within charge distance stood up at once, and stood there until the enemy went down. He now keeps the posture he fires from, or his way of moving under fire, until the charge can start (`posture::within_reach`). Within 25 m everyone is still on his feet.
+- **`balanced` is removed** from the position preference. It scored a place by how much of a man the enemy sees there, `cover` by how much he can hit; that differs only behind a wall between muzzle and eye height, and in the standard scenarios the two gave the same results. Older files that say `balanced` are read as `cover`. The standard scenario `position_balanced` goes with it.
+- **Labels.** `entrenchOnHold` reads *Dig in when halted*, since halted attackers dig in too. The editor says that machine guns ignore *Spread fire after* and *Fire at suspected contacts*.
+
+**Test.** `morale/tests/posture.rs`, `a_man_waiting_for_fire_superiority_to_charge_stays_down`.

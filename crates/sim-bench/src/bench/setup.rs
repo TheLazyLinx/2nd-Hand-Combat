@@ -118,7 +118,7 @@ pub(super) fn spawn_contact_grid(
     let mut out = Vec::with_capacity((per_side * 2) as usize);
     let mut id = 1;
     let mut doctrine = catalog().default_doctrine;
-    doctrine.position_preference = PositionPreference::Balanced;
+    doctrine.position_preference = PositionPreference::Cover;
     doctrine.route_preference = route_pref;
     let rows = (map.height - 2).max(1);
     let mid = map.width as f64 / 2.0;
@@ -189,7 +189,7 @@ pub(super) fn spawn_company_tree(map: &ArenaMap) -> (Vec<GroupDefinition>, Vec<U
             parent: None,
             leader: Some(co_leader),
             doctrine: DoctrineOverrides {
-                position_preference: Some(PositionPreference::Balanced),
+                position_preference: Some(PositionPreference::Cover),
                 route_preference: Some(RoutePreference::Fastest),
                 ..DoctrineOverrides::default()
             },

@@ -15,7 +15,7 @@ pub(crate) fn default_doctrine() -> Doctrine {
     Doctrine {
         engagement_distance: 100.0,
         fallback_hp: 50.0,
-        position_preference: PositionPreference::Balanced,
+        position_preference: PositionPreference::Cover,
         route_preference: RoutePreference::Fastest,
         grenades: GrenadeDoctrine::default(),
         medical: MedicalDoctrine::default(),
@@ -54,6 +54,7 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 initiative: Some(Initiative::Low),
                 deployment_inertia: Some(1.0),
                 fire_while_moving: Some(false),
+                engagement_distance: Some(60.0),
                 charge_distance: Some(70.0),
                 bayonet: Some(BayonetPolicy::OnCharge),
                 max_shooters_per_target: Some(3),
@@ -73,6 +74,7 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 initiative: Some(Initiative::Low),
                 deployment_inertia: Some(1.0),
                 position_preference: Some(PositionPreference::Cover),
+                engagement_distance: Some(50.0),
                 charge_distance: Some(60.0),
                 bayonet: Some(BayonetPolicy::OnCharge),
                 max_shooters_per_target: Some(3),
@@ -139,6 +141,7 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 max_shooters_per_target: Some(3),
                 initiative: Some(Initiative::High),
                 position_preference: Some(PositionPreference::Cover),
+                engagement_distance: Some(50.0),
                 charge_distance: Some(60.0),
                 charge_trigger: Some(ChargeTrigger::EnemySuppressed),
                 bayonet: Some(BayonetPolicy::OnCharge),
@@ -157,6 +160,7 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
                 fire_tempo: Some(FireTempo::Aimed),
                 max_shooters_per_target: Some(3),
                 initiative: Some(Initiative::Low),
+                engagement_distance: Some(60.0),
                 charge_distance: Some(70.0),
                 charge_trigger: Some(ChargeTrigger::Distance),
                 bayonet: Some(BayonetPolicy::OnCharge),
@@ -165,4 +169,31 @@ pub(crate) fn doctrine_presets() -> Vec<DoctrinePreset> {
             },
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A man stops to fire at his engagement distance, so a longer one would keep him from ever
+    /// coming near enough to charge.
+    #[test]
+    fn presets_that_charge_close_to_within_charge_distance() {
+        let mut charging = 0;
+        for preset in doctrine_presets() {
+            let d = &preset.doctrine;
+            if let Some(charge) = d.charge_distance.filter(|&c| c > 0.0) {
+                charging += 1;
+                let stop = d.engagement_distance;
+                assert!(stop.is_some_and(|e| e < charge), "{}", preset.name);
+            }
+        }
+        assert_eq!(charging, 4);
+    }
+
+    #[test]
+    fn the_fall_back_line_starts_above_the_collapse_of_a_wounded_man() {
+        let collapse = crate::wounds::STANDARD_WOUNDS.collapse_condition;
+        assert!(crate::catalog().doctrine_rules.fallback_hp.min > collapse);
+    }
 }

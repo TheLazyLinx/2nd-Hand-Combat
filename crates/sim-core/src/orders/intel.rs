@@ -15,7 +15,6 @@ use super::{
 };
 use crate::{
     definitions::STEP,
-    morale::noise,
     objectives::{ObjectiveSight, ObjectiveSystem},
     terrain::Terrain,
     types::*,
@@ -183,9 +182,7 @@ impl CommanderIntel {
             tracker.last_freshest_observed = tracker.last_freshest_observed.max(freshest);
             tracker.last_effective_count = effective_now;
 
-            let dist = leader.nav.position.distance(commander.nav.position);
-            let voice_r = noise::effective_voice_range(leader, commander);
-            let delay_ticks = if dist <= voice_r + 1e-9 {
+            let delay_ticks = if crate::command::hears(leader, commander) {
                 (leader.def.report_delay_seconds / STEP).round().max(1.0) as u32
             } else {
                 transport::compute_delivery_ticks(leader, commander, None, terrain).0

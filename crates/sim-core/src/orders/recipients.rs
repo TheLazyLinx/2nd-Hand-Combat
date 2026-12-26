@@ -30,7 +30,8 @@ pub(super) fn check(
     }
 }
 
-/// IDs of the soldiers fit to act who can hear `commander` call within `radius_m`.
+/// IDs of the soldiers fit to act who can hear `commander` call within `radius_m`, his command area
+/// shaping both (`command.rs`).
 pub(super) fn voice_recipients<'a>(
     units: &'a [Unit],
     commander: &'a Unit,
@@ -39,12 +40,12 @@ pub(super) fn voice_recipients<'a>(
     units
         .iter()
         .filter(move |u| {
+            let voice = crate::morale::noise::effective_voice_range(commander, u).min(radius_m);
+            let (from, to) = (commander.nav.position, u.nav.position);
             u.placement.id != commander.placement.id
                 && u.placement.faction == commander.placement.faction
                 && u.is_combat_effective()
-                && commander.nav.position.distance(u.nav.position)
-                    <= crate::morale::noise::effective_voice_range(commander, u).min(radius_m)
-                        + 1e-9
+                && commander.combat.command_area.distance(from, to, voice) <= voice + 1e-9
         })
         .map(|u| u.placement.id)
 }

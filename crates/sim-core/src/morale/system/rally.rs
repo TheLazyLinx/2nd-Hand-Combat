@@ -33,8 +33,7 @@ impl MoraleSystem {
                     k != i
                         && l.placement.faction == u.placement.faction
                         && l.is_combat_effective()
-                        && l.nav.position.distance(u.nav.position)
-                            <= crate::morale::noise::effective_voice_range(u, l)
+                        && crate::command::hears(u, l)
                 })
         })
     }

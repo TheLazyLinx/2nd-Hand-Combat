@@ -339,9 +339,9 @@ fn doctrine_inheritance_resolves_every_level_and_tracks_provenance() {
     // Faction 0 overrides fallback_hp, route_preference, and medical.
     let faction_med = MedicalDoctrine {
         policy: MedicalPolicy::Never,
-        hp_threshold: 55.0,
         safe_seconds: 3.0,
         cooldown_seconds: 8.0,
+        aid_comrades: true,
     };
     s.factions[0].doctrine = DoctrineOverrides {
         fallback_hp: Some(45.0),

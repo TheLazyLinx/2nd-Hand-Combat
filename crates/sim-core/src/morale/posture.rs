@@ -268,10 +268,22 @@ fn stopped_to_fight(u: &Unit) -> bool {
     ) && !u.en_route()
 }
 
+/// Whether a threat at `at` is so near that `u` is on his feet: within `POSTURE_CLOSE_RANGE_M`, or
+/// within his charge distance. A man who charges only once the enemy is down and his fire has
+/// slackened stays down until then (ADR 0032 §1).
+pub(crate) fn within_reach(u: &Unit, at: Point, tick: u32) -> bool {
+    let distance = at.distance(u.nav.position);
+    distance <= POSTURE_CLOSE_RANGE_M
+        || (distance <= u.doctrine.charge_distance
+            && (u.doctrine.charge_trigger == crate::types::ChargeTrigger::Distance
+                || u.combat.behavior == Behavior::Charging
+                || crate::decisions::fire_superiority(u, tick)))
+}
+
 /// The fitted fire posture `u` should hold this tick, given the one it is in or moving to
 /// (`current`). A gunner at his gun lays it (`gun_laying_fit`) every tick. Under `auto`, stands
-/// a soldier who is on his way somewhere, knows no threat, or has one within
-/// `POSTURE_CLOSE_RANGE_M` or his charge distance; otherwise re-fits his posture every
+/// a soldier who is on his way somewhere, knows no threat, or has one
+/// `within_reach`; otherwise re-fits his posture every
 /// `POSTURE_CHECK_SECONDS` and keeps `current` in between.
 pub(crate) fn fire_fit(u: &Unit, terrain: Terrain<'_>, tick: u32, current: Fit) -> Fit {
     const STAND: Fit = Fit::upright(Stance::Standing);
@@ -294,8 +306,7 @@ pub(crate) fn fire_fit(u: &Unit, terrain: Terrain<'_>, tick: u32, current: Fit) 
     let Some(threat) = u.perception.primary() else {
         return STAND;
     };
-    let close = POSTURE_CLOSE_RANGE_M.max(u.doctrine.charge_distance);
-    if threat.position.distance(u.nav.position) <= close {
+    if within_reach(u, threat.position, tick) {
         return STAND;
     }
     let period = (POSTURE_CHECK_SECONDS / STEP).round().max(1.0) as u32;

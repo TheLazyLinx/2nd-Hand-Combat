@@ -106,13 +106,13 @@ test('wounded soldiers with fractional simulation HP display whole numbers in ro
   await observeWorkers(page);
   await openSkirmish(page);
   await place(page, 0, 20, 38);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await place(page, 0, 20, 42);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await place(page, 1, 35, 38);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
   await place(page, 1, 35, 42);
-  await page.getByTestId('fallback-hp').fill('0');
+  await page.getByTestId('fallback-hp').press('Home');
 
   await page.getByTestId('speed-4').click();
   await page.getByTestId('start-battle').click();

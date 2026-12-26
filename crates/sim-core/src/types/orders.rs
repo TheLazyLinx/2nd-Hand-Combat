@@ -346,6 +346,10 @@ pub struct OfficerSnapshot {
     pub max_contingencies: u32,
     pub effective_voice_range: f64,
     pub effective_whistle_range: f64,
+    // The commander's voice and whistle areas are ovals: the ranges times `command_stretch` along
+    // `command_axis` (a unit vector) and divided by it across; `1.0` is a circle.
+    pub command_stretch: f64,
+    pub command_axis: Point,
     pub handover_until_tick: u32,
     pub last_handover: Option<HandoverEvent>,
     pub commander_move: Option<Point>,

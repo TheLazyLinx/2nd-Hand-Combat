@@ -67,17 +67,19 @@ pub(crate) fn compute_delivery_ticks_with_plan(
     plan: Option<&OrderPlan>,
     _terrain: Terrain<'_>,
 ) -> (u32, OrderTransport) {
-    let d = sender.nav.position.distance(recipient.nav.position);
+    let (from, to) = (sender.nav.position, recipient.nav.position);
     let voice_r = noise::effective_voice_range(sender, recipient);
+    let d = from.distance(to);
+    let called = sender.combat.command_area.distance(from, to, voice_r);
     let whistle_r = if payload.is_some_and(|p| is_whistle_order(p, plan)) {
         voice_r * WHISTLE_RANGE_MULTIPLIER
     } else {
         voice_r
     };
-    if d <= voice_r + 1e-9 {
+    if called <= voice_r + 1e-9 {
         let ticks = (VOICE_ORDER_DELAY_SECONDS / STEP).round().max(1.0) as u32;
         (ticks, OrderTransport::Voice)
-    } else if d <= whistle_r + 1e-9 {
+    } else if called <= whistle_r + 1e-9 {
         let ticks = (WHISTLE_ORDER_DELAY_SECONDS / STEP).round().max(1.0) as u32;
         (ticks, OrderTransport::Whistle)
     } else {
@@ -87,14 +89,10 @@ pub(crate) fn compute_delivery_ticks_with_plan(
     }
 }
 
-/// Ticks for a report over `distance` m: `report_delay_seconds` within `voice_range`, otherwise a
+/// Ticks for a report over `distance` m: `report_delay_seconds` when `heard` by voice, otherwise a
 /// runner (dispatch plus the run, as `compute_delivery_ticks` times a messenger).
-pub(crate) fn report_delay_ticks(
-    distance: f64,
-    voice_range: f64,
-    report_delay_seconds: f64,
-) -> u32 {
-    let seconds = if distance <= voice_range + 1e-9 {
+pub(crate) fn report_delay_ticks(distance: f64, heard: bool, report_delay_seconds: f64) -> u32 {
+    let seconds = if heard {
         report_delay_seconds
     } else {
         MESSENGER_DISPATCH_SECONDS + distance / MESSENGER_RUN_SPEED_MPS

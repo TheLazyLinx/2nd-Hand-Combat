@@ -94,9 +94,6 @@ pub(super) fn position_scenario(seed: u32, pref: PositionPreference) -> Scenario
 pub(super) fn position_cover(seed: u32) -> Scenario {
     position_scenario(seed, PositionPreference::Cover)
 }
-pub(super) fn position_balanced(seed: u32) -> Scenario {
-    position_scenario(seed, PositionPreference::Balanced)
-}
 pub(super) fn position_concealment(seed: u32) -> Scenario {
     position_scenario(seed, PositionPreference::Concealment)
 }
@@ -213,7 +210,6 @@ pub(super) fn medical_scenario(seed: u32, policy: MedicalPolicy) -> Scenario {
     let mut d0 = base_doctrine();
     d0.engagement_distance = 60.0;
     d0.medical.policy = policy;
-    d0.medical.hp_threshold = 80.0;
     d0.medical.cooldown_seconds = 3.0;
     let mut d1 = base_doctrine();
     d1.engagement_distance = 60.0;

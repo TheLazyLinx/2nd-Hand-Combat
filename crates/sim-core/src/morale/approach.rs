@@ -12,17 +12,18 @@
 //! - "Could see him" is `map::exposed_t` from the remembered threat to the soldier's standing
 //!   body (geometry only); detection stays with perception.
 //! - Applies only to Advancing, Searching, or Investigating soldiers with a goal still to reach,
-//!   a known threat beyond `POSTURE_CLOSE_RANGE_M` (or charge distance), low postures in their
+//!   a known threat not `posture::within_reach`, low postures in their
 //!   spec, and no Close Order doctrine (`formationOverCover` marches upright).
 //! - Pure functions of unit state, terrain, and tick: no RNG.
 
 use crate::{
+    aim::timing,
     definitions::{STEP, TUNING},
     map,
-    morale::posture::POSTURE_CLOSE_RANGE_M,
+    morale::posture::within_reach,
     terrain::Terrain,
     types::{Behavior, Point, Stance},
-    unit::{Body, Unit},
+    unit::{Body, ThreatMemory, Unit},
 };
 
 /// A moving soldier's carriage under the threat of fire.
@@ -32,9 +33,10 @@ pub(crate) enum Approach {
     Upright,
     Crouch,
     Crawl,
-    /// Rushing since `since`: run upright for `RUSH_SECONDS`, then down for `DOWN_SECONDS`.
+    /// Rushing since `since`: run upright for `RUSH_SECONDS`, then down for `down` ticks.
     Rush {
         since: u32,
+        down: u32,
     },
 }
 
@@ -44,6 +46,10 @@ const LOOKAHEAD_M: f64 = 8.0;
 /// Seconds of a rush spent running upright, then lying down (dropping, firing, rising).
 const RUSH_SECONDS: f64 = 7.0;
 const DOWN_SECONDS: f64 = 5.0;
+/// Longest a man who fires between rushes stays down to get his shot off, and the time he allows
+/// beyond the drop, the line-up and the aim (provisional).
+const MAX_DOWN_SECONDS: f64 = 15.0;
+const SHOT_MARGIN_SECONDS: f64 = 1.0;
 /// Running pace while rushing, relative to walking.
 pub(crate) const RUSH_SPEED_MULTIPLIER: f64 = 1.6;
 /// Seconds between approach re-checks for a moving soldier (staggered by unit ID).
@@ -56,12 +62,35 @@ fn ticks(seconds: f64) -> u32 {
 /// True while a rushing soldier is in the down part of his cycle: stationary and prone. Odd IDs
 /// start their cycle down, so half a squad lies down while the other half runs.
 pub(crate) fn rush_down(approach: Approach, id: u32, tick: u32) -> bool {
-    let Approach::Rush { since } = approach else {
+    let Approach::Rush { since, down } = approach else {
         return false;
     };
-    let (run, down) = (ticks(RUSH_SECONDS), ticks(DOWN_SECONDS));
+    let run = ticks(RUSH_SECONDS);
     let offset = if id % 2 == 1 { run } else { 0 };
     (tick.saturating_sub(since) + offset) % (run + down) >= run
+}
+
+/// Ticks `u` lies down between rushes: `DOWN_SECONDS`, or, when his doctrine has him fire there,
+/// as long as one shot at `threat` takes him.
+fn down_ticks(u: &Unit, threat: &ThreatMemory) -> u32 {
+    let distance = threat.position.distance(u.nav.position);
+    let shot = u
+        .doctrine
+        .fire_while_rushing
+        .then(|| u.inventory.held_weapon_spec())
+        .flatten()
+        .filter(|weapon| distance <= weapon.range)
+        .zip(u.standing_def.aim.as_ref())
+        .zip(u.standing_def.prone)
+        .map(|((weapon, skill), prone)| {
+            let stress = timing::line_up_stress(u);
+            let height = threat.body.body_height();
+            prone.down_seconds
+                + timing::line_up_seconds(skill, weapon, distance, false, 1.0, stress)
+                + timing::doctrine_aim_seconds(u, skill, weapon, distance, height, false)
+                + SHOT_MARGIN_SECONDS
+        });
+    ticks(shot.map_or(DOWN_SECONDS, |s| s.clamp(DOWN_SECONDS, MAX_DOWN_SECONDS)))
 }
 
 /// Movement multiplier for the approach: running while rushing; stopped while down, dropping,
@@ -137,8 +166,7 @@ pub(crate) fn choose(
         return Approach::Upright;
     };
     let pos = u.nav.position;
-    let close = POSTURE_CLOSE_RANGE_M.max(u.doctrine.charge_distance);
-    if threat.position.distance(pos) <= close {
+    if within_reach(u, threat.position, tick) {
         return Approach::Upright;
     }
     if !tick
@@ -180,8 +208,20 @@ pub(crate) fn choose(
         };
     }
     match current {
+        // Each cycle allows for the shot from where he now is.
+        Approach::Rush { since, down }
+            if tick.saturating_sub(since) >= ticks(RUSH_SECONDS) + down =>
+        {
+            Approach::Rush {
+                since: since + ticks(RUSH_SECONDS) + down,
+                down: down_ticks(u, threat),
+            }
+        }
         Approach::Rush { .. } => current,
-        _ if suppressed => Approach::Rush { since: tick },
+        _ if suppressed => Approach::Rush {
+            since: tick,
+            down: down_ticks(u, threat),
+        },
         Approach::Crawl => Approach::Crawl,
         _ => Approach::Crouch,
     }

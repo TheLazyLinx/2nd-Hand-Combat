@@ -17,6 +17,7 @@ import type {
   SquadFormationLayout,
   SquadMember,
   SquadTemplate,
+  UnitPlacement,
 } from './types';
 
 /** Names of the placement formations: drill formations, and `null` for open order. */
@@ -308,6 +309,19 @@ export function withSquadDisbanded(scenario: Scenario, groupId: number): Scenari
   const next = copy(scenario);
   deleteGroup(next, groupId);
   return next;
+}
+
+export type SquadRole = 'leader' | 'follower';
+
+/** Whether `unit` leads his squad (its listed leader, else its lowest ID) or follows. */
+export function squadRole(
+  scenario: Scenario,
+  unit: Pick<UnitPlacement, 'id' | 'group'>,
+): SquadRole | undefined {
+  const squad = scenario.groups.find((g) => g.id === unit.group);
+  if (!squad) return undefined;
+  const members = scenario.units.filter((u) => u.group === squad.id).map((u) => u.id);
+  return unit.id === (squad.leader ?? Math.min(...members)) ? 'leader' : 'follower';
 }
 
 /** The squad whose soldiers are exactly `ids`, if there is one. */

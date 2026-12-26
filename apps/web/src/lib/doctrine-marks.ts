@@ -54,7 +54,8 @@ export function squadDoctrineMarks(
     doctrine.chargeDistance > 0
       ? `charges within ${formatWhole(doctrine.chargeDistance)} m`
       : 'never charges',
-    doctrine.fallbackHp > 0
+    // Below the lowest line a wounded man collapses before he could fall back.
+    doctrine.fallbackHp >= catalog.doctrineRules.fallbackHp.min
       ? `falls back at ${formatWhole(doctrine.fallbackHp)}% HP`
       : 'never falls back',
   ];

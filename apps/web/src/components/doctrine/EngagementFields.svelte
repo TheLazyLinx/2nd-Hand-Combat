@@ -2,12 +2,13 @@
   /**
    * Engagement & Movement doctrine: mission, engagement and charge distances, what
    * the charge waits for (ADR 0032 §1), when to fall back, and position and route preferences.
+   * A soldier who keeps with his leader has no mission of his own, so it is hidden for him.
    * Bounds come from `catalog.doctrineRules`; Rust validates the values.
    */
   import { formatDecimal } from '../../lib/format';
   import type { Doctrine } from '../../lib/types';
   import DoctrineField from './DoctrineField.svelte';
-  import { finiteNumber, type DoctrineFieldsCtx } from './fields';
+  import { finiteNumber, isOverridden, type DoctrineFieldsCtx } from './fields';
 
   interface Props {
     ctx: DoctrineFieldsCtx;
@@ -19,6 +20,11 @@
 
   const d = $derived(ctx.effective);
   const rules = $derived(ctx.catalog.doctrineRules);
+  const followsLeader = $derived(
+    ctx.squadRole === 'follower' && (d.formation !== 'loose' || d.initiative === 'low'),
+  );
+  /** One step below the lowest fall-back line stands for never. */
+  const neverFallsBack = $derived(rules.fallbackHp.min - rules.fallbackHp.step);
   const chargeLabel = $derived(
     d.chargeDistance > 0
       ? `Charge within ${formatDecimal(d.chargeDistance, 1)} m`
@@ -28,17 +34,23 @@
   );
 </script>
 
-<DoctrineField {ctx} field="mission" label="Mission" inputId="mission">
-  <select
-    id={ctx.tid('mission')}
-    data-testid={ctx.tid('mission')}
-    disabled={ctx.busy}
-    value={d.mission}
-    onchange={(e) => ctx.onChange('mission', e.currentTarget.value as Doctrine['mission'])}
-  >
-    <option value="patrol">Patrol</option><option value="hold">Hold position</option>
-  </select>
-</DoctrineField>
+{#if followsLeader && !isOverridden(ctx, 'mission')}
+  <small data-testid={ctx.tid('mission-from-leader')}>
+    Mission: he keeps with his leader, so the squad's mission counts.
+  </small>
+{:else}
+  <DoctrineField {ctx} field="mission" label="Mission" inputId="mission">
+    <select
+      id={ctx.tid('mission')}
+      data-testid={ctx.tid('mission')}
+      disabled={ctx.busy}
+      value={d.mission}
+      onchange={(e) => ctx.onChange('mission', e.currentTarget.value as Doctrine['mission'])}
+    >
+      <option value="patrol">Patrol</option><option value="hold">Hold position</option>
+    </select>
+  </DoctrineField>
+{/if}
 
 <DoctrineField
   {ctx}
@@ -100,7 +112,7 @@
   {ctx}
   field="fallbackHp"
   label="Fall back at or below HP"
-  value={`${formatDecimal(d.fallbackHp, 1)}%`}
+  value={d.fallbackHp > neverFallsBack ? `${formatDecimal(d.fallbackHp, 1)}%` : 'Never'}
   inputId="fallback"
   testId="fallback-hp"
 >
@@ -108,12 +120,15 @@
     id={ctx.tid('fallback')}
     data-testid={ctx.tid('fallback-hp')}
     type="range"
-    min="0"
-    max="100"
-    step="1"
+    min={neverFallsBack}
+    max={rules.fallbackHp.max}
+    step={rules.fallbackHp.step}
     disabled={ctx.busy}
-    value={d.fallbackHp}
-    oninput={(e) => ctx.onChange('fallbackHp', Number(e.currentTarget.value))}
+    value={Math.max(d.fallbackHp, neverFallsBack)}
+    oninput={(e) => {
+      const value = Number(e.currentTarget.value);
+      ctx.onChange('fallbackHp', value > neverFallsBack ? value : 0);
+    }}
   />
   <div class="range-labels"><span>NEVER</span><span>EARLY</span></div>
 </DoctrineField>
@@ -132,7 +147,6 @@
     onchange={(e) =>
       ctx.onChange('positionPreference', e.currentTarget.value as Doctrine['positionPreference'])}
   >
-    <option value="balanced">Balanced</option>
     <option value="cover">Cover</option>
     <option value="concealment">Concealment</option>
   </select>

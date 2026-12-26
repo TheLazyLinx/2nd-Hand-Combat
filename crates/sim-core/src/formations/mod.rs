@@ -21,6 +21,7 @@ mod succession;
 mod view;
 mod volley;
 mod volley_target;
+mod word;
 
 #[cfg(test)]
 mod column_order_tests;
@@ -94,15 +95,12 @@ struct GroupFormationState {
 impl GroupFormationState {
     #[inline]
     fn combat_effective_leader(&self, units: &[Unit]) -> Option<usize> {
-        if let Some(idx) = self.designated_leader_idx {
-            if units[idx].is_combat_effective() {
-                return Some(idx);
-            }
-        }
+        let listed = self.designated_leader_idx;
         self.members
             .iter()
             .copied()
-            .find(|&idx| units[idx].is_combat_effective())
+            .filter(|&idx| units[idx].is_combat_effective())
+            .min_by_key(|&idx| crate::command::lead_order(&units[idx], Some(idx) == listed))
     }
 }
 
@@ -111,6 +109,8 @@ pub(crate) struct FormationSystem {
     groups: Vec<GroupFormationState>,
     unit_group_idx: Vec<Option<usize>>,
     unit_slots: Vec<Option<Point>>,
+    /// Men the leader's word reaches (`word`).
+    led: Vec<bool>,
     unit_speed_mult: Vec<f64>,
     fire_permissions: Vec<FirePermission>,
     lags_scratch: Vec<f64>,
@@ -128,6 +128,7 @@ impl FormationSystem {
                 groups: Vec::new(),
                 unit_group_idx: vec![None; unit_count],
                 unit_slots: vec![None; unit_count],
+                led: vec![false; unit_count],
                 unit_speed_mult: vec![1.0; unit_count],
                 fire_permissions: vec![FirePermission::Allow; unit_count],
                 lags_scratch: Vec::new(),
@@ -212,6 +213,7 @@ impl FormationSystem {
             groups,
             unit_group_idx,
             unit_slots: vec![None; unit_count],
+            led: vec![false; unit_count],
             unit_speed_mult: vec![1.0; unit_count],
             fire_permissions: vec![FirePermission::Allow; unit_count],
             lags_scratch: Vec::new(),
@@ -329,6 +331,7 @@ impl FormationSystem {
             return;
         }
         self.unit_slots.fill(None);
+        self.led.fill(false);
         self.unit_speed_mult.fill(1.0);
 
         for g in &mut self.groups {
@@ -342,6 +345,7 @@ impl FormationSystem {
             let Some(lidx) = leader_idx else {
                 continue;
             };
+            word::pass(g, units, lidx, &mut self.in_voice_scratch, &mut self.led);
             halt::update(g, units, lidx, tick);
 
             shakeout::on_contact(g, units, lidx, &pre_observations[lidx], tick);
@@ -372,6 +376,8 @@ impl FormationSystem {
             }
 
             let reorganizing = tick < g.reorg_until_tick;
+            let inertia = units[lidx].doctrine.deployment_inertia;
+            let drag = if reorganizing { inertia.max(1.0) } else { 1.0 };
             let sp = slots::spec(g.active_formation);
             let (anchor, leader_in_line) = post::update(g, units, lidx, order_of(lidx, units));
 
@@ -429,7 +435,7 @@ impl FormationSystem {
                 {
                     mult *= sp.road_speed_bonus;
                 }
-                self.unit_speed_mult[idx] = mult;
+                self.unit_speed_mult[idx] = mult / drag;
             }
 
             let mut leader_mult = if units[lidx].en_route() {
@@ -474,16 +480,7 @@ impl FormationSystem {
         let is_leader = leader_idx == Some(unit_idx);
         let succession_stalled = tick < g.succession_until_tick;
 
-        let leader_in_voice = leader_idx.is_some_and(|lidx| {
-            if lidx == unit_idx {
-                return true;
-            }
-            let l = &units[lidx];
-            let voice = crate::morale::noise::effective_voice_range(u, l);
-            u.nav.position.distance(l.nav.position) <= voice + 1e-9
-        });
-
-        let hold_in_place = is_low_init && (succession_stalled || !(leader_in_voice || ordered));
+        let hold_in_place = is_low_init && (succession_stalled || !(self.led[unit_idx] || ordered));
         let escorted = self.escorted_leader(unit_idx, units);
         let wait_on_leader = is_low_init && (!is_leader || escorted.is_some()) && !hold_in_place;
         let leader = escorted.or(leader_idx).map(|lidx| &units[lidx]);

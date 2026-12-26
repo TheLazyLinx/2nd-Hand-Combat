@@ -491,3 +491,9 @@ The 1914 balance does not move (as authored, seeds 1–10, before → after):
 **Consequences.** At the wall the squad now fires 178 rounds. On open ground nothing changes (130 rounds before and after).
 
 **Tests.** `formations/volley_tests.rs`: `a_squad_still_volleys_at_men_who_keep_ducking_and_showing_elsewhere` (fails without the rule) and `an_order_worked_out_for_men_long_gone_is_dropped`.
+
+## Amendment: extra men share themselves out (26 December 2026, decided by the owner)
+
+With every enemy in reach already at `maxShootersPerTarget`, all further men took the nearest. Each now joins the enemy with the fewest friends on him, the nearer one first. While lining up he changes over only for fewer friends than are ahead of him where he is, so two men do not keep swapping.
+
+**Test.** `aim/spread_tests.rs`, `with_every_target_at_the_limit_the_extra_men_share_themselves_out`.

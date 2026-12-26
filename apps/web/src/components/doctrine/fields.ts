@@ -4,6 +4,7 @@
  * passes it down, so the sections share one source of truth.
  */
 import { formatDoctrineSource } from '../../lib/doctrine';
+import type { SquadRole } from '../../lib/squads';
 import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../../lib/types';
 
 export interface DoctrineFieldsCtx {
@@ -11,6 +12,8 @@ export interface DoctrineFieldsCtx {
   overrides: DoctrineOverrides;
   provenance?: DoctrineProvenance;
   busy: boolean;
+  /** The edited soldier's place in his squad; absent for a lone soldier, a group or a faction. */
+  squadRole?: SquadRole;
   catalog: Catalog;
   /** Test id for `name`, with the editor's prefix. */
   tid: (name: string) => string;

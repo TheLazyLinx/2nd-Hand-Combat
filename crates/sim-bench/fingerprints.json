@@ -12,7 +12,7 @@
     10
   ],
   "scenarios": {
-    "engagement_long": "d61e53a3cf8ceec2",
+    "engagement_long": "7f588287561872b0",
     "engagement_short": "ae133a51b4e32f99",
     "fallback_high": "8243e04983ec2985",
     "fallback_none": "7a76fb0a4e31362a",
@@ -22,9 +22,8 @@
     "grenades_never": "ca27953a1bc4f2ab",
     "medical_low_health": "0665ebf3193f02b8",
     "medical_never": "0c042441bfad8a56",
-    "position_balanced": "bc09ca8ca6d6208b",
     "position_concealment": "c0f371b0bdd28844",
-    "position_cover": "bc09ca8ca6d6208b",
+    "position_cover": "0d4e7c4b2f1bbe27",
     "route_fastest": "7e745f62b7f98a55",
     "route_protected": "8da3b9074ed2a4a6"
   }

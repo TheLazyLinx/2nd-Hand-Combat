@@ -28,11 +28,9 @@ pub(crate) fn overrides_finite(o: &DoctrineOverrides) -> bool {
         && o.grenades
             .as_ref()
             .is_none_or(|g| g.max_distance.is_finite() && g.safety_margin.is_finite())
-        && o.medical.as_ref().is_none_or(|m| {
-            m.hp_threshold.is_finite()
-                && m.safe_seconds.is_finite()
-                && m.cooldown_seconds.is_finite()
-        })
+        && o.medical
+            .as_ref()
+            .is_none_or(|m| m.safe_seconds.is_finite() && m.cooldown_seconds.is_finite())
 }
 
 /// Structural safety checks on scenario groups and override finiteness.
@@ -139,24 +137,18 @@ pub(crate) fn is_command_group(scenario: &Scenario, group_id: u32) -> bool {
 /// Acting-leader query (ADR 0010): returns the designated leader if alive and a direct member of
 /// `group_id`; otherwise returns the lowest unit ID among living direct members; else `None`.
 /// Surrendered and fled units count as absent (ADR 0014); for legacy units this is `hp > 0.0`.
+/// A man whose wound sends him back comes after everyone else (`command::lead_order`).
 pub(crate) fn acting_leader(
     groups: &[GroupDefinition],
     units: &[Unit],
     group_id: u32,
 ) -> Option<u32> {
-    let group = groups.iter().find(|g| g.id == group_id)?;
-    if let Some(leader_id) = group.leader {
-        if units.iter().any(|u| {
-            u.can_act() && u.placement.id == leader_id && u.placement.group == Some(group_id)
-        }) {
-            return Some(leader_id);
-        }
-    }
+    let listed = groups.iter().find(|g| g.id == group_id)?.leader;
     units
         .iter()
         .filter(|u| u.can_act() && u.placement.group == Some(group_id))
+        .min_by_key(|u| crate::command::lead_order(u, Some(u.placement.id) == listed))
         .map(|u| u.placement.id)
-        .min()
 }
 
 #[cfg(test)]

@@ -71,12 +71,6 @@ pub fn standard_scenarios() -> Vec<StandardScenario> {
             build: position_cover,
         },
         StandardScenario {
-            name: "position_balanced",
-            group: "position",
-            description: "2v2 cover + woodland (150 m), F0 Balanced preference",
-            build: position_balanced,
-        },
-        StandardScenario {
             name: "position_concealment",
             group: "position",
             description: "2v2 cover + woodland (150 m), F0 Concealment preference",
@@ -109,7 +103,7 @@ pub fn standard_scenarios() -> Vec<StandardScenario> {
         StandardScenario {
             name: "medical_low_health",
             group: "medical",
-            description: "2v2 cover duel (58 m), F0 LowHealth medical (80% HP)",
+            description: "2v2 cover duel (58 m), F0 treats wounds at once",
             build: medical_low_health,
         },
         StandardScenario {

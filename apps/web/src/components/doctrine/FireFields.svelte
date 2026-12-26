@@ -107,6 +107,7 @@
       if (value !== null) ctx.onChange('maxShootersPerTarget', value);
     }}
   />
+  <small>Riflemen only: machine guns are not counted and do not spread.</small>
 </DoctrineField>
 
 <DoctrineField
@@ -115,7 +116,9 @@
   label="Fire at suspected contacts"
   inputId="fire-at-suspected"
   toggle
-/>
+>
+  <small>Riflemen only: machine guns always fire at suspected contacts.</small>
+</DoctrineField>
 
 <DoctrineField {ctx} field="bayonet" label="Bayonet / sabre" inputId="bayonet">
   <select

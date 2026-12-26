@@ -54,7 +54,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Returns a shallow copy of `raw` (`{}` when absent), or throws on the first mistyped field. */
+/**
+ * Returns a shallow copy of `raw` (`{}` when absent) with retired values replaced, or throws on the
+ * first mistyped field.
+ */
 export function normalizeOverrides(raw: unknown, label: string): DoctrineOverrides {
   if (raw === undefined) return {};
   if (!isPlainObject(raw)) throw new Error(`${label} must be an object.`);
@@ -64,5 +67,8 @@ export function normalizeOverrides(raw: unknown, label: string): DoctrineOverrid
     const ok = shape === 'object' ? isPlainObject(value) : typeof value === shape;
     if (!ok) throw new Error(message);
   }
-  return { ...raw } as DoctrineOverrides;
+  const overrides = { ...raw } as DoctrineOverrides;
+  // Files written before "Balanced" was removed: it was a near copy of cover.
+  if (raw.positionPreference === 'balanced') overrides.positionPreference = 'cover';
+  return overrides;
 }

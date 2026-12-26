@@ -247,19 +247,15 @@ fn apply_hit(unit: &mut Unit, hit: IncomingHit, tick: u32, rng: &mut u64) {
 }
 
 /// Returns a usable medical item when the unit should self-treat under its `MedicalDoctrine`
-/// (below `hp_threshold` or actively bleeding; ADR 0023 §3).
+/// while he bleeds (ADR 0023 §3). A man without a wound model (test specs) treats any loss of HP.
 pub(crate) fn select_self_medical(
     u: &Unit,
     tick: u32,
     out_of_contact: bool,
 ) -> Option<crate::inventory::ItemId> {
     let med = &u.doctrine.medical;
-    let hp_cutoff = u.vitals.max_hp * med.hp_threshold / 100.0;
-    // A sick man's condition cannot rise above his ceiling: a dressing would do him no good there.
-    let best = u.vitals.wounds.as_ref().map_or(u.vitals.max_hp, |w| {
-        w.condition_ceiling.min(u.vitals.max_hp)
-    });
-    if !((u.vitals.hp <= hp_cutoff && u.vitals.hp < best) || u.is_bleeding()) {
+    let hurt = u.vitals.wounds.is_none() && u.vitals.hp < u.vitals.max_hp;
+    if !(hurt || u.is_bleeding()) {
         return None;
     }
     let due = u.combat.last_medical.is_none_or(|last| {
@@ -297,7 +293,7 @@ pub(crate) fn select_buddy_stabilize(
     if !out_of_contact
         || !rescuer.combat.attack_ready()
         || rescuer.is_broken()
-        || rescuer.doctrine.medical.policy == crate::types::MedicalPolicy::Never
+        || !rescuer.doctrine.medical.aid_comrades
     {
         return None;
     }

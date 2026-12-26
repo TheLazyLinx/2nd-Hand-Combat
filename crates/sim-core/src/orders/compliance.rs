@@ -19,7 +19,7 @@
 //! `(group_id, kind)` over a 5 s cooldown window and caps retained entries at 32.
 
 use crate::{
-    definitions::STEP, dispersion, morale::noise, morale::MoraleState, types::*, unit::Unit,
+    command::hears, definitions::STEP, dispersion, morale::MoraleState, types::*, unit::Unit,
 };
 
 /// Suppression at or below which a soldier never fires danger-close against orders.
@@ -56,11 +56,8 @@ pub(crate) fn has_leader_in_voice(
             }
             if let Ok(lidx) = units.binary_search_by_key(&leader_id, |u| u.placement.id) {
                 let leader = &units[lidx];
-                if leader.is_combat_effective() {
-                    let voice = noise::effective_voice_range(unit, leader);
-                    if unit.nav.position.distance(leader.nav.position) <= voice + 1e-9 {
-                        return true;
-                    }
+                if leader.is_combat_effective() && hears(unit, leader) {
+                    return true;
                 }
             }
         }
@@ -71,11 +68,11 @@ pub(crate) fn has_leader_in_voice(
         }
         if let Ok(cidx) = units.binary_search_by_key(&cmd_id, |u| u.placement.id) {
             let cmd = &units[cidx];
-            if cmd.placement.faction == unit.placement.faction && cmd.is_combat_effective() {
-                let voice = noise::effective_voice_range(unit, cmd);
-                if unit.nav.position.distance(cmd.nav.position) <= voice + 1e-9 {
-                    return true;
-                }
+            if cmd.placement.faction == unit.placement.faction
+                && cmd.is_combat_effective()
+                && hears(unit, cmd)
+            {
+                return true;
             }
         }
     }
@@ -310,7 +307,7 @@ pub(super) fn report_deliver_tick(
     }
     let delay = super::transport::report_delay_ticks(
         s.nav.position.distance(cmd.nav.position),
-        noise::effective_voice_range(s, cmd),
+        hears(s, cmd),
         s.def.report_delay_seconds,
     );
     tick.saturating_add(delay)

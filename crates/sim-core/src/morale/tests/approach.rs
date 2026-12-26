@@ -177,13 +177,17 @@ fn approach_walks_dead_ground_crawls_into_a_seen_position_and_crouches_onto_open
         choose_at(open, goal, Approach::Crawl, false),
         Approach::Crawl
     );
-    assert_eq!(
+    assert!(matches!(
         choose_at(open, goal, upright, true),
-        Approach::Rush { since: check_tick }
-    );
+        Approach::Rush { since, .. } if since == check_tick
+    ));
+    let rush = Approach::Rush {
+        since: 3,
+        down: 100,
+    };
     assert_eq!(
-        choose_at(open, goal, Approach::Rush { since: 3 }, true),
-        Approach::Rush { since: 3 },
+        choose_at(open, goal, rush, true),
+        rush,
         "a rush keeps its cycle"
     );
 }
@@ -213,4 +217,22 @@ fn fire_while_rushing_doctrine_decides_whether_men_down_between_rushes_shoot() {
         off, 0,
         "without it (and without fireWhileMoving) they hold fire"
     );
+}
+
+#[test]
+fn a_man_who_fires_between_rushes_stays_down_long_enough_for_a_careful_shot() {
+    let mut b = advance(&[(1, 8.5), (2, 12.5)], |d| {
+        d.fire_while_rushing = Some(true);
+        d.fire_tempo = Some(FireTempo::Deliberate);
+        d.tempo_latitude = Some(TempoLatitude::Strict);
+    });
+    step_seconds(&mut b, 45.0, |b| {
+        for id in [1, 2] {
+            with_morale(b, id, |m| m.suppression = m.suppression.max(10.0));
+        }
+    });
+    for id in [1, 2] {
+        let shots = unit_by_id(&b, id).combat.shots;
+        assert!(shots > 0, "rifleman {id} never got his shot off");
+    }
 }

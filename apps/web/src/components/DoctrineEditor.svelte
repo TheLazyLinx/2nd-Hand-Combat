@@ -7,6 +7,7 @@
    * section field lists live in `doctrine/`.
    */
   import { DOCTRINE_SECTIONS } from '../lib/doctrine-sections';
+  import type { SquadRole } from '../lib/squads';
   import Icon from './Icon.svelte';
   import type { Catalog, Doctrine, DoctrineOverrides, DoctrineProvenance } from '../lib/types';
   import DoctrineSection from './doctrine/DoctrineSection.svelte';
@@ -36,6 +37,8 @@
     onApplyPreset?: (overrides: DoctrineOverrides) => void;
     onRemove?: () => void;
     removeLabel?: string;
+    /** The edited soldier's place in his squad, which decides the settings that count for him. */
+    squadRole?: SquadRole;
     /** Engagement-distance slider maximum (weapon range); defaults to the doctrine rule. */
     engagementMax?: number;
   }
@@ -58,6 +61,7 @@
     onRemove,
     removeLabel = 'Remove soldier',
     engagementMax,
+    squadRole,
   }: Props = $props();
 
   const tid = (name: string) => `${idPrefix}${name}`;
@@ -70,6 +74,7 @@
     tid,
     onChange,
     onReset,
+    squadRole,
   });
   const [engagement, fire, formation, supplies] = DOCTRINE_SECTIONS;
 </script>

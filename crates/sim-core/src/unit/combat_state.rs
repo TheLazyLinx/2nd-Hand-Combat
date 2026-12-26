@@ -77,6 +77,8 @@ pub(crate) struct CombatState {
     /// He keeps his place in a formation whatever the cover (`formationOverCover`), so he marches
     /// upright; refreshed each tick by the formation system, never set in Loose (ADR 0018 §3).
     pub close_order: bool,
+    /// The ground his voice covers as a leader; a circle for everyone else (`command.rs`).
+    pub command_area: crate::command::CommandArea,
     pub duck: DuckState,
     /// Field dressing in progress (ADR 0031 §2): no other action until it is done.
     pub dressing: Option<crate::wounds::dressing::Dressing>,
@@ -119,6 +121,7 @@ impl CombatState {
             gun_shield: None,
             drags_with: None,
             close_order: false,
+            command_area: Default::default(),
             duck: DuckState::default(),
             dressing: None,
             scrape: None,

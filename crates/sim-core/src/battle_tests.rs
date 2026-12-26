@@ -22,7 +22,7 @@ fn placement(id: u32, faction: u32, position: Point) -> UnitPlacement {
         doctrine: Doctrine {
             engagement_distance: 8.0,
             fallback_hp: 0.0,
-            position_preference: PositionPreference::Balanced,
+            position_preference: PositionPreference::Cover,
             route_preference: RoutePreference::Fastest,
             grenades: GrenadeDoctrine::default(),
             medical: MedicalDoctrine::default(),

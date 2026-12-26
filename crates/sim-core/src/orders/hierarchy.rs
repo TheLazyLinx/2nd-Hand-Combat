@@ -141,19 +141,17 @@ pub(crate) fn pick_handover_successor(
 }
 
 /// The combat-effective designated leader of `group_id`, else its lowest-ID combat-effective direct
-/// member.
+/// member. A man whose wound sends him back comes last (`command::lead_order`).
 pub(crate) fn combat_effective_own_leader(
     scenario: &Scenario,
     units: &[Unit],
     group_id: u32,
 ) -> Option<u32> {
-    let fit = |u: &&Unit| u.placement.group == Some(group_id) && u.is_combat_effective();
     let listed = scenario.group(group_id)?.leader;
     units
         .iter()
-        .filter(fit)
-        .find(|u| Some(u.placement.id) == listed)
-        .or_else(|| units.iter().find(fit))
+        .filter(|u| u.placement.group == Some(group_id) && u.is_combat_effective())
+        .min_by_key(|u| crate::command::lead_order(u, Some(u.placement.id) == listed))
         .map(|u| u.placement.id)
 }
 

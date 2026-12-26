@@ -9,6 +9,7 @@ mod battle;
 mod battle_timer;
 mod changed_ground;
 mod combat;
+mod command;
 mod compact_layout;
 mod compact_snapshot;
 mod const_table;

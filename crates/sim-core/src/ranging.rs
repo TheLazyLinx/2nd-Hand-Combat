@@ -13,7 +13,7 @@
 //! - Deterministic; draws no randomness. Nothing a member sees or misses changes the call.
 
 use crate::{
-    definitions::TUNING, groups, morale, perception::Sighting, types::GroupDefinition, unit::Unit,
+    definitions::TUNING, groups, perception::Sighting, types::GroupDefinition, unit::Unit,
 };
 
 /// One far man the leader has identified, and the range he calls to him.
@@ -55,8 +55,7 @@ pub(crate) fn apply_called_ranges(
             if i == l
                 || member.placement.group != Some(g.id)
                 || !member.can_act()
-                || member.nav.position.distance(leader.nav.position)
-                    > morale::noise::effective_voice_range(member, leader)
+                || !crate::command::hears(member, leader)
             {
                 continue;
             }

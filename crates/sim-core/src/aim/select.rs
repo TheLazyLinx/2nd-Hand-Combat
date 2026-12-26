@@ -192,6 +192,7 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
     // has lapsed his place may have gone to any friend, so he comes back to it only if there is room.
     let mut holding = false;
     let mut side_step = None;
+    let mut crowded = None;
     if let Some(timing::AimKey::Unit(id)) = u.combat.aim.target {
         match ctx
             .observed
@@ -203,14 +204,19 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
                 let lapsed = u.combat.aim.current(ctx.tick).is_none();
                 let settled = !lapsed && ctx.tick >= u.combat.aim.aim_from_tick;
                 let ahead = if lapsed { Ahead::Any } else { Ahead::Only };
-                if settled || limit == 0 || friends_on(ctx, s.index, ahead) < limit {
+                let n = friends_on(ctx, s.index, ahead);
+                if settled || limit == 0 || n < limit {
                     return Direct::Target(kept);
                 }
+                crowded = (!lapsed).then_some((n, kept));
             }
             None => holding = holds_on(ctx, id, max_range),
         }
     }
-    let mut saturated: Option<AimTarget> = None;
+    // With every man he could shoot already at the limit, he joins the fewest friends, the nearer
+    // man first. He leaves one he is lining up on only for fewer than are ahead of him there, so
+    // two men do not keep changing places.
+    let mut saturated: Option<(u32, AimTarget)> = crowded;
     for &s in ctx.observed {
         let j = s.index;
         if u.nav.position.distance(s.position) > max_range {
@@ -220,14 +226,17 @@ fn select_direct_target(ctx: &AimContext<'_>, max_range: f64) -> Direct {
         if let Some(candidate) = direct_candidate(ctx, s, max_range, &mut side_step)
             .filter(|&c| !holding || in_the_open(c))
         {
-            if limit == 0 || friends_on(ctx, j, Ahead::Any) < limit {
+            let n = friends_on(ctx, j, Ahead::Any);
+            if limit == 0 || n < limit {
                 return Direct::Target(candidate);
             }
-            saturated.get_or_insert(candidate);
+            if saturated.is_none_or(|(fewest, _)| n < fewest) {
+                saturated = Some((n, candidate));
+            }
         }
     }
     match saturated {
-        Some(target) => Direct::Target(target),
+        Some((_, target)) => Direct::Target(target),
         None => Direct::Nobody { holding, side_step },
     }
 }

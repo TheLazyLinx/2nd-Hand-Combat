@@ -107,7 +107,7 @@ test('a preset previews its description, and each section counts, marks and rese
   await expect(page.getByTestId('charge-trigger')).toHaveValue('enemySuppressed');
   await expect(page.getByTestId('source-chargeTrigger')).toHaveText('Soldier override');
   // The badges show on closed sections too.
-  await expect(page.getByTestId('engagement-overrides')).toHaveText('3 overrides');
+  await expect(page.getByTestId('engagement-overrides')).toHaveText('4 overrides');
   await expect(page.getByTestId('fire-overrides')).toHaveText('4 overrides');
   await expect(page.getByTestId('formation-overrides')).toHaveText('3 overrides');
   await expect(page.getByTestId('supplies-overrides')).toHaveText('1 override');
@@ -118,7 +118,7 @@ test('a preset previews its description, and each section counts, marks and rese
   await page.getByTestId('fire-reset-all').click();
   await expect(page.getByTestId('fire-overrides')).toHaveCount(0);
   await expect(page.getByTestId('fire-reset-all')).toHaveCount(0);
-  await expect(page.getByTestId('engagement-overrides')).toHaveText('3 overrides');
+  await expect(page.getByTestId('engagement-overrides')).toHaveText('4 overrides');
   await expect(page.getByTestId('fire-section')).not.toHaveAttribute('open', '');
   await openDoctrineSection(page, 'fire');
   await expect(page.getByTestId('source-fireTempo')).toHaveText('Game default');
@@ -134,6 +134,7 @@ test('a preset previews its description, and each section counts, marks and rese
     .toEqual([
       'chargeDistance',
       'chargeTrigger',
+      'engagementDistance',
       'entrenchOnHold',
       'formation',
       'formationOverCover',
@@ -239,4 +240,56 @@ test('a faction preset set in Skirmish setup is inherited by its squads and star
     )
     .toMatchObject({ chargeTrigger: 'distance', entrenchOnHold: false, initiative: 'low' });
   await expect(page.getByTestId('faction-doctrine-button-0')).toHaveCount(0);
+});
+
+test('a soldier is offered only the settings that count for him', async ({ page }) => {
+  await openSkirmish(page);
+  await page.getByTestId('deploy-squad-fr-escouade-1914').click();
+  await clickMap(page, 12.5, 40);
+  await expect
+    .poll(async () => squadNamed(await analyzed(page), 'Escouade 1')?.units.length)
+    .toBe(15);
+  const squad = squadNamed(await analyzed(page), 'Escouade 1')!;
+  const leader = squad.group.leader!;
+  const rifleman = squad.units.find((u) => u.id !== leader)!.id;
+  const select = (id: number) =>
+    page
+      .getByTestId('faction-0')
+      .getByRole('button', { name: new RegExp(`#${id}\\b`) })
+      .click();
+  await page.getByTestId('faction-doctrine-button-0').click();
+  await openDoctrineSection(page, 'formation', 'faction-');
+  await page.getByTestId('faction-initiative').selectOption('low');
+
+  // He keeps with his leader, in the squad's formation; only the leader has a mission.
+  await select(rifleman);
+  await openDoctrineSection(page, 'formation');
+  await expect(page.getByTestId('mission-from-leader')).toBeVisible();
+  await expect(page.getByTestId('mission')).toHaveCount(0);
+  await expect(page.getByTestId('formation-from-squad')).toBeVisible();
+  await expect(page.getByTestId('formation')).toHaveCount(0);
+  await expect(page.getByTestId('deployment-inertia')).toHaveCount(0);
+  await expect(page.getByTestId('initiative')).toHaveValue('low');
+  await select(leader);
+  await expect(page.getByTestId('mission')).toBeVisible();
+  await expect(page.getByTestId('deployment-inertia')).toBeVisible();
+
+  // The fall-back slider goes from never straight to the lowest line that has an effect.
+  const doctrine = async () =>
+    (await analyzed(page))?.units.find((u) => u.id === leader)?.doctrine.fallbackHp;
+  await page.getByTestId('fallback-hp').press('Home');
+  await expect.poll(doctrine).toBe(0);
+  await expect(page.getByTestId('field-fallbackHp')).toContainText('Never');
+  await page.getByTestId('fallback-hp').press('ArrowRight');
+  await expect.poll(doctrine).toBe(16);
+
+  // Whether he bandages others is set apart from his own wounds.
+  await openDoctrineSection(page, 'supplies');
+  await page.getByTestId('field-medical').locator('summary').click();
+  await page.getByTestId('medical-policy').selectOption('never');
+  await expect(page.getByTestId('medical-aid')).toBeChecked();
+  await page.getByTestId('medical-aid').uncheck();
+  await expect
+    .poll(async () => (await analyzed(page))?.units.find((u) => u.id === leader)?.doctrine.medical)
+    .toMatchObject({ policy: 'never', aidComrades: false });
 });

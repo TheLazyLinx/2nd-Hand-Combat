@@ -242,9 +242,7 @@ pub(super) fn step_group(
         if u.doctrine.fire_discipline != FireDiscipline::Volley || !u.is_combat_effective() {
             continue;
         }
-        let voice = crate::morale::noise::effective_voice_range(u, leader);
-        let in_voice = idx == lidx || u.nav.position.distance(leader.nav.position) <= voice + 1e-9;
-        if !in_voice {
+        if idx != lidx && !crate::command::hears(u, leader) {
             if u.doctrine.initiative == Initiative::Low {
                 out_permissions[idx] = FirePermission::DegradedSelfDefense;
             }

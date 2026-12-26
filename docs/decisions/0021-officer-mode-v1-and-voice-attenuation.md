@@ -260,3 +260,15 @@ A commander who leads a squad himself did not go where he ordered it: his men fo
 
 - He now carries out the orders he gives to the squad he leads, like any other leader. An order to himself still comes first, and the latest of the two counts.
 - An officer who has squads under him and only a few men of his own (`groups::is_command_group`) is not marched off by orders to his command; he goes where he is sent himself.
+
+## Amendment: the command area takes the shape of the unit (26 December 2026, requested by the owner; numbers provisional)
+
+A leader's voice covered a circle, so in the din the ends of a line were out of earshot while the same voice reached empty ground before and behind it.
+
+- The area keeps its size but conforms to the men. Where they stand beyond the circle it stretches along them into an oval, up to twice as far one way and half as far the other (`command.rs`). It never grows so narrow that it loses men beside the leader. A squad that stands within the circle keeps the circle.
+- Only men who hold together with the leader shape it, none more than 15 m from the next. Otherwise a single man who had strayed would draw the voice after him.
+- An officer with squads under him is shaped by the men of all of them (`groups::is_command_group`). An officer without a unit keeps the circle.
+- It counts wherever a leader speaks to his men or they to him: orders by voice and whistle, reports, volleys, called ranges, steadying and rallying. Talk between two men still carries equally in all directions, and so does word of a finished plan step.
+- Officer Mode draws the oval (`OfficerSnapshot::command_stretch` and `command_axis`).
+
+**Tests.** `command_tests.rs`.
