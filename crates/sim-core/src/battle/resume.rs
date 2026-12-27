@@ -1,9 +1,11 @@
 //! Starting the second of two linked battles with the survivors of the first (#238).
 //!
 //! Invariants:
-//! - Exactly the men the record calls fit fight on, each with the wounds, rounds, supplies, fatigue
-//!   and nerve he had. Nobody heals, rearms or rests beyond the reload or dressing he had begun, and
-//!   nobody comes back. Reinforcements, in squads of their own, start fresh.
+//! - Exactly the men the record calls fit fight on, each with the wounds, rounds, supplies and fatigue
+//!   he had. Nobody heals, rearms or rests beyond the reload or dressing he had begun, and nobody
+//!   comes back. Reinforcements, in squads of their own, start fresh.
+//! - The break is quiet, so the men have calmed down as far as their squad's losses let them
+//!   (`MoraleSystem::calm`). Nobody starts the second battle at the worst moment of the first.
 //! - Carried state is in place before any system that reads the soldiers is built.
 //! - Whatever belonged to the first fight is gone: orders, targets, reports, routes, suppression and
 //!   timers.
@@ -90,6 +92,7 @@ impl Battle {
         let edge = record.retreat_edges.iter().find(|(f, _)| *f == faction);
         if let Some(&(_, edge)) = edge {
             self.morale.restore(faction, edge, &squads);
+            self.morale.calm(&mut self.units, faction);
         }
         let commands = (self.orders.config()).is_some_and(|c| c.player_faction == faction);
         if let Some((_, experience)) = record.commander.filter(|_| commands) {

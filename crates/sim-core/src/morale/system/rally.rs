@@ -9,6 +9,7 @@
 //!   While Shaken he stays where he rallied (`gate::stay_where_rallied`).
 //! - A man whose section's losses keep him from ever being Steady again becomes Wary once he has
 //!   recovered all that they let him.
+//! - The break between two linked battles is quiet enough for all of it (`calm`, #238).
 //!
 //! Invariants: reads friendly state and his own only. No RNG.
 
@@ -36,6 +37,31 @@ impl MoraleSystem {
                         && crate::command::hears(u, l)
                 })
         })
+    }
+}
+
+impl MoraleSystem {
+    /// The men of `faction` who can still fight have had all the quiet they need: each has recovered
+    /// what his section's losses let him, as he would in battle, only later.
+    pub(crate) fn calm(&self, units: &mut [Unit], faction: u32) {
+        for u in units.iter_mut().filter(|u| u.placement.faction == faction) {
+            let share = self.attrition.share_fallen(u.placement.group);
+            let id = u.placement.id;
+            let Some(m) = u.morale.as_mut().filter(|m| m.band != Band::Broken) else {
+                continue;
+            };
+            let ceiling = ceiling(m, id, share, true);
+            let most = ceiling.map_or(m.spec.base_morale, |c| c.min(m.spec.base_morale));
+            m.morale = m.morale.max(most);
+            if m.morale >= m.spec.shaken_recover {
+                m.band = Band::Steady;
+            } else if m.band == Band::Shaken && calmed(m, ceiling, true) {
+                m.band = Band::Wary;
+            }
+            if m.band != Band::Shaken {
+                m.rallied = None;
+            }
+        }
     }
 }
 
