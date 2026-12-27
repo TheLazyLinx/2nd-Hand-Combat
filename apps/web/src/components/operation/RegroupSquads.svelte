@@ -8,7 +8,6 @@
   import { unitDefinition } from '../../lib/factions';
   import {
     areasHolding,
-    menInBlindPits,
     readySquads,
     spentSquads,
     type Posts,
@@ -46,7 +45,6 @@
 
   const squads = $derived(deployment ? readySquads(report, deployment) : { fought: [], fresh: [] });
   const spent = $derived(spentSquads(report));
-  const blind = $derived(new Set(deployment ? menInBlindPits(report, deployment) : []));
   const nameOf = (id: number | null) =>
     setup.first.groups.find((g) => g.id === id)?.name ?? 'Men in no squad';
 
@@ -89,7 +87,6 @@
 {#snippet card(squad: ReadySquad)}
   {@const { group, tally } = squad}
   {@const low = report.men.filter((m) => m.group === group.id && m.fate === 'fit' && m.lowOnRounds)}
-  {@const exposed = squad.men.filter((u) => blind.has(u.id)).length}
   <article class:selected={selected === group.id} data-testid={`squad-${group.id}`}>
     <button class="name" aria-pressed={selected === group.id} onclick={() => onSelect(group.id)}>
       <strong>{group.name}</strong><small>
@@ -137,10 +134,6 @@
             </option>{/if}{/each}
       </select>
     </label>
-    {#if exposed > 0}<p class="warning" data-testid={`blind-pit-${group.id}`}>
-        {counted(exposed, 'man lies', 'men lie')} in a rifle pit that faces away from the enemy. It gives
-        no cover from that side.
-      </p>{/if}
     {@render men(group.id)}
   </article>
 {/snippet}

@@ -9,6 +9,8 @@
 //!   soldier in that cell, which only rounds about to strike him test (`ballistics::hits`).
 //! - Digging is slow work, not an action: it advances only on ticks a soldier took no action,
 //!   and its progress stays with the cell, so a scrape left half dug is finished later.
+//! - A finished scrape that faces away from where a soldier in it expects the enemy is dug again
+//!   like any other. The old berm stands until the new one is finished.
 //! - Consumes no RNG; dig times come from the soldier's ID. A battle in which nobody carries an
 //!   entrenching tool, or whose tool carriers may not entrench, does no work at all.
 
@@ -45,21 +47,28 @@ impl ScrapeCover {
         self.facing
             .is_none_or(|(fx, fy)| (from.x - at.x) * fx + (from.y - at.y) * fy > 0.0)
     }
+
+    /// Whether the berm stands on the side of `front`, a direction; `None` is no side in particular.
+    fn covers(&self, front: Option<(f64, f64)>) -> bool {
+        let here = Point { x: 0.0, y: 0.0 };
+        front.is_none_or(|(x, y)| self.shields_from(here, Point { x, y }))
+    }
 }
 
 /// The work done on one cell, whoever did it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Scrape {
     cell: usize,
+    /// Work done since the last berm here was finished, if any was.
     dug_seconds: f64,
     /// `Some` once finished.
     cover: Option<ScrapeCover>,
 }
 
 impl Scrape {
-    /// Its cell and what it gives, once it is finished.
-    pub(crate) fn finished(&self) -> Option<(usize, ScrapeCover)> {
-        self.cover.map(|cover| (self.cell, cover))
+    /// Its cell, once it is finished.
+    pub(crate) fn finished(&self) -> Option<usize> {
+        self.cover.map(|_| self.cell)
     }
 }
 
@@ -191,14 +200,16 @@ impl EarthworkSystem {
                 }
             };
             let scrape = &mut self.scrapes[i];
-            if scrape.cover.is_some() {
+            let facing = front(u);
+            if scrape.cover.is_some_and(|pit| pit.covers(facing)) {
                 continue;
             }
             scrape.dug_seconds += STEP;
             let needed = dig_seconds(u.placement.id);
             u.combat.digging = Some((scrape.dug_seconds / needed).min(1.0));
             if scrape.dug_seconds >= needed - 1e-9 {
-                scrape.cover = Some(ScrapeCover { facing: front(u) });
+                scrape.cover = Some(ScrapeCover { facing });
+                scrape.dug_seconds = 0.0;
                 self.any_finished = true;
             }
         }

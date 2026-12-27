@@ -16,11 +16,10 @@ fn unit(b: &Battle, id: u32) -> &Unit {
     units.find(|u| u.placement.id == id).unwrap()
 }
 
-/// The second battle, `HEIR` in the place where `DIGGER` spent `seconds` before he fell.
-fn after_digging(seconds: f64, change: impl FnOnce(&mut OperationSetup)) -> Battle {
+/// `holding`, with the French in the west of the map, so that they look east while no enemy is known.
+fn holding_in_the_west(seconds: f64) -> OperationSetup {
     let mut setup = holding(seconds);
     setup.deployment_areas = DeploymentAreas(vec![between(30.0, 45.0)]);
-    // In the west of the map, so that they look east while no enemy is known.
     let battles = [&mut setup.first, &mut setup.second].into_iter();
     for u in battles
         .flat_map(|s| &mut s.units)
@@ -28,6 +27,12 @@ fn after_digging(seconds: f64, change: impl FnOnce(&mut OperationSetup)) -> Batt
     {
         u.position.x -= 60.0;
     }
+    setup
+}
+
+/// The second battle, `HEIR` in the place where `DIGGER` spent `seconds` before he fell.
+fn after_digging(seconds: f64, change: impl FnOnce(&mut OperationSetup)) -> Battle {
+    let mut setup = holding_in_the_west(seconds);
     let place = |s: &Scenario, id| s.units.iter().find(|u| u.id == id).unwrap().position;
     let (pit, away) = (place(&setup.first, DIGGER), place(&setup.first, HEIR));
     for u in &mut setup.second.units {
@@ -54,8 +59,8 @@ fn after_digging(seconds: f64, change: impl FnOnce(&mut OperationSetup)) -> Batt
     b
 }
 
-/// The pit was dug facing east. It covers its new man from the first tick, and still faces east
-/// though the enemy now comes from the west.
+/// The pit was dug facing east. It covers its new man from the first tick, and still faces east at
+/// first though the enemy now comes from the west.
 #[test]
 fn a_finished_pit_covers_the_next_man_in_it_and_keeps_its_direction() {
     let b = after_digging(60.0, |setup| {
@@ -70,6 +75,46 @@ fn a_finished_pit_covers_the_next_man_in_it_and_keeps_its_direction() {
     let at = man.nav.position;
     assert!(pit.shields_from(at, pt(at.x + 50.0, at.y)));
     assert!(!pit.shields_from(at, pt(at.x - 50.0, at.y)));
+}
+
+/// The Germans dug here facing west. The Frenchman who takes the pit over expects them from the east,
+/// so he digs it again. Until he is done he has the old one.
+#[test]
+fn a_man_in_a_captured_pit_digs_it_again_to_face_the_enemy() {
+    let mut setup = holding_in_the_west(60.0);
+    setup.deployment_areas.0.push(between(178.0, 183.0));
+    for u in &mut setup.second.units {
+        if u.faction == DE {
+            // Behind the wall from him, until he is done.
+            u.position.x -= 45.0;
+        } else if u.id == HEIR {
+            u.position = pt(180.5, 45.5);
+        }
+    }
+    let wall = setup.first.map.obstacles[0].clone();
+    for map in [&mut setup.first.map, &mut setup.second.map] {
+        map.obstacles.push(Obstacle {
+            x: 160,
+            ..wall.clone()
+        });
+    }
+    let op = Operation::new(setup).unwrap();
+    let mut first = op.begin().unwrap();
+    fight(&mut first);
+    let regroup = op.regroup(&first).unwrap();
+    let mut b = regroup
+        .begin_second(&regroup.deployment().unwrap())
+        .unwrap();
+    let east = |b: &Battle| {
+        let pit = unit(b, HEIR).combat.scrape.expect("he lies in a pit");
+        pit.facing.expect("a facing").0
+    };
+    assert!(east(&b) < -0.9);
+    while east(&b) < 0.9 {
+        b.step();
+        assert!(b.elapsed() < 60.0 && !b.is_finished(), "he never did");
+    }
+    assert!(b.elapsed() > dig_seconds(HEIR), "it takes a pit's work");
 }
 
 /// The lieutenant has no spade, but a pit is a pit.

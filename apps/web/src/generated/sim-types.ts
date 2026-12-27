@@ -673,17 +673,6 @@ export type OrderTarget =
 export type OrderTransport = 'selfDirect' | 'voice' | 'whistle' | 'messenger';
 export type OutOfAmmoBehavior = 'withdraw' | 'continueDoctrine';
 export type PatrolDirection = 'forward' | 'reverse';
-export type PitReport = {
-  /**
-   * The middle of its cell, on the map of the second battle.
-   */
-  position: Point;
-  /**
-   * Whether its berm is on the side the men will face. If not, a man in it has no cover from
-   * there.
-   */
-  coversFront: boolean;
-};
 export type Point = { x: number; y: number };
 export type PositionPreference = 'cover' | 'concealment';
 export type RegroupReport = {
@@ -717,7 +706,10 @@ export type RegroupReport = {
    * Where on that map he may put his men.
    */
   deploymentAreas: DeploymentAreas;
-  pits: Array<PitReport>;
+  /**
+   * The finished rifle pits there.
+   */
+  pits: Array<Point>;
   /**
    * `None` when the operation is over.
    */

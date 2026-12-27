@@ -1,7 +1,7 @@
 /**
  * The break between two linked battles, worked out from Rust's report (`RegroupReport`): where each
- * squad stands as the player posts it, which men would lie in a pit that faces the wrong way, what
- * the break and the second battle look like on the map, and what became of the squad leaders.
+ * squad stands as the player posts it, what the break and the second battle look like on the map,
+ * and what became of the squad leaders.
  *
  * Invariants:
  * - The men, their squads, the ground and the clock are Rust's and never change here; only whole
@@ -38,7 +38,6 @@ export interface ReadySquad {
 
 /** Two men closer than this are in each other's way (`MIN_PLACEMENT_GAP_M`). */
 const MAN_GAP_M = 0.5;
-const PIT_HALF_M = 0.5;
 
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) >= MAN_GAP_M;
 
@@ -95,17 +94,6 @@ export function areasHolding(report: RegroupReport, men: readonly UnitPlacement[
     men.map((u) => report.deploymentAreas.find((area) => inside(area, u.position))?.name),
   );
   return report.deploymentAreas.map((area) => area.name).filter((name) => holding.has(name));
-}
-
-/** The men of `deployment` who would lie in a finished pit that does not cover them from the front. */
-export function menInBlindPits(report: RegroupReport, deployment: Deployment): number[] {
-  const blind = report.pits.filter((pit) => !pit.coversFront);
-  const lies = ({ position: p }: UnitPlacement) =>
-    blind.some(
-      ({ position: pit }) =>
-        Math.abs(p.x - pit.x) <= PIT_HALF_M && Math.abs(p.y - pit.y) <= PIT_HALF_M,
-    );
-  return deployment.units.filter(lies).map((u) => u.id);
 }
 
 /** Every squad with men for the second battle: those that fought, and the reinforcements. */

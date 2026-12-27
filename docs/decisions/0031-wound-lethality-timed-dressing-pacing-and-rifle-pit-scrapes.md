@@ -69,6 +69,7 @@ A first full-power rifle hit (55 damage) on a healthy soldier:
   - **Facing:** toward his primary known threat when it was finished, else toward his side's front.
   - **Height:** 0.45 m.
   - **Position:** 0.6 m in front of the man in the cell.
+  - **Facing the wrong way (amendment, 27 December 2026, [#254](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/254)):** a man in a finished scrape whose berm does not stand between him and his front digs it again like any other, in the same time. The old berm stands until he is done. Before, a cell took one scrape for good, so a captured one never covered its new owner.
 - **Effect on shots:** only a round about to strike him tests the berm.
   - **Stopped:** a round from in front that is below the crest at the berm hits the ground there.
   - **Crest while he fires:** while he is up on his weapon rather than ducked (ADR 0027), the crest counts 0.15 m lower: his head and shoulders show over it.

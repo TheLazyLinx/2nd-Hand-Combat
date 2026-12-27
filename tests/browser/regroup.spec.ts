@@ -1,13 +1,12 @@
 // The break between two linked battles, worked out from a report (lib/regroup.ts and
-// lib/regroup-words.ts): posting whole squads, pits that face away, accounting for every man, and
-// what the player is told.
+// lib/regroup-words.ts): posting whole squads, accounting for every man, and what the
+// player is told.
 import { expect, test } from '@playwright/test';
 import {
   breakScenario,
   briefingScenario,
   deploy,
   leadersLostInFirst,
-  menInBlindPits,
   readySquads,
   secondScenario,
   spentSquads,
@@ -87,18 +86,6 @@ test('one man left is still a squad that can be posted', () => {
   expect(fresh).toEqual([]);
   expect(spentSquads(r).map((s) => s.group)).toEqual([2]);
   expect(places(r, { 1: 1 }, 1)).toHaveLength(1);
-});
-
-test('men in a pit that faces away are named until they are moved', () => {
-  const [a, b] = report().deployment!.units;
-  const r = report({
-    pits: [
-      { position: { ...a.position }, coversFront: false },
-      { position: { ...b.position }, coversFront: true },
-    ],
-  });
-  expect(menInBlindPits(r, deploy(r, {})!)).toEqual([a.id]);
-  expect(menInBlindPits(r, deploy(r, { 1: 1 })!)).toEqual([]);
 });
 
 test('nobody of the enemy is on the map of the break', () => {

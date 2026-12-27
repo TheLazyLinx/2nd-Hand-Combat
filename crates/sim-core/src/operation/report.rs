@@ -26,18 +26,6 @@ pub struct Deployment {
     pub units: Vec<UnitPlacement>,
 }
 
-/// A finished rifle pit where the side may deploy.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
-#[serde(rename_all = "camelCase")]
-pub struct PitReport {
-    /// The middle of its cell, on the map of the second battle.
-    pub position: Point,
-    /// Whether its berm is on the side the men will face. If not, a man in it has no cover from
-    /// there.
-    pub covers_front: bool,
-}
-
 /// The break as the player sees it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
@@ -59,7 +47,8 @@ pub struct RegroupReport {
     pub map_shift: i32,
     /// Where on that map he may put his men.
     pub deployment_areas: DeploymentAreas,
-    pub pits: Vec<PitReport>,
+    /// The finished rifle pits there.
+    pub pits: Vec<Point>,
     /// `None` when the operation is over.
     pub deployment: Option<Deployment>,
 }
