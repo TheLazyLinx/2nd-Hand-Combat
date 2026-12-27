@@ -3,7 +3,7 @@
 //! Invariants:
 //! - Exactly the men the record calls fit fight on, each with the wounds, rounds, supplies, fatigue
 //!   and nerve he had. Nobody heals, rearms or rests beyond the reload or dressing he had begun, and
-//!   nobody comes back.
+//!   nobody comes back. Reinforcements, in squads of their own, start fresh.
 //! - Carried state is in place before any system that reads the soldiers is built.
 //! - Whatever belonged to the first fight is gone: orders, targets, reports, routes, suppression and
 //!   timers.
@@ -35,13 +35,13 @@ impl Battle {
         faction: u32,
     ) -> Result<Self, String> {
         for unit in scenario.units.iter_mut().filter(|u| u.faction == faction) {
-            let id = unit.id;
-            let man = (record.fit_men(faction).find(|m| m.placement.id == id))
-                .ok_or_else(|| format!("Soldier #{id} is not among the men fit to fight on."))?;
-            *unit = UnitPlacement {
-                doctrine: unit.doctrine.clone(),
-                ..man.placement_at(unit.position)
-            };
+            record.is_fresh(unit)?;
+            if let Some(man) = record.fit_man(unit) {
+                *unit = UnitPlacement {
+                    doctrine: unit.doctrine.clone(),
+                    ..man.placement_at(unit.position)
+                };
+            }
         }
         for man in record.fit_men(faction) {
             let id = man.placement.id;
@@ -53,20 +53,24 @@ impl Battle {
         accept(&validate_skirmish_scenario(&scenario, true))?;
 
         let mut units = place_units(&scenario)?;
-        let mut men = record.fit_men(faction);
         for unit in &mut units {
-            if unit.placement.faction == faction {
-                // Both are in ID order, and hold the same men.
-                men.next()
-                    .ok_or("A soldier is placed twice.")?
-                    .restore(unit);
-            } else {
-                ready_blades(unit);
+            let carried = unit.placement.faction == faction;
+            match record.fit_man(&unit.placement).filter(|_| carried) {
+                Some(man) => man.restore(unit),
+                None => ready_blades(unit),
             }
         }
         let mut battle = Self::assemble(scenario, units);
         battle.restore_side(record, faction);
         Ok(battle)
+    }
+
+    /// Puts the rifle pits of `record` back, for whoever lies in them now. Only for a battle on the
+    /// same ground.
+    pub(crate) fn restore_pits(&mut self, record: &EngagementRecord) {
+        self.earthworks.restore(&record.scrapes);
+        let terrain = self.terrain.view(&self.scenario.map);
+        self.earthworks.refresh_cover(&mut self.units, terrain);
     }
 
     /// What `faction` brings beyond its men: its squads' losses, its retreat edge, and the
@@ -87,6 +91,14 @@ impl Battle {
         if let Some((_, experience)) = record.commander.filter(|_| commands) {
             self.orders.resume_command(experience);
         }
+    }
+}
+
+impl EngagementRecord {
+    /// The record of `unit`, if he is still fit.
+    fn fit_man(&self, unit: &UnitPlacement) -> Option<&SoldierRecord> {
+        self.fit_men(unit.faction)
+            .find(|m| m.placement.id == unit.id)
     }
 }
 

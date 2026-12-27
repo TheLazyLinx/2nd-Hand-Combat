@@ -7,6 +7,8 @@
 //! Invariants:
 //! - The men, their squads and their doctrine come from the record. The authored battle gives them
 //!   only a place each, a plan for each squad, and a mission and charge distance.
+//! - Men of that side who did not fight the first battle are reinforcements. They come in squads of
+//!   their own, as authored, and never fill the gaps in a squad that fought.
 //! - Nothing here carries wounds, rounds or morale: they are not in a scenario, and `resume` takes
 //!   them from the record.
 
@@ -20,8 +22,30 @@ impl EngagementRecord {
             .filter(move |s| s.placement.faction == faction && s.fate == Fate::Fit)
     }
 
-    /// The second battle `next`, with `faction` reduced to the men this one left it. `next` places
-    /// every man who might have come through. The other side is `next`'s own.
+    /// Whether `unit`, on the side carried into the second battle, is a reinforcement. Refused if
+    /// he is a man the first battle lost, or would join a squad that fought it.
+    pub(super) fn is_fresh(&self, unit: &UnitPlacement) -> Result<bool, String> {
+        let id = unit.id;
+        if self.fit_men(unit.faction).any(|m| m.placement.id == id) {
+            return Ok(false);
+        }
+        if self.soldiers.iter().any(|m| m.placement.id == id) {
+            return Err(format!(
+                "Soldier #{id} is not among the men fit to fight on."
+            ));
+        }
+        let fought = |id: u32| self.groups.iter().any(|g| g.id == id);
+        if unit.group.is_none_or(fought) {
+            return Err(format!(
+                "Soldier #{id} is a reinforcement and must be in a new squad."
+            ));
+        }
+        Ok(true)
+    }
+
+    /// The second battle `next`, with `faction` reduced to the men this one left it and any
+    /// reinforcements `next` has. `next` places every man who might have come through. The other
+    /// side is `next`'s own.
     ///
     /// The men keep the doctrine they had, but for the mission and charge distance: those are what
     /// `next` sets for the side, or to hold and not to charge if it sets none.
@@ -54,12 +78,27 @@ impl EngagementRecord {
             return Err("Nobody on that side is fit to fight on.".into());
         }
 
-        let mut groups = self.surviving_groups(faction, &units);
+        let fought = |id: u32| self.soldiers.iter().any(|m| m.placement.id == id);
+        let own_side = next.units.iter().filter(|u| u.faction == faction);
+        for unit in own_side.filter(|u| !fought(u.id)) {
+            self.is_fresh(unit)?;
+            units.push(unit.clone());
+        }
+
+        let own_groups = |groups: &[GroupDefinition]| {
+            let own = groups.iter().filter(|g| g.faction == faction);
+            own.cloned().collect::<Vec<_>>()
+        };
+        let mut groups = own_groups(&self.groups);
         for group in &mut groups {
             clear_task(&mut group.doctrine);
             let authored = next.groups.iter().find(|g| g.id == group.id);
             group.standing_plan = authored.and_then(|g| g.standing_plan.clone());
         }
+        let mut fresh = own_groups(&next.groups);
+        fresh.retain(|g| self.groups.iter().all(|old| old.id != g.id));
+        groups.extend(fresh);
+        drop_the_empty(&mut groups, &units);
         cut_waits_on_the_missing(&mut groups, faction);
         for gun in &mut next.emplaced_weapons {
             let ours = |id: u32| {
@@ -98,28 +137,22 @@ impl EngagementRecord {
         }
         Ok(())
     }
+}
 
-    /// `faction`'s groups that still have one of `units` in them or below them. A group whose
-    /// listed leader is gone has none listed, so its men choose one as they do in battle.
-    fn surviving_groups(&self, faction: u32, units: &[UnitPlacement]) -> Vec<GroupDefinition> {
-        let mut groups: Vec<GroupDefinition> = (self.groups.iter())
-            .filter(|g| g.faction == faction)
-            .cloned()
-            .collect();
-        loop {
-            let parents: Vec<u32> = groups.iter().filter_map(|g| g.parent).collect();
-            let before = groups.len();
-            groups
-                .retain(|g| parents.contains(&g.id) || units.iter().any(|u| u.group == Some(g.id)));
-            if groups.len() == before {
-                break;
-            }
+/// Leaves the groups that have one of `units` in them or below them. A group whose listed leader is
+/// gone has none listed, so its men choose one as they do in battle.
+fn drop_the_empty(groups: &mut Vec<GroupDefinition>, units: &[UnitPlacement]) {
+    loop {
+        let parents: Vec<u32> = groups.iter().filter_map(|g| g.parent).collect();
+        let before = groups.len();
+        groups.retain(|g| parents.contains(&g.id) || units.iter().any(|u| u.group == Some(g.id)));
+        if groups.len() == before {
+            break;
         }
-        for g in &mut groups {
-            let member = |id| units.iter().any(|u| u.id == id && u.group == Some(g.id));
-            g.leader = g.leader.filter(|&id| member(id));
-        }
-        groups
+    }
+    for g in groups {
+        let member = |id| units.iter().any(|u| u.id == id && u.group == Some(g.id));
+        g.leader = g.leader.filter(|&id| member(id));
     }
 }
 

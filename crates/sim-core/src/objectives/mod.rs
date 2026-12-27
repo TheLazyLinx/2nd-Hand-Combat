@@ -248,6 +248,11 @@ impl ObjectiveSystem {
         (owns_all && !owned_all_at_start).then_some(first_owner)
     }
 
+    /// Who owns each zone, by zone ID, whatever anybody knows of it.
+    pub(crate) fn owners(&self) -> Vec<(u32, Option<u32>)> {
+        self.zones.iter().map(|z| (z.id, z.owner)).collect()
+    }
+
     /// Whether any zone is contested or part-captured.
     pub(crate) fn any_in_dispute(&self) -> bool {
         self.zones.iter().any(|z| z.contested || z.progress > 0.0)
