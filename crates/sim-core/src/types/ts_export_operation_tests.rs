@@ -1,7 +1,10 @@
 //! The wire contract of linked battles (#240).
 
 use super::*;
-use crate::{operation::fixture, EndReason, Fate, Operation, OperationPreset, Verdict};
+use crate::{
+    operation::fixture, EndReason, Fate, Operation, OperationPlan, OperationPreset, SquadPlan,
+    Verdict,
+};
 
 #[test]
 fn an_operation_and_its_report_match_the_exported_typescript_contract() {
@@ -13,8 +16,18 @@ fn an_operation_and_its_report_match_the_exported_typescript_contract() {
         name: "Fixture".into(),
         description: String::new(),
         setup: setup.clone(),
+        plans: vec![OperationPlan {
+            name: "Straight in".into(),
+            description: String::new(),
+            squads: vec![SquadPlan {
+                group: 2,
+                plan: setup.first.groups[1].standing_plan.clone().unwrap(),
+            }],
+        }],
     };
     assert_json_keys_match_ts(&decls, "OperationPreset", &preset, false);
+    assert_json_keys_match_ts(&decls, "OperationPlan", &preset.plans[0], false);
+    assert_json_keys_match_ts(&decls, "SquadPlan", &preset.plans[0].squads[0], false);
     let area = &setup.deployment_areas.0[0];
     assert_json_keys_match_ts(&decls, "DeploymentArea", area, false);
     let operation = Operation::new(setup).unwrap();

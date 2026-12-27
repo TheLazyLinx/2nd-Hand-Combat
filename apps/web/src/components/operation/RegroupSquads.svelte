@@ -2,9 +2,10 @@
   /**
    * Right dock in the break: a card for each squad that can fight on, so that two can be compared
    * (leader, men ready of those who started, how they hold up, who is missing and why, and what the
-   * losses still weigh), with its post for the second battle and its men one by one. Reinforcements
-   * stand apart, and squads with nobody left are listed last. Presentation only.
+   * losses still weigh), with its post and doctrine for the second battle and its men one by one.
+   * Reinforcements stand apart, and squads with nobody left are listed last. Presentation only.
    */
+  import { groupEffectiveDoctrine, resolveFactionDoctrineLocal } from '../../lib/doctrine';
   import { unitDefinition } from '../../lib/factions';
   import {
     areasHolding,
@@ -13,8 +14,22 @@
     type Posts,
     type ReadySquad,
   } from '../../lib/regroup';
-  import { counted, FATE_LABELS, lossesWords, missingMen, nerve } from '../../lib/regroup-words';
-  import type { Catalog, Deployment, OperationSetup, RegroupReport } from '../../lib/types';
+  import {
+    counted,
+    FATE_LABELS,
+    lossesWords,
+    missingMen,
+    nerve,
+    taskWords,
+  } from '../../lib/regroup-words';
+  import type {
+    Catalog,
+    Deployment,
+    OperationSetup,
+    RegroupReport,
+    Scenario,
+  } from '../../lib/types';
+  import PostSelect from './PostSelect.svelte';
 
   interface Props {
     catalog: Catalog;
@@ -22,12 +37,17 @@
     report: RegroupReport;
     /** The men as posted; `null` when there is no second battle. */
     deployment: Deployment | null;
+    /** The second battle as the player may see it; `null` when there is none. */
+    preview: Scenario | null;
     posts: Posts;
     selected: number | null;
     busy: boolean;
     canPost: (groupId: number, area: number | null) => boolean;
     onPost: (groupId: number, area: number | null) => void;
     onSelect: (groupId: number) => void;
+    /** Whose doctrine is open, and the button that opens it: a squad's, or the side's with `null`. */
+    doctrineOpen: (groupId: number | null) => boolean;
+    onDoctrine: (groupId: number | null) => void;
   }
 
   let {
@@ -35,12 +55,15 @@
     setup,
     report,
     deployment,
+    preview,
     posts,
     selected,
     busy,
     canPost,
     onPost,
     onSelect,
+    doctrineOpen,
+    onDoctrine,
   }: Props = $props();
 
   const squads = $derived(deployment ? readySquads(report, deployment) : { fought: [], fresh: [] });
@@ -59,9 +82,30 @@
   const originalPost = (squad: ReadySquad) => {
     const ids = new Set(squad.men.map((u) => u.id));
     const men = report.deployment?.units.filter((u) => ids.has(u.id)) ?? [];
-    return areasHolding(report, men).join(' and ');
+    return areasHolding(report.deploymentAreas, men).join(' and ');
   };
+  const side = $derived(preview?.factions.find((f) => f.id === report.faction));
+  const sideTask = $derived(
+    side ? taskWords(resolveFactionDoctrineLocal(side, catalog.defaultDoctrine).effective) : '',
+  );
+  const task = (groupId: number) =>
+    preview
+      ? taskWords(groupEffectiveDoctrine(null, preview, groupId, catalog.defaultDoctrine).effective)
+      : '';
 </script>
+
+{#snippet doctrineButton(groupId: number | null, label: string)}
+  <button
+    class="doctrine"
+    data-testid={`doctrine-${groupId ?? 'side'}`}
+    aria-label={label}
+    aria-pressed={doctrineOpen(groupId)}
+    disabled={busy}
+    onclick={() => onDoctrine(groupId)}
+  >
+    {groupId === null ? label : 'Doctrine'}
+  </button>
+{/snippet}
 
 {#snippet men(groupId: number | null)}
   {@const roll = report.men.filter((m) => m.group === groupId)}
@@ -115,30 +159,28 @@
           Low on rounds: {low.map((m) => `#${m.id} (${m.rounds})`).join(', ')}
         </p>{/if}
     {/if}
-    <label>
-      Post <select
-        data-testid={`post-${group.id}`}
-        aria-label={`Post of ${group.name}`}
-        disabled={busy}
-        value={posts[group.id] === undefined ? 'authored' : String(posts[group.id])}
-        onchange={({ currentTarget: { value } }) =>
-          onPost(group.id, value === 'authored' ? null : Number(value))}
-      >
-        <option value="authored" disabled={!canPost(group.id, null)}>
-          As planned ({originalPost(squad)})
-        </option>
-        {#each report.deploymentAreas as area, i (i)}{#if area.places.length > 0}
-            {@const room = canPost(group.id, i)}
-            <option value={String(i)} disabled={!room}>
-              {area.name}{room ? '' : ' (no room)'}
-            </option>{/if}{/each}
-      </select>
-    </label>
+    {#if task(group.id) !== sideTask}<p data-testid={`task-${group.id}`}>
+        Its men {task(group.id)}.
+      </p>{/if}
+    <PostSelect
+      {group}
+      areas={report.deploymentAreas}
+      post={posts[group.id]}
+      planned={originalPost(squad)}
+      {busy}
+      {canPost}
+      {onPost}
+    />
+    {@render doctrineButton(group.id, `Doctrine of ${group.name}`)}
     {@render men(group.id)}
   </article>
 {/snippet}
 
 <div class="squads" data-testid="regroup-squads">
+  {#if side}
+    <p data-testid="task-side">In the second battle your men {sideTask}.</p>
+    {@render doctrineButton(null, 'Doctrine of your side')}
+  {/if}
   {#if squads.fought.length > 0}
     <h2>Squads that fought</h2>
     <p class="note">The break calms the men, as far as their squad's losses let them.</p>
@@ -210,15 +252,13 @@
     color: var(--danger);
     font-weight: 700;
   }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 6px 0;
+  .doctrine {
+    margin-bottom: 8px;
+    padding: 2px 8px;
+    font-size: 11px;
   }
-  select {
-    flex: 1;
-    min-width: 0;
+  .doctrine[aria-pressed='true'] {
+    border-color: var(--accent);
   }
   .roll {
     margin: 4px 0 0;

@@ -62,6 +62,22 @@ fn no_enemy_is_in_the_way_of_a_man_inside() {
     with(&regroup, 15, pt(130.0, 20.0)).expect("there is room for both");
 }
 
+/// The areas of the first battle are held to the same rules, and an operation may do without.
+#[test]
+fn the_men_may_be_given_areas_to_start_in() {
+    let start = |x0: f64, x1: f64| {
+        let mut s = setup();
+        s.start_areas = DeploymentAreas(vec![between(x0, x1)]);
+        Operation::new(s).map(|_| ())
+    };
+    assert_eq!(start(0.0, 40.0), Ok(()));
+    let refused = |e: &str| Err(format!("First battle: {e}"));
+    let outside = "Soldier #1 is outside the deployment area.";
+    assert_eq!(start(10.0, 40.0), refused(outside));
+    let enemy = "Enemy #901 starts in a deployment area.";
+    assert_eq!(start(0.0, 100.0), refused(enemy));
+}
+
 #[test]
 fn the_default_deployment_is_accepted_down_to_one_squad() {
     // The command group and one of the squads are gone, and so are the Germans.

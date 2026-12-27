@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Two linked battles (`Catalog.operations`): the briefing, the first battle, the break in which
-   * the player posts the squads he has left, and the second battle, all on one map-first screen.
+   * Two linked battles (`Catalog.operations`): the briefing with its plans, the first battle, the
+   * break in which the player posts the squads he has left, and the second battle, all on one
+   * map-first screen. The squads fight on their own: it gives no orders.
    * The battle and its stages live in `operation-battle.svelte.ts`, what the break means in
    * `lib/regroup.ts`; this component owns layout, selection and wiring.
    *
@@ -23,11 +24,11 @@
   import StageHead from '../StageHead.svelte';
   import { OperationBattle } from './operation-battle.svelte';
   import OperationBar, { INSPECT_BUTTON_ID } from './OperationBar.svelte';
-  import OperationForces from './OperationForces.svelte';
+  import OperationDock from './OperationDock.svelte';
+  import OperationPlans from './OperationPlans.svelte';
   import OperationStrip from './OperationStrip.svelte';
   import OperationSummary from './OperationSummary.svelte';
   import RegroupOutcome from './RegroupOutcome.svelte';
-  import RegroupSquads from './RegroupSquads.svelte';
 
   interface Props {
     operationId: string;
@@ -43,12 +44,16 @@
   let host = $state<HTMLElement>();
   let viewer = $state.raw<Viewer>({ kind: 'allSeeing' });
   let selection = $state.raw<number[]>([]);
-  /** The squad picked in the break. */
+  /** The squad picked in the briefing or the break. */
   let squad = $state<number | null>(null);
+  /** Whose doctrine is open in either. */
+  let editing = $state<'side' | 'squad' | null>(null);
+  /** The squad that was watched and has nobody left. */
+  let lostSquad = $state<string | null>(null);
 
   const battle = new OperationBattle({
     onReady: (catalog) => {
-      battle.setup = catalog.operations.find((o) => o.id === operationId)?.setup ?? null;
+      battle.choose(catalog.operations.find((o) => o.id === operationId) ?? null);
     },
     onMapClick: pick,
     onFrame: (frame) => {
@@ -64,12 +69,14 @@
   const setup = $derived(battle.setup);
   const stage = $derived(battle.stage);
   const report = $derived(battle.report);
-  const preset = $derived(catalog?.operations.find((o) => o.id === operationId) ?? null);
+  const preset = $derived(battle.preset);
   const unready = $derived(phase === 'loading' || phase === 'error' || !setup);
   /** The break is on screen, rather than a battle or the field of one. */
   const posting = $derived(stage === 'break' && !battle.inspecting && report !== null);
   /** The map shows the ground of the second battle. An operation that is over has none to show. */
   const planning = $derived(posting && battle.deployment !== null);
+  /** Squads are picked whole, to place them and set their doctrine. */
+  const preparing = $derived(stage === 'briefing' || planning);
   const scenario = $derived.by(() => {
     if (!setup) return null;
     if (stage === 'briefing') return briefingScenario(setup, viewer);
@@ -78,14 +85,22 @@
   });
   const highlighted = $derived(
     new Set(
-      planning
+      preparing
         ? (scenario?.units ?? []).filter((u) => u.group === squad).map((u) => u.id)
         : selection,
     ),
   );
-  const ground = $derived(
-    planning && report ? { areas: report.deploymentAreas, pits: report.pits } : null,
-  );
+  const ground = $derived.by(() => {
+    if (planning && report) return { areas: report.deploymentAreas, pits: report.pits };
+    return stage === 'briefing' && setup ? { areas: setup.startAreas, pits: [] } : null;
+  });
+  /** The player's squads that can be watched now, and in the break will be there to watch on. */
+  const watchable = $derived.by(() => {
+    if (!setup) return [];
+    const own = (battle.second ?? setup.first).groups.filter((g) => g.faction === setup.faction);
+    const left = stage === 'break' ? report?.deployment?.groups : null;
+    return left ? own.filter((g) => left.some((l) => l.id === g.id)) : own;
+  });
   const status = $derived(
     stage === 'briefing' && phase === 'setup'
       ? 'BRIEFING'
@@ -95,7 +110,7 @@
   );
   const hint = $derived(
     stage === 'briefing'
-      ? 'THE GROUND OF THE FIRST BATTLE'
+      ? 'CLICK A SQUAD TO SET ITS DOCTRINE AND POST'
       : planning
         ? 'CLICK A SQUAD TO FIND ITS CARD · SMALL SQUARES ARE RIFLE PITS'
         : 'AUTONOMOUS COMBAT · CLICK A SOLDIER TO INSPECT',
@@ -114,6 +129,14 @@
   $effect(() => {
     if (map) battle.battlefield?.fit();
   });
+  // A squad with nobody left cannot be watched in the second battle, so his side is shown instead.
+  $effect(() => {
+    if (viewer.kind !== 'group' || !setup || !report?.deployment) return;
+    const { groupId } = viewer;
+    if (report.deployment.groups.some((g) => g.id === groupId)) return;
+    changeViewer({ kind: 'faction', factionId: setup.faction });
+    lostSquad = setup.first.groups.find((g) => g.id === groupId)?.name ?? null;
+  });
   $effect(() => battle.inspect(selection.length === 1 ? selection[0] : null));
   $effect(() => preferences.rememberDocks(leftOpen, rightOpen));
   $effect(() => {
@@ -122,11 +145,12 @@
   });
 
   function pick(x: number, y: number) {
-    if (planning) {
-      const men = scenario?.units ?? [];
+    if (preparing) {
+      const men = (scenario?.units ?? []).filter((u) => u.faction === setup?.faction);
       const far = (u: (typeof men)[number]) => Math.hypot(u.position.x - x, u.position.y - y);
       const near = men.filter((u) => far(u) <= PICK_RADIUS_M).sort((a, b) => far(a) - far(b));
       squad = near[0]?.group ?? null;
+      if (stage === 'briefing') editing = squad === null ? null : 'squad';
       return;
     }
     const found = livePick(battle.snapshot, x, y, PICK_RADIUS_M);
@@ -135,6 +159,7 @@
 
   function changeViewer(next: Viewer) {
     viewer = next;
+    lostSquad = null;
     battle.setViewer(next);
   }
 
@@ -146,7 +171,8 @@
 
   function forgetSelection() {
     selection = [];
-    squad = null;
+    squad = editing = null;
+    lostSquad = null;
   }
 
   function restart() {
@@ -210,13 +236,19 @@
   >
     <aside class="dock dock-left" aria-label="Situation">
       {#if posting && setup && report}
-        <RegroupOutcome {setup} {report} />
+        <RegroupOutcome {setup} {report} {lostSquad} />
       {:else}
         <div class="dock-head">
           <p class="eyebrow">{stage === 'second' ? 'SECOND BATTLE' : 'FIRST BATTLE'}</p>
           <h2>{preset?.name}</h2>
         </div>
         <p class="dock-description" data-testid="operation-briefing">{preset?.description}</p>
+        {#if stage === 'briefing' && preset}<OperationPlans
+            plans={preset.plans}
+            chosen={battle.plan}
+            busy={battle.busy}
+            onChoose={(index) => battle.choosePlan(index)}
+          />{/if}
       {/if}
     </aside>
     <section class="stage">
@@ -224,6 +256,8 @@
         {#if setup}
           <OperationStrip
             factions={setup.first.factions}
+            faction={setup.faction}
+            squads={watchable}
             {viewer}
             seed={setup.first.seed}
             briefing={stage === 'briefing'}
@@ -255,7 +289,10 @@
           busy={battle.busy || (stage === 'break' && !report && !battle.error)}
           canGoOn={battle.deployment !== null}
           inspecting={battle.inspecting}
-          onBegin={() => battle.begin(viewer)}
+          onBegin={() => {
+            forgetSelection();
+            battle.begin(viewer);
+          }}
           onInspect={(on) => void inspectField(on)}
           onRestart={restart}
           onGoOn={() => void goOn()}
@@ -281,37 +318,7 @@
         />
       {/if}
     </section>
-    <aside
-      class="dock dock-right sidebar"
-      class:split-dock={!posting}
-      aria-label={posting ? 'Squads' : 'Force roster'}
-    >
-      {#if posting && catalog && setup && report}
-        <RegroupSquads
-          {catalog}
-          {setup}
-          {report}
-          deployment={battle.deployment}
-          posts={battle.posts}
-          selected={squad}
-          busy={battle.busy}
-          canPost={(groupId, area) => battle.canPost(groupId, area)}
-          onPost={(groupId, area) => {
-            squad = groupId;
-            battle.post(groupId, area);
-          }}
-          onSelect={(groupId) => (squad = squad === groupId ? null : groupId)}
-        />
-      {:else if scenario && setup}
-        <OperationForces
-          {battle}
-          {scenario}
-          faction={setup.faction}
-          {selection}
-          onSelect={(ids) => (selection = ids)}
-        />
-      {/if}
-    </aside>
+    <OperationDock {battle} {scenario} {posting} bind:selection bind:squad bind:editing />
   </div>
   {#if setup && report && battle.result && battle.reportOpen}<ResultsModal
       result={battle.result}

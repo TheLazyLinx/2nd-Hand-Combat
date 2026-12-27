@@ -1,4 +1,4 @@
-//! Where the player may put his men between two linked battles (#257).
+//! Where the player may put his men before each of two linked battles (#257, #242).
 //!
 //! Invariants:
 //! - The areas are the author's. They do not depend on which enemy came, so they tell nothing of him.
@@ -25,21 +25,21 @@ pub struct DeploymentArea {
     pub places: Vec<Point>,
 }
 
-/// The areas in which the side that fights on may deploy, on the map of the second battle.
+/// The areas in which the side that fights both battles may deploy, on the map of one of them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[serde(transparent)]
 pub struct DeploymentAreas(pub Vec<DeploymentArea>);
 
 impl DeploymentAreas {
-    /// Every area is sound on the map of `second`, with every man of `faction` in one of them and every
+    /// Every area is sound on the map of `battle`, with every man of `faction` in one of them and every
     /// enemy clear of them all.
-    pub(super) fn check(&self, second: &Scenario, faction: u32) -> Result<(), String> {
+    pub(super) fn check(&self, battle: &Scenario, faction: u32) -> Result<(), String> {
         for area in &self.0 {
-            area.check(&second.map)?;
+            area.check(&battle.map)?;
         }
-        self.admit(second, faction)?;
-        let mut enemies = second.units.iter().filter(|u| u.faction != faction);
+        self.admit(battle, faction)?;
+        let mut enemies = battle.units.iter().filter(|u| u.faction != faction);
         let near = |u: &&UnitPlacement| {
             let mut areas = self.0.iter();
             areas.any(|area| grown(area.shape, MIN_PLACEMENT_GAP_M).contains(u.position))
@@ -71,7 +71,7 @@ impl DeploymentArea {
         let name = &self.name;
         if !name_valid(name, NAME_MAX) || !shape_fits(self.shape, map) {
             return Err(
-                "Deployment areas must have a valid name and fit inside the map of the second battle with size >= 2 m."
+                "Deployment areas must have a valid name and fit inside the map with size >= 2 m."
                     .into(),
             );
         }

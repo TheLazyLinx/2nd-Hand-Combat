@@ -15,9 +15,11 @@
   interface Props {
     setup: OperationSetup;
     report: RegroupReport;
+    /** The squad the player watched, when it has nobody left and his side is shown instead. */
+    lostSquad: string | null;
   }
 
-  let { setup, report }: Props = $props();
+  let { setup, report, lostSquad }: Props = $props();
 
   const words = $derived(verdictWords(report.verdict));
   const fit = $derived(fitMen(report).length);
@@ -49,6 +51,9 @@
       report.result.elapsed,
     )}.
   </p>
+  {#if lostSquad}<p role="status" data-testid="lost-view">
+      {lostSquad} has nobody left to watch. You now see what your whole side sees.
+    </p>{/if}
   {#if report.deployment}
     {#if setup.lateGroups.length > 0}<p data-testid="time-warning">
         The longer the first battle takes, the more men the enemy brings to the second.

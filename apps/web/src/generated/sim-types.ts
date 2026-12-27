@@ -610,6 +610,17 @@ export type OfficerSnapshot = {
   recentCompliance: Array<ComplianceEvent>;
   recentUndelivered: Array<UndeliveredOrder>;
 };
+export type OperationPlan = {
+  name: string;
+  /**
+   * What the squads will do, in a sentence or two.
+   */
+  description: string;
+  /**
+   * The standing plans it gives. A group of the side not listed keeps the setup's.
+   */
+  squads: Array<SquadPlan>;
+};
 export type OperationPreset = {
   id: string;
   name: string;
@@ -618,6 +629,11 @@ export type OperationPreset = {
    */
   description: string;
   setup: OperationSetup;
+  /**
+   * The plans for the first battle that the player chooses from, the first unless he picks
+   * another. Empty if the setup's own is the only one.
+   */
+  plans: Array<OperationPlan>;
 };
 export type OperationSetup = {
   /**
@@ -628,6 +644,11 @@ export type OperationSetup = {
    * The first battle. Its seed and Officer Mode setting are the operation's.
    */
   first: Scenario;
+  /**
+   * Where the men of `faction` may stand when the first battle starts, on its map, under the rules
+   * of `deployment_areas`. Empty if the player may not move them.
+   */
+  startAreas: DeploymentAreas;
   /**
    * The second battle, on the same ground or some of it (`map_shift`), with a place for every man
    * of `faction` who fights the first. Its other men of that side are reinforcements, in new
@@ -802,6 +823,7 @@ export type SquadMember = {
    */
   leader: boolean;
 };
+export type SquadPlan = { group: number; plan: OrderPlan };
 export type SquadTally = {
   faction: number;
   group: number | null;
