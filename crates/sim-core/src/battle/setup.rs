@@ -18,7 +18,7 @@ pub(crate) fn accept(validation: &Validation) -> Result<(), String> {
 }
 
 /// The scenario's soldiers as their placements describe them, in ID order.
-pub(super) fn place_units(scenario: &Scenario) -> Result<Vec<Unit>, String> {
+pub(crate) fn place_units(scenario: &Scenario) -> Result<Vec<Unit>, String> {
     let mut units = Vec::with_capacity(scenario.units.len());
     for placement in &scenario.units {
         let (doctrine, _) = crate::groups::resolve_unit_doctrine(scenario, placement);

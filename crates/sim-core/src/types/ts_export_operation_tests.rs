@@ -1,13 +1,22 @@
 //! The wire contract of linked battles (#240).
 
 use super::*;
-use crate::{operation::fixture, EndReason, Operation, Verdict};
+use crate::{operation::fixture, EndReason, Fate, Operation, OperationPreset, PitReport, Verdict};
 
 #[test]
 fn an_operation_and_its_report_match_the_exported_typescript_contract() {
     let decls = ts_declarations();
     let setup = fixture::setup();
     assert_json_keys_match_ts(&decls, "OperationSetup", &setup, false);
+    let preset = OperationPreset {
+        id: "fixture".into(),
+        name: "Fixture".into(),
+        description: String::new(),
+        setup: setup.clone(),
+    };
+    assert_json_keys_match_ts(&decls, "OperationPreset", &preset, false);
+    let area = &setup.deployment_areas.0[0];
+    assert_json_keys_match_ts(&decls, "DeploymentArea", area, false);
     let operation = Operation::new(setup).unwrap();
     let mut first = operation.begin().unwrap();
     fixture::fight(&mut first);
@@ -15,6 +24,21 @@ fn an_operation_and_its_report_match_the_exported_typescript_contract() {
     let report = report.report(&Viewer::AllSeeing);
     assert_json_keys_match_ts(&decls, "RegroupReport", &report, false);
     assert_json_keys_match_ts(&decls, "SquadTally", &report.squads[0], false);
+    assert_json_keys_match_ts(&decls, "ManReport", &report.men[0], false);
+    let pit = PitReport {
+        position: Point::default(),
+        covers_front: true,
+    };
+    assert_json_keys_match_ts(&decls, "PitReport", &pit, false);
+    let fates = [
+        Fate::Killed,
+        Fate::Incapacitated,
+        Fate::Fled,
+        Fate::Surrendered,
+        Fate::Broken,
+        Fate::Fit,
+    ];
+    assert_enum_variants_match_ts(&decls, "Fate", &fates);
     let deployment = report.deployment.unwrap();
     assert_json_keys_match_ts(&decls, "Deployment", &deployment, false);
     let reasons = [

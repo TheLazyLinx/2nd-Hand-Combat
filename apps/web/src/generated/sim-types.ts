@@ -74,6 +74,7 @@ export type Catalog = {
   editorRules: EditorRules;
   maps: Array<MapPreset>;
   scenarios: Array<ScenarioPreset>;
+  operations: Array<OperationPreset>;
   surfaces: Array<SurfaceDefinition>;
   lowObstacleHeight: number;
   fullObstacleHeight: number;
@@ -148,7 +149,19 @@ export type Deployment = {
   groups: Array<GroupDefinition>;
   units: Array<UnitPlacement>;
 };
-export type DeploymentAreas = Array<ObjectiveZoneShape>;
+export type DeploymentArea = {
+  /**
+   * What the player calls it, such as "North cottage".
+   */
+  name: string;
+  shape: ObjectiveZoneShape;
+  /**
+   * Places for one man each, the first to be taken first. A squad that the player sends here
+   * needs one for every man.
+   */
+  places: Array<Point>;
+};
+export type DeploymentAreas = Array<DeploymentArea>;
 export type Doctrine = {
   engagementDistance: number;
   fallbackHp: number;
@@ -339,6 +352,7 @@ export type FactionResult = {
   hitsLanded: number;
   friendlyFireHits: number;
 };
+export type Fate = 'killed' | 'incapacitated' | 'fled' | 'surrendered' | 'broken' | 'fit';
 export type FieldworkSnapshot = {
   task: FieldworkTask;
   progress: number;
@@ -502,6 +516,25 @@ export type ItemUseProperties = {
 };
 export type LateGroups = Array<number>;
 export type LoadoutEntry = { itemId: string; quantity: number };
+export type ManReport = {
+  id: number;
+  definitionId: string;
+  group: number | null;
+  /**
+   * The squad he led when the first battle began.
+   */
+  led: number | null;
+  fate: Fate;
+  /**
+   * Lightly wounded, and on his feet.
+   */
+  walkingWounded: boolean;
+  /**
+   * Rounds he still has for the weapon in his hands.
+   */
+  rounds: number;
+  lowOnRounds: boolean;
+};
 export type MapPreset = { id: string; name: string; description: string; map: ArenaMap };
 export type Material = 'stone' | 'brick' | 'timber' | 'earth';
 export type MedicalDoctrine = {
@@ -577,6 +610,15 @@ export type OfficerSnapshot = {
   recentCompliance: Array<ComplianceEvent>;
   recentUndelivered: Array<UndeliveredOrder>;
 };
+export type OperationPreset = {
+  id: string;
+  name: string;
+  /**
+   * The briefing before the first battle.
+   */
+  description: string;
+  setup: OperationSetup;
+};
 export type OperationSetup = {
   /**
    * The side whose survivors fight both battles. In Officer Mode, the player's.
@@ -631,6 +673,17 @@ export type OrderTarget =
 export type OrderTransport = 'selfDirect' | 'voice' | 'whistle' | 'messenger';
 export type OutOfAmmoBehavior = 'withdraw' | 'continueDoctrine';
 export type PatrolDirection = 'forward' | 'reverse';
+export type PitReport = {
+  /**
+   * The middle of its cell, on the map of the second battle.
+   */
+  position: Point;
+  /**
+   * Whether its berm is on the side the men will face. If not, a man in it has no cover from
+   * there.
+   */
+  coversFront: boolean;
+};
 export type Point = { x: number; y: number };
 export type PositionPreference = 'cover' | 'concealment';
 export type RegroupReport = {
@@ -645,6 +698,14 @@ export type RegroupReport = {
    */
   squads: Array<SquadTally>;
   /**
+   * His men one by one, in ID order. Empty if he stopped it.
+   */
+  men: Array<ManReport>;
+  /**
+   * The part of a squad's losses that still weighs on it after the break.
+   */
+  lossesWeigh: number;
+  /**
    * Groups of the deployment that did not fight the first battle.
    */
   reinforcements: Array<number>;
@@ -656,6 +717,7 @@ export type RegroupReport = {
    * Where on that map he may put his men.
    */
   deploymentAreas: DeploymentAreas;
+  pits: Array<PitReport>;
   /**
    * `None` when the operation is over.
    */

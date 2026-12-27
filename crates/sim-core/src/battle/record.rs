@@ -34,8 +34,10 @@ pub enum RecordRefusal {
 }
 
 /// What became of a soldier, the first that applies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Fate {
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum Fate {
     Killed,
     Incapacitated,
     Fled,
@@ -94,6 +96,8 @@ pub(crate) struct SoldierRecord {
     /// What he carries, loose rounds included; rounds in a magazine are in `weapons`.
     pub inventory: Inventory,
     pub weapons: Vec<WeaponRecord>,
+    /// All his rounds for the weapon in his hands, loaded or not.
+    pub rounds: u32,
     pub morale: Option<MoraleRecord>,
 }
 
@@ -113,6 +117,7 @@ impl SoldierRecord {
                     bayonet: w.bayonet.filter(|_| w.bayonet_ready <= tick),
                 })
                 .collect(),
+            rounds: crate::magazine::rounds_available(u),
             morale: u.morale.as_ref().map(|m| MoraleRecord {
                 morale: m.morale,
                 band: m.band,
@@ -120,6 +125,11 @@ impl SoldierRecord {
                 rallied_at_share: m.rallied.map(|r| r.share_fallen),
             }),
         }
+    }
+
+    pub(crate) fn lightly_wounded(&self) -> bool {
+        let injury = self.vitals.wounds.map(|w| w.injury);
+        injury == Some(InjuryState::LightlyWounded)
     }
 }
 
@@ -167,8 +177,7 @@ impl SquadTally {
             Fate::Broken => self.broken += 1,
             Fate::Fit => {
                 self.fit += 1;
-                let injury = man.vitals.wounds.map(|w| w.injury);
-                self.fit_wounded += u32::from(injury == Some(InjuryState::LightlyWounded));
+                self.fit_wounded += u32::from(man.lightly_wounded());
                 let band = man.morale.map(|m| m.band);
                 self.fit_wary += u32::from(band == Some(Band::Wary));
                 self.fit_shaken += u32::from(band == Some(Band::Shaken));
@@ -186,7 +195,7 @@ pub struct EngagementRecord {
     /// Who owns each objective zone, by zone ID.
     pub(crate) zone_owners: Vec<(u32, Option<u32>)>,
     /// Every rifle pit, half dug ones included, by cell.
-    pub(super) scrapes: Vec<Scrape>,
+    pub(crate) scrapes: Vec<Scrape>,
     /// Both sides and their groups as the battle was set up, for the doctrine men inherit.
     pub(super) factions: Vec<FactionDefinition>,
     pub(crate) groups: Vec<GroupDefinition>,
@@ -207,6 +216,17 @@ impl EngagementRecord {
     /// Every group of the scenario, then any men in no group, by side and group ID.
     pub fn squads(&self) -> &[SquadTally] {
         &self.squads
+    }
+
+    pub(crate) fn man(&self, id: u32) -> Option<&SoldierRecord> {
+        self.soldiers.iter().find(|s| s.placement.id == id)
+    }
+
+    /// Unit vector the way `faction` faces while it knows of no enemy: away from its own edge.
+    pub(crate) fn front(&self, faction: u32) -> Option<(f64, f64)> {
+        let (_, edge) = self.retreat_edges.iter().find(|(f, _)| *f == faction)?;
+        let (x, y) = edge.direction();
+        Some((-x, -y))
     }
 }
 

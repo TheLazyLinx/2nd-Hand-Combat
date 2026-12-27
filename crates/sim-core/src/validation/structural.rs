@@ -114,6 +114,19 @@ pub(super) fn structural_problem(s: &Scenario) -> Option<(IssueCode, &'static st
     None
 }
 
+/// The first of `points` a soldier cannot be placed at. `m` is structurally sound.
+pub(crate) fn first_blocked(m: &ArenaMap, points: &[Point]) -> Option<Point> {
+    let mut occupied = vec![false; (m.width * m.height) as usize];
+    for o in m.obstacles.iter().chain(&m.room_walls()) {
+        for y in o.y..o.y + o.height {
+            for x in o.x..o.x + o.width {
+                occupied[(y * m.width + x) as usize] = true;
+            }
+        }
+    }
+    (points.iter().copied()).find(|&p| grid_blocked(m, &occupied, p))
+}
+
 pub(super) fn grid_blocked(m: &ArenaMap, occupied: &[bool], p: Point) -> bool {
     if !map::inside(m, p) {
         return true;

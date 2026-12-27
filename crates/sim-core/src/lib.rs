@@ -62,7 +62,7 @@ mod world;
 mod wounds;
 
 pub use battle::{
-    Battle, ConductRecord, DressingRecord, EngagementRecord, RecordRefusal, SquadTally,
+    Battle, ConductRecord, DressingRecord, EngagementRecord, Fate, RecordRefusal, SquadTally,
     StepTimings, ViewerFrame,
 };
 pub use compact_layout::*;
@@ -72,8 +72,8 @@ pub use groups::{
 };
 pub use objectives::ENGINE_MAX_OBJECTIVE_ZONES;
 pub use operation::{
-    Deployment, DeploymentAreas, EndReason, LateGroups, Operation, OperationSetup, Regroup,
-    RegroupReport, Verdict,
+    Deployment, DeploymentArea, DeploymentAreas, EndReason, LateGroups, ManReport, Operation,
+    OperationPreset, OperationSetup, PitReport, Regroup, RegroupReport, Verdict,
 };
 pub use shot_log::{ShotAim, ShotRecord};
 pub use types::*;

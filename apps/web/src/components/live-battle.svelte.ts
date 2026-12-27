@@ -4,11 +4,12 @@
  * updates, run state, result), revision-guarded setup analysis, validated start, reset, pause,
  * playback speed, pause-on-contact, viewer switching and order dispatch. Screens keep their own
  * setup state and pass scenarios in; Rust validates every scenario and order.
+ * `OperationBattle` extends it for two linked battles.
  * Invariant: replies and async results from a closed session (`generation`) or a superseded
  * analysis (`analysisRevision`) are ignored, so a fast screen change never applies stale data.
  */
 import { tick } from 'svelte';
-import { Battlefield, type PointerModifiers } from '../lib/battlefield';
+import { Battlefield } from '../lib/battlefield';
 import { BattleClient, BattleRestartedError } from '../lib/client';
 import type { CompactSnapshotView } from '../lib/compact-snapshot';
 import { compactFrameFromMessage } from '../lib/live-frame';
@@ -20,33 +21,16 @@ import type {
   InventorySnapshot,
   OrderInput,
   PlaybackSpeed,
-  Point,
   Scenario,
   ScenarioAnalysis,
+  StartOptions,
   UnitContactsUpdate,
   Viewer,
   WorkerReply,
 } from '../lib/types';
+import type { BattlePhase, LiveBattleOptions } from './live-battle-options';
 
-export type BattlePhase = 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
-
-export interface LiveBattleOptions {
-  /** The catalog arrived: build the initial setup scenario. */
-  onReady: (catalog: Catalog) => void;
-  onMapClick: (x: number, y: number, modifiers: PointerModifiers) => void;
-  /** Map hover in cell coordinates, when the screen shows terrain under the cursor. */
-  onHover?: (x: number, y: number) => void;
-  /** The pointer's map position (`null` off the map), e.g. for a placement ghost. */
-  onPointer?: (point: Point | null) => void;
-  /** A right click that did not pan the camera. */
-  onSecondaryClick?: (point: Point) => void;
-  /** A new live frame arrived (e.g. to drop a selection that left the frame). */
-  onFrame?: (frame: CompactSnapshotView) => void;
-  /** Show a command the battle refused as an order error instead of failing the screen. */
-  refusalsAsOrderErrors?: boolean;
-  /** The "Exact enemy health" option, read when a battle starts (default true). */
-  exactEnemyHp?: () => boolean;
-}
+export type { BattlePhase, LiveBattleOptions };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -84,7 +68,7 @@ export class LiveBattle {
   private analyzed: Scenario | null = null;
   private analysisFailed = false;
 
-  constructor(private readonly options: LiveBattleOptions) {}
+  constructor(protected readonly options: LiveBattleOptions) {}
 
   /** Session token: changes whenever the screen closes or reopens. */
   get generation() {
@@ -143,7 +127,7 @@ export class LiveBattle {
     this.busy = false;
   }
 
-  private clearLive() {
+  protected clearLive() {
     this.snapshot = null;
     this.inspectedInventory = null;
     this.inspectedContacts = null;
@@ -188,7 +172,7 @@ export class LiveBattle {
     return this.client.analyze(candidate, this.analysisRevision);
   }
 
-  private finish(result: BattleResult) {
+  protected finish(result: BattleResult) {
     // Switching viewers republishes the final frame while the player inspects the field.
     if (!this.result) this.reportOpen = true;
     this.result = result;
@@ -265,7 +249,7 @@ export class LiveBattle {
   }
 
   /** A battle never starts running in a hidden browser tab (see `pause-when-hidden.ts`). */
-  private runOrPauseIfHidden() {
+  protected runOrPauseIfHidden() {
     if (document.hidden) {
       this.client?.pause();
       this.phase = 'paused';
@@ -306,6 +290,15 @@ export class LiveBattle {
     }
   }
 
+  protected startOptions(viewer?: Viewer): StartOptions {
+    return {
+      ...(viewer ? { viewer } : {}),
+      speed: this.playbackSpeed,
+      pauseOnContact: this.pauseOnContact,
+      exactEnemyHp: this.options.exactEnemyHp?.() ?? true,
+    };
+  }
+
   /** Validates `candidate` in Rust and starts it; `true` once the battle is running or paused. */
   async start(candidate: Scenario, viewer?: Viewer): Promise<boolean> {
     const client = this.client;
@@ -326,12 +319,7 @@ export class LiveBattle {
       this.starting = structuredClone(candidate);
       this.clearLive();
       // Without a viewer, WasmBattle::new binds Viewer::Commander to the active commander.
-      client.start(candidate, {
-        ...(viewer ? { viewer } : {}),
-        speed: this.playbackSpeed,
-        pauseOnContact: this.pauseOnContact,
-        exactEnemyHp: this.options.exactEnemyHp?.() ?? true,
-      });
+      client.start(candidate, this.startOptions(viewer));
       this.runOrPauseIfHidden();
       return true;
     } catch (e) {

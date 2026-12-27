@@ -7,8 +7,11 @@
 //!   took, for as long as there is a second one to fight. The numbers of the player's own side stay
 //!   out as well: how many of his shots hit tells what the enemy lost.
 
-use super::{areas::DeploymentAreas, regroup::Regroup, verdict::Verdict};
-use crate::{battle::SquadTally, types::*};
+use super::{areas::DeploymentAreas, men::ManReport, regroup::Regroup, verdict::Verdict};
+use crate::{
+    battle::{SquadTally, CARRIED_LOSSES},
+    types::*,
+};
 use serde::{Deserialize, Serialize};
 
 /// What the player may choose for the second battle: where his men stand, and their doctrine and
@@ -23,6 +26,18 @@ pub struct Deployment {
     pub units: Vec<UnitPlacement>,
 }
 
+/// A finished rifle pit where the side may deploy.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct PitReport {
+    /// The middle of its cell, on the map of the second battle.
+    pub position: Point,
+    /// Whether its berm is on the side the men will face. If not, a man in it has no cover from
+    /// there.
+    pub covers_front: bool,
+}
+
 /// The break as the player sees it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
@@ -34,12 +49,17 @@ pub struct RegroupReport {
     pub verdict: Verdict,
     /// What the first battle left of its squads. Empty if the player stopped it.
     pub squads: Vec<SquadTally>,
+    /// His men one by one, in ID order. Empty if he stopped it.
+    pub men: Vec<ManReport>,
+    /// The part of a squad's losses that still weighs on it after the break.
+    pub losses_weigh: f64,
     /// Groups of the deployment that did not fight the first battle.
     pub reinforcements: Vec<u32>,
     /// How many metres further east the map of the second battle lies, or west if negative.
     pub map_shift: i32,
     /// Where on that map he may put his men.
     pub deployment_areas: DeploymentAreas,
+    pub pits: Vec<PitReport>,
     /// `None` when the operation is over.
     pub deployment: Option<Deployment>,
 }
@@ -75,9 +95,12 @@ impl Regroup {
             result: self.result_for(viewer),
             verdict: self.verdict(),
             squads: self.squads().copied().collect(),
+            men: self.men.clone(),
+            losses_weigh: CARRIED_LOSSES,
             reinforcements: groups.map(|g| g.id).filter(|&g| self.is_new(g)).collect(),
             map_shift: self.map_shift,
             deployment_areas: self.areas.clone(),
+            pits: self.pits(),
             deployment,
         }
     }

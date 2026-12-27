@@ -71,7 +71,6 @@ pub fn export_typescript_types() -> String {
     collector.visit::<UnitContactsUpdate>();
     collector.visit::<Validation>();
     collector.visit::<ScenarioAnalysis>();
-    collector.visit::<crate::OperationSetup>();
     collector.visit::<crate::RegroupReport>();
 
     let mut out = String::from(

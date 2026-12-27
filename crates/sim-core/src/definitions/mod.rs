@@ -182,6 +182,8 @@ pub fn catalog() -> Catalog {
         editor_rules: editor_rules(),
         maps,
         scenarios: scenarios::scenario_presets(),
+        // The first one is #243.
+        operations: Vec::new(),
         surfaces: [
             Surface::Open,
             Surface::Road,

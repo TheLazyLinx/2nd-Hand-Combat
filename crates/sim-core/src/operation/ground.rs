@@ -52,6 +52,15 @@ impl Ground {
         on_both.then(|| (y * self.second_width + x - self.shift) as usize)
     }
 
+    /// The middle of `cell` of the first map, on the second.
+    pub(super) fn place(&self, cell: usize) -> Option<Point> {
+        let cell = self.moved(cell)? as i64;
+        Some(Point {
+            x: (cell % self.second_width) as f64 + 0.5,
+            y: (cell / self.second_width) as f64 + 0.5,
+        })
+    }
+
     fn compare_cells(&self, first: &ArenaMap, second: &ArenaMap) -> Result<(), String> {
         self.compare_grid("surface", (&first.surfaces, &second.surfaces), 0)?;
         self.compare_grid("height", (&first.elevations, &second.elevations), 1)?;

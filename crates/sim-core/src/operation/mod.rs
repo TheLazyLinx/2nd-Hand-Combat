@@ -16,6 +16,7 @@
 mod areas;
 mod ground;
 mod late_groups;
+mod men;
 mod regroup;
 mod report;
 mod verdict;
@@ -33,10 +34,11 @@ mod report_tests;
 #[cfg(test)]
 mod tests;
 
-pub use areas::DeploymentAreas;
+pub use areas::{DeploymentArea, DeploymentAreas};
 pub use late_groups::LateGroups;
+pub use men::ManReport;
 pub use regroup::Regroup;
-pub use report::{Deployment, RegroupReport};
+pub use report::{Deployment, PitReport, RegroupReport};
 pub use verdict::{EndReason, Verdict};
 
 use crate::{
@@ -75,11 +77,24 @@ pub struct OperationSetup {
     pub deployment_areas: DeploymentAreas,
 }
 
+/// A built-in operation, as the player chooses it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct OperationPreset {
+    pub id: String,
+    pub name: String,
+    /// The briefing before the first battle.
+    pub description: String,
+    pub setup: OperationSetup,
+}
+
 /// A checked operation.
 #[derive(Clone, Debug)]
 pub struct Operation {
     setup: OperationSetup,
     ground: Ground,
+    starters: Vec<men::Starter>,
 }
 
 impl Operation {
@@ -94,7 +109,11 @@ impl Operation {
         check_men(&setup)?;
         setup.late_groups.check(&setup.second, setup.faction)?;
         let ground = Ground::new(&setup.first.map, &setup.second.map, setup.map_shift);
-        let operation = Self { setup, ground };
+        let mut operation = Self {
+            setup,
+            ground,
+            starters: Vec::new(),
+        };
         let in_battle = |which: &str, e: String| format!("{which} battle: {e}");
         accept(&validate_skirmish_scenario(&operation.setup.first, true))
             .map_err(|e| in_battle("First", e))?;
@@ -109,6 +128,7 @@ impl Operation {
         ground.check(&first.map, &second.map)?;
         let areas = &operation.setup.deployment_areas;
         areas.check(second, operation.setup.faction)?;
+        operation.starters = men::starters(first, operation.setup.faction)?;
         Ok(operation)
     }
 

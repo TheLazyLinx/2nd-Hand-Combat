@@ -44,6 +44,8 @@
     returnToMaker?: boolean;
     /** Opens a document as a new unsaved Map Maker draft. */
     onOpenInMaker?: (document: ScenarioDocument) => void;
+    /** Opens a pair of linked battles, which have a screen of their own. */
+    onOpenOperation?: (id: string) => void;
   }
 
   let {
@@ -54,6 +56,7 @@
     onBack,
     returnToMaker = false,
     onOpenInMaker,
+    onOpenOperation,
   }: Props = $props();
 
   // Start from the saved preferences; docks the player changes are remembered.
@@ -192,6 +195,12 @@
     onBack();
   }
 
+  function chooseMap(id: string) {
+    const [kind, operation] = id.split(':');
+    if (kind === 'operation') onOpenOperation?.(operation);
+    else void setup.changeMap(id);
+  }
+
   /** Hands the selected built-in scenario, with any doctrine edits, to Map Maker as a draft. */
   function openInMaker() {
     const builtIn = catalog?.scenarios.find((p) => `scenario:${p.id}` === setup.mapId);
@@ -309,7 +318,8 @@
             viewer={setup.viewer}
             onFit={() => battle.battlefield?.fit()}
             onZoom={(factor) => battle.battlefield?.zoomBy(factor)}
-            onChangeMap={(id) => setup.changeMap(id)}
+            offerOperations={!!onOpenOperation}
+            onChangeMap={chooseMap}
             onOpenInMaker={onOpenInMaker && !returnToMaker ? openInMaker : undefined}
             onViewerChange={(next) => setup.changeViewer(next)}
             onTimeLimitInput={(input) => setup.changeTimeLimitMinutes(input)}

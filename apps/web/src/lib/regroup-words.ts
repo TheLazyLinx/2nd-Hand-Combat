@@ -1,0 +1,71 @@
+/**
+ * The break between two linked battles in plain words: how the first one ended and whether there is
+ * a second, who is missing and why, how the men are holding up, how much a squad's losses still
+ * weigh on it, and how the map has moved. Wording only: every figure is Rust's (`RegroupReport`).
+ */
+import { formatDecimal } from './format';
+import type { EndReason, Fate, SquadTally, Verdict } from './types';
+
+export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export const FATE_LABELS: Record<Fate, string> = {
+  fit: 'Fit',
+  killed: 'Killed',
+  incapacitated: 'Badly wounded',
+  broken: 'Broken, out of the fight',
+  fled: 'Fled',
+  surrendered: 'Surrendered',
+};
+
+const ENDINGS: Record<EndReason, string> = {
+  stopped: 'You ended the first battle before it was decided.',
+  drawn: 'Nobody won the first battle.',
+  lost: 'The first battle was lost.',
+  notSecured: 'The enemy is still there, and an objective is not in your hands.',
+  noCommander: 'Nobody is left to command.',
+  noSquad: 'No squad has a man fit to fight.',
+};
+
+/** The headline and the reason under it. */
+export function verdictWords(verdict: Verdict): { title: string; reason: string } {
+  if (verdict.kind === 'ends')
+    return { title: 'The operation is over', reason: ENDINGS[verdict.reason] };
+  return {
+    title: 'You can fight on',
+    reason: verdict.secured
+      ? 'You won, and every objective is in your hands.'
+      : 'The enemy was driven off. Your men take over the position in the break.',
+  };
+}
+
+/** The men of a squad who are missing, by reason, each man once. */
+export function missingMen(tally: SquadTally): { label: string; count: number }[] {
+  const fates = ['killed', 'incapacitated', 'broken', 'fled', 'surrendered'] as const;
+  return fates
+    .map((fate) => ({ label: FATE_LABELS[fate], count: tally[fate] }))
+    .filter(({ count }) => count > 0);
+}
+
+/** How the ready men are holding up. They add up to the ready men. */
+export function nerve(tally: SquadTally): { steady: number; wary: number; shaken: number } {
+  const { fit, fitWary: wary, fitShaken: shaken } = tally;
+  return { steady: fit - wary - shaken, wary, shaken };
+}
+
+/** What the squad's dead and badly wounded still do to its morale, `weigh` being Rust's share. */
+export function lossesWords(tally: SquadTally, weigh: number): string {
+  const fallen = tally.killed + tally.incapacitated;
+  if (fallen === 0) return 'No losses weigh on this squad.';
+  const share = (fallen / tally.started) * weigh;
+  const how = share < 0.1 ? 'a little' : share < 0.25 ? 'noticeably' : 'heavily';
+  const eased = weigh === 0.5 ? 'half as much' : `${formatDecimal(weigh * 100)}% as much`;
+  return `Its ${counted(fallen, 'fallen man', 'fallen men')} still ${fallen === 1 ? 'weighs' : 'weigh'} on it ${how}, but only ${eased} as before the break.`;
+}
+
+/** How the map has moved, `null` if it has not. */
+export function shiftWords(mapShift: number): string | null {
+  if (mapShift === 0) return null;
+  const [way, back] = mapShift > 0 ? ['east', 'west'] : ['west', 'east'];
+  const metres = Math.abs(mapShift);
+  return `The map has moved ${metres} m ${way}, so the ground you fought over is now ${metres} m further ${back} on it.`;
+}

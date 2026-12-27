@@ -10,12 +10,14 @@
 use super::{
     areas::DeploymentAreas,
     ground::Ground,
-    report::Deployment,
+    men::{self, ManReport},
+    report::{Deployment, PitReport},
     verdict::{judge, EndReason, Verdict},
     Operation,
 };
 use crate::{
     battle::{Battle, EngagementRecord, SquadTally},
+    earthworks::{Scrape, ScrapeCover},
     types::*,
 };
 
@@ -26,6 +28,8 @@ pub struct Regroup {
     pub(super) map_shift: i32,
     pub(super) areas: DeploymentAreas,
     ground: Ground,
+    /// The side's own men as they came out of the first battle; none if it was stopped.
+    pub(super) men: Vec<ManReport>,
     result: BattleResult,
     verdict: Verdict,
     /// `None` when the player stopped the battle.
@@ -42,6 +46,7 @@ impl Regroup {
         let mut regroup = Self {
             faction,
             map_shift: operation.setup.map_shift,
+            men: Vec::new(),
             areas: operation.setup.deployment_areas.clone(),
             ground: operation.ground,
             result: result.clone(),
@@ -67,6 +72,7 @@ impl Regroup {
             }
             regroup.second = Some(second);
         }
+        regroup.men = men::report(&record, &operation.starters);
         regroup.record = Some(record);
         Ok(regroup)
     }
@@ -85,6 +91,29 @@ impl Regroup {
         (self.record.iter())
             .flat_map(EngagementRecord::squads)
             .filter(|s| s.faction == self.faction)
+    }
+
+    /// The finished rifle pits in the ground the side holds, those the enemy dug included. Pits
+    /// elsewhere stay out of it: they would tell where the enemy has been.
+    pub(super) fn pits(&self) -> Vec<PitReport> {
+        let Some((record, front)) =
+            (self.record.as_ref()).and_then(|r| Some((r, r.front(self.faction)?)))
+        else {
+            return Vec::new();
+        };
+        let pit = |(cell, cover): (usize, ScrapeCover)| {
+            let position = self.ground.place(cell)?;
+            let ahead = Point {
+                x: position.x + front.0,
+                y: position.y + front.1,
+            };
+            self.areas.contain(position).then(|| PitReport {
+                position,
+                covers_front: cover.shields_from(position, ahead),
+            })
+        };
+        let finished = record.scrapes.iter().filter_map(Scrape::finished);
+        finished.filter_map(pit).collect()
     }
 
     /// The second battle as it starts if the player changes nothing, with the enemy in it: not for

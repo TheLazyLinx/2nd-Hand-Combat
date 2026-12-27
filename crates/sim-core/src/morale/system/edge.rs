@@ -43,7 +43,7 @@ impl Edge {
     }
 
     #[inline]
-    pub(super) fn direction(self) -> (f64, f64) {
+    pub(crate) fn direction(self) -> (f64, f64) {
         match self {
             Edge::MinY => (0.0, -1.0),
             Edge::MaxY => (0.0, 1.0),

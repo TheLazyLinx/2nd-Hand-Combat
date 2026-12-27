@@ -22,7 +22,8 @@ pub const MAX_RECENT_IMPACTS: usize = 256;
 
 pub use conduct::{ConductRecord, DressingRecord};
 pub use frame::ViewerFrame;
-pub use record::{EngagementRecord, RecordRefusal, SquadTally};
+pub use record::{EngagementRecord, Fate, RecordRefusal, SquadTally};
+pub(crate) use resume::CARRIED_LOSSES;
 
 mod aid;
 mod conduct;
