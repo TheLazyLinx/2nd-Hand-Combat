@@ -365,7 +365,7 @@ impl OrderSystem {
             }
         }
         if let Some(player_faction) = self.config.as_ref().map(|c| c.player_faction) {
-            self.check_handover(scenario, subj.units, player_faction, tick);
+            self.check_handover(scenario, subj.units, tick);
             self.dispatch_queued(scenario, subj.units, terrain, tick);
             self.deliver_due(scenario, subj, player_faction, terrain);
         }
@@ -395,29 +395,39 @@ impl OrderSystem {
         units.binary_search_by_key(&id, |u| u.placement.id).ok()
     }
 
-    fn check_handover(
-        &mut self,
+    /// Who commands as things stand, and his effective experience: the active commander while he
+    /// is fit, otherwise the man who takes over from him. `None` outside Officer Mode or when
+    /// nobody is left to command.
+    pub(crate) fn commander_now(
+        &self,
         scenario: &Scenario,
-        units: &mut [Unit],
-        player_faction: u32,
-        tick: u32,
-    ) {
+        units: &[Unit],
+    ) -> Option<(u32, OfficerExperience)> {
+        let id = self.active_commander_id?;
+        let faction = self.config.as_ref()?.player_faction;
+        if self
+            .active_commander_idx(units)
+            .is_some_and(|idx| units[idx].is_combat_effective())
+        {
+            return Some((id, self.commander_experience));
+        }
+        let next = hierarchy::pick_handover_successor(scenario, units, faction, id)?;
+        let experience = experience::handover_experience(units, next, self.commander_experience);
+        Some((next, experience))
+    }
+
+    fn check_handover(&mut self, scenario: &Scenario, units: &mut [Unit], tick: u32) {
         let Some(prev_id) = self.active_commander_id else {
             return;
         };
-        let still_effective = units
-            .binary_search_by_key(&prev_id, |u| u.placement.id)
-            .ok()
-            .is_some_and(|idx| units[idx].is_combat_effective());
-        if still_effective {
+        let next = self.commander_now(scenario, units);
+        if next.is_some_and(|(id, _)| id == prev_id) {
             return;
         }
-        let next = hierarchy::pick_handover_successor(scenario, units, player_faction, prev_id);
         self.commander_self = CommanderSelfState::None;
-        self.active_commander_id = next;
-        if let Some(new_id) = next {
-            self.commander_experience =
-                experience::handover_experience(units, new_id, self.commander_experience);
+        self.active_commander_id = next.map(|(id, _)| id);
+        if let Some((new_id, experience)) = next {
+            self.commander_experience = experience;
             let lag = (transport::HANDOVER_DISRUPTION_SECONDS / STEP).round() as u32;
             let until = tick.saturating_add(lag);
             self.handover_disruption_until = self.handover_disruption_until.max(until);

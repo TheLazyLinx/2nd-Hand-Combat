@@ -46,7 +46,7 @@ struct UseRecord {
     count: u32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct Inventory {
     entries: Vec<Entry>,
     left: Option<u32>,
