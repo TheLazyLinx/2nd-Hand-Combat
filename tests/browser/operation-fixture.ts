@@ -4,8 +4,10 @@
 import type { Page } from '@playwright/test';
 import type {
   Catalog,
+  OperationPlan,
   OperationPreset,
   OperationSetup,
+  OrderPlan,
   Scenario,
   UnitPlacement,
   WorkerReply,
@@ -71,6 +73,7 @@ export function operation(factions: Factions): OperationSetup {
   const reserves = RESERVE.men.map((id, i) => man(id, 1, RESERVE.group, 110.5, 20.5 + 8 * i));
   return {
     faction: 0,
+    startAreas: [],
     first: battle(factions, [section, outpost], [...french, man(OUTPOST, 1, 91, 32.5, 32.5)]),
     second: battle(factions, [section, reserve], [...french, ...reserves]),
     lateGroups: [],
@@ -118,15 +121,61 @@ export function twoSquads(factions: Factions): OperationSetup {
 }
 
 /**
+ * `twoSquads` with a choice of plan, and room for one squad to start further north. The first plan
+ * holds still and the second sends 1re section there.
+ */
+export function withChoices(factions: Factions): { setup: OperationSetup; plans: OperationPlan[] } {
+  const setup = twoSquads(factions);
+  const all = { kind: 'rect', x: 10, y: 1, width: 20, height: 50 } as const;
+  setup.startAreas = [
+    { name: 'The line', shape: all, places: [] },
+    { name: 'North start', shape: { ...all, height: 16 }, places: column(20.5, 3.5, 4) },
+  ];
+  const plan = (payload: OrderPlan['steps'][number]['payload']): OrderPlan => ({
+    steps: [{ payload, advanceWhen: { kind: 'immediate' } }],
+    contingencies: [],
+  });
+  const north = plan({ kind: 'moveAdvance', destination: { x: 20.5, y: 10.5 } });
+  const plans = [
+    { name: 'Stay', description: 'Nobody moves.', squads: [] },
+    {
+      name: 'Spread out',
+      description: 'One squad goes north.',
+      squads: [{ group: 1, plan: north }],
+    },
+  ];
+  return { setup, plans };
+}
+
+/**
+ * `twoSquads` in which 2e section is one man, far out in front of his friends and beside three
+ * Germans. He does not come through the first battle, and the others win it.
+ */
+export function lostSquad(factions: Factions): OperationSetup {
+  const setup = twoSquads(factions);
+  for (const stage of [setup.first, setup.second])
+    stage.units = stage.units.map((u) => (u.group === 2 && u.id !== 8 ? { ...u, group: 1 } : u));
+  setup.first.units.find((u) => u.id === 8)!.position = { x: 50.5, y: 32.5 };
+  setup.first.units.find((u) => u.id === OUTPOST)!.position = { x: 53.5, y: 32.5 };
+  setup.first.units.push(man(902, 1, 91, 53.5, 30.5), man(903, 1, 91, 53.5, 34.5));
+  return setup;
+}
+
+/**
  * Lists `setup` in every catalog the page gets, as the Worker of a game with linked battles would.
  * Call it after `observeWorkers`. Battles run in the real Worker.
  */
-export async function offerOperation(page: Page, setup: OperationSetup) {
+export async function offerOperation(
+  page: Page,
+  setup: OperationSetup,
+  plans: OperationPlan[] = [],
+) {
   const preset: OperationPreset = {
     id: 'fixture',
     name: 'The post',
     description: 'Hold the post, then hold it again.',
     setup,
+    plans,
   };
   await page.addInitScript((offered: OperationPreset) => {
     const RealWorker = window.Worker;

@@ -146,6 +146,7 @@ pub(crate) fn setup() -> OperationSetup {
     OperationSetup {
         faction: FR,
         first,
+        start_areas: DeploymentAreas::default(),
         second,
         late_groups: LateGroups(DETACHMENT[2..].to_vec()),
         map_shift: 0,

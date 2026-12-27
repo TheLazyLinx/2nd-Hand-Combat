@@ -4,7 +4,7 @@
  * weigh on it, and how the map has moved. Wording only: every figure is Rust's (`RegroupReport`).
  */
 import { formatDecimal } from './format';
-import type { EndReason, Fate, SquadTally, Verdict } from './types';
+import type { Doctrine, EndReason, Fate, SquadTally, Verdict } from './types';
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -60,6 +60,14 @@ export function lossesWords(tally: SquadTally, weigh: number): string {
   const how = share < 0.1 ? 'a little' : share < 0.25 ? 'noticeably' : 'heavily';
   const eased = weigh === 0.5 ? 'half as much' : `${formatDecimal(weigh * 100)}% as much`;
   return `Its ${counted(fallen, 'fallen man', 'fallen men')} still ${fallen === 1 ? 'weighs' : 'weigh'} on it ${how}, but only ${eased} as before the break.`;
+}
+
+/** What men under this doctrine set out to do. */
+export function taskWords({ mission, chargeDistance }: Doctrine): string {
+  const stay = mission === 'hold' ? 'hold their position' : 'patrol';
+  const charge =
+    chargeDistance > 0 ? `charge within ${formatDecimal(chargeDistance, 1)} m` : 'never charge';
+  return `${stay} and ${charge}`;
 }
 
 /** How the map has moved, `null` if it has not. */

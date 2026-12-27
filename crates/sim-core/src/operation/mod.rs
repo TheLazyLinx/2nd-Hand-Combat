@@ -61,6 +61,10 @@ pub struct OperationSetup {
     pub faction: u32,
     /// The first battle. Its seed and Officer Mode setting are the operation's.
     pub first: Scenario,
+    /// Where the men of `faction` may stand when the first battle starts, on its map, under the rules
+    /// of `deployment_areas`. Empty if the player may not move them.
+    #[serde(default)]
+    pub start_areas: DeploymentAreas,
     /// The second battle, on the same ground or some of it (`map_shift`), with a place for every man
     /// of `faction` who fights the first. Its other men of that side are reinforcements, in new
     /// squads. The enemy is a new force at its greatest strength, `late_groups` included.
@@ -87,6 +91,30 @@ pub struct OperationPreset {
     /// The briefing before the first battle.
     pub description: String,
     pub setup: OperationSetup,
+    /// The plans for the first battle that the player chooses from, the first unless he picks
+    /// another. Empty if the setup's own is the only one.
+    pub plans: Vec<OperationPlan>,
+}
+
+/// One way for the side to fight the first battle.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct OperationPlan {
+    pub name: String,
+    /// What the squads will do, in a sentence or two.
+    pub description: String,
+    /// The standing plans it gives. A group of the side not listed keeps the setup's.
+    pub squads: Vec<SquadPlan>,
+}
+
+/// The standing plan of one group.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct SquadPlan {
+    pub group: u32,
+    pub plan: OrderPlan,
 }
 
 /// A checked operation.
@@ -126,6 +154,10 @@ impl Operation {
         // Last, because these take both battles to be sound.
         let OperationSetup { first, second, .. } = &operation.setup;
         ground.check(&first.map, &second.map)?;
+        let start = &operation.setup.start_areas;
+        if !start.0.is_empty() {
+            (start.check(first, operation.setup.faction)).map_err(|e| in_battle("First", e))?;
+        }
         let areas = &operation.setup.deployment_areas;
         areas.check(second, operation.setup.faction)?;
         operation.starters = men::starters(first, operation.setup.faction)?;

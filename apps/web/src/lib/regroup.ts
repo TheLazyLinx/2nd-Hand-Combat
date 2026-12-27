@@ -14,6 +14,7 @@ import type { CompactSnapshotView } from './compact-snapshot';
 import type {
   Behavior,
   Deployment,
+  DeploymentAreas,
   GroupDefinition,
   ManReport,
   OperationSetup,
@@ -42,30 +43,38 @@ const MAN_GAP_M = 0.5;
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) >= MAN_GAP_M;
 
 /**
- * The report's deployment with the squads in `posts` on the places of their areas. Those that stay
- * keep their ground, and the others take the free places in the order of the squads. `null` when an
- * area has too few.
+ * `units` with the squads in `posts` on the places of their areas. Those that stay keep their
+ * ground, and the others take the free places in the order of the squads. `null` when an area has
+ * too few.
  */
-export function deploy(report: RegroupReport, posts: Posts): Deployment | null {
-  const authored = report.deployment;
-  if (!authored) return null;
+export function placeSquads(
+  units: readonly UnitPlacement[],
+  groups: readonly GroupDefinition[],
+  areas: DeploymentAreas,
+  posts: Posts,
+): UnitPlacement[] | null {
   const areaOf = (u: UnitPlacement) => (u.group === undefined ? undefined : posts[u.group]);
-  const taken = authored.units.filter((u) => areaOf(u) === undefined).map((u) => u.position);
+  const taken = units.filter((u) => areaOf(u) === undefined).map((u) => u.position);
   const placed = new Map<number, Point>();
-  for (const group of authored.groups) {
+  for (const group of groups) {
     const area = posts[group.id];
     if (area === undefined) continue;
-    for (const man of authored.units.filter((u) => u.group === group.id)) {
-      const place = report.deploymentAreas[area]?.places.find((p) =>
-        taken.every((other) => apart(p, other)),
-      );
+    for (const man of units.filter((u) => u.group === group.id)) {
+      const place = areas[area]?.places.find((p) => taken.every((other) => apart(p, other)));
       if (!place) return null;
       taken.push(place);
       placed.set(man.id, place);
     }
   }
-  const units = authored.units.map((u) => ({ ...u, position: placed.get(u.id) ?? u.position }));
-  return { ...authored, units };
+  return units.map((u) => ({ ...u, position: placed.get(u.id) ?? u.position }));
+}
+
+/** The report's deployment with the squads posted as `posts` says; `null` when an area is full. */
+export function deploy(report: RegroupReport, posts: Posts): Deployment | null {
+  const authored = report.deployment;
+  if (!authored) return null;
+  const units = placeSquads(authored.units, authored.groups, report.deploymentAreas, posts);
+  return units && { ...authored, units };
 }
 
 /** `posts` with `groupId` sent to `area`, or back to where it was put with `null`. */
@@ -76,7 +85,7 @@ export function withPost(posts: Posts, groupId: number, area: number | null): Po
   return next;
 }
 
-function inside(area: RegroupReport['deploymentAreas'][number], p: Point): boolean {
+function inside(area: DeploymentAreas[number], p: Point): boolean {
   const { shape } = area;
   if (shape.kind === 'circle')
     return Math.hypot(p.x - shape.center.x, p.y - shape.center.y) <= shape.radius;
@@ -89,11 +98,9 @@ function inside(area: RegroupReport['deploymentAreas'][number], p: Point): boole
 }
 
 /** The names of the areas `men` stand in, in the author's order. */
-export function areasHolding(report: RegroupReport, men: readonly UnitPlacement[]): string[] {
-  const holding = new Set(
-    men.map((u) => report.deploymentAreas.find((area) => inside(area, u.position))?.name),
-  );
-  return report.deploymentAreas.map((area) => area.name).filter((name) => holding.has(name));
+export function areasHolding(areas: DeploymentAreas, men: readonly UnitPlacement[]): string[] {
+  const holding = new Set(men.map((u) => areas.find((area) => inside(area, u.position))?.name));
+  return areas.map((area) => area.name).filter((name) => holding.has(name));
 }
 
 /** Every squad with men for the second battle: those that fought, and the reinforcements. */
