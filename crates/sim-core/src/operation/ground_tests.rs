@@ -32,6 +32,8 @@ fn shift(s: &mut OperationSetup, shift: i32) {
             ObjectiveZoneShape::Circle { center, .. } => *center = moved(*center, shift),
         }
     }
+    let west = (60.0 - f64::from(shift)).max(0.0);
+    s.deployment_areas = DeploymentAreas(vec![between(west, 130.0 - f64::from(shift))]);
     let plans = second.groups.iter_mut().flat_map(|g| &mut g.standing_plan);
     for step in plans.flat_map(|p| &mut p.steps) {
         match &mut step.payload {

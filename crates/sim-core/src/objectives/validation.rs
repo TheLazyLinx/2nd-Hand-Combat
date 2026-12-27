@@ -42,6 +42,34 @@ pub(crate) fn structural_objective_problem(s: &Scenario) -> Option<(IssueCode, &
     None
 }
 
+/// Whether `shape` is at least the smallest size and lies inside `map`. False if it is not finite.
+pub(crate) fn shape_fits(shape: ObjectiveZoneShape, map: &ArenaMap) -> bool {
+    let w = map.width as f64;
+    let h = map.height as f64;
+    match shape {
+        ObjectiveZoneShape::Circle { center, radius } => {
+            radius >= MIN_OBJECTIVE_SIZE_M
+                && center.x - radius >= -BOUNDS_EPS
+                && center.x + radius <= w + BOUNDS_EPS
+                && center.y - radius >= -BOUNDS_EPS
+                && center.y + radius <= h + BOUNDS_EPS
+        }
+        ObjectiveZoneShape::Rect {
+            x,
+            y,
+            width,
+            height,
+        } => {
+            width >= MIN_OBJECTIVE_SIZE_M
+                && height >= MIN_OBJECTIVE_SIZE_M
+                && x >= -BOUNDS_EPS
+                && y >= -BOUNDS_EPS
+                && x + width <= w + BOUNDS_EPS
+                && y + height <= h + BOUNDS_EPS
+        }
+    }
+}
+
 /// Validates objective zone IDs, names, bounds, hold timers, initial owners, and walkable space.
 pub(crate) fn validate_objectives(
     s: &Scenario,
@@ -52,8 +80,6 @@ pub(crate) fn validate_objectives(
     if s.objective_zones.is_empty() {
         return;
     }
-    let w = s.map.width as f64;
-    let h = s.map.height as f64;
     let mut seen_ids = HashSet::with_capacity(s.objective_zones.len());
     for z in &s.objective_zones {
         if !seen_ids.insert(z.id) {
@@ -63,31 +89,9 @@ pub(crate) fn validate_objectives(
                 None,
             );
         }
-        let shape_valid = match z.shape {
-            ObjectiveZoneShape::Circle { center, radius } => {
-                radius >= MIN_OBJECTIVE_SIZE_M
-                    && center.x - radius >= -BOUNDS_EPS
-                    && center.x + radius <= w + BOUNDS_EPS
-                    && center.y - radius >= -BOUNDS_EPS
-                    && center.y + radius <= h + BOUNDS_EPS
-            }
-            ObjectiveZoneShape::Rect {
-                x,
-                y,
-                width,
-                height,
-            } => {
-                width >= MIN_OBJECTIVE_SIZE_M
-                    && height >= MIN_OBJECTIVE_SIZE_M
-                    && x >= -BOUNDS_EPS
-                    && y >= -BOUNDS_EPS
-                    && x + width <= w + BOUNDS_EPS
-                    && y + height <= h + BOUNDS_EPS
-            }
-        };
         if !name_valid(&z.name, NAME_MAX)
             || !(MIN_OBJECTIVE_HOLD_SECONDS..=MAX_OBJECTIVE_HOLD_SECONDS).contains(&z.hold_seconds)
-            || !shape_valid
+            || !shape_fits(z.shape, &s.map)
         {
             add(
                 IssueCode::InvalidObjectiveZone,

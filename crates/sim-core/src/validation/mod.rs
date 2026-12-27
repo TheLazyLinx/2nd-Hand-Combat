@@ -28,6 +28,8 @@ pub const ENGINE_MAX_LOADOUT_ENTRIES: usize = 64;
 // Raised from 8 to 100 by the project owner on 29 November 2026 so built-in scenarios such as
 // Bois-le-Comte (49 vs 33) can start in the browser.
 pub const SKIRMISH_MAX_PER_FACTION: u32 = 100;
+/// Two soldiers placed nearer to each other than this overlap, metres.
+pub(crate) const MIN_PLACEMENT_GAP_M: f64 = 0.5;
 /// Longest group, faction, loadout or objective name, counted by `name_valid`.
 pub(crate) const NAME_MAX: usize = 64;
 

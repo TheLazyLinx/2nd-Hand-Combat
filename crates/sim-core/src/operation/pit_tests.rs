@@ -19,6 +19,7 @@ fn unit(b: &Battle, id: u32) -> &Unit {
 /// The second battle, `HEIR` in the place where `DIGGER` spent `seconds` before he fell.
 fn after_digging(seconds: f64, change: impl FnOnce(&mut OperationSetup)) -> Battle {
     let mut setup = holding(seconds);
+    setup.deployment_areas = DeploymentAreas(vec![between(30.0, 45.0)]);
     // In the west of the map, so that they look east while no enemy is known.
     let battles = [&mut setup.first, &mut setup.second].into_iter();
     for u in battles

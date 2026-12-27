@@ -163,6 +163,8 @@ fn a_defence_can_come_first() {
 #[test]
 fn a_post_still_disputed_at_the_deadline_is_held() {
     let mut setup = setup();
+    // Their own ground is on both sides of the Germans.
+    setup.deployment_areas = DeploymentAreas(vec![between(90.0, 93.0), between(99.0, 102.0)]);
     setup.second.time_limit = Some(1.0);
     for (i, u) in (0..).zip(setup.second.units.iter_mut().filter(|u| u.faction == DE)) {
         u.position = pt(94.5 + f64::from(i / 14), 31.5 + 2.0 * f64::from(i % 14));
@@ -177,6 +179,7 @@ fn a_post_still_disputed_at_the_deadline_is_held() {
 #[test]
 fn an_enemy_who_takes_the_post_wins_at_once() {
     let mut setup = holding(5.0);
+    setup.deployment_areas = DeploymentAreas(vec![between(160.0, 180.0)]);
     for u in &mut setup.second.units {
         // The detachment stands in the post, the platoon beyond the wall.
         u.position.x += if u.faction == DE { -86.0 } else { 70.0 };

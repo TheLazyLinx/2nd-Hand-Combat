@@ -16,7 +16,7 @@ mod validation;
 mod tests;
 
 pub use validation::ENGINE_MAX_OBJECTIVE_ZONES;
-pub(crate) use validation::{structural_objective_problem, validate_objectives};
+pub(crate) use validation::{shape_fits, structural_objective_problem, validate_objectives};
 
 use crate::{
     definitions::STEP,
