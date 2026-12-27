@@ -102,6 +102,19 @@ impl MoraleSystem {
         (-x, -y)
     }
 
+    /// What `faction` brings from an earlier battle: each squad's `(group, strength, fallen)` and
+    /// the edge its men run toward, wherever they stand now.
+    pub(crate) fn restore(&mut self, faction: u32, edge: Edge, squads: &[(u32, u32, f64)]) {
+        for (f, e) in &mut self.retreat_edges {
+            if *f == faction {
+                *e = edge;
+            }
+        }
+        for &(group, strength, fallen) in squads {
+            self.attrition.restore(group, strength, fallen);
+        }
+    }
+
     /// Every faction's retreat edge, as chosen at battle start.
     pub(crate) fn retreat_edges(&self) -> &[(u32, Edge)] {
         &self.retreat_edges

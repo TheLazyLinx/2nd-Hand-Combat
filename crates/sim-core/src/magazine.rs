@@ -203,6 +203,30 @@ pub(crate) fn apply(unit: &mut Unit, plan: ReloadPlan, tick: u32) {
     unit.combat.set_attack_cooldown(ticks);
 }
 
+/// Finishes a reload under way at `tick` at once: the magazine is filled from what he carries.
+pub(crate) fn finish_reload(unit: &mut Unit, tick: u32) {
+    for i in 0..unit.combat.weapons.len() {
+        let state = unit.combat.weapons[i];
+        let under_way = tick < state.reload_until && unit.combat.action_cooldown > 0;
+        if !(under_way || state.reload_in_progress) {
+            continue;
+        }
+        let weapon = weapon_spec(state.weapon);
+        let capacity = magazine(weapon).map_or(0, |m| m.capacity);
+        let mut loaded = state.loaded;
+        while loaded < capacity
+            && (unit.inventory)
+                .take_stowed_consumable(weapon.ammo_item)
+                .is_ok()
+        {
+            loaded += 1;
+        }
+        let state = &mut unit.combat.weapons[i];
+        (state.loaded, state.reload_until) = (loaded, 0);
+        state.reload_in_progress = false;
+    }
+}
+
 #[cfg(test)]
 #[path = "magazine_tests.rs"]
 mod tests;

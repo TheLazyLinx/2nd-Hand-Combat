@@ -6,6 +6,8 @@
 //! Invariants:
 //! - Counts only a man's own section: its dead and incapacitated, against its strength at the
 //!   start. Men who ran or surrendered do not count; seeing them go is `break_shock`.
+//! - A squad that fights on after a regroup keeps the strength it had before the first battle and
+//!   part of the losses (`restore`), so `fallen` need not be whole.
 //! - A group smaller than `MIN_STRENGTH`, a command group for instance, does not wear down.
 //! - Differences between men come from their IDs. No RNG.
 
@@ -18,7 +20,7 @@ const MIN_STRENGTH: u32 = 4;
 struct Section {
     group: u32,
     strength: u32,
-    fallen: u32,
+    fallen: f64,
 }
 
 /// Strength and losses of every section, sorted by group ID.
@@ -36,7 +38,7 @@ impl Attrition {
                     Section {
                         group,
                         strength: 1,
-                        fallen: 0,
+                        fallen: 0.0,
                     },
                 ),
             }
@@ -44,10 +46,17 @@ impl Attrition {
         Self(sections)
     }
 
+    /// Gives `group` the strength and losses it brings from an earlier battle.
+    pub(super) fn restore(&mut self, group: u32, strength: u32, fallen: f64) {
+        if let Some(i) = self.find(group) {
+            (self.0[i].strength, self.0[i].fallen) = (strength, fallen);
+        }
+    }
+
     /// A man of `group` died or was put out of the fight.
     pub(super) fn record_fallen(&mut self, group: Option<u32>) {
         if let Some(i) = group.and_then(|g| self.find(g)) {
-            self.0[i].fallen += 1;
+            self.0[i].fallen += 1.0;
         }
     }
 
@@ -57,7 +66,7 @@ impl Attrition {
             .and_then(|g| self.find(g))
             .map(|i| self.0[i])
             .filter(|s| s.strength >= MIN_STRENGTH)
-            .map_or(0.0, |s| f64::from(s.fallen) / f64::from(s.strength))
+            .map_or(0.0, |s| s.fallen / f64::from(s.strength))
     }
 
     fn find(&self, group: u32) -> Option<usize> {

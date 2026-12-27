@@ -18,6 +18,7 @@ mod contact_reports;
 mod contingency;
 mod coordination;
 mod coordination_checks;
+mod cut_waits;
 mod deliver;
 mod directive;
 mod dispatch;
@@ -70,6 +71,7 @@ mod v2_tests;
 
 #[cfg(feature = "ts-export")]
 pub(crate) use contact_reports::COMMANDER_REPORT_RETENTION_SECONDS;
+pub(crate) use cut_waits::cut_waits_on_the_missing;
 pub(crate) use directive::{propose as propose_order_decision, OrderDirective};
 pub(crate) use friendly::FriendlyReports;
 pub(crate) use hierarchy::validate_officer_mode;
@@ -414,6 +416,11 @@ impl OrderSystem {
         let next = hierarchy::pick_handover_successor(scenario, units, faction, id)?;
         let experience = experience::handover_experience(units, next, self.commander_experience);
         Some((next, experience))
+    }
+
+    /// The commander keeps the experience he commanded with in an earlier battle.
+    pub(crate) fn resume_command(&mut self, experience: OfficerExperience) {
+        self.commander_experience = experience;
     }
 
     fn check_handover(&mut self, scenario: &Scenario, units: &mut [Unit], tick: u32) {
