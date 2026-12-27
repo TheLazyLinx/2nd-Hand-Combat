@@ -7,7 +7,7 @@
 //!   carry information from one tick to the next.
 //! - The budgets are the exception: their cursors, and the investigation budget's waiting list,
 //!   persist across ticks on purpose so refused soldiers are served in turn. They are part of
-//!   every outcome.
+//!   every outcome. The route budget (`navigation::RouteBudget`) is kept in `search`.
 //! - State that a later tick reads (`moved`, the observation lists, `SightMarks`) is battle
 //!   state, not scratch, and stays on `Battle`.
 

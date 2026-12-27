@@ -5,7 +5,7 @@
 //! multi-target Dijkstra with early exit for candidate scoring in `decisions`. `mod.rs` holds the
 //! scratch buffers and path reconstruction; `dijkstra.rs` the multi-target searches; `astar.rs`
 //! the single-goal search, node expansion, and protected route cost; `route.rs` per-unit route
-//! planning and advancement; `test_search.rs` the owning `Search` the oracles compare against.
+//! planning and advancement; `route_budget.rs` how much of that planning one tick does; `test_search.rs` the owning `Search` the oracles compare against.
 
 use crate::{
     definitions::UnitSpec,
@@ -20,6 +20,7 @@ use std::collections::BinaryHeap;
 mod astar;
 mod dijkstra;
 mod route;
+mod route_budget;
 #[cfg(test)]
 mod test_search;
 #[cfg(test)]
@@ -31,6 +32,7 @@ use test_support::*;
 
 use astar::*;
 pub(crate) use route::*;
+pub(crate) use route_budget::RouteBudget;
 #[cfg(test)]
 pub(crate) use test_search::*;
 
@@ -91,6 +93,8 @@ pub(crate) struct SearchScratch {
     start: Point,
     unit_speed: f64,
     revealed: bool,
+    /// Kept from search to search and from tick to tick.
+    pub(crate) budget: RouteBudget,
 }
 
 enum StopMode<'a, F> {
@@ -150,6 +154,7 @@ impl SearchScratch {
             start: Point { x: 0.0, y: 0.0 },
             unit_speed: 0.0,
             revealed: false,
+            budget: RouteBudget::default(),
         }
     }
 
@@ -162,7 +167,9 @@ impl SearchScratch {
         revealed: bool,
     ) {
         if self.width != width || self.height != height {
+            let budget = std::mem::take(&mut self.budget);
             *self = Self::new(width, height);
+            self.budget = budget;
         }
         if self.gen == u32::MAX {
             self.cost_gen.fill(0);

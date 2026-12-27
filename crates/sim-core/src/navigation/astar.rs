@@ -144,6 +144,7 @@ impl SearchScratch {
             if cost > max_cost {
                 break;
             }
+            self.budget.count_cell();
             let from = center(width, index);
             match &mut stop {
                 StopMode::All => {}
