@@ -12,7 +12,8 @@ fn first(op: &Operation) -> (Battle, Regroup) {
 }
 
 fn second(r: &Regroup) -> Battle {
-    r.begin_second(r.deployment().expect("it goes on")).unwrap()
+    r.begin_second(&r.deployment().expect("it goes on"))
+        .unwrap()
 }
 
 fn men(s: &Scenario, faction: u32) -> usize {
@@ -33,7 +34,7 @@ fn both_battles_are_fought_on_standing_plans_alone() {
     assert_eq!(regroup.result(), a.result().unwrap());
     assert_eq!(regroup.verdict(), Verdict::GoesOn { secured: false });
     let own = regroup.squads().map(|s| s.fit).sum::<u32>() as usize;
-    let s = regroup.deployment().unwrap();
+    let s = regroup.second().unwrap();
     assert_eq!((men(s, FR), men(s, DE)), (own, 18));
     assert!(own < 26, "nobody was lost");
     assert_eq!(s.objective_zones[0].initial_owner, Some(FR));
@@ -77,7 +78,7 @@ fn the_second_seed_comes_from_the_first_alone() {
         .collect();
     assert_eq!(seeds.len(), 2000);
     let (_, regroup) = first(&operation(3));
-    assert_eq!(regroup.deployment().unwrap().seed, stage_seed(3, 1));
+    assert_eq!(regroup.second().unwrap().seed, stage_seed(3, 1));
 }
 
 /// Two squads always come. The rest come one by one for each full 30 seconds after the third
@@ -126,7 +127,7 @@ fn the_first_battle_brings_the_force_its_length_calls_for() {
         assert!((result.elapsed - seconds).abs() < 1e-6, "{result:?}");
         let regroup = op.regroup(&a).unwrap();
         assert_eq!(regroup.verdict(), Verdict::GoesOn { secured: true });
-        let s = regroup.deployment().unwrap();
+        let s = regroup.second().unwrap();
         assert_eq!((men(s, FR), men(s, DE)), (26 - lost as usize, germans));
     }
 }
@@ -149,7 +150,7 @@ fn a_defence_can_come_first() {
     setup.second.factions[0].doctrine.mission = Some(Mission::Patrol);
     setup.second.factions[0].doctrine.charge_distance = Some(45.0);
     let (_, regroup) = first(&Operation::new(setup).unwrap());
-    let s = regroup.deployment().unwrap();
+    let s = regroup.second().unwrap();
     let owners: Vec<_> = s.objective_zones.iter().map(|z| z.initial_owner).collect();
     assert_eq!(owners, [Some(FR), Some(DE)]);
     let orders = &s.faction(FR).unwrap().doctrine;
@@ -209,11 +210,11 @@ fn officer_mode_goes_on_under_whoever_took_over() {
     let (led, unled) = (close(officer), close(setup()));
     assert_eq!(led.verdict(), Verdict::GoesOn { secured: false });
     assert_eq!(led.verdict(), unled.verdict());
-    let mut same = led.deployment().unwrap().clone();
+    let mut same = led.second().unwrap().clone();
     let config = same.officer_mode.take().expect("still Officer Mode");
     assert_eq!(config.commander_unit_id, Some(2));
     let same = format!("{same:?}");
-    assert_eq!(same, format!("{:?}", unled.deployment().unwrap()));
+    assert_eq!(same, format!("{:?}", unled.second().unwrap()));
 
     let mut b = second(&led);
     assert_eq!(b.active_commander_id(), Some(2));
@@ -234,10 +235,16 @@ fn a_stopped_battle_ends_the_operation_and_a_running_one_does_not() {
     assert!(op.regroup(&a).is_err());
     let result = a.stop();
     let regroup = op.regroup(&a).unwrap();
-    assert_eq!(regroup.verdict(), Verdict::Ends(EndReason::Stopped));
+    assert_eq!(
+        regroup.verdict(),
+        Verdict::Ends {
+            reason: EndReason::Stopped
+        }
+    );
     assert_eq!(regroup.result(), &result);
     assert!(regroup.deployment().is_none());
-    let anything = &op.setup.second;
+    let (_, other) = first(&op);
+    let anything = &other.deployment().unwrap();
     assert!(regroup.begin_second(anything).is_err());
 }
 
@@ -252,7 +259,7 @@ fn only_places_plans_and_doctrine_can_be_changed_in_the_break() {
     let mut chosen = good.clone();
     chosen.units[man].position.x += 1.0;
     chosen.units[man].doctrine.engagement_distance = Some(77.0);
-    chosen.factions[0].doctrine.charge_distance = Some(12.0);
+    chosen.doctrine.charge_distance = Some(12.0);
     let squad = chosen.groups.iter_mut().find(|g| g.id == FIRST).unwrap();
     squad.standing_plan = None;
     let honest = regroup.begin_second(&chosen).unwrap();
@@ -264,13 +271,11 @@ fn only_places_plans_and_doctrine_can_be_changed_in_the_break() {
     assert_eq!(unit(&honest).doctrine.charge_distance, 12.0);
 
     let mut sly = chosen.clone();
-    sly.seed += 1;
-    sly.time_limit = Some(1.0);
-    sly.objective_zones.clear();
-    sly.map.surfaces.fill(Surface::Mud);
-    sly.units.retain(|u| u.faction == FR);
     sly.units[man].definition_id = "fr-officer-1914".into();
     sly.units[man].group = Some(SECOND);
+    sly.units[man].faction = DE;
+    sly.groups[1].leader = Some(id);
+    sly.groups[1].parent = None;
     let sly = regroup.begin_second(&sly).unwrap();
     assert_eq!(
         format!("{:?}", sly.snapshot()),
@@ -280,6 +285,9 @@ fn only_places_plans_and_doctrine_can_be_changed_in_the_break() {
     let mut short = chosen.clone();
     short.units.remove(man);
     assert!(regroup.begin_second(&short).is_err());
+    let mut twice = chosen.clone();
+    twice.units[man] = twice.units[man + 1].clone();
+    assert!(regroup.begin_second(&twice).is_err());
     let mut off = chosen.clone();
     off.units[man].position.x = -5.0;
     assert!(regroup.begin_second(&off).is_err());

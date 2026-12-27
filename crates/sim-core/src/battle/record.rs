@@ -21,6 +21,7 @@ use crate::{
     types::*,
     unit::{SustainmentState, Unit, Vitals},
 };
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Why a battle has no record to continue from.
@@ -125,7 +126,9 @@ impl SoldierRecord {
 /// The direct members of one group at the end of a battle, or of one side's men in no group.
 /// Every man who started is in exactly one of `fit`, `broken`, `killed`, `incapacitated`, `fled`
 /// and `surrendered`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
 pub struct SquadTally {
     pub faction: u32,
     pub group: Option<u32>,

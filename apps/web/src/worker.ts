@@ -19,7 +19,9 @@ import type {
   BattleResult,
   Catalog,
   PlaybackSpeed,
+  RegroupReport,
   ScenarioAnalysis,
+  StartOptions,
   Validation,
   WorkerCommand,
   WorkerReply,
@@ -196,6 +198,58 @@ function run() {
   send({ type: 'state', battleId, state: 'running' });
 }
 
+/** Makes `next` the current battle, `undefined` for none, and forgets everything about the last. */
+function replaceBattle(next: WasmBattle | undefined, nextId: number) {
+  stop();
+  battle?.free();
+  battle = next;
+  battleId = nextId;
+  contactAutoPaused = false;
+  viewerIsAllSeeing = next?.viewer_is_all_seeing() ?? true;
+  inspectedUnitId = null;
+  inspectedInventoryVersion = 0;
+  lastPublishedTick = 0;
+  lastPublishWallMs = next ? performance.now() : 0;
+  emittedResult = false;
+  stepTiming.reset();
+}
+
+/**
+ * Runs the battle `create` builds in place of the current one. If it or its options are refused,
+ * the current battle stays as it is. `accepted` runs before the first frame.
+ */
+function begin(
+  create: () => WasmBattle,
+  nextId: number,
+  options: StartOptions,
+  accepted?: () => void,
+) {
+  if (options.speed !== undefined && !VALID_SPEEDS.has(options.speed)) {
+    throw new Error(`Unsupported playback speed: ${String(options.speed)}.`);
+  }
+  const next = create();
+  try {
+    next.set_exact_enemy_hp(options.exactEnemyHp ?? true);
+    if (options.viewer) next.set_viewer_json(JSON.stringify(options.viewer));
+  } catch (e) {
+    // A refused viewer ends this start: free the new battle's WASM memory (BUG-2).
+    next.free();
+    throw e;
+  }
+  replaceBattle(next, nextId);
+  playbackSpeed = options.speed ?? 1;
+  pauseOnContact = options.pauseOnContact ?? false;
+  accepted?.();
+  try {
+    publish();
+    run();
+  } catch (error) {
+    // The new battle's own fault, not a refusal: the request that started it is already settled.
+    stop();
+    send({ type: 'error', battleId, message: String(error) });
+  }
+}
+
 async function command(message: WorkerCommand) {
   if (message.type === 'initialize') {
     if (!initialized) {
@@ -220,56 +274,18 @@ async function command(message: WorkerCommand) {
     send({ type: 'validation', requestId: message.requestId, validation });
     return;
   }
-  if (message.type === 'start') {
+  if (message.type === 'start' || message.type === 'startOperation') {
     if (message.battleId <= battleId) throw new Error('Cannot start a stale battle.');
-    if (message.speed !== undefined && !VALID_SPEEDS.has(message.speed)) {
-      throw new Error(`Unsupported playback speed: ${String(message.speed)}.`);
-    }
-    const next = new WasmBattle(JSON.stringify(message.scenario));
-    next.set_exact_enemy_hp(message.exactEnemyHp ?? true);
-    if (message.viewer) {
-      try {
-        next.set_viewer_json(JSON.stringify(message.viewer));
-      } catch (e) {
-        // A refused viewer ends this start: free the new battle's WASM memory (BUG-2).
-        next.free();
-        throw e;
-      }
-    }
-    stop();
-    battle?.free();
-    battle = next;
-    battleId = message.battleId;
-    playbackSpeed = message.speed ?? 1;
-    pauseOnContact = message.pauseOnContact ?? false;
-    contactAutoPaused = false;
-    viewerIsAllSeeing = message.viewer
-      ? message.viewer.kind === 'allSeeing'
-      : message.scenario.officerMode === undefined;
-    inspectedUnitId = null;
-    inspectedInventoryVersion = 0;
-    lastPublishedTick = 0;
-    lastPublishWallMs = performance.now();
-    emittedResult = false;
-    stepTiming.reset();
-    publish();
-    run();
+    const create = () =>
+      message.type === 'start'
+        ? new WasmBattle(JSON.stringify(message.scenario))
+        : WasmBattle.first_of_operation(JSON.stringify(message.operation));
+    begin(create, message.battleId, message);
     return;
   }
   if (message.type === 'reset') {
     if (message.battleId <= battleId) return;
-    stop();
-    battle?.free();
-    battle = undefined;
-    battleId = message.battleId;
-    contactAutoPaused = false;
-    viewerIsAllSeeing = true;
-    inspectedUnitId = null;
-    inspectedInventoryVersion = 0;
-    lastPublishedTick = 0;
-    lastPublishWallMs = 0;
-    emittedResult = false;
-    stepTiming.reset();
+    replaceBattle(undefined, message.battleId);
     send({ type: 'state', battleId, state: 'setup' });
     return;
   }
@@ -277,7 +293,7 @@ async function command(message: WorkerCommand) {
   if (!battle) throw new Error('No battle has been started.');
   if (message.type === 'setViewer') {
     battle.set_viewer_json(JSON.stringify(message.viewer));
-    viewerIsAllSeeing = message.viewer.kind === 'allSeeing';
+    viewerIsAllSeeing = battle.viewer_is_all_seeing();
     inspectedInventoryVersion = 0;
     publish();
     return;
@@ -304,6 +320,21 @@ async function command(message: WorkerCommand) {
     const seq = battle.issue_order_json(JSON.stringify(message.order));
     publish();
     send({ type: 'orderIssued', requestId: message.requestId, battleId, seq });
+    return;
+  }
+  if (message.type === 'regroup') {
+    const report = JSON.parse(battle.regroup_json()) as RegroupReport;
+    send({ type: 'regroupReport', requestId: message.requestId, battleId, report });
+    return;
+  }
+  if (message.type === 'startSecondBattle') {
+    const { requestId, nextBattleId } = message;
+    if (nextBattleId <= battleId) throw new Error('Cannot start a stale battle.');
+    const first = battle;
+    const create = () => first.second_battle(JSON.stringify(message.deployment));
+    begin(create, nextBattleId, message, () =>
+      send({ type: 'secondBattleStarted', requestId, battleId }),
+    );
     return;
   }
   if (message.type === 'inspect') {

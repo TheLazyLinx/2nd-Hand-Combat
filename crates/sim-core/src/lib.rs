@@ -71,7 +71,9 @@ pub use groups::{
     resolve_group_doctrine, resolve_unit_doctrine, ENGINE_MAX_GROUPS, ENGINE_MAX_GROUP_DEPTH,
 };
 pub use objectives::ENGINE_MAX_OBJECTIVE_ZONES;
-pub use operation::{EndReason, LateGroups, Operation, OperationSetup, Regroup, Verdict};
+pub use operation::{
+    Deployment, EndReason, LateGroups, Operation, OperationSetup, Regroup, RegroupReport, Verdict,
+};
 pub use shot_log::{ShotAim, ShotRecord};
 pub use types::*;
 pub use validation::{

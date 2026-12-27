@@ -4,16 +4,18 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "ts_export_operation_tests.rs"]
+mod operation;
+
 fn ts_declarations() -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    for line in export_typescript_types().lines() {
-        if let Some(rest) = line.strip_prefix("export type ") {
-            if let Some((name, body)) = rest.split_once(" = ") {
-                map.insert(name.to_owned(), body.to_owned());
-            }
-        }
-    }
-    map
+    // Documented fields spread a declaration over several lines; the comments are no part of it.
+    let exported = export_typescript_types();
+    let after_comment = |part| str::split_once(part, "*/").map_or(part, |(_, code)| code);
+    let code: String = exported.split("/**").map(after_comment).collect();
+    code.split("export ")
+        .filter_map(|e| e.strip_prefix("type ")?.split_once(" = "))
+        .map(|(name, body)| (name.to_owned(), body.trim().to_owned()))
+        .collect()
 }
 
 fn ts_object_keys(body: &str) -> BTreeSet<String> {

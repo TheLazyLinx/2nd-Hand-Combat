@@ -3,10 +3,12 @@
 //! Invariants:
 //! - The result of the first battle is kept as it was, whatever follows from it.
 //! - Between the battles the player may change where his men stand, and the doctrine and plans of
-//!   his side. `begin_second` takes nothing else from the scenario it is given.
+//!   his side. A `Deployment` holds nothing of the enemy, and `begin_second` takes nothing else
+//!   from it.
 //! - A refused deployment changes nothing, so he can correct it and try again.
 
 use super::{
+    report::Deployment,
     verdict::{judge, EndReason, Verdict},
     Operation,
 };
@@ -18,14 +20,14 @@ use crate::{
 /// A finished first battle, and the second one ready to start if there is to be one.
 #[derive(Clone, Debug)]
 pub struct Regroup {
-    faction: u32,
+    pub(super) faction: u32,
     result: BattleResult,
     verdict: Verdict,
     /// `None` when the player stopped the battle.
     record: Option<EngagementRecord>,
     /// The second battle with the men who are left, where its author put them. `None` when the
     /// operation is over.
-    deployment: Option<Scenario>,
+    second: Option<Scenario>,
 }
 
 impl Regroup {
@@ -35,9 +37,11 @@ impl Regroup {
         let mut regroup = Self {
             faction,
             result: result.clone(),
-            verdict: Verdict::Ends(EndReason::Stopped),
+            verdict: Verdict::Ends {
+                reason: EndReason::Stopped,
+            },
             record: None,
-            deployment: None,
+            second: None,
         };
         // A finished battle has no record only if it was stopped.
         let Ok(record) = first.engagement_record() else {
@@ -53,7 +57,7 @@ impl Regroup {
                     zone.initial_owner = Some(faction);
                 }
             }
-            regroup.deployment = Some(second);
+            regroup.second = Some(second);
         }
         regroup.record = Some(record);
         Ok(regroup)
@@ -75,50 +79,56 @@ impl Regroup {
             .filter(|s| s.faction == self.faction)
     }
 
-    /// The second battle as it starts if the player changes nothing.
-    pub fn deployment(&self) -> Option<&Scenario> {
-        self.deployment.as_ref()
+    /// The second battle as it starts if the player changes nothing, with the enemy in it: not for
+    /// his eyes. He gets `deployment`.
+    pub fn second(&self) -> Option<&Scenario> {
+        self.second.as_ref()
+    }
+
+    /// Whether `group` joins only now: its men are reinforcements.
+    pub(super) fn is_new(&self, group: u32) -> bool {
+        let old = |r: &EngagementRecord| r.groups.iter().any(|g| g.id == group);
+        !self.record.as_ref().is_some_and(old)
     }
 
     /// Starts the second battle as `chosen` places the men and sets their doctrine and plans.
-    pub fn begin_second(&self, chosen: &Scenario) -> Result<Battle, String> {
-        let (Some(record), Some(deployment)) = (&self.record, &self.deployment) else {
+    pub fn begin_second(&self, chosen: &Deployment) -> Result<Battle, String> {
+        let (Some(record), Some(second)) = (&self.record, &self.second) else {
             return Err("The operation is over.".into());
         };
-        let second = apply_choices(deployment.clone(), chosen, self.faction)?;
+        let second = apply_choices(second.clone(), chosen, self.faction)?;
         let mut battle = Battle::resume(second, record, self.faction)?;
         battle.restore_pits(record);
         Ok(battle)
     }
 }
 
-/// `deployment` with what the player may choose for `faction` taken from `chosen`.
+/// `second` with what the player may choose for `faction` taken from `chosen`.
 fn apply_choices(
-    mut deployment: Scenario,
-    chosen: &Scenario,
+    mut second: Scenario,
+    chosen: &Deployment,
     faction: u32,
 ) -> Result<Scenario, String> {
-    let own = |s: &Scenario| s.units.iter().filter(|u| u.faction == faction).count();
-    if own(chosen) != own(&deployment) {
+    let men = second.units.iter().filter(|u| u.faction == faction).count();
+    if chosen.units.len() != men {
         return Err("The men deployed are not the men who are left.".into());
     }
-    for unit in (deployment.units.iter_mut()).filter(|u| u.faction == faction) {
+    for unit in (second.units.iter_mut()).filter(|u| u.faction == faction) {
         let id = unit.id;
         let place = (chosen.units.iter().find(|u| u.id == id))
             .ok_or_else(|| format!("Soldier #{id} has not been given a place."))?;
         unit.position = place.position;
         unit.doctrine = place.doctrine.clone();
     }
-    for group in (deployment.groups.iter_mut()).filter(|g| g.faction == faction) {
+    for group in (second.groups.iter_mut()).filter(|g| g.faction == faction) {
         let id = group.id;
         let orders = (chosen.groups.iter().find(|g| g.id == id))
             .ok_or_else(|| format!("Group #{id} is missing from the deployment."))?;
         group.doctrine = orders.doctrine.clone();
         group.standing_plan = orders.standing_plan.clone();
     }
-    for side in (deployment.factions.iter_mut()).filter(|f| f.id == faction) {
-        let orders = (chosen.faction(faction)).ok_or("The deployment does not have that side.")?;
-        side.doctrine = orders.doctrine.clone();
+    for side in (second.factions.iter_mut()).filter(|f| f.id == faction) {
+        side.doctrine = chosen.doctrine.clone();
     }
-    Ok(deployment)
+    Ok(second)
 }

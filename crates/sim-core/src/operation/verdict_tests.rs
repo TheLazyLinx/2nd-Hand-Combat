@@ -23,6 +23,10 @@ fn over_zones(owners: &[u32], limit: Option<f64>) -> Scenario {
     s
 }
 
+fn ended(reason: EndReason) -> Verdict {
+    Verdict::Ends { reason }
+}
+
 fn verdict(b: &Battle, officer: bool) -> Verdict {
     judge(&b.engagement_record().unwrap(), FR, officer)
 }
@@ -62,8 +66,8 @@ fn it_ends_after_a_draw_a_defeat_or_a_win_that_took_only_part() {
         (vec![DE], EndReason::Lost),
         (vec![FR, FR, DE], EndReason::NotSecured),
     ] {
-        let ended = timed_out(over_zones(&owners, limit));
-        assert_eq!(ended, Verdict::Ends(reason), "{owners:?}");
+        let verdict = timed_out(over_zones(&owners, limit));
+        assert_eq!(verdict, ended(reason), "{owners:?}");
     }
 }
 
@@ -77,10 +81,10 @@ fn it_ends_when_nobody_is_left_to_fight_or_command() {
     assert_eq!(verdict(&b, false), Verdict::GoesOn { secured }, "one man");
     // The lieutenant, his orderly and a man of no squad are left.
     edit(&mut b, 45, kill);
-    assert_eq!(verdict(&b, false), Verdict::Ends(EndReason::NoSquad));
+    assert_eq!(verdict(&b, false), ended(EndReason::NoSquad));
 
     for id in [1, 2, 60] {
         edit(&mut b, id, kill);
     }
-    assert_eq!(verdict(&b, true), Verdict::Ends(EndReason::NoCommander));
+    assert_eq!(verdict(&b, true), ended(EndReason::NoCommander));
 }

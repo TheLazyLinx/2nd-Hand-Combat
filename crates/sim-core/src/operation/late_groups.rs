@@ -1,6 +1,7 @@
 //! The enemy of the second battle grows with the time the first one takes (#239).
 
 use crate::{definitions::STEP, types::*};
+use serde::{Deserialize, Serialize};
 
 /// How long the first battle may take before the enemy is any stronger. Provisional, as is
 /// `INTERVAL_SECONDS`: the trials in #244 tried fixed strengths, not the steps between them.
@@ -10,7 +11,9 @@ const INTERVAL_SECONDS: f64 = 30.0;
 
 /// Enemy groups that join the second battle one by one, in this order, the longer the first takes:
 /// one for every full 30 seconds beyond the third minute. Each brings the groups under it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[serde(transparent)]
 pub struct LateGroups(pub Vec<u32>);
 
 impl LateGroups {
