@@ -102,7 +102,7 @@
     {#if tally}
       {@const morale = nerve(tally)}
       <p data-testid={`nerve-${group.id}`}>
-        Steady {morale.steady} · Wary {morale.wary} · Shaken {morale.shaken}
+        When it ended: Steady {morale.steady} · Wary {morale.wary} · Shaken {morale.shaken}
       </p>
       {#if tally.fitWounded > 0}<p data-testid={`wounded-${group.id}`}>
           {tally.fitWounded} of the {tally.fit} ready {tally.fitWounded === 1 ? 'is' : 'are'} lightly
@@ -148,9 +148,7 @@
 <div class="squads" data-testid="regroup-squads">
   {#if squads.fought.length > 0}
     <h2>Squads that fought</h2>
-    <p class="note">
-      Shaken men usually recover before the next fight. Lost comrades weigh longer.
-    </p>
+    <p class="note">The break calms the men, as far as their squad's losses let them.</p>
     {#each squads.fought as squad (squad.group.id)}{@render card(squad)}{/each}
   {/if}
   {#if squads.fresh.length > 0}

@@ -56,7 +56,7 @@
     {#if shift}<p data-testid="map-shift">{shift}</p>{/if}
     <h3>What the break does</h3>
     <ul>
-      <li>The men steady themselves, and their squad's losses weigh less on them.</li>
+      <li>The men calm down, and their squad's losses weigh less on them.</li>
       <li>They finish reloading and dressing wounds, but nobody heals.</li>
       <li>No ammunition comes up. Each man has the rounds he has left.</li>
     </ul>

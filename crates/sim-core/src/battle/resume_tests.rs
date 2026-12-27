@@ -77,10 +77,8 @@ fn every_man_starts_with_what_the_first_battle_left_him() {
         );
         assert_eq!(now.weapons, was.weapons, "man {id}");
         let (m, before) = (now.morale.unwrap(), was.morale.unwrap());
-        assert_eq!(
-            (m.morale, m.band, m.exertion),
-            (before.morale, before.band, before.exertion)
-        );
+        assert_eq!(m.exertion, before.exertion);
+        assert!(m.morale >= before.morale, "man {id}");
         rounds = (rounds.0 + count(was), rounds.1 + count(&now));
 
         let m = u.morale.as_ref().unwrap();
@@ -187,19 +185,54 @@ fn a_squads_earlier_losses_weigh_half_and_new_ones_in_full() {
     assert!((share(&next, SECOND) - 7.0 / 15.0).abs() < 1e-12);
 }
 
-/// He rallied when six of 15 had fallen, and nobody has since. After the regroup that is still so,
+/// Three men come out of the first battle within a hair of breaking. One squad lost nobody, one lost
+/// nine of 15, and the third man had run and rallied in a squad all but wiped out.
+#[test]
+fn the_break_calms_the_men_as_far_as_their_losses_let_them() {
+    // 23 has the weakest nerve of his squad.
+    let frightened = |lost: usize, rallied: bool| {
+        let mut b = finished(platoon());
+        for id in (11..=25).filter(|&id| id != 23).take(lost) {
+            edit(&mut b, id, kill);
+        }
+        edit(&mut b, 23, |u| {
+            band(u, Band::Shaken, 21.0);
+            u.morale.as_mut().unwrap().rallied = rallied.then_some(Rallied {
+                tick: 900,
+                share_fallen: 14.0 / 15.0,
+            });
+        });
+        let mut next = resumed(&b, second());
+        let m = unit(&next, 23).morale.as_ref().unwrap();
+        let calm = (m.band, m.morale);
+        // Nothing has happened yet, so nobody runs.
+        run(&mut next, 2.0);
+        assert!(next.units.iter().all(|u| !u.is_broken()));
+        calm
+    };
+    assert_eq!(frightened(0, false), (Band::Steady, 80.0));
+    let (worn, morale) = frightened(9, false);
+    assert_eq!(worn, Band::Wary);
+    assert!((40.0..70.0).contains(&morale), "{morale:.0}");
+    let (spent, morale) = frightened(14, true);
+    assert_eq!(spent, Band::Shaken);
+    assert!((39.0..60.0).contains(&morale), "{morale:.0}");
+}
+
+/// He rallied when 13 of 15 had fallen, too many for the break to calm him, and nobody has fallen
+/// since. After the regroup that is still so,
 /// and the next man to fall counts against him in full.
 #[test]
 fn a_rallied_man_still_feels_later_losses() {
     let mut b = finished(platoon());
-    for id in 11..=16 {
+    for id in (11..=16).chain(19..=25) {
         edit(&mut b, id, kill);
     }
     edit(&mut b, 17, |u| {
         band(u, Band::Shaken, 40.0);
         u.morale.as_mut().unwrap().rallied = Some(Rallied {
             tick: 900,
-            share_fallen: 0.4,
+            share_fallen: 13.0 / 15.0,
         });
     });
     let mut next = resumed(&b, second());
