@@ -8,6 +8,7 @@
 //! - A refused deployment changes nothing, so he can correct it and try again.
 
 use super::{
+    ground::Ground,
     report::Deployment,
     verdict::{judge, EndReason, Verdict},
     Operation,
@@ -21,6 +22,8 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct Regroup {
     pub(super) faction: u32,
+    pub(super) map_shift: i32,
+    ground: Ground,
     result: BattleResult,
     verdict: Verdict,
     /// `None` when the player stopped the battle.
@@ -36,6 +39,8 @@ impl Regroup {
         let faction = operation.setup.faction;
         let mut regroup = Self {
             faction,
+            map_shift: operation.setup.map_shift,
+            ground: operation.ground,
             result: result.clone(),
             verdict: Verdict::Ends {
                 reason: EndReason::Stopped,
@@ -98,7 +103,7 @@ impl Regroup {
         };
         let second = apply_choices(second.clone(), chosen, self.faction)?;
         let mut battle = Battle::resume(second, record, self.faction)?;
-        battle.restore_pits(record);
+        battle.restore_pits(record, |cell| self.ground.moved(cell));
         Ok(battle)
     }
 }

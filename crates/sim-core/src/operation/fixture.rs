@@ -148,6 +148,7 @@ pub(crate) fn setup() -> OperationSetup {
         first,
         second,
         late_groups: LateGroups(DETACHMENT[2..].to_vec()),
+        map_shift: 0,
     }
 }
 

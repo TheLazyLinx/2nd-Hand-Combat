@@ -36,6 +36,8 @@ pub struct RegroupReport {
     pub squads: Vec<SquadTally>,
     /// Groups of the deployment that did not fight the first battle.
     pub reinforcements: Vec<u32>,
+    /// How many metres further east the map of the second battle lies, or west if negative.
+    pub map_shift: i32,
     /// `None` when the operation is over.
     pub deployment: Option<Deployment>,
 }
@@ -72,6 +74,7 @@ impl Regroup {
             verdict: self.verdict(),
             squads: self.squads().copied().collect(),
             reinforcements: groups.map(|g| g.id).filter(|&g| self.is_new(g)).collect(),
+            map_shift: self.map_shift,
             deployment,
         }
     }

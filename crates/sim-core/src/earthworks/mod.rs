@@ -120,10 +120,13 @@ impl EarthworkSystem {
         &self.scrapes
     }
 
-    /// Puts the scrapes of an earlier battle on the same ground back, finished or not.
-    pub(crate) fn restore(&mut self, scrapes: &[Scrape]) {
-        self.scrapes = scrapes.to_vec();
-        self.any_finished = scrapes.iter().any(|s| s.cover.is_some());
+    /// Puts the scrapes of an earlier battle over the same ground back, finished or not. `moved`
+    /// gives the cell each is in now, or `None` for one no longer on the map.
+    pub(crate) fn restore(&mut self, scrapes: &[Scrape], moved: impl Fn(usize) -> Option<usize>) {
+        let place = |&s: &Scrape| moved(s.cell).map(|cell| Scrape { cell, ..s });
+        self.scrapes = scrapes.iter().filter_map(place).collect();
+        self.scrapes.sort_by_key(|s| s.cell);
+        self.any_finished = self.scrapes.iter().any(|s| s.cover.is_some());
     }
 
     fn cover_at(&self, cell: usize) -> Option<ScrapeCover> {

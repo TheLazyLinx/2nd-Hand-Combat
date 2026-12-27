@@ -586,15 +586,20 @@ export type OperationSetup = {
    */
   first: Scenario;
   /**
-   * The second battle, on the same ground, with a place for every man of `faction` who fights the
-   * first. Its other men of that side are reinforcements, in new squads. The enemy is a new
-   * force at its greatest strength, `late_groups` included.
+   * The second battle, on the same ground or some of it (`map_shift`), with a place for every man
+   * of `faction` who fights the first. Its other men of that side are reinforcements, in new
+   * squads. The enemy is a new force at its greatest strength, `late_groups` included.
    */
   second: Scenario;
   /**
    * Enemy groups of the second battle that come only if the first takes long enough.
    */
   lateGroups: LateGroups;
+  /**
+   * How many metres further east the second map lies than the first, or west if negative: a point
+   * at `x` on the first is at `x - map_shift` on the second. What both show must be the same.
+   */
+  mapShift: number;
 };
 export type OrderInput = { target: OrderTarget; payload: OrderPayload; plan?: OrderPlan };
 export type OrderPayload =
@@ -637,6 +642,10 @@ export type RegroupReport = {
    * Groups of the deployment that did not fight the first battle.
    */
   reinforcements: Array<number>;
+  /**
+   * How many metres further east the map of the second battle lies, or west if negative.
+   */
+  mapShift: number;
   /**
    * `None` when the operation is over.
    */
