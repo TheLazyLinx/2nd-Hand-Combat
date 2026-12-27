@@ -15,6 +15,8 @@
     catalog: Catalog;
     scenario: Scenario;
     saved: SavedScenario[];
+    /** Offers the built-in linked battles, chosen as `operation:<id>`. */
+    offerOperations?: boolean;
     mapId: string;
     description: string;
     phase: 'loading' | 'setup' | 'running' | 'paused' | 'finished' | 'error';
@@ -35,6 +37,7 @@
     catalog,
     scenario,
     saved,
+    offerOperations = false,
     mapId,
     description,
     phase,
@@ -100,6 +103,12 @@
           </option>{/each}
       </optgroup>{#if catalog.scenarios.length}<optgroup label="Built-in scenarios">
           {#each catalog.scenarios as preset (preset.id)}<option value={`scenario:${preset.id}`}>
+              {preset.name}
+            </option>{/each}
+        </optgroup>{/if}{#if offerOperations && catalog.operations.length}<optgroup
+          label="Linked battles"
+        >
+          {#each catalog.operations as preset (preset.id)}<option value={`operation:${preset.id}`}>
               {preset.name}
             </option>{/each}
         </optgroup>{/if}<optgroup label="My scenarios">

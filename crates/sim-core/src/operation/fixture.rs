@@ -154,12 +154,16 @@ pub(crate) fn setup() -> OperationSetup {
 }
 
 /// The ground from `x0` to `x1`, from the north edge to the south edge.
-pub(super) fn between(x0: f64, x1: f64) -> ObjectiveZoneShape {
-    ObjectiveZoneShape::Rect {
-        x: x0,
-        y: 0.0,
-        width: x1 - x0,
-        height: 90.0,
+pub(super) fn between(x0: f64, x1: f64) -> DeploymentArea {
+    DeploymentArea {
+        name: format!("{x0} to {x1}"),
+        shape: ObjectiveZoneShape::Rect {
+            x: x0,
+            y: 0.0,
+            width: x1 - x0,
+            height: 90.0,
+        },
+        places: vec![],
     }
 }
 

@@ -56,6 +56,13 @@ pub(crate) struct Scrape {
     cover: Option<ScrapeCover>,
 }
 
+impl Scrape {
+    /// Its cell and what it gives, once it is finished.
+    pub(crate) fn finished(&self) -> Option<(usize, ScrapeCover)> {
+        self.cover.map(|cover| (self.cell, cover))
+    }
+}
+
 pub(crate) struct EarthworkSystem {
     enabled: bool,
     /// Started scrapes, sorted by cell.

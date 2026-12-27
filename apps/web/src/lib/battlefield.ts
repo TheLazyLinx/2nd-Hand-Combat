@@ -2,7 +2,8 @@
  * Public Battlefield renderer facade composing the shared `MapView` (camera & terrain cache),
  * `BattleLayer` (batched sprites, HP overlays, interpolation, viewport culling), `EditorOverlay`
  * (MapMaker gizmos, brush preview, steep-slope and validation annotations) and
- * `InteractionOverlay` (placement ghosts and the selection box).
+ * `InteractionOverlay` (placement ghosts and the selection box), and `AreasLayer` (where squads may
+ * be posted between two linked battles).
  *
  * Left-button drags go to the active gesture handlers (Map Maker's editor, or a screen's own
  * through `setGestures`); without them a left press is a click.
@@ -11,6 +12,7 @@
 import type { CompactSnapshotView } from './compact-snapshot';
 import type { DoctrineMarks } from './doctrine-marks';
 import { BattleLayer, type LayerVisibility } from './renderer/battle-layer';
+import { AreasLayer, type PostingGround } from './renderer/areas-layer';
 import { EditorOverlay, type EditorOptions } from './renderer/editor-overlay';
 import {
   InteractionOverlay,
@@ -29,6 +31,7 @@ export type {
   LayerVisibility,
   PlacementGhost,
   PointerModifiers,
+  PostingGround,
   SelectionBox,
 };
 
@@ -57,6 +60,7 @@ export class Battlefield {
   private readonly battleLayer: BattleLayer;
   private readonly editorOverlay: EditorOverlay;
   private readonly interaction: InteractionOverlay;
+  private readonly areas: AreasLayer;
   private gestures: GestureHandlers | null = null;
 
   constructor(host: HTMLElement, input: BattlefieldInput) {
@@ -71,6 +75,7 @@ export class Battlefield {
       onViewportChange: () => {
         this.battleLayer.applyCulling();
         this.interaction.redraw();
+        this.areas.redraw();
       },
       onGestureStart: (point, modifiers) => active()?.onStart(point, modifiers),
       onGestureMove: (point) => active()?.onMove(point),
@@ -83,11 +88,13 @@ export class Battlefield {
     this.battleLayer = new BattleLayer(this.mapView);
     this.editorOverlay = new EditorOverlay(this.mapView);
     this.interaction = new InteractionOverlay(this.mapView);
+    this.areas = new AreasLayer(this.mapView);
   }
 
   async init() {
     await this.mapView.init([
       ...this.editorOverlay.layers,
+      ...this.areas.layers,
       ...this.battleLayer.layers,
       this.interaction.layer,
     ]);
@@ -139,6 +146,11 @@ export class Battlefield {
   /** Rings the selected gun and shows its crew radius and crew squad (setup only). */
   setGunFocus(focus: GunFocus | null) {
     if (this.interaction.setFocus(focus)) this.mapView.requestRender();
+  }
+
+  /** Marks out where squads may be posted, and the rifle pits there, or clears it. */
+  setPostingGround(ground: PostingGround | null) {
+    if (this.areas.set(ground)) this.mapView.requestRender();
   }
 
   setSelectionBox(box: SelectionBox | null) {

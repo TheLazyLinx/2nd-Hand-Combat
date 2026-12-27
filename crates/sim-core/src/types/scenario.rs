@@ -350,6 +350,8 @@ pub struct Catalog {
     pub maps: Vec<MapPreset>,
     // Built-in complete scenarios.
     pub scenarios: Vec<ScenarioPreset>,
+    // Built-in pairs of linked battles.
+    pub operations: Vec<crate::OperationPreset>,
     pub surfaces: Vec<SurfaceDefinition>,
     pub low_obstacle_height: f64,
     pub full_obstacle_height: f64,

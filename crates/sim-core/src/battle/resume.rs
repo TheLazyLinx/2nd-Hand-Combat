@@ -24,7 +24,7 @@ use crate::{
 /// How much of a squad's losses in the first battle still weighs on it in the second. Losses in
 /// the second count in full. Provisional: the owner decided on 27 December 2026 that losses matter
 /// less after a regroup, and the trials in #244 gave no reason to move this from a half.
-const CARRIED_LOSSES: f64 = 0.5;
+pub(crate) const CARRIED_LOSSES: f64 = 0.5;
 
 impl Battle {
     /// The battle `scenario`, fought on `faction`'s side by the men `record` left fit. It comes from

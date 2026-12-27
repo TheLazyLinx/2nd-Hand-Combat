@@ -7,18 +7,14 @@ import { expect, test, type Page } from '@playwright/test';
 import type {
   Catalog,
   Deployment,
-  OperationSetup,
   Scenario,
-  UnitPlacement,
   Viewer,
   WorkerCommand,
   WorkerReply,
 } from '../../apps/web/src/lib/types';
 import { observeWorkers, openSkirmish } from './helpers';
+import { operation, RESERVE } from './operation-fixture';
 
-/** The Germans of the second battle, whom nothing in the break may give away. */
-const RESERVE = { group: 7001, name: 'Hidden reserve', men: [7101, 7102, 7103] };
-const FRENCH = [1, 2, 3, 4, 5, 6, 7, 8];
 const AS_FRENCH: Viewer = { kind: 'faction', factionId: 0 };
 
 type Reply<T extends WorkerReply['type']> = Extract<WorkerReply, { type: T }>;
@@ -27,61 +23,6 @@ declare global {
   interface Window {
     operationWorker: { worker: Worker; received: WorkerReply[] };
   }
-}
-
-/** Eight Frenchmen hold a post for ten seconds against a German close by, then against three more. */
-function operation(factions: Catalog['defaultFactions']): OperationSetup {
-  const man = (id: number, faction: number, group: number, x: number, y: number): UnitPlacement =>
-    ({
-      id,
-      faction,
-      group,
-      position: { x, y },
-      definitionId: faction === 0 ? 'fr-infantry-1914' : 'de-infantry-1914',
-      doctrine: {},
-    }) as UnitPlacement;
-  const french = FRENCH.map((id) => man(id, 0, 1, 20.5, 20.5 + 3 * id));
-  const battle = (enemy: UnitPlacement[], id: number, name: string) =>
-    ({
-      seed: 42,
-      timeLimit: 10,
-      factions,
-      groups: [
-        { id: 1, name: 'Section', faction: 0, parent: null, leader: null, doctrine: {} },
-        { id, name, faction: 1, parent: null, leader: null, doctrine: {} },
-      ],
-      loadouts: [],
-      objectiveZones: [
-        {
-          id: 1,
-          name: 'The post',
-          shape: { kind: 'rect', x: 10, y: 20, width: 15, height: 30 },
-          holdSeconds: 60,
-          initialOwner: 0,
-        },
-      ],
-      map: {
-        width: 120,
-        height: 60,
-        surfaces: Array(120 * 60).fill('open'),
-        elevations: Array(121 * 61).fill(0),
-        obstacles: [],
-        patrol: [
-          { x: 20.5, y: 30.5 },
-          { x: 100.5, y: 30.5 },
-        ],
-      },
-      units: [...french, ...enemy],
-    }) as unknown as Scenario;
-  const reserve = RESERVE.men.map((id, i) => man(id, 1, RESERVE.group, 110.5, 20.5 + 8 * i));
-  return {
-    faction: 0,
-    first: battle([man(901, 1, 91, 32.5, 32.5)], 91, 'Outpost'),
-    second: battle(reserve, RESERVE.group, RESERVE.name),
-    lateGroups: [],
-    mapShift: 0,
-    deploymentAreas: [{ kind: 'rect', x: 0, y: 0, width: 40, height: 60 }],
-  };
 }
 
 const post = (page: Page, command: WorkerCommand) =>

@@ -182,8 +182,8 @@ export class InteractionOverlay {
   }
 }
 
-/** A zone about to be placed: a pale fill under a dashed outline, so it reads as not yet there. */
-function drawZone(g: Graphics, zone: ObjectiveZoneShape, px: number) {
+/** A zone marked out on the map: a pale fill under a dashed outline, so it reads as not yet there. */
+export function drawZone(g: Graphics, zone: ObjectiveZoneShape, px: number) {
   const dash = 10 * px;
   const outline: Point[] = [];
   if (zone.kind === 'circle') {

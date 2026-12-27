@@ -76,9 +76,13 @@ fn the_default_deployment_is_accepted_down_to_one_squad() {
 #[test]
 fn there_may_be_several_areas() {
     let mut s = holding(5.0);
-    let rear = ObjectiveZoneShape::Circle {
-        center: pt(40.0, 45.0),
-        radius: 5.0,
+    let rear = DeploymentArea {
+        name: "Rear".into(),
+        shape: ObjectiveZoneShape::Circle {
+            center: pt(40.0, 45.0),
+            radius: 5.0,
+        },
+        places: vec![pt(40.0, 45.0), pt(41.0, 45.0)],
     };
     s.deployment_areas.0.push(rear);
     let areas = s.deployment_areas.0.clone();
@@ -91,11 +95,14 @@ fn there_may_be_several_areas() {
 
 #[test]
 fn unsound_areas_are_refused() {
-    let rect = |x, width| ObjectiveZoneShape::Rect {
-        x,
-        y: 0.0,
-        width,
-        height: 90.0,
+    let rect = |x: f64, width: f64| between(x, x + width);
+    let with = |name: &str, places: Vec<Point>| {
+        let area = between(60.0, 130.0);
+        vec![DeploymentArea {
+            name: name.into(),
+            places,
+            ..area
+        }]
     };
     let cases = [
         (vec![], "Soldier #1 is outside"),
@@ -104,9 +111,29 @@ fn unsound_areas_are_refused() {
         (vec![rect(60.0, 70.0), rect(10.0, 1.0)], "fit inside"),
         (vec![rect(60.0, f64::INFINITY)], "fit inside"),
         (vec![rect(60.0, 140.0)], "Enemy #1001 starts"),
+        (with(" ", vec![]), "valid name"),
+        (
+            with("Post", vec![pt(59.0, 1.0)]),
+            "Place 1 of the deployment area 'Post' is outside",
+        ),
+        (
+            with("Post", vec![pt(70.0, 5.0), pt(70.4, 5.0)]),
+            "Place 2 of the deployment area 'Post' is outside it or taken",
+        ),
+        // Up against the wall of this scene.
+        (with("Post", vec![pt(119.9, 5.0)]), "not on open ground"),
     ];
     for (areas, expected) in cases {
         let mut s = setup();
+        for map in [&mut s.first.map, &mut s.second.map] {
+            map.obstacles.push(Obstacle {
+                x: 120,
+                y: 0,
+                width: 1,
+                height: 10,
+                height_metres: 2.0,
+            });
+        }
         s.deployment_areas = DeploymentAreas(areas);
         let error = Operation::new(s).expect_err(expected);
         assert!(error.contains(expected), "{expected}: {error}");

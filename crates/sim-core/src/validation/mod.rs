@@ -19,6 +19,7 @@ mod scenario;
 mod structural;
 pub use analysis::*;
 pub use scenario::*;
+pub(crate) use structural::first_blocked;
 use structural::*;
 
 pub const ENGINE_MAX_UNITS: usize = 10_000;
