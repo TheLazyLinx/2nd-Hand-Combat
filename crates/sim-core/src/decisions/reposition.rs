@@ -7,7 +7,7 @@
 //! 0025), so a crest line or the lee of a low wall counts as a firing position at its real value.
 //! A man whose own cover keeps him from firing takes any spot he can fire from.
 
-use super::{grid_window, scored_threats, settled, Decision, DecisionContext};
+use super::{grid_window, mission, scored_threats, settled, Decision, DecisionContext};
 use crate::{
     definitions::TUNING,
     map,
@@ -166,6 +166,17 @@ fn position_score(ctx: &DecisionContext<'_>, threats: &[ThreatInfo], p: Point, b
         .fold(0.0_f64, f64::max)
 }
 
+/// Index of the best candidate, the first of equals.
+fn best_of(candidates: &[PositionCandidate]) -> Option<usize> {
+    (0..candidates.len()).reduce(|best, i| {
+        if candidates[i].is_better_than(&candidates[best]) {
+            i
+        } else {
+            best
+        }
+    })
+}
+
 pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) -> Option<Decision> {
     let me = ctx.input.unit;
     let enemy = ctx.input.visible_enemy?;
@@ -232,7 +243,7 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
     };
     let mut candidates = Vec::new();
     for p in candidate_cells(ctx, anchor, radius, sample_spacing) {
-        if p.distance(enemy.position) > engagement_distance {
+        if p.distance(enemy.position) > engagement_distance || !mission::near_post(ctx, p) {
             continue;
         }
         let Some(body) = firing_body(ctx, p, enemy) else {
@@ -281,24 +292,21 @@ pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) ->
         scratch.run_dijkstra(ctx.terrain, &params, Some(&targets));
     }
 
-    let mut best: Option<PositionCandidate> = None;
-    for (p, score) in candidates {
-        let Some(cost) = scratch.cost(p) else {
-            continue;
-        };
-        let candidate = PositionCandidate {
-            point: p,
-            score,
-            cost,
-        };
-        if best.as_ref().is_none_or(|b| candidate.is_better_than(b)) {
-            best = Some(candidate);
-        }
-    }
-
-    if let Some(chosen) = best {
+    let mut reachable: Vec<PositionCandidate> = candidates
+        .into_iter()
+        .filter_map(|(point, score)| {
+            let cost = scratch.cost(point)?;
+            Some(PositionCandidate { point, score, cost })
+        })
+        .collect();
+    // The best spot whose way there does not lead him off a post he was told to hold.
+    while let Some(best) = best_of(&reachable) {
+        let chosen = reachable.remove(best);
         let route =
             scratch.route_with_threats(ctx.terrain, chosen.point, params.threats, ctx.preference);
+        if !mission::keeps_to_post(ctx, &route) {
+            continue;
+        }
         return Some(Decision::move_to(
             Behavior::Advancing,
             chosen.point,

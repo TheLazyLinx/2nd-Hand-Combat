@@ -1,13 +1,14 @@
 //! Mission doctrine filter (ADR 0014 §9, schema v5): `patrol` accepts every proposal (pre-v5
-//! behaviour); `hold` accepts only proposals whose goal stays within the reposition radius of
-//! the unit's placement (withdrawal is always allowed) and otherwise holds at, or returns to,
-//! the placement.
+//! behaviour); `hold` accepts only proposals whose goal, and the way there, stay within the
+//! reposition radius of the unit's placement (withdrawal is always allowed) and otherwise holds
+//! at, or returns to, the placement. A spot close by on the far side of a wall is no use to a man
+//! who must leave his post to walk round to it.
 //!
 //! Invariant: with `Mission::Patrol`, `allows` is always `true` and `hold_position` is never
 //! called, so pre-v5 decisions and fingerprints are unchanged.
 
 use super::{Decision, DecisionContext};
-use crate::types::*;
+use crate::{navigation::Route, types::*};
 
 #[inline]
 fn holding(ctx: &DecisionContext<'_>) -> bool {
@@ -31,10 +32,19 @@ pub(super) fn allows(ctx: &DecisionContext<'_>, decision: &Decision) -> bool {
     {
         return true;
     }
-    let anchor = ctx.input.unit.placement.position;
-    decision
-        .goal
-        .is_none_or(|goal| goal.distance(anchor) <= hold_radius(ctx) + 1e-9)
+    decision.goal.is_none_or(|goal| near_post(ctx, goal))
+        && (decision.route.as_ref()).is_none_or(|way| keeps_to_post(ctx, way))
+}
+
+/// `p` lies within the radius of his post a `hold` unit may use; anywhere does for `patrol`.
+pub(super) fn near_post(ctx: &DecisionContext<'_>, p: Point) -> bool {
+    !holding(ctx) || p.distance(ctx.input.unit.placement.position) <= hold_radius(ctx) + 1e-9
+}
+
+/// The whole of `way` lies within that radius.
+pub(super) fn keeps_to_post(ctx: &DecisionContext<'_>, way: &Route) -> bool {
+    let post = ctx.input.unit.placement.position;
+    !holding(ctx) || way.stays_within(post, hold_radius(ctx) + 1e-9)
 }
 
 /// Mission fallback when no compatible proposal exists; `None` for `patrol` (use patrol logic).

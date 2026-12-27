@@ -202,6 +202,13 @@ impl Route {
         self.preference == Some(RoutePreference::Protected)
     }
 
+    /// The rest of the way keeps within `radius` of `center`.
+    pub(crate) fn stays_within(&self, center: Point, radius: f64) -> bool {
+        self.path[self.next..]
+            .iter()
+            .all(|p| p.distance(center) <= radius)
+    }
+
     /// Planned toward `goal` with path points still ahead.
     #[inline]
     pub(crate) fn is_following(&self, goal: Point) -> bool {
