@@ -7,7 +7,7 @@
 //!   took, for as long as there is a second one to fight. The numbers of the player's own side stay
 //!   out as well: how many of his shots hit tells what the enemy lost.
 
-use super::{regroup::Regroup, verdict::Verdict};
+use super::{areas::DeploymentAreas, regroup::Regroup, verdict::Verdict};
 use crate::{battle::SquadTally, types::*};
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,8 @@ pub struct RegroupReport {
     pub reinforcements: Vec<u32>,
     /// How many metres further east the map of the second battle lies, or west if negative.
     pub map_shift: i32,
+    /// Where on that map he may put his men.
+    pub deployment_areas: DeploymentAreas,
     /// `None` when the operation is over.
     pub deployment: Option<Deployment>,
 }
@@ -75,6 +77,7 @@ impl Regroup {
             squads: self.squads().copied().collect(),
             reinforcements: groups.map(|g| g.id).filter(|&g| self.is_new(g)).collect(),
             map_shift: self.map_shift,
+            deployment_areas: self.areas.clone(),
             deployment,
         }
     }

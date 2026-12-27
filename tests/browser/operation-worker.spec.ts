@@ -80,6 +80,7 @@ function operation(factions: Catalog['defaultFactions']): OperationSetup {
     second: battle(reserve, RESERVE.group, RESERVE.name),
     lateGroups: [],
     mapShift: 0,
+    deploymentAreas: [{ kind: 'rect', x: 0, y: 0, width: 40, height: 60 }],
   };
 }
 
@@ -163,6 +164,7 @@ test('the second battle starts from the first, after a refused try @smoke', asyn
   await post(page, second(2, 2, outside));
   const refusal = await reply(page, 'error', 2);
   expect(refusal.battleId).toBe(1);
+  expect(refusal.message).toContain('Soldier #1 is outside the deployment area');
 
   const moved = structuredClone(deployment);
   moved.units[0].position = { x: 5.5, y: 5.5 };
@@ -238,6 +240,13 @@ test('a side learns nothing of the enemy in the break', async ({ page }) => {
   const text = JSON.stringify(replies);
   expect(text).not.toContain(RESERVE.name);
   for (const id of [RESERVE.group, ...RESERVE.men]) expect(text).not.toContain(`:${id}`);
+
+  // A man put exactly where a hidden German waits is refused for being out of bounds, no more.
+  const onTop = structuredClone(deployment);
+  onTop.units[0].position = { x: 110.5, y: 20.5 };
+  await post(page, second(4, 3, onTop));
+  const { message } = await reply(page, 'error', 4);
+  expect(message).toBe('Soldier #1 is outside the deployment area.');
 
   // The defence starts under the same restriction, with the reserve out of sight or merely seen.
   await post(page, { ...second(3, 2, deployment), viewer: AS_FRENCH } as WorkerCommand);

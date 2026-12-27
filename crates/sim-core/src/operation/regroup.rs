@@ -8,6 +8,7 @@
 //! - A refused deployment changes nothing, so he can correct it and try again.
 
 use super::{
+    areas::DeploymentAreas,
     ground::Ground,
     report::Deployment,
     verdict::{judge, EndReason, Verdict},
@@ -23,6 +24,7 @@ use crate::{
 pub struct Regroup {
     pub(super) faction: u32,
     pub(super) map_shift: i32,
+    pub(super) areas: DeploymentAreas,
     ground: Ground,
     result: BattleResult,
     verdict: Verdict,
@@ -40,6 +42,7 @@ impl Regroup {
         let mut regroup = Self {
             faction,
             map_shift: operation.setup.map_shift,
+            areas: operation.setup.deployment_areas.clone(),
             ground: operation.ground,
             result: result.clone(),
             verdict: Verdict::Ends {
@@ -102,6 +105,8 @@ impl Regroup {
             return Err("The operation is over.".into());
         };
         let second = apply_choices(second.clone(), chosen, self.faction)?;
+        // Before anything that looks at the enemy too, so that no other refusal gives him away.
+        self.areas.admit(&second, self.faction)?;
         let mut battle = Battle::resume(second, record, self.faction)?;
         battle.restore_pits(record, |cell| self.ground.moved(cell));
         Ok(battle)

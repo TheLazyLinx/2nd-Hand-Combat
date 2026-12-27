@@ -169,7 +169,7 @@ pub fn validate_scenario_with_rules(
         }
         if s.units[..i]
             .iter()
-            .any(|other| other.position.distance(u.position) < 0.5)
+            .any(|other| other.position.distance(u.position) < MIN_PLACEMENT_GAP_M)
         {
             add(
                 IssueCode::OverlappingUnitPlacement,

@@ -148,6 +148,7 @@ export type Deployment = {
   groups: Array<GroupDefinition>;
   units: Array<UnitPlacement>;
 };
+export type DeploymentAreas = Array<ObjectiveZoneShape>;
 export type Doctrine = {
   engagementDistance: number;
   fallbackHp: number;
@@ -600,6 +601,11 @@ export type OperationSetup = {
    * at `x` on the first is at `x - map_shift` on the second. What both show must be the same.
    */
   mapShift: number;
+  /**
+   * Where the men of `faction` may stand when the second battle starts, on its map. All of them
+   * are in these areas as authored, and no enemy is.
+   */
+  deploymentAreas: DeploymentAreas;
 };
 export type OrderInput = { target: OrderTarget; payload: OrderPayload; plan?: OrderPlan };
 export type OrderPayload =
@@ -646,6 +652,10 @@ export type RegroupReport = {
    * How many metres further east the map of the second battle lies, or west if negative.
    */
   mapShift: number;
+  /**
+   * Where on that map he may put his men.
+   */
+  deploymentAreas: DeploymentAreas;
   /**
    * `None` when the operation is over.
    */

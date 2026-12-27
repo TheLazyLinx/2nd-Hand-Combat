@@ -13,12 +13,15 @@
 //! - These rules are for linked battles only. A battle inside an operation is decided by the same
 //!   rules as any other (`results.rs`).
 
+mod areas;
 mod ground;
 mod late_groups;
 mod regroup;
 mod report;
 mod verdict;
 
+#[cfg(test)]
+mod area_tests;
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]
@@ -30,6 +33,7 @@ mod report_tests;
 #[cfg(test)]
 mod tests;
 
+pub use areas::DeploymentAreas;
 pub use late_groups::LateGroups;
 pub use regroup::Regroup;
 pub use report::{Deployment, RegroupReport};
@@ -66,6 +70,9 @@ pub struct OperationSetup {
     /// at `x` on the first is at `x - map_shift` on the second. What both show must be the same.
     #[serde(default)]
     pub map_shift: i32,
+    /// Where the men of `faction` may stand when the second battle starts, on its map. All of them
+    /// are in these areas as authored, and no enemy is.
+    pub deployment_areas: DeploymentAreas,
 }
 
 /// A checked operation.
@@ -97,8 +104,11 @@ impl Operation {
             accept(&validate_skirmish_scenario(&second, true))
                 .map_err(|e| in_battle("Second", e))?;
         }
-        // Last, because it takes both maps to be sound.
-        ground.check(&operation.setup.first.map, &operation.setup.second.map)?;
+        // Last, because these take both battles to be sound.
+        let OperationSetup { first, second, .. } = &operation.setup;
+        ground.check(&first.map, &second.map)?;
+        let areas = &operation.setup.deployment_areas;
+        areas.check(second, operation.setup.faction)?;
         Ok(operation)
     }
 
