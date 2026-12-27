@@ -1,4 +1,4 @@
-//! Two linked battles on the same ground, in which the survivors of the first fight the second
+//! Two linked battles over the same ground, in which the survivors of the first fight the second
 //! (#236, #239).
 //!
 //! `Operation` holds both battles as authored. `begin` starts the first, `regroup` reads it once it
@@ -13,6 +13,7 @@
 //! - These rules are for linked battles only. A battle inside an operation is decided by the same
 //!   rules as any other (`results.rs`).
 
+mod ground;
 mod late_groups;
 mod regroup;
 mod report;
@@ -20,6 +21,8 @@ mod verdict;
 
 #[cfg(test)]
 pub(crate) mod fixture;
+#[cfg(test)]
+mod ground_tests;
 #[cfg(test)]
 mod pit_tests;
 #[cfg(test)]
@@ -39,6 +42,7 @@ use crate::{
     types::*,
     validation::validate_skirmish_scenario,
 };
+use ground::Ground;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -51,19 +55,24 @@ pub struct OperationSetup {
     pub faction: u32,
     /// The first battle. Its seed and Officer Mode setting are the operation's.
     pub first: Scenario,
-    /// The second battle, on the same ground, with a place for every man of `faction` who fights the
-    /// first. Its other men of that side are reinforcements, in new squads. The enemy is a new
-    /// force at its greatest strength, `late_groups` included.
+    /// The second battle, on the same ground or some of it (`map_shift`), with a place for every man
+    /// of `faction` who fights the first. Its other men of that side are reinforcements, in new
+    /// squads. The enemy is a new force at its greatest strength, `late_groups` included.
     pub second: Scenario,
     /// Enemy groups of the second battle that come only if the first takes long enough.
     #[serde(default)]
     pub late_groups: LateGroups,
+    /// How many metres further east the second map lies than the first, or west if negative: a point
+    /// at `x` on the first is at `x - map_shift` on the second. What both show must be the same.
+    #[serde(default)]
+    pub map_shift: i32,
 }
 
 /// A checked operation.
 #[derive(Clone, Debug)]
 pub struct Operation {
     setup: OperationSetup,
+    ground: Ground,
 }
 
 impl Operation {
@@ -75,10 +84,10 @@ impl Operation {
         }
         setup.second.officer_mode = setup.first.officer_mode.clone();
         setup.second.seed = stage_seed(setup.first.seed, 1);
-        check_ground(&setup.first.map, &setup.second.map)?;
         check_men(&setup)?;
         setup.late_groups.check(&setup.second, setup.faction)?;
-        let operation = Self { setup };
+        let ground = Ground::new(&setup.first.map, &setup.second.map, setup.map_shift);
+        let operation = Self { setup, ground };
         let in_battle = |which: &str, e: String| format!("{which} battle: {e}");
         accept(&validate_skirmish_scenario(&operation.setup.first, true))
             .map_err(|e| in_battle("First", e))?;
@@ -88,6 +97,8 @@ impl Operation {
             accept(&validate_skirmish_scenario(&second, true))
                 .map_err(|e| in_battle("Second", e))?;
         }
+        // Last, because it takes both maps to be sound.
+        ground.check(&operation.setup.first.map, &operation.setup.second.map)?;
         Ok(operation)
     }
 
@@ -137,21 +148,6 @@ fn stage_seed(seed: u32, stage: u32) -> u32 {
     z = (z ^ (z >> 16)).wrapping_mul(0x85eb_ca6b);
     z = (z ^ (z >> 13)).wrapping_mul(0xc2b2_ae35);
     z ^ (z >> 16)
-}
-
-/// Rifle pits stay where they were dug, so the ground must be the same.
-fn check_ground(first: &ArenaMap, second: &ArenaMap) -> Result<(), String> {
-    let rooms = |m: &ArenaMap| m.battlefield.clone().unwrap_or_default().rooms;
-    let same = (first.width, first.height) == (second.width, second.height)
-        && first.surfaces == second.surfaces
-        && first.elevations == second.elevations
-        && first.obstacles == second.obstacles
-        && rooms(first) == rooms(second);
-    if same {
-        Ok(())
-    } else {
-        Err("Both battles must be fought on the same ground.".into())
-    }
 }
 
 /// Every man of the side has a place in the second battle, and nobody else in it shares an ID with a

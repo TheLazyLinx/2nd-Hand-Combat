@@ -65,10 +65,14 @@ impl Battle {
         Ok(battle)
     }
 
-    /// Puts the rifle pits of `record` back, for whoever lies in them now. Only for a battle on the
-    /// same ground.
-    pub(crate) fn restore_pits(&mut self, record: &EngagementRecord) {
-        self.earthworks.restore(&record.scrapes);
+    /// Puts the rifle pits of `record` back, for whoever lies in them now, each in the cell of this
+    /// map that `moved` gives for its old one. For a battle over the same ground.
+    pub(crate) fn restore_pits(
+        &mut self,
+        record: &EngagementRecord,
+        moved: impl Fn(usize) -> Option<usize>,
+    ) {
+        self.earthworks.restore(&record.scrapes, moved);
         let terrain = self.terrain.view(&self.scenario.map);
         self.earthworks.refresh_cover(&mut self.units, terrain);
     }

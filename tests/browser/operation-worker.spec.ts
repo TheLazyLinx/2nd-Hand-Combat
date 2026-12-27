@@ -79,6 +79,7 @@ function operation(factions: Catalog['defaultFactions']): OperationSetup {
     first: battle([man(901, 1, 91, 32.5, 32.5)], 91, 'Outpost'),
     second: battle(reserve, RESERVE.group, RESERVE.name),
     lateGroups: [],
+    mapShift: 0,
   };
 }
 
