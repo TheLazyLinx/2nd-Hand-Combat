@@ -107,3 +107,31 @@ fn a_man_lying_down_picks_the_spot_to_close_in_on_by_what_he_will_see_on_his_fee
     u.def = posture_def(u.standing_def, Stance::Prone);
     assert_eq!(seeing(&u, &map, Stance::Standing).goal, on_his_feet);
 }
+
+#[test]
+fn a_man_told_to_hold_does_not_walk_round_a_long_wall_to_a_spot_behind_it() {
+    // He stands east of a long wall. The enemy comes from his rear, so the wall's west side, a few
+    // metres off, would shelter him; the way there leads round the wall's end.
+    let mut map = ArenaMap::flat(120, 80);
+    map.patrol = vec![Point { x: 110.5, y: 40.5 }];
+    let mut wall = |y, height| {
+        map.obstacles.push(Obstacle {
+            x: 18,
+            y,
+            width: 1,
+            height,
+            height_metres: 1.1,
+        })
+    };
+    wall(28, 25);
+    let behind_it = |mission| {
+        let mut u = man(mission, 200.0);
+        u.placement.position.y = 40.5;
+        u.nav.position.y = 40.5;
+        let enemy = Point { x: 80.5, y: 40.5 };
+        seeing_at(&u, &map, enemy, Stance::Standing, 0).goal
+    };
+    let spot = behind_it(Mission::Patrol).expect("a man free to roam goes there");
+    assert!(spot.x < 18.0 && spot.distance(Point { x: 20.5, y: 40.5 }) < 10.0);
+    assert_eq!(behind_it(Mission::Hold), None);
+}
