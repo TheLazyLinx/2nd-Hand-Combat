@@ -227,3 +227,64 @@ fn a_side_with_nobody_left_or_no_room_for_a_man_cannot_fight_on() {
     let r = b.engagement_record().unwrap();
     assert!(r.muster(FR, second()).is_err());
 }
+
+/// A fresh squad of four, 71 to 74, beside the platoon.
+fn reinforced() -> Scenario {
+    let mut s = second();
+    s.groups.push(group(RESERVE, Some(HQ), 71));
+    for i in 0..4 {
+        let at = pt(165.5, 50.5 + 2.0 * f64::from(i));
+        let mut man = crate::test_builders::soldier(71 + i, FR, "fr-infantry-1914", at);
+        man.group = Some(RESERVE);
+        s.units.push(man);
+    }
+    s
+}
+
+const RESERVE: u32 = 4;
+
+/// They come whole and unhurt, under the doctrine of their side, and the squads that fought keep
+/// their gaps and their losses.
+#[test]
+fn reinforcements_come_in_a_squad_of_their_own() {
+    let mut first = platoon();
+    first.factions[0].doctrine.engagement_distance = Some(222.0);
+    let mut b = finished(first);
+    for id in [1, 2].into_iter().chain(11..=16).chain(31..=45) {
+        edit(&mut b, id, kill);
+    }
+    let s = mustered(&b, reinforced());
+    let expected = [(HQ, None), (FIRST, None), (RESERVE, Some(71))];
+    assert_eq!(led(&s), expected);
+    assert_eq!(
+        ids(&s, FR),
+        Vec::from_iter((17..=25).chain([60]).chain(71..=74))
+    );
+
+    let next = resumed(&b, reinforced());
+    let share = |g| next.morale.share_fallen_for_test(g);
+    assert_eq!((share(FIRST), share(RESERVE)), (6.0 / 15.0 * 0.5, 0.0));
+    let fresh = next.units.iter().find(|u| u.placement.id == 71).unwrap();
+    assert_eq!(fresh.combat.weapons[0].loaded, 8);
+    assert_eq!(fresh.sustainment.hydration, 100.0);
+    assert_eq!(fresh.doctrine.engagement_distance, 222.0);
+    assert_eq!(fresh.doctrine.mission, Mission::Hold);
+    // Without them, only those who are left defend.
+    assert_eq!(resumed(&b, second()).unit_count(), 11);
+}
+
+#[test]
+fn nobody_new_joins_a_squad_that_fought() {
+    let b = finished(platoon());
+    let record = b.engagement_record().unwrap();
+    for squad in [Some(FIRST), None] {
+        let mut s = reinforced();
+        s.units.last_mut().unwrap().group = squad;
+        let error = record.muster(FR, s).unwrap_err();
+        assert!(error.contains("#74"), "{error}");
+        let mut s = record.muster(FR, reinforced()).unwrap();
+        let man = s.units.iter_mut().find(|u| u.id == 74).unwrap();
+        man.group = squad;
+        assert!(Battle::resume(s, &record, FR).is_err());
+    }
+}

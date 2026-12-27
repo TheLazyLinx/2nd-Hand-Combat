@@ -7,7 +7,7 @@ use super::*;
 use crate::validation::validate_scenario;
 
 /// `Err` with every issue's message when `validation` failed.
-pub(super) fn accept(validation: &Validation) -> Result<(), String> {
+pub(crate) fn accept(validation: &Validation) -> Result<(), String> {
     if validation.valid {
         return Ok(());
     }

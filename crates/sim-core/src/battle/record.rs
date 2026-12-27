@@ -15,6 +15,7 @@
 use super::Battle;
 use crate::{
     definitions::WeaponId,
+    earthworks::Scrape,
     inventory::{Inventory, ItemId},
     morale::{Band, Edge},
     types::*,
@@ -177,16 +178,22 @@ impl SquadTally {
 #[derive(Clone, Debug)]
 pub struct EngagementRecord {
     result: BattleResult,
+    /// How long the battle lasted.
+    pub(crate) ticks: u32,
+    /// Who owns each objective zone, by zone ID.
+    pub(crate) zone_owners: Vec<(u32, Option<u32>)>,
+    /// Every rifle pit, half dug ones included, by cell.
+    pub(super) scrapes: Vec<Scrape>,
     /// Both sides and their groups as the battle was set up, for the doctrine men inherit.
     pub(super) factions: Vec<FactionDefinition>,
-    pub(super) groups: Vec<GroupDefinition>,
+    pub(crate) groups: Vec<GroupDefinition>,
     /// Every soldier who started, in ID order.
     pub(super) soldiers: Vec<SoldierRecord>,
     squads: Vec<SquadTally>,
     /// Map edge each side runs toward, as chosen when the battle began.
     pub(super) retreat_edges: Vec<(u32, Edge)>,
     /// Officer Mode: who commands now, and his effective experience.
-    pub(super) commander: Option<(u32, OfficerExperience)>,
+    pub(crate) commander: Option<(u32, OfficerExperience)>,
 }
 
 impl EngagementRecord {
@@ -218,6 +225,9 @@ impl Battle {
             .collect();
         Ok(EngagementRecord {
             result,
+            ticks: self.tick,
+            zone_owners: self.objectives.owners(),
+            scrapes: self.earthworks.scrapes().to_vec(),
             factions: self.scenario.factions.clone(),
             groups: self.scenario.groups.clone(),
             squads: self.tally_squads(&soldiers, &units),

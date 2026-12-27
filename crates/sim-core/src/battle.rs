@@ -31,11 +31,11 @@ mod frame;
 mod last_grenades;
 mod muster;
 #[cfg(test)]
-mod platoon_scene;
+pub(crate) mod platoon_scene;
 mod record;
 mod resume;
 mod scratch;
-mod setup;
+pub(crate) mod setup;
 mod stalemate;
 mod step;
 mod views;

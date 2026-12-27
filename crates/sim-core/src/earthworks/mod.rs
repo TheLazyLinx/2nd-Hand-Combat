@@ -47,8 +47,9 @@ impl ScrapeCover {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Scrape {
+/// The work done on one cell, whoever did it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Scrape {
     cell: usize,
     dug_seconds: f64,
     /// `Some` once finished.
@@ -112,6 +113,17 @@ impl EarthworkSystem {
             scrapes: Vec::new(),
             any_finished: false,
         }
+    }
+
+    /// Every started scrape, sorted by cell.
+    pub(crate) fn scrapes(&self) -> &[Scrape] {
+        &self.scrapes
+    }
+
+    /// Puts the scrapes of an earlier battle on the same ground back, finished or not.
+    pub(crate) fn restore(&mut self, scrapes: &[Scrape]) {
+        self.scrapes = scrapes.to_vec();
+        self.any_finished = scrapes.iter().any(|s| s.cover.is_some());
     }
 
     fn cover_at(&self, cell: usize) -> Option<ScrapeCover> {
