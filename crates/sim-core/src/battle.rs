@@ -22,12 +22,14 @@ pub const MAX_RECENT_IMPACTS: usize = 256;
 
 pub use conduct::{ConductRecord, DressingRecord};
 pub use frame::ViewerFrame;
+pub use record::{EngagementRecord, RecordRefusal, SquadTally};
 
 mod aid;
 mod conduct;
 mod decide;
 mod frame;
 mod last_grenades;
+mod record;
 mod scratch;
 mod stalemate;
 mod step;

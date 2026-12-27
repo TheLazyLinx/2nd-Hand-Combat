@@ -102,6 +102,17 @@ impl MoraleSystem {
         (-x, -y)
     }
 
+    /// Every faction's retreat edge, as chosen at battle start.
+    pub(crate) fn retreat_edges(&self) -> &[(u32, Edge)] {
+        &self.retreat_edges
+    }
+
+    /// Share of `group` that has fallen, as wear on its morale counts it.
+    #[cfg(test)]
+    pub(crate) fn share_fallen_for_test(&self, group: u32) -> f64 {
+        self.attrition.share_fallen(Some(group))
+    }
+
     pub(crate) fn retreat_edge(&self, faction: u32) -> Edge {
         self.retreat_edges
             .iter()
