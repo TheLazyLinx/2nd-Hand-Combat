@@ -38,6 +38,8 @@ The current slice offers engagement distance, fallback health, position and rout
 
 All modes should use the same combat simulation. Restrictions, scenario construction, and progression distinguish them.
 
+Skirmish and Officer Mode may link two battles into one operation, in which the survivors of the first fight the second (approved 27 December 2026, [#236](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/236)). This is not Campaign: there is no currency, no buying of soldiers or weapons, and nothing carries over from one operation to the next.
+
 Random maps are part of the intended direction; the current slice uses three handcrafted terrain presets. A future initial generator can be small and simple. Custom maps and full scenarios are authored in Map Maker. Real-world map services and image-derived maps remain future possibilities.
 
 ## Player control
