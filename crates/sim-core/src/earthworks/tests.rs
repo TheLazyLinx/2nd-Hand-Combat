@@ -261,3 +261,45 @@ fn a_man_working_his_bolt_does_not_dig_meanwhile() {
     u.combat.action_cooldown = 1;
     assert!(!can_dig(&u, cache.view(&map)), "both hands on his rifle");
 }
+
+#[test]
+fn a_pit_is_dug_again_only_when_its_berm_is_on_the_wrong_side() {
+    let map = ArenaMap::flat(20, 20);
+    let cache = TerrainCache::without_neighbors(&map);
+    let mut placement = hold_soldier(1, 0, "fr-infantry-1914", pt(5.5, 10.5), None);
+    placement.loadout = Some(UnitLoadout::Inline {
+        entries: vec![LoadoutEntry {
+            item_id: "entrenching-tool".into(),
+            quantity: 1,
+        }],
+    });
+    let mut u = Unit::new(placement);
+    u.doctrine.entrench_on_hold = true;
+    u.combat.behavior = Behavior::Defending;
+    let mut men = [u];
+    let west = Some(ScrapeCover {
+        facing: Some((-1.0, 0.0)),
+    });
+    let cell = cell_of(cache.view(&map), pt(5.5, 10.5));
+    // What is there after `seconds` in a pit that faces west, with the enemy on the side of `front`.
+    let mut after = |seconds: f64, front: (f64, f64)| {
+        let mut works = EarthworkSystem::new(&men);
+        works.scrapes.push(Scrape {
+            cell,
+            dug_seconds: 0.0,
+            cover: west,
+        });
+        for _ in 0..(seconds / STEP) as usize {
+            works.dig(&mut men, &[true], cache.view(&map), |_| Some(front));
+        }
+        (works.cover_at(cell), men[0].combat.digging.is_some())
+    };
+    let needed = dig_seconds(1);
+    assert_eq!(after(needed - 1.0, (1.0, 0.0)), (west, true), "the old one");
+    let (turned, _) = after(needed + 1.0, (1.0, 0.0));
+    assert_eq!(turned.unwrap().facing, Some((1.0, 0.0)));
+    // In front of him, or well to one side of it.
+    for front in [(-1.0, 0.0), (-0.2, 0.98)] {
+        assert_eq!(after(needed + 1.0, front), (west, false));
+    }
+}

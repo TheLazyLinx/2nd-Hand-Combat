@@ -149,14 +149,13 @@ fn a_man_is_low_on_rounds_below_a_quarter_of_his_issue() {
     assert!(report.men.iter().filter(fit).all(|m| m.low_on_rounds));
 }
 
-/// The Germans dug facing west, and the French will face east. Their own pits do cover them.
+/// Whoever dug them.
 #[test]
-fn pits_on_held_ground_say_whether_they_cover_the_front() {
+fn the_finished_pits_on_held_ground_are_reported() {
     let own = after_first(holding(60.0)).report(&Viewer::AllSeeing);
     assert!(own.pits.len() > 10);
-    assert!(own.pits.iter().all(|p| p.covers_front));
     // The Germans dug as well, but outside the area.
-    assert!(own.pits.iter().all(|p| p.position.x < 130.0));
+    assert!(own.pits.iter().all(|p| p.x < 130.0));
 
     let mut s = holding(60.0);
     // Now the Germans' own ground is where the French will deploy too.
@@ -165,9 +164,5 @@ fn pits_on_held_ground_say_whether_they_cover_the_front() {
         u.position.x += 6.0;
     }
     let taken = after_first(s).report(&Viewer::AllSeeing);
-    let german: Vec<_> = (taken.pits.iter())
-        .filter(|p| p.position.x > 130.0)
-        .collect();
-    assert_eq!(german.len(), 9);
-    assert!(german.iter().all(|p| !p.covers_front));
+    assert_eq!(taken.pits.iter().filter(|p| p.x > 130.0).count(), 9);
 }

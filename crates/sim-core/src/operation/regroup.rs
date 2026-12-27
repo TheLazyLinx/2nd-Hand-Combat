@@ -11,13 +11,13 @@ use super::{
     areas::DeploymentAreas,
     ground::Ground,
     men::{self, ManReport},
-    report::{Deployment, PitReport},
+    report::Deployment,
     verdict::{judge, EndReason, Verdict},
     Operation,
 };
 use crate::{
     battle::{Battle, EngagementRecord, SquadTally},
-    earthworks::{Scrape, ScrapeCover},
+    earthworks::Scrape,
     types::*,
 };
 
@@ -93,27 +93,15 @@ impl Regroup {
             .filter(|s| s.faction == self.faction)
     }
 
-    /// The finished rifle pits in the ground the side holds, those the enemy dug included. Pits
+    /// The cells with a finished rifle pit in the ground the side holds, by their middle on the map
+    /// of the second battle. Those the enemy dug are included. Pits
     /// elsewhere stay out of it: they would tell where the enemy has been.
-    pub(super) fn pits(&self) -> Vec<PitReport> {
-        let Some((record, front)) =
-            (self.record.as_ref()).and_then(|r| Some((r, r.front(self.faction)?)))
-        else {
-            return Vec::new();
-        };
-        let pit = |(cell, cover): (usize, ScrapeCover)| {
-            let position = self.ground.place(cell)?;
-            let ahead = Point {
-                x: position.x + front.0,
-                y: position.y + front.1,
-            };
-            self.areas.contain(position).then(|| PitReport {
-                position,
-                covers_front: cover.shields_from(position, ahead),
-            })
-        };
-        let finished = record.scrapes.iter().filter_map(Scrape::finished);
-        finished.filter_map(pit).collect()
+    pub(super) fn pits(&self) -> Vec<Point> {
+        (self.record.iter().flat_map(|r| &r.scrapes))
+            .filter_map(Scrape::finished)
+            .filter_map(|cell| self.ground.place(cell))
+            .filter(|&at| self.areas.contain(at))
+            .collect()
     }
 
     /// The second battle as it starts if the player changes nothing, with the enemy in it: not for

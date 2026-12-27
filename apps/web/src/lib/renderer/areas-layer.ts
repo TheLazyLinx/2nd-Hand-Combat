@@ -1,24 +1,22 @@
 /**
  * The ground a side may post its squads on between two linked battles: each area outlined with its
- * name, and the finished rifle pits there. A pit that faces away from the enemy is crossed out, so
- * that colour is not the only sign. Exposes `data-posting-areas` for tests.
+ * name, and the finished rifle pits there. Exposes `data-posting-areas` for tests.
  *
  * Invariant: presentation only. Rust decides who may stand where.
  */
 import { Container, Graphics, Text } from 'pixi.js';
-import type { DeploymentArea, PitReport } from '../types';
+import type { DeploymentArea, Point } from '../types';
 import { drawZone } from './interaction-overlay';
 import type { MapView } from './map-view';
 
 export interface PostingGround {
   areas: readonly DeploymentArea[];
-  pits: readonly PitReport[];
+  pits: readonly Point[];
 }
 
 const NAME_COLOR = 0xf4efdf;
 const NAME_OUTLINE = 0x262b20;
-const GOOD_PIT = 0xb8e0a0;
-const BLIND_PIT = 0xe08b36;
+const PIT = 0xb8e0a0;
 
 export class AreasLayer {
   private readonly graphics = new Graphics();
@@ -67,15 +65,7 @@ export class AreasLayer {
     for (const label of this.labels.children) label.scale.set(px);
     if (!this.ground) return;
     for (const { shape } of this.ground.areas) drawZone(g, shape, px);
-    for (const { position: p, coversFront } of this.ground.pits) {
-      const color = coversFront ? GOOD_PIT : BLIND_PIT;
-      g.rect(p.x - 0.5, p.y - 0.5, 1, 1).stroke({ color, width: 1.5 * px, alpha: 0.9 });
-      if (coversFront) continue;
-      g.moveTo(p.x - 0.5, p.y - 0.5)
-        .lineTo(p.x + 0.5, p.y + 0.5)
-        .moveTo(p.x + 0.5, p.y - 0.5)
-        .lineTo(p.x - 0.5, p.y + 0.5)
-        .stroke({ color, width: 1.5 * px, alpha: 0.9 });
-    }
+    for (const p of this.ground.pits)
+      g.rect(p.x - 0.5, p.y - 0.5, 1, 1).stroke({ color: PIT, width: 1.5 * px, alpha: 0.9 });
   }
 }

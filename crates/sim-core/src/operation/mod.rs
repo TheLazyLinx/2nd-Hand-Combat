@@ -38,7 +38,7 @@ pub use areas::{DeploymentArea, DeploymentAreas};
 pub use late_groups::LateGroups;
 pub use men::ManReport;
 pub use regroup::Regroup;
-pub use report::{Deployment, PitReport, RegroupReport};
+pub use report::{Deployment, RegroupReport};
 pub use verdict::{EndReason, Verdict};
 
 use crate::{

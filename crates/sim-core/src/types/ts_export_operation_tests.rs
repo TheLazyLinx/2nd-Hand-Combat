@@ -1,7 +1,7 @@
 //! The wire contract of linked battles (#240).
 
 use super::*;
-use crate::{operation::fixture, EndReason, Fate, Operation, OperationPreset, PitReport, Verdict};
+use crate::{operation::fixture, EndReason, Fate, Operation, OperationPreset, Verdict};
 
 #[test]
 fn an_operation_and_its_report_match_the_exported_typescript_contract() {
@@ -25,11 +25,6 @@ fn an_operation_and_its_report_match_the_exported_typescript_contract() {
     assert_json_keys_match_ts(&decls, "RegroupReport", &report, false);
     assert_json_keys_match_ts(&decls, "SquadTally", &report.squads[0], false);
     assert_json_keys_match_ts(&decls, "ManReport", &report.men[0], false);
-    let pit = PitReport {
-        position: Point::default(),
-        covers_front: true,
-    };
-    assert_json_keys_match_ts(&decls, "PitReport", &pit, false);
     let fates = [
         Fate::Killed,
         Fate::Incapacitated,

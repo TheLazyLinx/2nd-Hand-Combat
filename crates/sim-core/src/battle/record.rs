@@ -221,13 +221,6 @@ impl EngagementRecord {
     pub(crate) fn man(&self, id: u32) -> Option<&SoldierRecord> {
         self.soldiers.iter().find(|s| s.placement.id == id)
     }
-
-    /// Unit vector the way `faction` faces while it knows of no enemy: away from its own edge.
-    pub(crate) fn front(&self, faction: u32) -> Option<(f64, f64)> {
-        let (_, edge) = self.retreat_edges.iter().find(|(f, _)| *f == faction)?;
-        let (x, y) = edge.direction();
-        Some((-x, -y))
-    }
 }
 
 impl Battle {
