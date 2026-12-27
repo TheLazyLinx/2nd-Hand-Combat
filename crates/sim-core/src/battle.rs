@@ -5,7 +5,7 @@
 use crate::{
     formations::FormationSystem, morale::MoraleSystem, objectives::ObjectiveSystem,
     orders::OrderSystem, perception, sharing::SharingState, spatial::SpatialGrid,
-    terrain::TerrainCache, types::*, unit::Unit, validation::validate_scenario,
+    terrain::TerrainCache, types::*, unit::Unit,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -29,8 +29,13 @@ mod conduct;
 mod decide;
 mod frame;
 mod last_grenades;
+mod muster;
+#[cfg(test)]
+mod platoon_scene;
 mod record;
+mod resume;
 mod scratch;
+mod setup;
 mod stalemate;
 mod step;
 mod views;
@@ -70,79 +75,6 @@ pub struct Battle {
     result: Option<BattleResult>,
 }
 impl Battle {
-    pub fn new(scenario: Scenario) -> Result<Self, String> {
-        let validation = validate_scenario(&scenario, true);
-        let seed = scenario.seed;
-        if !validation.valid {
-            return Err(validation
-                .issues
-                .iter()
-                .map(|i| i.message.as_str())
-                .collect::<Vec<_>>()
-                .join(" "));
-        }
-        let mut units = Vec::with_capacity(scenario.units.len());
-        for placement in &scenario.units {
-            let (doctrine, _) = crate::groups::resolve_unit_doctrine(&scenario, placement);
-            units.push(Unit::from_placement(
-                placement.clone(),
-                doctrine,
-                &scenario.loadouts,
-            )?);
-        }
-        units.sort_by_key(|u| u.placement.id);
-        for u in &mut units {
-            crate::melee::fix_at_start(u);
-            crate::melee::draw_at_start(u);
-        }
-        let melee_radius = crate::melee::query_radius(&units);
-        for u in &mut units {
-            if !scenario.map.patrol.is_empty() {
-                u.nav.patrol_index = (u.placement.id as usize) % scenario.map.patrol.len();
-            }
-        }
-        let terrain = TerrainCache::new(&scenario.map);
-        let spatial = SpatialGrid::new(scenario.map.width, scenario.map.height);
-        let scratch = scratch::BattleScratch::new(terrain.width, terrain.height);
-        let sharing = SharingState::new(&scenario.groups, &units);
-        let command_areas = crate::command::CommandAreas::new(&scenario, &units);
-        let morale = MoraleSystem::new(&scenario, &units);
-        let formations = FormationSystem::new(&scenario, &units);
-        let mounts = crate::mounts::MountSystem::new(&scenario, units.len());
-        let objectives = ObjectiveSystem::new(&scenario);
-        let earthworks = crate::earthworks::EarthworkSystem::new(&units);
-        let orders = OrderSystem::new(&scenario, &units);
-        let unit_count = units.len();
-        let faction_count = scenario.factions.len();
-        Ok(Self {
-            rng: scenario.seed as u64 + 1,
-            scenario,
-            terrain,
-            delta: TerrainDelta::default(),
-            spatial,
-            scratch,
-            pre_observations: vec![Vec::new(); unit_count],
-            post_observations: vec![Vec::new(); unit_count],
-            sight_marks: perception::SightMarks::seeded(seed),
-            moved: vec![false; unit_count],
-            recent_impacts: Vec::new(),
-            shot_log: None,
-            shot_tally: vec![Default::default(); faction_count],
-            sharing,
-            command_areas,
-            morale,
-            formations,
-            mounts,
-            earthworks,
-            objectives,
-            orders,
-            melee_radius,
-            units,
-            tick: 0,
-            stalemate: Default::default(),
-            result: None,
-        })
-    }
     /// Starts or stops the omniscient per-round shot log (`shot_log`, bench only). Recording
     /// never changes how the battle plays out. Drain it with `take_shot_records`; it is
     /// unbounded otherwise.

@@ -109,3 +109,18 @@ pub(crate) fn advance(
         }
     }
 }
+
+/// Finishes every dressing under way at once, with the effect it has when it is done in battle.
+/// One that would have been interrupted this tick still is.
+pub(crate) fn finish_all(units: &mut [Unit], tick: u32) {
+    for u in units.iter_mut() {
+        if let Some(dressing) = &mut u.combat.dressing {
+            dressing.done_tick = tick;
+        }
+    }
+    let mut heals = vec![0.0; units.len()];
+    let mut buddy_aids = Vec::new();
+    advance(units, tick, &mut heals, &mut buddy_aids);
+    // Only hits draw from the RNG, and there are none.
+    super::resolve_combat_effects(units, &[], &heals, &buddy_aids, tick, &mut 0);
+}

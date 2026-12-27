@@ -3,97 +3,11 @@
 
 use super::*;
 use crate::{
+    battle::platoon_scene::*,
     definitions::ww1::{ITEM_8MM_LEBEL, ITEM_FIELD_DRESSING},
     morale::Rallied,
     test_builders::{hold_soldier, scenario},
 };
-
-const FR: u32 = 0;
-const DE: u32 = 1;
-const HQ: u32 = 1;
-const FIRST: u32 = 2;
-const SECOND: u32 = 3;
-const GERMAN: u32 = 900;
-
-fn pt(x: f64, y: f64) -> Point {
-    Point { x, y }
-}
-
-fn group(id: u32, parent: Option<u32>, leader: u32) -> GroupDefinition {
-    GroupDefinition {
-        id,
-        name: format!("Group {id}"),
-        faction: FR,
-        parent,
-        leader: Some(leader),
-        doctrine: DoctrineOverrides::default(),
-        standing_plan: None,
-    }
-}
-
-/// A lieutenant and his orderly (1, 2), two squads of 15 (11 to 25 and 31 to 45), one Frenchman in
-/// no group (60), and a German behind a high wall whom nobody sees.
-fn platoon() -> Scenario {
-    let mut map = ArenaMap::flat(200, 120);
-    map.obstacles.push(Obstacle {
-        x: 150,
-        y: 0,
-        width: 1,
-        height: 120,
-        height_metres: 3.0,
-    });
-    let man = |id, x, y, group| hold_soldier(id, FR, "fr-infantry-1914", pt(x, y), group);
-    let mut units = vec![
-        hold_soldier(1, FR, "fr-officer-1914", pt(10.5, 58.5), Some(HQ)),
-        man(2, 10.5, 60.5, Some(HQ)),
-        man(60, 10.5, 64.5, None),
-        hold_soldier(GERMAN, DE, "de-infantry-1914", pt(190.5, 60.5), None),
-    ];
-    for i in 0..15 {
-        let y = 45.5 + 2.0 * f64::from(i);
-        units.push(man(11 + i, 20.5, y, Some(FIRST)));
-        units.push(man(31 + i, 30.5, y, Some(SECOND)));
-    }
-    Scenario {
-        groups: vec![
-            group(HQ, None, 1),
-            group(FIRST, Some(HQ), 11),
-            group(SECOND, Some(HQ), 31),
-        ],
-        ..scenario(map, units)
-    }
-}
-
-fn edit(b: &mut Battle, id: u32, change: impl FnOnce(&mut Unit)) {
-    let i = b.units.iter().position(|u| u.placement.id == id).unwrap();
-    change(&mut b.units[i]);
-}
-
-fn kill(u: &mut Unit) {
-    u.vitals.hp = 0.0;
-}
-
-fn injure(u: &mut Unit, injury: InjuryState) {
-    u.vitals.wounds.as_mut().unwrap().injury = injury;
-}
-
-fn band(u: &mut Unit, band: Band, morale: f64) {
-    let m = u.morale.as_mut().unwrap();
-    (m.band, m.morale) = (band, morale);
-}
-
-/// Ends the battle at once: its only German falls.
-fn finish(b: &mut Battle) {
-    edit(b, GERMAN, kill);
-    b.step();
-    assert!(b.is_finished());
-}
-
-fn finished(s: Scenario) -> Battle {
-    let mut b = Battle::new(s).expect("valid scenario");
-    finish(&mut b);
-    b
-}
 
 fn squad(r: &EngagementRecord, id: u32) -> SquadTally {
     let mut found = r.squads().iter().filter(|s| s.group == Some(id));
@@ -214,6 +128,7 @@ fn a_squads_losses_are_its_dead_and_incapacitated_of_the_men_it_started_with() {
 }
 
 /// Two lines fire at each other across open ground, and time runs out while a Frenchman reloads.
+/// The record has him, and a man caught bandaging himself, finish the work.
 #[test]
 fn every_round_and_dressing_is_fired_used_or_still_carried() {
     let line = |first: u32, side: u32, def: &'static str, x: f64| {
@@ -234,10 +149,12 @@ fn every_round_and_dressing_is_fired_used_or_still_carried() {
     for id in 1..=8 {
         edit(&mut b, id, |u| u.combat.weapons[0].loaded = 1);
     }
+    let caught = |b: &Battle, u: &Unit| {
+        u.is_combat_effective() && u.combat.weapons[0].reload_until > b.tick + 1
+    };
     let reloading = |b: &Battle| {
-        (b.units.iter())
-            .filter(|u| u.placement.faction == FR && u.can_act())
-            .any(|u| u.combat.weapons.iter().any(|w| w.reload_until > b.tick + 1))
+        let mut own = b.units.iter().filter(|u| u.placement.faction == FR);
+        own.any(|u| caught(b, u))
     };
     while !reloading(&b) {
         b.step();
@@ -254,7 +171,7 @@ fn every_round_and_dressing_is_fired_used_or_still_carried() {
     assert!(b.units[0].combat.dressing.is_some());
 
     let r = b.engagement_record().unwrap();
-    let mut part_loaded = 0;
+    let mut reloaded = 0;
     for u in b.units.iter().filter(|u| u.placement.faction == FR) {
         let s = man(&r, u.placement.id);
         let loaded: u32 = s.weapons.iter().map(|w| w.loaded).sum();
@@ -264,10 +181,19 @@ fn every_round_and_dressing_is_fired_used_or_still_carried() {
         let held = s.inventory.held_weapon_entry().map(|(id, _)| id);
         assert!(s.weapons.iter().any(|w| Some(w.entry_id) == held));
         assert!(s.sustainment.hydration < 100.0, "man {id} is as he started");
-        part_loaded += u32::from(loaded > 0 && loaded < 8);
+        if caught(&b, u) {
+            assert_eq!(loaded, 8, "man {id} was reloading");
+            reloaded += 1;
+        } else {
+            assert_eq!(loaded, u.combat.weapons[0].loaded, "man {id} was not");
+        }
     }
-    assert!(part_loaded > 0, "nobody was left with a part-loaded rifle");
-    assert_eq!(man(&r, 1).inventory.count_item(ITEM_FIELD_DRESSING), 1);
+    assert!(reloaded > 0, "nobody was caught reloading");
+    assert_eq!(man(&r, 1).inventory.count_item(ITEM_FIELD_DRESSING), 0);
+    assert!(
+        b.units[0].combat.dressing.is_some(),
+        "the battle is left alone"
+    );
 }
 
 #[test]

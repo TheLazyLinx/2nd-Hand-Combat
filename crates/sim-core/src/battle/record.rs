@@ -7,8 +7,9 @@
 //! - It describes the last tick as it ended. Losses are counted from the men themselves, and a
 //!   commander lost on that tick has already been replaced: morale and the order system would only
 //!   notice either on the next tick, which never comes.
-//! - It holds no tick of the finished battle that could complete an action in another one. A round
-//!   loaded or a dressing used up is in the counts; an action cut short is not.
+//! - It holds no tick of the finished battle that could complete an action in another one. A reload
+//!   or a dressing under way is recorded as finished (owner, 27 December 2026): there is time for
+//!   that before the next battle. A bayonet half fixed is not on the rifle.
 //! - It is omniscient. Only `squads` is meant for display, filtered by whoever shows it.
 
 use super::Battle;
@@ -67,8 +68,6 @@ pub(crate) struct WeaponRecord {
     pub entry_id: u32,
     pub weapon: WeaponId,
     pub loaded: u32,
-    /// Its cylinder stands open, part-loaded (ADR 0017 §4).
-    pub reload_in_progress: bool,
     /// The bayonet on it, unless he was still fixing it.
     pub bayonet: Option<ItemId>,
 }
@@ -84,10 +83,6 @@ pub(crate) struct MoraleRecord {
 
 /// One soldier as the battle left him.
 #[derive(Clone, Debug)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "as for `EngagementRecord`, until #238")
-)]
 pub(crate) struct SoldierRecord {
     /// As he was placed: type, squad, training, experience and his own doctrine.
     pub placement: UnitPlacement,
@@ -101,7 +96,7 @@ pub(crate) struct SoldierRecord {
 }
 
 impl SoldierRecord {
-    fn of(u: &Unit, tick: u32) -> Self {
+    pub(super) fn of(u: &Unit, tick: u32) -> Self {
         Self {
             placement: u.placement.clone(),
             fate: Fate::of(u),
@@ -113,7 +108,6 @@ impl SoldierRecord {
                     entry_id: w.entry_id,
                     weapon: w.weapon,
                     loaded: w.loaded,
-                    reload_in_progress: w.reload_in_progress,
                     bayonet: w.bayonet.filter(|_| w.bayonet_ready <= tick),
                 })
                 .collect(),
@@ -181,22 +175,18 @@ impl SquadTally {
 
 /// A finished battle as its survivors leave it. Take it with `Battle::engagement_record`.
 #[derive(Clone, Debug)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the next battle is built from these fields (#238); until then only tests read them"
-    )
-)]
 pub struct EngagementRecord {
     result: BattleResult,
+    /// Both sides and their groups as the battle was set up, for the doctrine men inherit.
+    pub(super) factions: Vec<FactionDefinition>,
+    pub(super) groups: Vec<GroupDefinition>,
     /// Every soldier who started, in ID order.
-    soldiers: Vec<SoldierRecord>,
+    pub(super) soldiers: Vec<SoldierRecord>,
     squads: Vec<SquadTally>,
     /// Map edge each side runs toward, as chosen when the battle began.
-    retreat_edges: Vec<(u32, Edge)>,
+    pub(super) retreat_edges: Vec<(u32, Edge)>,
     /// Officer Mode: who commands now, and his effective experience.
-    commander: Option<(u32, OfficerExperience)>,
+    pub(super) commander: Option<(u32, OfficerExperience)>,
 }
 
 impl EngagementRecord {
@@ -218,25 +208,33 @@ impl Battle {
         if result.reason == ResultReason::Stopped {
             return Err(RecordRefusal::Stopped);
         }
-        let soldiers: Vec<SoldierRecord> = (self.units.iter())
+        let mut units = self.units.clone();
+        crate::wounds::dressing::finish_all(&mut units, self.tick);
+        for u in units.iter_mut().filter(|u| u.is_combat_effective()) {
+            crate::magazine::finish_reload(u, self.tick);
+        }
+        let soldiers: Vec<SoldierRecord> = (units.iter())
             .map(|u| SoldierRecord::of(u, self.tick))
             .collect();
         Ok(EngagementRecord {
             result,
-            squads: self.tally_squads(&soldiers),
+            factions: self.scenario.factions.clone(),
+            groups: self.scenario.groups.clone(),
+            squads: self.tally_squads(&soldiers, &units),
             soldiers,
             retreat_edges: self.morale.retreat_edges().to_vec(),
-            commander: self.orders.commander_now(&self.scenario, &self.units),
+            commander: self.orders.commander_now(&self.scenario, &units),
         })
     }
 
-    fn tally_squads(&self, soldiers: &[SoldierRecord]) -> Vec<SquadTally> {
+    fn tally_squads(&self, soldiers: &[SoldierRecord], units: &[Unit]) -> Vec<SquadTally> {
         // `None` sorts first; a side's men in no group belong after its squads.
         let key = |faction: u32, group: Option<u32>| (faction, group.is_none(), group);
+        let groups = &self.scenario.groups;
         let empty = |faction, group| SquadTally {
             faction,
             group,
-            leader: group.and_then(|id| self.acting_leader(id)),
+            leader: group.and_then(|id| crate::groups::acting_leader(groups, units, id)),
             ..Default::default()
         };
         let mut squads: BTreeMap<_, SquadTally> = (self.scenario.groups.iter())
