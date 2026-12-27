@@ -109,7 +109,7 @@ fn battle(units: Vec<UnitPlacement>, groups: Vec<GroupDefinition>, limit: f64) -
     }
 }
 
-pub(super) fn setup() -> OperationSetup {
+pub(crate) fn setup() -> OperationSetup {
     let mut men = platoon(pt(8.5, 45.5), pt(20.5, 30.5), pt(20.5, 60.5));
     men.extend(line(901, 4, 91, pt(95.5, 45.5)));
     let mut first = battle(
@@ -157,7 +157,7 @@ pub(super) fn operation(seed: u32) -> Operation {
     Operation::new(setup).expect("a sound setup")
 }
 
-pub(super) fn fight(battle: &mut Battle) -> BattleResult {
+pub(crate) fn fight(battle: &mut Battle) -> BattleResult {
     while !battle.is_finished() {
         battle.step();
     }

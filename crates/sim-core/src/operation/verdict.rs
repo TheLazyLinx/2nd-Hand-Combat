@@ -4,19 +4,30 @@
 //! somebody to go on with. Ownership is read from the battle itself, not from what a viewer knows.
 
 use crate::{battle::EngagementRecord, types::*};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "ts-export",
+    derive(ts_rs::TS),
+    ts(tag = "kind", rename_all = "camelCase")
+)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Verdict {
     GoesOn {
         /// Whether the side held every objective when the battle ended. If not, the enemy was driven
         /// off first, and its men take the position over in the break.
         secured: bool,
     },
-    Ends(EndReason),
+    Ends {
+        reason: EndReason,
+    },
 }
 
 /// Why there is no second battle: the first of these that applies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
 pub enum EndReason {
     /// The player stopped the first battle.
     Stopped,
@@ -40,7 +51,7 @@ pub(super) fn judge(record: &EngagementRecord, faction: u32, officer: bool) -> V
         result.reason,
         ResultReason::Rout | ResultReason::Elimination
     );
-    let end = match result.winner {
+    let reason = match result.winner {
         None => EndReason::Drawn,
         Some(winner) if winner != faction => EndReason::Lost,
         Some(_) if !(secured || drove_off) => EndReason::NotSecured,
@@ -48,7 +59,7 @@ pub(super) fn judge(record: &EngagementRecord, faction: u32, officer: bool) -> V
         Some(_) if !has_squad(record, faction) => EndReason::NoSquad,
         Some(_) => return Verdict::GoesOn { secured },
     };
-    Verdict::Ends(end)
+    Verdict::Ends { reason }
 }
 
 /// Whether some squad, a group with no groups under it, has a fit man.

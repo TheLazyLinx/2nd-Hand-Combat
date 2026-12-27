@@ -15,17 +15,21 @@
 
 mod late_groups;
 mod regroup;
+mod report;
 mod verdict;
 
 #[cfg(test)]
-mod fixture;
+pub(crate) mod fixture;
 #[cfg(test)]
 mod pit_tests;
+#[cfg(test)]
+mod report_tests;
 #[cfg(test)]
 mod tests;
 
 pub use late_groups::LateGroups;
 pub use regroup::Regroup;
+pub use report::{Deployment, RegroupReport};
 pub use verdict::{EndReason, Verdict};
 
 use crate::{
@@ -35,10 +39,13 @@ use crate::{
     types::*,
     validation::validate_skirmish_scenario,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// An operation as its author wrote it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
 pub struct OperationSetup {
     /// The side whose survivors fight both battles. In Officer Mode, the player's.
     pub faction: u32,
@@ -49,6 +56,7 @@ pub struct OperationSetup {
     /// force at its greatest strength, `late_groups` included.
     pub second: Scenario,
     /// Enemy groups of the second battle that come only if the first takes long enough.
+    #[serde(default)]
     pub late_groups: LateGroups,
 }
 

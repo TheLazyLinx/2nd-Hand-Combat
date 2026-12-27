@@ -5,9 +5,11 @@
 //! Invariant: each compact publish or inspection builds one `ViewerFrame`, so the viewer's fog
 //! visibility is computed once per call rather than once per filtered part.
 
+mod operation;
+
 use sim_core::{
-    analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, OrderInput, Scenario,
-    UnitInventoryUpdate, Viewer, ViewerFrame, COMPACT_UNIT_BYTES,
+    analyze_skirmish_scenario, catalog, validate_skirmish_scenario, Battle, Operation, OrderInput,
+    Scenario, UnitInventoryUpdate, Viewer, ViewerFrame, COMPACT_UNIT_BYTES,
 };
 use wasm_bindgen::prelude::*;
 
@@ -90,6 +92,20 @@ pub struct WasmBattle {
     viewer: Viewer,
     /// The player's "Exact enemy health" option; presentation-only like `viewer`.
     exact_enemy_hp: bool,
+    /// The operation this is the first battle of (`operation.rs`).
+    operation: Option<Operation>,
+}
+
+impl WasmBattle {
+    fn around(battle: Battle) -> Self {
+        let viewer = battle.initial_viewer();
+        Self {
+            battle,
+            viewer,
+            exact_enemy_hp: true,
+            operation: None,
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -97,19 +113,17 @@ impl WasmBattle {
     #[wasm_bindgen(constructor)]
     pub fn new(json: &str) -> Result<WasmBattle, JsValue> {
         let scenario: Scenario = serde_json::from_str(json).map_err(js_error)?;
-        let battle = Battle::new(scenario).map_err(js_error)?;
-        let viewer = battle.initial_viewer();
-        Ok(Self {
-            battle,
-            viewer,
-            exact_enemy_hp: true,
-        })
+        Ok(Self::around(Battle::new(scenario).map_err(js_error)?))
     }
 
     pub fn set_viewer_json(&mut self, json: &str) -> Result<(), JsValue> {
         let requested: Viewer = serde_json::from_str(json).map_err(js_error)?;
         self.viewer = self.battle.resolve_viewer(requested).map_err(js_error)?;
         Ok(())
+    }
+
+    pub fn viewer_is_all_seeing(&self) -> bool {
+        matches!(self.viewer, Viewer::AllSeeing)
     }
 
     /// Shows (`true`, the default) or withholds visible enemies' HP under fog of war.
@@ -215,10 +229,10 @@ impl WasmBattle {
     }
 
     pub fn result_json(&self) -> Result<Option<String>, JsValue> {
-        match self.battle.result() {
-            Some(result) => serde_json::to_string(result).map(Some).map_err(js_error),
-            None => Ok(None),
-        }
+        self.permitted_result()?
+            .map(|result| serde_json::to_string(&result))
+            .transpose()
+            .map_err(js_error)
     }
 
     pub fn stop(&mut self) {

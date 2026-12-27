@@ -140,6 +140,14 @@ export type ContingencyTrigger =
   | { kind: 'ammoBelowPercent'; percent: number }
   | { kind: 'heavyMgJammedOrLost' }
   | { kind: 'groupStepCompleted'; groupId: number; stepIndex: number };
+export type Deployment = {
+  /**
+   * The doctrine of the side.
+   */
+  doctrine: DoctrineOverrides;
+  groups: Array<GroupDefinition>;
+  units: Array<UnitPlacement>;
+};
 export type Doctrine = {
   engagementDistance: number;
   fallbackHp: number;
@@ -309,6 +317,7 @@ export type EmplacedWeaponSnapshot = {
   reloading: boolean;
   shotsFired: number;
 };
+export type EndReason = 'stopped' | 'drawn' | 'lost' | 'notSecured' | 'noCommander' | 'noSquad';
 export type FactionDefinition = {
   id: number;
   name: string;
@@ -490,6 +499,7 @@ export type ItemUseProperties = {
   restoreAmount?: number;
   useThreshold?: number;
 };
+export type LateGroups = Array<number>;
 export type LoadoutEntry = { itemId: string; quantity: number };
 export type MapPreset = { id: string; name: string; description: string; map: ArenaMap };
 export type Material = 'stone' | 'brick' | 'timber' | 'earth';
@@ -566,6 +576,26 @@ export type OfficerSnapshot = {
   recentCompliance: Array<ComplianceEvent>;
   recentUndelivered: Array<UndeliveredOrder>;
 };
+export type OperationSetup = {
+  /**
+   * The side whose survivors fight both battles. In Officer Mode, the player's.
+   */
+  faction: number;
+  /**
+   * The first battle. Its seed and Officer Mode setting are the operation's.
+   */
+  first: Scenario;
+  /**
+   * The second battle, on the same ground, with a place for every man of `faction` who fights the
+   * first. Its other men of that side are reinforcements, in new squads. The enemy is a new
+   * force at its greatest strength, `late_groups` included.
+   */
+  second: Scenario;
+  /**
+   * Enemy groups of the second battle that come only if the first takes long enough.
+   */
+  lateGroups: LateGroups;
+};
 export type OrderInput = { target: OrderTarget; payload: OrderPayload; plan?: OrderPlan };
 export type OrderPayload =
   | { kind: 'requestFire'; center: Point }
@@ -592,6 +622,26 @@ export type OutOfAmmoBehavior = 'withdraw' | 'continueDoctrine';
 export type PatrolDirection = 'forward' | 'reverse';
 export type Point = { x: number; y: number };
 export type PositionPreference = 'cover' | 'concealment';
+export type RegroupReport = {
+  /**
+   * The side that fights on.
+   */
+  faction: number;
+  result: BattleResult;
+  verdict: Verdict;
+  /**
+   * What the first battle left of its squads. Empty if the player stopped it.
+   */
+  squads: Array<SquadTally>;
+  /**
+   * Groups of the deployment that did not fight the first battle.
+   */
+  reinforcements: Array<number>;
+  /**
+   * `None` when the operation is over.
+   */
+  deployment: Deployment | null;
+};
 export type ResolvedGroupDoctrine = {
   groupId: number;
   effective: Doctrine;
@@ -678,6 +728,36 @@ export type SquadMember = {
    * The squad's designated leader; exactly one member of a template leads.
    */
   leader: boolean;
+};
+export type SquadTally = {
+  faction: number;
+  group: number | null;
+  /**
+   * Who leads the group now; `None` when nobody is left to.
+   */
+  leader: number | null;
+  /**
+   * Men it started the battle with.
+   */
+  started: number;
+  fit: number;
+  /**
+   * Of the fit men, those with a light wound.
+   */
+  fitWounded: number;
+  /**
+   * Of the fit men, those neither Steady nor Shaken (ADR 0014 §6).
+   */
+  fitWary: number;
+  /**
+   * Of the fit men, those Shaken.
+   */
+  fitShaken: number;
+  broken: number;
+  killed: number;
+  incapacitated: number;
+  fled: number;
+  surrendered: number;
 };
 export type SquadTemplate = {
   id: string;
@@ -847,6 +927,16 @@ export type UnitSnapshot = {
 };
 export type Validation = { valid: boolean; issues: Array<ValidationIssue> };
 export type ValidationIssue = { code: IssueCode; message: string; unitId: number | null };
+export type Verdict =
+  | {
+      kind: 'goesOn';
+      /**
+       * Whether the side held every objective when the battle ended. If not, the enemy was driven
+       * off first, and its men take the position over in the break.
+       */
+      secured: boolean;
+    }
+  | { kind: 'ends'; reason: EndReason };
 export type Viewer =
   | { kind: 'allSeeing' }
   | { kind: 'faction'; factionId: number }

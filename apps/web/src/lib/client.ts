@@ -3,13 +3,18 @@
  * `WorkerCommand`s, routes `WorkerReply`s, and turns request/reply pairs into promises.
  *
  * Invariants: every request settles exactly once (reply, error, timeout, restart, or dispose);
- * replies to requests settle by request ID; other replies for a replaced battle are dropped.
+ * replies to requests settle by request ID; other replies for a replaced battle are dropped. No two
+ * battles share an ID, also when a reset overtakes the start of a second battle.
  */
 import type {
+  Deployment,
+  OperationSetup,
   OrderInput,
   PlaybackSpeed,
+  RegroupReport,
   Scenario,
   ScenarioAnalysis,
+  StartOptions,
   Validation,
   Viewer,
   WorkerCommand,
@@ -37,6 +42,8 @@ interface PendingRequest {
 export class BattleClient {
   private worker: Worker;
   private battleId = 0;
+  /** The newest battle ID given out. A second battle that is refused never uses its own. */
+  private lastBattleId = 0;
   private requestId = 0;
   private disposed = false;
   private pending = new Map<number, PendingRequest>();
@@ -56,6 +63,15 @@ export class BattleClient {
         this.take(message.requestId)?.resolve(message.seq as never);
       } else if (message.type === 'orderChecked') {
         this.take(message.requestId)?.resolve(message.refusal as never);
+      } else if (message.type === 'regroupReport') {
+        this.take(message.requestId)?.resolve(message.report as never);
+      } else if (message.type === 'secondBattleStarted') {
+        const pending = this.take(message.requestId);
+        // A reset or a new start has overtaken it: the Worker is about to replace it.
+        if (!pending) return;
+        this.battleId = message.battleId;
+        this.rejectReplacedBattleRequests();
+        pending.resolve(message.battleId as never);
       } else if (message.type === 'error' && message.requestId !== undefined) {
         this.take(message.requestId)?.reject(new Error(message.message));
       } else if (
@@ -147,27 +163,58 @@ export class BattleClient {
     );
   }
 
-  start(
-    scenario: Scenario,
-    options?: {
-      viewer?: Viewer;
-      speed?: PlaybackSpeed;
-      pauseOnContact?: boolean;
-      exactEnemyHp?: boolean;
-    },
-  ) {
-    this.battleId++;
+  /** Gives up the current battle for a new one, and returns the new one's ID. */
+  private nextBattle(): number {
+    this.battleId = ++this.lastBattleId;
     this.rejectReplacedBattleRequests();
-    this.send({
-      type: 'start',
-      battleId: this.battleId,
-      scenario,
-      ...(options?.viewer !== undefined ? { viewer: options.viewer } : {}),
-      ...(options?.speed !== undefined ? { speed: options.speed } : {}),
-      ...(options?.pauseOnContact !== undefined ? { pauseOnContact: options.pauseOnContact } : {}),
-      ...(options?.exactEnemyHp !== undefined ? { exactEnemyHp: options.exactEnemyHp } : {}),
-    });
     return this.battleId;
+  }
+
+  start(scenario: Scenario, options: StartOptions = {}) {
+    const battleId = this.nextBattle();
+    this.send({ type: 'start', battleId, scenario, ...options });
+    return battleId;
+  }
+
+  /** Starts the first battle of an operation; `regroup` and `startSecondBattle` follow it. */
+  startOperation(operation: OperationSetup, options: StartOptions = {}) {
+    const battleId = this.nextBattle();
+    this.send({ type: 'startOperation', battleId, operation, ...options });
+    return battleId;
+  }
+
+  /** What the viewer may know of the break, once the first battle of an operation is over. */
+  regroup(): Promise<RegroupReport> {
+    if (this.battleId === 0) return Promise.reject(new Error('No battle has been started.'));
+    const battleId = this.battleId;
+    return this.request(
+      (requestId) => ({ type: 'regroup', requestId, battleId }),
+      'The simulation did not report on the battle.',
+      true,
+    );
+  }
+
+  /**
+   * Starts the second battle of an operation and resolves with its ID. When `deployment` is
+   * refused, the first battle stays, so it can be corrected and sent again. Of two calls at once,
+   * the first to be accepted counts and the other is rejected.
+   */
+  startSecondBattle(deployment: Deployment, options: StartOptions = {}): Promise<number> {
+    if (this.battleId === 0) return Promise.reject(new Error('No battle has been started.'));
+    const battleId = this.battleId;
+    const nextBattleId = ++this.lastBattleId;
+    return this.request(
+      (requestId) => ({
+        type: 'startSecondBattle',
+        requestId,
+        battleId,
+        nextBattleId,
+        deployment,
+        ...options,
+      }),
+      'The simulation did not start the second battle.',
+      true,
+    );
   }
 
   setViewer(viewer: Viewer) {
@@ -222,10 +269,9 @@ export class BattleClient {
   }
 
   reset() {
-    this.battleId++;
-    this.rejectReplacedBattleRequests();
-    this.send({ type: 'reset', battleId: this.battleId });
-    return this.battleId;
+    const battleId = this.nextBattle();
+    this.send({ type: 'reset', battleId });
+    return battleId;
   }
 
   dispose() {

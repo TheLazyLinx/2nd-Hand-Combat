@@ -44,7 +44,9 @@ fn after_digging(seconds: f64, change: impl FnOnce(&mut OperationSetup)) -> Batt
     let before = a.earthworks_for_test().scrapes().to_vec();
     assert!(!before.is_empty(), "nobody dug");
     let regroup = op.regroup(&a).unwrap();
-    let b = regroup.begin_second(regroup.deployment().unwrap()).unwrap();
+    let b = regroup
+        .begin_second(&regroup.deployment().unwrap())
+        .unwrap();
     assert_eq!(b.earthworks_for_test().scrapes(), before);
     let again = op.begin().unwrap();
     assert!(again.earthworks_for_test().scrapes().is_empty());
