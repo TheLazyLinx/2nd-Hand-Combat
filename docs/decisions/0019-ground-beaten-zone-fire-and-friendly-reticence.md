@@ -215,3 +215,13 @@ An emplaced gun's own self-defence is unchanged: its crew already answers an ene
 **Decision.** A soldier gives one suspected spot at most two full magazines of his rifle (`aim/blind.rs`), 10 rounds from a Gewehr 98. After that he holds his fire on that spot and on any within 25 m of where he began (provisional). An aimed shot at an enemy starts the count again, and a spot elsewhere gets a count of its own. A glimpse alone does not: suspected fire needs one every few seconds in any case (§3), so it would never stop. Fire on an ordered zone is not limited.
 
 **Tests.** `aim/blind_tests.rs` (all fail without the rule).
+
+## Amendment: room to spare after a step aside (27 December 2026, owner decision)
+
+**Context.** A man stepped only 2 cm past a friend's edge. As soon as he picked another enemy the friend was on his line again and he stepped back. At *La Ferté* a German squad leader, whose place is 6 m behind his line, did so 17 times in one battle. Such steps were 74% of the Germans' short moves there, and one in five was followed by a shot within 5 s.
+
+**Decision.** He steps 0.3 m past the friend's edge (`SIDE_STEP_SPARES_M`, provisional). The longest step stays 1 m. Where that or another friend leaves no room for 0.3 m, he steps 2 cm past as before, so he can still shoot past every friend he could before.
+
+**Consequences.** Over 8 seeds of *La Ferté*, Germans who stepped again within 10 s went from 396 to 280, and at the mill hamlet from 196 to 75. Over 40 seeds, French wins went from 18 to 13 at *La Ferté* and from 33 to 34 at the hamlet.
+
+**Tests.** `aim/muzzle_friend_tests.rs`, `one_step_past_a_friend_also_clears_the_line_to_a_man_beside_his_target` (fails without the change).

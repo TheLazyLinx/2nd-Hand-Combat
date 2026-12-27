@@ -31,8 +31,19 @@ fn blocks(definition: &str, faction: u32, at: Point) -> bool {
 /// The friend in the way of a standing shooter's shot at a man's chest at `aim`, with the friend
 /// as `definition` at `at`.
 fn friend_in_way(definition: &str, faction: u32, at: Point, aim: Point) -> Option<FriendInWay> {
+    friend_in_way_from(SHOOTER_AT, definition, faction, at, aim)
+}
+
+/// `friend_in_way` for a shooter at `from`.
+fn friend_in_way_from(
+    from: Point,
+    definition: &str,
+    faction: u32,
+    at: Point,
+    aim: Point,
+) -> Option<FriendInWay> {
     let units = [
-        hold_soldier(1, 0, "fr-infantry-1914", SHOOTER_AT, None),
+        hold_soldier(1, 0, "fr-infantry-1914", from, None),
         hold_soldier(2, faction, definition, at, None),
     ]
     .map(Unit::new);
@@ -83,14 +94,31 @@ fn he_steps_past_a_friend_only_where_a_short_step_clears_the_line() {
             .expect("in the way")
             .step_to
     };
-    // Near him a step of under half a metre does; halfway to the man it takes twice as much.
+    // Near him a step of under 0.7 m leaves him room to spare; a quarter of the way to the man it
+    // takes a third more. Halfway there is no such room within 1 m, and he steps barely clear.
     let near = step(11.5).expect("a step").distance(SHOOTER_AT);
+    let quarter = step(20.5).expect("a step").distance(SHOOTER_AT);
     let halfway = step(30.5).expect("a step").distance(SHOOTER_AT);
     assert!(
-        near < 0.4 && (halfway / near - 2.0 / 1.025).abs() < 0.01,
-        "{near} {halfway}"
+        near < 0.7 && (quarter / near - 1.3).abs() < 0.01,
+        "{near} {quarter}"
     );
+    assert!(halfway < 0.8, "{halfway}");
     assert_eq!(step(40.5), None, "close to the man no step clears it");
+}
+
+/// He leaves himself room, or the friend would be in his way again for the next man he picks, and he
+/// would step to and fro between the two.
+#[test]
+fn one_step_past_a_friend_also_clears_the_line_to_a_man_beside_his_target() {
+    let (man, friend) = ("fr-infantry-1914", pt(16.5, 12.5));
+    let past = friend_in_way(man, 0, friend, pt(110.5, 12.5))
+        .and_then(|way| way.step_to)
+        .expect("a step");
+    for beside in [9.5, 12.5, 15.5] {
+        let way = friend_in_way_from(past, man, 0, friend, pt(110.5, beside));
+        assert_eq!(way, None, "aiming at y = {beside} from {past:?}");
+    }
 }
 
 /// A friend beyond voice range and out of his sight stays a risk he takes (ADR 0009).
@@ -235,7 +263,7 @@ fn he_steps_aside_to_shoot_past_a_friend_who_stays_in_the_way() {
         }
         assert!(shooter(&b).combat.shots >= 2, "friend {off} m off the line");
         let moved = shooter(&b).nav.position.distance(SHOOTER_AT);
-        assert!(moved > 0.0 && moved < 0.4, "stepped {moved} m");
+        assert!(moved > 0.0 && moved < 0.7, "stepped {moved} m");
         let hits = b.impacts_since(0);
         assert!(
             hits.iter().all(|i| i.hit_unit_id != Some(FRIEND)),
@@ -255,7 +283,7 @@ fn he_steps_past_a_friend_standing_farther_along_his_line() {
         }
         assert!(shooter(&b).combat.shots >= 2, "friend {ahead} m ahead");
         let moved = shooter(&b).nav.position.distance(SHOOTER_AT);
-        assert!(moved > 0.0 && moved < 0.5, "stepped {moved} m");
+        assert!(moved > 0.0 && moved < 0.8, "stepped {moved} m");
         assert!(
             b.impacts_since(0)
                 .iter()

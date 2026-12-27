@@ -22,8 +22,10 @@ pub(crate) const FRIENDLY_CORRIDOR_MIN_M: f64 = 2.5;
 pub(crate) const FRIENDLY_OVERHEAD_CLEARANCE_M: f64 = 1.5;
 /// Room a direct shot needs past the body of a friend right in front of the muzzle.
 pub(crate) const FRIEND_CLEARANCE_M: f64 = 0.1;
-/// How much farther than just clear a man steps to see past a friend.
-const SIDE_STEP_SPARE_M: f64 = 0.02;
+/// How much farther than just clear a man steps to see past a friend: far enough that the friend is
+/// not back on his line as soon as he turns to another enemy (provisional), or barely clear where
+/// `MAX_SIDE_STEP_M` or another friend leaves no room for that.
+const SIDE_STEP_SPARES_M: [f64; 2] = [0.3, 0.02];
 /// The longest step aside to see past a friend; past one farther along the line who needs more, he
 /// takes another man or waits (provisional).
 pub(crate) const MAX_SIDE_STEP_M: f64 = 1.0;
@@ -282,22 +284,29 @@ pub(crate) fn way_past_friend(
     // dead ahead, either side does.
     let right = shooter.placement.id.is_multiple_of(2);
     let clear = |d: f64| near.iter().all(|f| (f.off - d * f.k).abs() >= f.room);
-    let mut best: Option<f64> = None;
-    for f in &near {
-        for edge in [f.room + SIDE_STEP_SPARE_M, -(f.room + SIDE_STEP_SPARE_M)] {
-            let d = (f.off + edge) / f.k;
-            let better = best
-                .is_none_or(|b| d.abs() < b.abs() || (d.abs() == b.abs() && (d > 0.0) == right));
-            if d.abs() <= MAX_SIDE_STEP_M && better && clear(d) {
-                best = Some(d);
+    let shortest = |spare: f64| {
+        let mut best: Option<f64> = None;
+        for f in &near {
+            for edge in [f.room + spare, -(f.room + spare)] {
+                let d = (f.off + edge) / f.k;
+                let better = best.is_none_or(|b| {
+                    d.abs() < b.abs() || (d.abs() == b.abs() && (d > 0.0) == right)
+                });
+                if d.abs() <= MAX_SIDE_STEP_M && better && clear(d) {
+                    best = Some(d);
+                }
             }
         }
-    }
+        best
+    };
     Some(FriendInWay {
-        step_to: best.map(|d| Point {
-            x: a.x + uy * d,
-            y: a.y - ux * d,
-        }),
+        step_to: SIDE_STEP_SPARES_M
+            .into_iter()
+            .find_map(shortest)
+            .map(|d| Point {
+                x: a.x + uy * d,
+                y: a.y - ux * d,
+            }),
     })
 }
 
