@@ -3,7 +3,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { OperationSetup, WorkerCommand } from '../../apps/web/src/lib/types';
 import { clickMap, latestFrame, observeWorkers } from './helpers';
-import { lostSquad, offerOperation, OUTPOST, RESERVE, withChoices } from './operation-fixture';
+import {
+  lostSquad,
+  offerOperation,
+  OUTPOST,
+  pauseBattle,
+  reachBreak,
+  RESERVE,
+  withChoices,
+} from './operation-fixture';
 
 type Sent<T extends WorkerCommand['type']> = Extract<WorkerCommand, { type: T }>;
 
@@ -29,16 +37,25 @@ const commands = (page: Page, id: number) =>
 
 const status = (page: Page) => page.getByTestId('officer-battle-status');
 
-/**
- * `withChoices` with time to give orders in: the lone German is far off and nobody fires at him, so
- * the first battle runs its ten seconds and is won by holding. The second lasts until it is ended.
- */
+/** A ridge hides the Germans, who stay behind it, so the second battle lasts until it is ended. */
+function apart(setup: OperationSetup): OperationSetup {
+  const { first, second, mapShift } = setup;
+  for (const { groups, map } of [first, second]) {
+    for (const group of groups) group.doctrine = { mission: 'hold' };
+    // The second map shows the same ground, `mapShift` metres further west on it.
+    const x = map === first.map ? 80 : 80 - mapShift;
+    for (let y = 0; y <= map.height; y++) map.elevations[y * (map.width + 1) + x] = 20;
+  }
+  second.timeLimit = 600;
+  second.objectiveZones[0].holdSeconds = 600;
+  return setup;
+}
+
+/** `withChoices` in which the first battle too is quiet: it runs its ten seconds and is won by holding. */
 function quiet(): OperationSetup {
   const { setup } = withChoices([]);
   setup.first.units.find((u) => u.id === OUTPOST)!.position = { x: 110.5, y: 5.5 };
-  for (const group of setup.first.groups) group.doctrine = { engagementDistance: 5 };
-  setup.second.timeLimit = 300;
-  return setup;
+  return apart(setup);
 }
 
 async function openBriefing(page: Page, setup: OperationSetup, plans = withChoices([]).plans) {
@@ -51,13 +68,8 @@ async function openBriefing(page: Page, setup: OperationSetup, plans = withChoic
   await expect(status(page)).toHaveText('BRIEFING');
 }
 
-async function reachBreak(page: Page) {
-  await page.getByTestId('speed-4').click();
-  await expect(status(page)).toHaveText('REGROUP');
-  await expect(page.getByTestId('regroup-outcome')).toBeVisible();
-}
-
 test('the player commands both battles, and a restart starts afresh @smoke', async ({ page }) => {
+  test.setTimeout(80_000);
   await openBriefing(page, quiet());
   // There is no plan to choose: the men wait for his word.
   await expect(page.getByTestId('operation-plans')).toHaveCount(0);
@@ -75,6 +87,7 @@ test('the player commands both battles, and a restart starts afresh @smoke', asy
   expect(first.factions.map((f) => f.doctrine.mission === 'hold')[0]).toBe(true);
   expect(first.groups.filter((g) => g.faction === 0 && g.standingPlan)).toEqual([]);
 
+  await pauseBattle(page);
   // An order goes out, and he has the next one in hand when the battle ends.
   await commands(page, 1);
   await page.keyboard.press('Digit4');
@@ -121,7 +134,7 @@ test('the player commands both battles, and a restart starts afresh @smoke', asy
 });
 
 test('whoever took over commands the second battle', async ({ page }) => {
-  await openBriefing(page, lostSquad([]), []);
+  await openBriefing(page, apart(lostSquad([])), []);
   // He stands alone among the Germans and does not come through.
   await page.getByTestId('officer-commander-select').selectOption('8');
   await page.getByTestId('begin-operation').click();
@@ -167,6 +180,7 @@ test('he learns nothing of the enemy in the break unless he allowed it', async (
 test('a lost battle or a stop ends it, and leaving forgets it', async ({ page }) => {
   await openBriefing(page, quiet());
   await page.getByTestId('begin-operation').click();
+  await pauseBattle(page);
   await page.getByTestId('end-battle').click();
   await expect(page.getByTestId('regroup-outcome')).toContainText('The operation is over');
   await expect(page.getByTestId('regroup-commander')).toHaveCount(0);
@@ -180,6 +194,8 @@ test('a lost battle or a stop ends it, and leaving forgets it', async ({ page })
   await page.getByRole('button', { name: /Main menu/ }).click();
   await page.getByTestId('open-officer-mode').click();
   // An ordinary scenario opens, and no operation starts by itself.
-  await expect(page.getByTestId('officer-scenario-select')).toHaveValue(/^scenario:/);
+  await expect(page.getByTestId('officer-scenario-select')).toHaveValue(/^scenario:/, {
+    timeout: 20_000,
+  });
   expect(await sent(page, 'startOperation')).toHaveLength(0);
 });

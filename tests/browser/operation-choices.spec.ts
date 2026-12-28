@@ -3,7 +3,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { OperationPlan, OperationSetup, WorkerCommand } from '../../apps/web/src/lib/types';
 import { observeWorkers, openSkirmish } from './helpers';
-import { lostSquad, offerOperation, withChoices } from './operation-fixture';
+import {
+  lostSquad,
+  offerOperation,
+  pauseBattle,
+  reachBreak,
+  withChoices,
+} from './operation-fixture';
 
 type Sent<T extends WorkerCommand['type']> = Extract<WorkerCommand, { type: T }>;
 
@@ -28,9 +34,7 @@ async function openBriefing(page: Page, setup: OperationSetup, plans: OperationP
 
 async function fightFirst(page: Page) {
   await page.getByTestId('begin-operation').click();
-  await page.getByTestId('speed-4').click();
-  await expect(page.getByTestId('battle-status')).toHaveText('REGROUP');
-  await expect(page.getByTestId('regroup-outcome')).toBeVisible();
+  await reachBreak(page);
 }
 
 const status = (page: Page) => page.getByTestId('battle-status');
@@ -75,6 +79,8 @@ test('plan, posts and doctrine are the player’s to set, each for its battle @s
   await page.getByTestId('post-2').selectOption({ label: 'Rear' });
   await page.getByTestId('start-second').click();
   await expect(status(page)).toHaveText('RUNNING');
+  // Back to 1×, so that the next attempt is not over before the page is looked at.
+  await page.keyboard.press('Shift+Digit2');
   const { deployment } = await lastSent(page, 'startSecondBattle');
   expect(deployment.doctrine).toMatchObject({ engagementDistance: 80, mission: 'hold' });
   expect(deployment.groups.find((g) => g.id === 2)!.doctrine).toMatchObject({ chargeDistance: 25 });
@@ -132,14 +138,13 @@ test('the player gives no orders and changes nobody’s kit', async ({ page }) =
   await expect(workshop.or(page.getByTestId('time-limit-minutes'))).toHaveCount(0);
   await page.getByTestId('viewer-select').selectOption({ label: '1re section' });
   await page.getByTestId('begin-operation').click();
-  await expect(status(page)).toHaveText('RUNNING');
+  await pauseBattle(page);
   // Under way, the squads can be looked at and no more.
   await page.getByTestId('roster-squad-1').click();
   await expect(page.getByTestId('prepare-pane')).toHaveCount(0);
   await expect(page.getByTestId('operation-plans')).toHaveCount(0);
   await expect(workshop).toHaveCount(0);
-  await page.getByTestId('speed-4').click();
-  await expect(status(page)).toHaveText('REGROUP');
+  await reachBreak(page);
   await expect(page.getByTestId('lost-view')).toHaveCount(0);
   await page.getByTestId('doctrine-1').click();
   await expect(workshop.or(page.getByTestId('time-limit-minutes'))).toHaveCount(0);

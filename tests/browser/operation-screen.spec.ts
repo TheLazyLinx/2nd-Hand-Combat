@@ -3,7 +3,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Viewer, WorkerCommand } from '../../apps/web/src/lib/types';
 import { expectNoFramesWhilePaused, latestFrame, observeWorkers, openSkirmish } from './helpers';
-import { offerOnly, offerOperation, OUTPOST, RESERVE, twoSquads } from './operation-fixture';
+import {
+  offerOnly,
+  offerOperation,
+  OUTPOST,
+  pauseBattle,
+  reachBreak,
+  RESERVE,
+  twoSquads,
+} from './operation-fixture';
 
 type Second = Extract<WorkerCommand, { type: 'startSecondBattle' }>;
 
@@ -21,14 +29,12 @@ const sentSeconds = (page: Page) =>
     window.observedWorkers.at(-1)!.sent.filter((c) => c.type === 'startSecondBattle'),
   ) as Promise<Second[]>;
 
-/** Fights the first battle to its end at 4×, seen as `viewer`. */
-async function reachBreak(page: Page, viewer: Viewer['kind'] = 'allSeeing') {
+/** From the briefing to the break, seen as `viewer`. */
+async function openBreak(page: Page, viewer: Viewer['kind'] = 'allSeeing') {
   await openBriefing(page);
   if (viewer === 'faction') await page.getByTestId('viewer-select').selectOption('0');
   await page.getByTestId('begin-operation').click();
-  await page.getByTestId('speed-4').click();
-  await expect(page.getByTestId('battle-status')).toHaveText('REGROUP');
-  await expect(page.getByTestId('regroup-outcome')).toBeVisible();
+  await reachBreak(page);
 }
 
 test('two linked battles from the briefing to a restart @smoke', async ({ page }) => {
@@ -36,8 +42,7 @@ test('two linked battles from the briefing to a restart @smoke', async ({ page }
   await expect(page.getByTestId('operation-briefing')).toContainText('hold it again');
   await expect(men(page)).toHaveCount(8);
   await page.getByTestId('begin-operation').click();
-  await page.getByTestId('speed-4').click();
-  await expect(page.getByTestId('battle-status')).toHaveText('REGROUP');
+  await reachBreak(page);
 
   // The break: focus on its headline, no after-action dialog, and what the player needs to decide.
   const outcome = page.getByTestId('regroup-outcome');
@@ -83,7 +88,7 @@ test('two linked battles from the briefing to a restart @smoke', async ({ page }
 });
 
 test('the break is worked from the keyboard, inspection included', async ({ page }) => {
-  await reachBreak(page);
+  await openBreak(page);
   await page.getByTestId('post-2').focus();
   await page.keyboard.press('End');
   await expect(page.getByTestId('post-2')).toHaveValue('2');
@@ -108,7 +113,7 @@ test('the break is worked from the keyboard, inspection included', async ({ page
 });
 
 test('a refused deployment keeps the choices, and only one battle starts', async ({ page }) => {
-  await reachBreak(page);
+  await openBreak(page);
   await page.getByTestId('post-1').selectOption({ label: 'Rear' });
   // The first try reaches the Worker with a man off the map.
   await page.evaluate(() => {
@@ -138,6 +143,7 @@ test('a refused deployment keeps the choices, and only one battle starts', async
 test('a battle the player ends leaves a clear ending', async ({ page }) => {
   await openBriefing(page);
   await page.getByTestId('begin-operation').click();
+  await pauseBattle(page);
   await page.getByTestId('end-battle').click();
   const outcome = page.getByTestId('regroup-outcome');
   await expect(outcome.getByRole('heading', { name: 'The operation is over' })).toBeFocused();
@@ -149,7 +155,7 @@ test('a battle the player ends leaves a clear ending', async ({ page }) => {
 });
 
 test('a side is told nothing of the enemy in the break', async ({ page }) => {
-  await reachBreak(page, 'faction');
+  await openBreak(page, 'faction');
   const screen = page.locator('main');
   const silent = async () => {
     await expect(page.getByTestId('aar-modal')).toHaveCount(0);
