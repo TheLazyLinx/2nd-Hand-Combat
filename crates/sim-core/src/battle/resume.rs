@@ -2,8 +2,8 @@
 //!
 //! Invariants:
 //! - Exactly the men the record calls fit fight on, each with the wounds, rounds, supplies and fatigue
-//!   he had. Nobody heals, rearms or rests beyond the reload or dressing he had begun, and nobody
-//!   comes back. Reinforcements, in squads of their own, start fresh.
+//!   it gives him. `refit.rs` is what rearms and rests them. Nobody heals and nobody comes back.
+//!   Reinforcements, in squads of their own, start fresh.
 //! - The break is quiet, so the men have calmed down as far as their squad's losses let them
 //!   (`MoraleSystem::calm`). Nobody starts the second battle at the worst moment of the first.
 //! - Carried state is in place before any system that reads the soldiers is built.

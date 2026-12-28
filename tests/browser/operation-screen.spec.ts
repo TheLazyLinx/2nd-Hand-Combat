@@ -51,7 +51,7 @@ test('two linked battles from the briefing to a restart @smoke', async ({ page }
   await expect(page.getByTestId('men-fit')).toContainText('of 8 men fit to fight');
   await expect(page.getByTestId('men-fit')).toContainText('3 fresh men');
   await expect(page.getByTestId('first-result')).toContainText(/won\. .+ after 00:\d\d/);
-  await expect(page.getByTestId('time-warning')).toBeVisible();
+  await expect(page.getByTestId('break-length')).toContainText('About an hour');
   await expect(page.getByTestId('map-shift')).toContainText('10 m east');
   await expect(page.getByTestId('battlefield')).toHaveAttribute(
     'data-posting-areas',
@@ -78,7 +78,7 @@ test('two linked battles from the briefing to a restart @smoke', async ({ page }
   await expect(page.getByTestId('aar-modal')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('summary-first')).toContainText(/after 00:\d\d/);
   await expect(page.getByTestId('summary-second')).toContainText(/after 00:\d\d/);
-  await expect(page.getByTestId('summary-carried')).toContainText('of 8, with');
+  await expect(page.getByTestId('summary-carried')).toContainText('of 8, joined by 3 fresh men');
   await expect(page.getByTestId('summary-leaders')).toContainText('First battle:');
   await page.getByTestId('reset-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('BRIEFING');

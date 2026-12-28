@@ -127,28 +127,6 @@ fn every_man_can_be_accounted_for() {
     assert!(first.unwrap().leader.is_some_and(|id| id != 11));
 }
 
-/// Some rounds are gone after the assault, but nobody is short yet. A man with his last clip is.
-#[test]
-fn a_man_is_low_on_rounds_below_a_quarter_of_his_issue() {
-    let op = operation(1);
-    let mut b = op.begin().unwrap();
-    let issued = crate::magazine::rounds_available(&b.units_for_test()[2]);
-    fight(&mut b);
-    let report = op.regroup(&b).unwrap().report(&Viewer::AllSeeing);
-    let fit = |m: &&ManReport| m.fate == Fate::Fit;
-    let fired = report.men.iter().filter(fit).any(|m| m.rounds < issued);
-    assert!(fired, "nobody fired");
-    assert!(report.men.iter().filter(fit).all(|m| !m.low_on_rounds));
-
-    // The same men, had they been issued five times as much.
-    let mut rich = op.clone();
-    for s in &mut rich.starters {
-        s.issue_for_test(5);
-    }
-    let report = rich.regroup(&b).unwrap().report(&Viewer::AllSeeing);
-    assert!(report.men.iter().filter(fit).all(|m| m.low_on_rounds));
-}
-
 /// Whoever dug them.
 #[test]
 fn the_finished_pits_on_held_ground_are_reported() {

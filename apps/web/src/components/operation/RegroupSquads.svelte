@@ -111,7 +111,7 @@
   {@const roll = report.men.filter((m) => m.group === groupId)}
   {#if roll.length > 0}
     <details data-testid={`roll-${groupId}`}>
-      <summary>Every man and his rounds</summary>
+      <summary>Every man</summary>
       <ul class="roll">
         {#each roll as m (m.id)}
           <li data-testid={`man-${m.id}`}>
@@ -119,7 +119,9 @@
             <span>
               {m.fate !== 'fit'
                 ? FATE_LABELS[m.fate]
-                : `${m.walkingWounded ? 'Lightly wounded, ' : ''}${counted(m.rounds, 'round')}`}
+                : m.walkingWounded
+                  ? 'Ready, lightly wounded'
+                  : 'Ready'}
             </span>
           </li>
         {/each}
@@ -130,7 +132,6 @@
 
 {#snippet card(squad: ReadySquad)}
   {@const { group, tally } = squad}
-  {@const low = report.men.filter((m) => m.group === group.id && m.fate === 'fit' && m.lowOnRounds)}
   <article class:selected={selected === group.id} data-testid={`squad-${group.id}`}>
     <button class="name" aria-pressed={selected === group.id} onclick={() => onSelect(group.id)}>
       <strong>{group.name}</strong><small>
@@ -155,9 +156,6 @@
           .join(' · ') || 'Nobody is missing.'}
       </p>
       <p data-testid={`losses-${group.id}`}>{lossesWords(tally, report.lossesWeigh)}</p>
-      {#if low.length > 0}<p class="warning" data-testid={`low-rounds-${group.id}`}>
-          Low on rounds: {low.map((m) => `#${m.id} (${m.rounds})`).join(', ')}
-        </p>{/if}
     {/if}
     {#if task(group.id) !== sideTask}<p data-testid={`task-${group.id}`}>
         Its men {task(group.id)}.
@@ -247,10 +245,6 @@
     color: inherit;
     text-align: left;
     font-size: 13px;
-  }
-  .warning {
-    color: var(--danger);
-    font-weight: 700;
   }
   .doctrine {
     margin-bottom: 8px;

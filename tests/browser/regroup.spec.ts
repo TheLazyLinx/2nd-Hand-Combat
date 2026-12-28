@@ -92,7 +92,7 @@ test('one man left is still a squad that can be posted', () => {
 test('nobody of the enemy is on the map of the break', () => {
   const r = report();
   const text = JSON.stringify(breakScenario(setup, r.deployment!));
-  for (const secret of [RESERVE.name, 'Vanguard', ...RESERVE.men.map((id) => `:${id}`)])
+  for (const secret of [RESERVE.name, ...RESERVE.men.map((id) => `:${id}`)])
     expect(text).not.toContain(secret);
   const watching = briefingScenario(setup, { kind: 'faction', factionId: 0 });
   expect(watching.units.map((u) => u.id)).not.toContain(OUTPOST);
@@ -151,7 +151,7 @@ test('the losses, the map and the end are put in words', () => {
 });
 
 test('a lost squad leader is named, a slightly wounded one is not', () => {
-  const man = { definitionId: 'fr-infantry-1914', rounds: 90, lowOnRounds: false };
+  const man = { definitionId: 'fr-infantry-1914' };
   const r = report({
     men: [
       { ...man, id: 1, group: 1, led: 1, fate: 'incapacitated', walkingWounded: false },

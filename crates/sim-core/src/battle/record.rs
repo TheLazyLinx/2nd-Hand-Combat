@@ -96,8 +96,6 @@ pub(crate) struct SoldierRecord {
     /// What he carries, loose rounds included; rounds in a magazine are in `weapons`.
     pub inventory: Inventory,
     pub weapons: Vec<WeaponRecord>,
-    /// All his rounds for the weapon in his hands, loaded or not.
-    pub rounds: u32,
     pub morale: Option<MoraleRecord>,
 }
 
@@ -117,7 +115,6 @@ impl SoldierRecord {
                     bayonet: w.bayonet.filter(|_| w.bayonet_ready <= tick),
                 })
                 .collect(),
-            rounds: crate::magazine::rounds_available(u),
             morale: u.morale.as_ref().map(|m| MoraleRecord {
                 morale: m.morale,
                 band: m.band,
@@ -190,8 +187,6 @@ impl SquadTally {
 #[derive(Clone, Debug)]
 pub struct EngagementRecord {
     result: BattleResult,
-    /// How long the battle lasted.
-    pub(crate) ticks: u32,
     /// Who owns each objective zone, by zone ID.
     pub(crate) zone_owners: Vec<(u32, Option<u32>)>,
     /// Every rifle pit, half dug ones included, by cell.
@@ -241,7 +236,6 @@ impl Battle {
             .collect();
         Ok(EngagementRecord {
             result,
-            ticks: self.tick,
             zone_owners: self.objectives.owners(),
             scrapes: self.earthworks.scrapes().to_vec(),
             factions: self.scenario.factions.clone(),

@@ -514,7 +514,6 @@ export type ItemUseProperties = {
   restoreAmount?: number;
   useThreshold?: number;
 };
-export type LateGroups = Array<number>;
 export type LoadoutEntry = { itemId: string; quantity: number };
 export type ManReport = {
   id: number;
@@ -529,11 +528,6 @@ export type ManReport = {
    * Lightly wounded, and on his feet.
    */
   walkingWounded: boolean;
-  /**
-   * Rounds he still has for the weapon in his hands.
-   */
-  rounds: number;
-  lowOnRounds: boolean;
 };
 export type MapPreset = { id: string; name: string; description: string; map: ArenaMap };
 export type Material = 'stone' | 'brick' | 'timber' | 'earth';
@@ -652,13 +646,9 @@ export type OperationSetup = {
   /**
    * The second battle, on the same ground or some of it (`map_shift`), with a place for every man
    * of `faction` who fights the first. Its other men of that side are reinforcements, in new
-   * squads. The enemy is a new force at its greatest strength, `late_groups` included.
+   * squads. The enemy is a new force.
    */
   second: Scenario;
-  /**
-   * Enemy groups of the second battle that come only if the first takes long enough.
-   */
-  lateGroups: LateGroups;
   /**
    * How many metres further east the second map lies than the first, or west if negative: a point
    * at `x` on the first is at `x - map_shift` on the second. What both show must be the same.

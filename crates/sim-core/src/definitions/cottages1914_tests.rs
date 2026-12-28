@@ -35,7 +35,7 @@ fn after_assault(plan: usize, seed: u32) -> Regroup {
 fn the_forces_are_infantry_alone_with_their_usual_kit() {
     let OperationSetup { first, second, .. } = cottages_1914().setup;
     assert_eq!((men(&first, FRENCH), men(&first, GERMAN)), (46, 13));
-    assert_eq!((men(&second, FRENCH), men(&second, GERMAN)), (46, 91));
+    assert_eq!((men(&second, FRENCH), men(&second, GERMAN)), (61, 91));
     for battle in [&first, &second] {
         assert!(battle.emplaced_weapons.is_empty());
         let field = battle.map.battlefield.as_ref().unwrap();
@@ -97,10 +97,7 @@ fn both_plans_and_the_counterattack_can_be_carried_out() {
             assert!(steps.any(|s| matches!(s.payload, OrderPayload::AssaultCharge { .. })));
         }
     }
-    reach(
-        &preset.setup.second,
-        &orders::counterattack(VANGUARD + LATE),
-    );
+    reach(&preset.setup.second, &orders::counterattack(GRUPPEN));
 }
 
 /// One, two or three escouades, whole and all sent to the same place where it has the room: the
@@ -181,8 +178,8 @@ fn who_left(regroup: &Regroup) -> BTreeMap<u32, (Left, f64)> {
     left
 }
 
-/// Both plans can take the cottages, the slower one meets more Germans, and in the defence a man
-/// leaves his post only if he broke or went to a comrade (owner decision, 27 December 2026).
+/// Both plans can take the cottages, both meet the whole Zug, and in the defence a man leaves his
+/// post only if he broke or went to a comrade (owner decision, 27 December 2026).
 #[test]
 fn both_plans_lead_to_a_defence_in_which_men_keep_their_posts() {
     let fights = [(0, 2), (0, 4), (1, 1), (1, 2)];
@@ -198,11 +195,7 @@ fn both_plans_lead_to_a_defence_in_which_men_keep_their_posts() {
         fights.map(|f| f.join().unwrap()).into()
     });
     for (plan, seed, enemies, left) in results {
-        let expected = if plan == 0 { 37..=46 } else { 73..=91 };
-        assert!(
-            expected.contains(&enemies),
-            "plan {plan}, seed {seed}: {enemies}"
-        );
+        assert_eq!(enemies, 91, "plan {plan}, seed {seed}");
         let strayed = left.values().filter(|(why, _)| *why == Left::Strayed);
         assert_eq!(strayed.count(), 0, "plan {plan}, seed {seed}: {left:?}");
     }
