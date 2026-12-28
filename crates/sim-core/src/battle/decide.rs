@@ -168,8 +168,13 @@ impl Battle {
                 !morale::keeps_routing_route(unit, self.tick)
             };
         let investigation_turn = self.scratch.investigation.is_turn(i);
+        let marches_on = self.formations.marches_on(i, &self.units, self.tick);
         if !unit.can_act()
-            || (!cadence_due && !unit.needs_decision && !routing_due && !investigation_turn)
+            || (!cadence_due
+                && !unit.needs_decision
+                && !routing_due
+                && !investigation_turn
+                && !marches_on)
         {
             return None;
         }
