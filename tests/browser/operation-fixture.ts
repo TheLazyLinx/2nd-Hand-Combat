@@ -76,7 +76,6 @@ export function operation(factions: Factions): OperationSetup {
     startAreas: [],
     first: battle(factions, [section, outpost], [...french, man(OUTPOST, 1, 91, 32.5, 32.5)]),
     second: battle(factions, [section, reserve], [...french, ...reserves]),
-    lateGroups: [],
     mapShift: 0,
     deploymentAreas: [
       { name: 'Post', shape: { kind: 'rect', x: 0, y: 0, width: 40, height: 60 }, places: [] },
@@ -106,10 +105,6 @@ export function twoSquads(factions: Factions): OperationSetup {
   setup.second.groups.push(fresh as never);
   setup.second.units.push(...[31, 32, 33].map((id, i) => man(id, 0, 3, 5.5, 25.5 + 3 * i)));
   setup.mapShift = 10;
-  setup.lateGroups = [RESERVE.group];
-  // Somebody must come however short the first battle was.
-  setup.second.groups.push({ ...fresh, id: 7002, name: 'Vanguard', faction: 1 } as never);
-  setup.second.units.push(man(7201, 1, 7002, 112.5, 50.5));
   const rect = (x: number, y: number, width: number, height: number) =>
     ({ kind: 'rect', x, y, width, height }) as const;
   setup.deploymentAreas = [

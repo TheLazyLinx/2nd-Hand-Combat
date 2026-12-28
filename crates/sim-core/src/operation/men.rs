@@ -8,13 +8,9 @@
 use crate::{
     battle::{setup::place_units, EngagementRecord, Fate},
     groups::acting_leader,
-    magazine::rounds_available,
     types::*,
 };
 use serde::{Deserialize, Serialize};
-
-/// A man with less than this share of the rounds he was issued is running low.
-const LOW_ROUNDS: f64 = 0.25;
 
 /// One man of the side as the first battle left him.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -29,9 +25,6 @@ pub struct ManReport {
     pub fate: Fate,
     /// Lightly wounded, and on his feet.
     pub walking_wounded: bool,
-    /// Rounds he still has for the weapon in his hands.
-    pub rounds: u32,
-    pub low_on_rounds: bool,
 }
 
 /// What a man had when the first battle began.
@@ -39,15 +32,6 @@ pub struct ManReport {
 pub(super) struct Starter {
     id: u32,
     led: Option<u32>,
-    rounds: u32,
-}
-
-#[cfg(test)]
-impl Starter {
-    /// As if he had been issued `times` as many rounds.
-    pub(super) fn issue_for_test(&mut self, times: u32) {
-        self.rounds *= times;
-    }
 }
 
 /// The men of `faction` in the first battle, in ID order.
@@ -64,7 +48,6 @@ pub(super) fn starters(first: &Scenario, faction: u32) -> Result<Vec<Starter>, S
             Starter {
                 id,
                 led: led.map(|&(_, group)| group),
-                rounds: rounds_available(u),
             }
         })
         .collect())
@@ -81,8 +64,6 @@ pub(super) fn report(record: &EngagementRecord, starters: &[Starter]) -> Vec<Man
             led: start.led,
             fate: man.fate,
             walking_wounded: man.fate == Fate::Fit && man.lightly_wounded(),
-            rounds: man.rounds,
-            low_on_rounds: f64::from(man.rounds) < f64::from(start.rounds) * LOW_ROUNDS,
         })
     };
     starters.iter().filter_map(man).collect()

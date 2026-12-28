@@ -2,6 +2,7 @@
 //!
 //! Invariants:
 //! - The result of the first battle is kept as it was, whatever follows from it.
+//! - The break lasts about an hour, so the men are rearmed, resupplied and rested (`refit.rs`).
 //! - Between the battles the player may change where his men stand, and the doctrine and plans of
 //!   his side. A `Deployment` holds nothing of the enemy, and `begin_second` takes nothing else
 //!   from it.
@@ -34,6 +35,8 @@ pub struct Regroup {
     verdict: Verdict,
     /// `None` when the player stopped the battle.
     record: Option<EngagementRecord>,
+    /// `record` after the hour between the battles, which the second one starts from.
+    rested: Option<EngagementRecord>,
     /// The second battle with the men who are left, where its author put them. `None` when the
     /// operation is over.
     second: Option<Scenario>,
@@ -54,6 +57,7 @@ impl Regroup {
                 reason: EndReason::Stopped,
             },
             record: None,
+            rested: None,
             second: None,
         };
         // A finished battle has no record only if it was stopped.
@@ -63,7 +67,7 @@ impl Regroup {
         let officer = operation.setup.first.officer_mode.is_some();
         regroup.verdict = judge(&record, faction, officer);
         if let Verdict::GoesOn { .. } = regroup.verdict {
-            let mut second = record.muster(faction, operation.second_after(record.ticks))?;
+            let mut second = record.muster(faction, operation.setup.second.clone())?;
             // What they fought for is theirs. A zone new in the second battle is as authored.
             for zone in &mut second.objective_zones {
                 if record.zone_owners.iter().any(|&(id, _)| id == zone.id) {
@@ -71,6 +75,7 @@ impl Regroup {
                 }
             }
             regroup.second = Some(second);
+            regroup.rested = Some(record.refitted(&operation.setup.first)?);
         }
         regroup.men = men::report(&record, &operation.starters);
         regroup.record = Some(record);
@@ -118,7 +123,7 @@ impl Regroup {
 
     /// Starts the second battle as `chosen` places the men and sets their doctrine and plans.
     pub fn begin_second(&self, chosen: &Deployment) -> Result<Battle, String> {
-        let (Some(record), Some(second)) = (&self.record, &self.second) else {
+        let (Some(record), Some(second)) = (&self.rested, &self.second) else {
             return Err("The operation is over.".into());
         };
         let second = apply_choices(second.clone(), chosen, self.faction)?;

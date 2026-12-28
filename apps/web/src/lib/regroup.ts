@@ -140,6 +140,12 @@ export function spentSquads(report: RegroupReport): SquadTally[] {
 export const fitMen = (report: RegroupReport): ManReport[] =>
   report.men.filter((man) => man.fate === 'fit');
 
+/** How many men join the side for the second battle. */
+export const freshMen = (report: RegroupReport): number =>
+  report.deployment?.units.filter(
+    (u) => u.group !== undefined && report.reinforcements.includes(u.group),
+  ).length ?? 0;
+
 /** The second battle's objectives: what the side fought for is its own, as Rust starts it. */
 function heldZones(setup: OperationSetup) {
   const fought = new Set(setup.first.objectiveZones.map((zone) => zone.id));

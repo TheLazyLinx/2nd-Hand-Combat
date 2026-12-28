@@ -72,8 +72,8 @@ pub use groups::{
 };
 pub use objectives::ENGINE_MAX_OBJECTIVE_ZONES;
 pub use operation::{
-    Deployment, DeploymentArea, DeploymentAreas, EndReason, LateGroups, ManReport, Operation,
-    OperationPlan, OperationPreset, OperationSetup, Regroup, RegroupReport, SquadPlan, Verdict,
+    Deployment, DeploymentArea, DeploymentAreas, EndReason, ManReport, Operation, OperationPlan,
+    OperationPreset, OperationSetup, Regroup, RegroupReport, SquadPlan, Verdict,
 };
 pub use shot_log::{ShotAim, ShotRecord};
 pub use types::*;

@@ -2,6 +2,7 @@
 
 use super::{fixture::*, *};
 use crate::battle::platoon_scene::{edit, kill};
+use std::collections::BTreeSet;
 
 /// The first battle fought out, and what follows from it.
 fn first(op: &Operation) -> (Battle, Regroup) {
@@ -79,58 +80,6 @@ fn the_second_seed_comes_from_the_first_alone() {
     assert_eq!(seeds.len(), 2000);
     let (_, regroup) = first(&operation(3));
     assert_eq!(regroup.second().unwrap().seed, stage_seed(3, 1));
-}
-
-/// Two squads always come. The rest come one by one for each full 30 seconds after the third
-/// minute, and all are there after five minutes.
-#[test]
-fn the_enemy_grows_with_the_time_the_first_battle_took() {
-    let op = operation(1);
-    let minute = (60.0 / crate::definitions::STEP) as u32;
-    let half = minute / 2;
-    let force = |ticks| {
-        let s = op.second_after(ticks);
-        let groups = s.groups.iter().filter(|g| g.faction == DE).count();
-        assert_eq!(men(&s, DE), 9 * groups);
-        men(&s, DE)
-    };
-    assert_eq!(force(0), 18);
-    assert_eq!(force(3 * minute), 18);
-    for k in 1..=4 {
-        let step = 3 * minute + k * half;
-        let grown = 18 + 9 * k as usize;
-        assert_eq!((force(step - 1), force(step)), (grown - 9, grown), "{k}");
-    }
-    assert_eq!(force(5 * minute), 54);
-    assert_eq!(force(60 * minute), 54);
-}
-
-/// However many groups there are, all have come after five minutes: at the cottages, 37 men become
-/// at most 91.
-#[test]
-fn the_cottages_meet_between_37_and_91_men() {
-    let late = LateGroups(vec![1, 2, 3, 4, 5, 6]);
-    let men = |seconds: u32| 91 - 9 * late.absent_after(seconds * 20).len();
-    let at = [120, 180, 199, 200, 220, 240, 260, 280, 299, 300, 900].map(men);
-    assert_eq!(at, [37, 37, 37, 46, 55, 64, 73, 82, 82, 91, 91]);
-}
-
-/// It is the first battle's own clock that counts, to the tick, and not whom it cost.
-#[test]
-fn the_first_battle_brings_the_force_its_length_calls_for() {
-    for (seconds, lost, germans) in [(209.95, 0, 18), (210.0, 0, 27), (210.0, 9, 27)] {
-        let op = Operation::new(holding(seconds)).unwrap();
-        let mut a = op.begin().unwrap();
-        for id in 11..11 + lost {
-            edit(&mut a, id, kill);
-        }
-        let result = fight(&mut a);
-        assert!((result.elapsed - seconds).abs() < 1e-6, "{result:?}");
-        let regroup = op.regroup(&a).unwrap();
-        assert_eq!(regroup.verdict(), Verdict::GoesOn { secured: true });
-        let s = regroup.second().unwrap();
-        assert_eq!((men(s, FR), men(s, DE)), (26 - lost as usize, germans));
-    }
 }
 
 /// Hold a post, then attack from it: the second objective stays the enemy's, and the men are told
@@ -305,7 +254,7 @@ fn only_places_plans_and_doctrine_can_be_changed_in_the_break() {
 #[test]
 fn an_unsound_setup_is_refused() {
     type Change = fn(&mut OperationSetup);
-    let cases: [(&str, Change); 9] = [
+    let cases: [(&str, Change); 7] = [
         ("same ground", |s| {
             s.second.map.surfaces[0] = Surface::Mud;
         }),
@@ -319,8 +268,6 @@ fn an_unsound_setup_is_refused() {
         ("new squad", |s| {
             s.second.units.extend(line(51, 1, FIRST, pt(85.5, 45.5)));
         }),
-        ("Late group #2", |s| s.late_groups.0.push(FIRST)),
-        ("Late group #103", |s| s.late_groups.0.push(103)),
         ("command the side", |s| {
             s.first.officer_mode = Some(OfficerModeConfig {
                 player_faction: DE,
@@ -331,9 +278,9 @@ fn an_unsound_setup_is_refused() {
         ("First battle:", |s| {
             s.first.units[0].position = pt(-4.0, 1.0);
         }),
-        // Nobody would come if the first battle were quick.
+        // Nobody would come.
         ("Second battle:", |s| {
-            s.late_groups = LateGroups(DETACHMENT.to_vec());
+            s.second.units.retain(|u| u.faction == FR);
         }),
     ];
     for (expected, change) in cases {

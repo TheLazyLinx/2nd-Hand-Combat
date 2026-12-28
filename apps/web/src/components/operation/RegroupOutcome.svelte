@@ -8,7 +8,7 @@
   import { reasonLabel } from '../../lib/after-action';
   import { factionName } from '../../lib/factions';
   import { formatDuration } from '../../lib/format';
-  import { fitMen } from '../../lib/regroup';
+  import { fitMen, freshMen } from '../../lib/regroup';
   import { commandWords, counted, shiftWords, verdictWords } from '../../lib/regroup-words';
   import type { OperationSetup, RegroupReport } from '../../lib/types';
 
@@ -23,11 +23,7 @@
 
   const words = $derived(verdictWords(report.verdict));
   const fit = $derived(fitMen(report).length);
-  const fresh = $derived(
-    report.deployment?.units.filter(
-      (u) => u.group !== undefined && report.reinforcements.includes(u.group),
-    ).length ?? 0,
-  );
+  const fresh = $derived(freshMen(report));
   const winner = $derived(report.result.winner);
   const command = $derived(commandWords(setup, report));
   const shift = $derived(shiftWords(report.mapShift));
@@ -57,15 +53,16 @@
       {lostSquad} has nobody left to watch. You now see what your whole side sees.
     </p>{/if}
   {#if report.deployment}
-    {#if setup.lateGroups.length > 0}<p data-testid="time-warning">
-        The longer the first battle takes, the more men the enemy brings to the second.
-      </p>{/if}
     {#if shift}<p data-testid="map-shift">{shift}</p>{/if}
     <h3>What the break does</h3>
+    <p data-testid="break-length">
+      About an hour goes by. Word has to reach the enemy's line, and a fresh unit has to form up and
+      march here.
+    </p>
     <ul>
-      <li>The men calm down, and their squad's losses weigh less on them.</li>
-      <li>They finish reloading and dressing wounds, but nobody heals.</li>
-      <li>No ammunition comes up. Each man has the rounds he has left.</li>
+      <li>Ammunition, food and water come up. Every man has his full kit again.</li>
+      <li>The men rest and calm down, and their squad's losses weigh less on them.</li>
+      <li>Wounds are dressed, but nobody heals.</li>
     </ul>
   {/if}
 </section>

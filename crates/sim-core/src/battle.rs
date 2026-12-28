@@ -34,6 +34,7 @@ mod muster;
 #[cfg(test)]
 pub(crate) mod platoon_scene;
 mod record;
+mod refit;
 mod resume;
 mod scratch;
 pub(crate) mod setup;

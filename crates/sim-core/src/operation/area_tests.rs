@@ -49,8 +49,8 @@ fn no_enemy_is_in_the_way_of_a_man_inside() {
         s.second.map.obstacles.clear();
         s
     };
-    // The second is one who comes only if the first battle takes long.
-    for id in [1001, 1101] {
+    // One man of each squad.
+    for id in [1001, 1021] {
         let error = Operation::new(edge(0.4, id)).expect_err("too close");
         assert_eq!(
             error,

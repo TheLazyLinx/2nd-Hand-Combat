@@ -11,8 +11,8 @@ pub(super) const FIRST: u32 = 2;
 pub(super) const SECOND: u32 = 3;
 /// The post.
 pub(super) const POST: u32 = 1;
-/// Germans of the second battle: two squads that always come and four that may.
-pub(super) const DETACHMENT: [u32; 6] = [101, 102, 103, 104, 105, 106];
+/// Germans of the second battle.
+pub(super) const DETACHMENT: [u32; 2] = [101, 102];
 
 pub(super) fn pt(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -134,9 +134,8 @@ pub(crate) fn setup() -> OperationSetup {
         squad(SECOND, FR, Some(HQ), hold()),
     ];
     for (i, id) in (0..).zip(DETACHMENT) {
-        let y = 24.5 + 40.0 * f64::from(i % 2);
-        let x = 180.5 + 4.0 * f64::from(i / 2);
-        men.extend(line(1001 + 20 * i, 9, id, pt(x, y)));
+        let y = 24.5 + 40.0 * f64::from(i);
+        men.extend(line(1001 + 20 * i, 9, id, pt(180.5, y)));
         groups.push(squad(id, DE, None, attack(135.0, y)));
     }
     let mut second = battle(men, groups, 300.0);
@@ -148,7 +147,6 @@ pub(crate) fn setup() -> OperationSetup {
         first,
         start_areas: DeploymentAreas::default(),
         second,
-        late_groups: LateGroups(DETACHMENT[2..].to_vec()),
         map_shift: 0,
         deployment_areas: DeploymentAreas(vec![between(60.0, 130.0)]),
     }

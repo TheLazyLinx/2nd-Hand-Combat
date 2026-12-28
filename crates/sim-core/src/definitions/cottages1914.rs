@@ -1,6 +1,6 @@
 //! *The cottages, September 1914*: two linked battles on the mill hamlet's ground (#243). A French
-//! section of three escouades takes two cottages from a German outpost, then holds them with the
-//! men it has left against a fresh Zug, which is stronger the longer the first battle took.
+//! section of three escouades takes two cottages from a German outpost. About an hour later, with the
+//! men it has left and a fresh escouade, it holds them against a Zug at full strength.
 //!
 //! The ground is La Ferté's with the hamlet's cottages. The forces, orders and areas are this
 //! operation's own. The second map lies `SHIFT` metres further east: the wood the French came from
@@ -15,7 +15,7 @@ use super::{
     scenarios::{command, deployed_line, paint, H, W},
 };
 use crate::{
-    operation::{DeploymentArea, DeploymentAreas, LateGroups, OperationPreset, OperationSetup},
+    operation::{DeploymentArea, DeploymentAreas, OperationPreset, OperationSetup},
     types::*,
 };
 
@@ -30,11 +30,9 @@ const DEFENCE_SECONDS: f64 = 600.0;
 
 /// The German Zug's own group; its Gruppen follow.
 pub(super) const ZUG: u32 = 200;
-/// Gruppen that always come. With the Leutnant they are 37 men.
-const VANGUARD: u32 = 4;
-/// Gruppen that may come as well: 91 men in all. The vanguard is small so that a quick assault pays
-/// (#244).
-const LATE: u32 = 6;
+/// With the Leutnant they are 91 men, however long the assault took: word has to reach their line and
+/// they have to form up and march, so they all have the time to come (owner, 28 December 2026).
+const GRUPPEN: u32 = 10;
 
 fn at(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -90,7 +88,8 @@ fn defence_ground() -> ArenaMap {
     map
 }
 
-/// The French command: a lieutenant and three escouades of 15, each on the given places.
+/// The French command: a lieutenant and escouades of 15, each on the given places. The fourth is the
+/// one that joins for the defence.
 fn section(
     lieutenant: Point,
     escouades: &[Vec<Point>],
@@ -101,7 +100,7 @@ fn section(
         1,
         "2e section, 5e compagnie",
         ("fr-officer-1914", lieutenant, None),
-        &["1re escouade", "2e escouade", "3e escouade"],
+        &["1re escouade", "2e escouade", "3e escouade", "4e escouade"],
         "fr-infantry-1914",
         escouades,
     )
@@ -161,17 +160,16 @@ fn outpost() -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
     (groups, units)
 }
 
-/// The Zug that comes for the cottages, at its greatest strength: two waves of five Gruppen in the
+/// The Zug that comes for the cottages: two waves of five Gruppen in the
 /// eastern wood.
 fn zug() -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
-    let count = VANGUARD + LATE;
-    let gruppen: Vec<Vec<Point>> = (0..count)
+    let gruppen: Vec<Vec<Point>> = (0..GRUPPEN)
         .map(|i| {
             let x = 344.5 + 10.0 * f64::from(i / 5);
             deployed_line(x + 3.0, x, orders::front_of(i), 8, 2.0)
         })
         .collect();
-    let names: Vec<String> = (1..=count).map(|n| format!("{n}. Gruppe")).collect();
+    let names: Vec<String> = (1..=GRUPPEN).map(|n| format!("{n}. Gruppe")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (mut groups, units) = command(
         GERMAN,
@@ -327,8 +325,10 @@ pub(super) fn cottages_1914() -> OperationPreset {
     orders::follow(&mut first.groups, &plans[0].squads);
 
     let deployment_areas = posts();
+    // One escouade at each cottage, and two in depth on the crest behind them.
     let squads: Vec<Vec<Point>> = (deployment_areas.0.iter())
         .map(|area| area.places[..15].to_vec())
+        .chain([deployment_areas.0[2].places[15..].to_vec()])
         .collect();
     let mut second = battle(
         defence_ground(),
@@ -338,21 +338,20 @@ pub(super) fn cottages_1914() -> OperationPreset {
         (110.0, FRENCH),
         DEFENCE_SECONDS,
     );
-    orders::follow(&mut second.groups, &orders::counterattack(VANGUARD + LATE));
+    orders::follow(&mut second.groups, &orders::counterattack(GRUPPEN));
 
     OperationPreset {
         id: "cottages-1914".into(),
         name: "The cottages, September 1914".into(),
-        description: "Take the two cottages within ten minutes. You will then have to hold them \
-                      with the men you have left until you are relieved ten minutes later, and the \
-                      longer you take, the stronger the counterattack. Fictional."
+        description: "Take the two cottages within ten minutes. About an hour later the Germans \
+                      come back for them in strength. Hold them for ten minutes, until you are \
+                      relieved, with the men you have left and a fresh escouade. Fictional."
             .into(),
         setup: OperationSetup {
             faction: FRENCH,
             first,
             start_areas: DeploymentAreas::default(),
             second,
-            late_groups: LateGroups((1..=LATE).map(|n| ZUG + VANGUARD + n).collect()),
             map_shift: SHIFT as i32,
             deployment_areas,
         },

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * What the second battle's after-action report adds for two linked battles: how both ended, the
-   * squad leaders lost in each, and the men and rounds the first handed on. Presentation only.
+   * squad leaders lost in each, and the men who went on to the second. Presentation only.
    */
   import { reasonLabel } from '../../lib/after-action';
   import type { CompactSnapshotView } from '../../lib/compact-snapshot';
@@ -9,6 +9,7 @@
   import { formatDuration } from '../../lib/format';
   import {
     fitMen,
+    freshMen,
     leadersLostInFirst,
     leadersLostInSecond,
     type LostLeader,
@@ -27,7 +28,7 @@
   let { setup, report, result, frame }: Props = $props();
 
   const handedOn = $derived(fitMen(report));
-  const rounds = $derived(handedOn.reduce((sum, man) => sum + man.rounds, 0));
+  const fresh = $derived(freshMen(report));
 
   function outcome({ winner, reason, elapsed, ...rest }: BattleResult): string {
     const who = winner === null ? 'Draw' : `${factionName(setup.first.factions, winner)} won`;
@@ -51,10 +52,9 @@
     <dd data-testid="summary-second">{outcome(result)}</dd>
     <dt>Carried forward</dt>
     <dd data-testid="summary-carried">
-      {counted(handedOn.length, 'man', 'men')} of {report.men.length}, with {counted(
-        rounds,
-        'round',
-      )} between them
+      {counted(handedOn.length, 'man', 'men')} of {report.men.length}{fresh > 0
+        ? `, joined by ${counted(fresh, 'fresh man', 'fresh men')}`
+        : ''}
     </dd>
     <dt>Squad leaders lost</dt>
     <dd data-testid="summary-leaders">
