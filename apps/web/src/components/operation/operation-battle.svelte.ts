@@ -1,5 +1,5 @@
 /**
- * Two linked battles on one screen (Svelte 5 runes): the shared `LiveBattle` plus the operation's
+ * Two linked battles on one screen, in Skirmish or Officer Mode (Svelte 5 runes): the shared `LiveBattle` plus the operation's
  * stages. In the briefing the player picks a plan, places his squads and sets their doctrine. The
  * first battle's end opens the break, with Rust's report on it; he posts the squads he has left,
  * may change their doctrine, and the second battle takes the first one's place. `restart` goes back
@@ -94,8 +94,8 @@ export class OperationBattle extends LiveBattle {
     else if (preview) this.doctrine = doctrineOf(withDoctrine(preview, change), setup.faction);
   }
 
-  /** Starts the first battle of `setup`. */
-  begin(viewer: Viewer) {
+  /** Starts the first battle of `setup`. In Officer Mode the player's officer is the viewer. */
+  begin(viewer?: Viewer) {
     const { client, setup } = this;
     if (!client || !setup || this.busy || this.stage !== 'briefing') return;
     this.error = '';
@@ -111,6 +111,7 @@ export class OperationBattle extends LiveBattle {
     if (this.stage !== 'first') return;
     // The break takes the place of the after-action report.
     this.reportOpen = false;
+    this.orderNotice = this.orderError = '';
     this.stage = 'break';
     void this.askForReport();
   }
@@ -151,7 +152,7 @@ export class OperationBattle extends LiveBattle {
   }
 
   /** Starts the second battle as posted; `true` once it runs. A second call at once does nothing. */
-  async goOn(viewer: Viewer): Promise<boolean> {
+  async goOn(viewer?: Viewer): Promise<boolean> {
     const { client, deployment, generation } = this;
     if (!client || !deployment || this.busy || this.stage !== 'break') return false;
     this.busy = true;

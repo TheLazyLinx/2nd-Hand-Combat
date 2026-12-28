@@ -80,8 +80,6 @@ export class LiveBattle {
     this.close();
     this.phase = 'loading';
     this.error = '';
-    this.orderError = '';
-    this.orderNotice = '';
     const current = ++this.generationId;
     await tick();
     const element = host();
@@ -127,7 +125,10 @@ export class LiveBattle {
     this.busy = false;
   }
 
+  /** Forgets the battle on screen, with what was said of the orders given in it. */
   protected clearLive() {
+    this.orderError = '';
+    this.orderNotice = '';
     this.snapshot = null;
     this.inspectedInventory = null;
     this.inspectedContacts = null;
@@ -337,8 +338,6 @@ export class LiveBattle {
     this.clearLive();
     this.analysisFailed = false;
     this.error = '';
-    this.orderError = '';
-    this.orderNotice = '';
     this.phase = 'setup';
     return structuredClone(this.starting);
   }

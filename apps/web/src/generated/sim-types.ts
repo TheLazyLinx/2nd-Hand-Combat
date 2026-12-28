@@ -712,6 +712,10 @@ export type RegroupReport = {
    */
   men: Array<ManReport>;
   /**
+   * Officer Mode: who commands the second battle. `None` when the operation is over.
+   */
+  commander: number | null;
+  /**
    * The part of a squad's losses that still weighs on it after the break.
    */
   lossesWeigh: number;

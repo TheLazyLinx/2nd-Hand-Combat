@@ -2,7 +2,7 @@
 // first battle, the break in which whole squads are posted, second battle, report and restart.
 import { expect, test, type Page } from '@playwright/test';
 import type { Viewer, WorkerCommand } from '../../apps/web/src/lib/types';
-import { latestFrame, observeWorkers, openSkirmish } from './helpers';
+import { expectNoFramesWhilePaused, latestFrame, observeWorkers, openSkirmish } from './helpers';
 import { offerOnly, offerOperation, OUTPOST, RESERVE, twoSquads } from './operation-fixture';
 
 type Second = Extract<WorkerCommand, { type: 'startSecondBattle' }>;
@@ -178,4 +178,26 @@ test('without linked battles the map list has none', async ({ page }) => {
   await openSkirmish(page);
   await expect(page.getByTestId('map-preset').locator('optgroup')).not.toHaveCount(0);
   await expect(page.locator('optgroup[label="Linked battles"]')).toHaveCount(0);
+});
+
+test('the enemy is not shown while the first battle gets ready', async ({ page }) => {
+  // The Worker never hears of the start, so the wait for its first frame does not end.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type !== 'startOperation') post.call(this, message, ...(rest as []));
+    };
+  });
+  await openBriefing(page);
+  const begin = async (viewer: string) => {
+    await page.getByTestId('viewer-select').selectOption(viewer);
+    await page.getByTestId('begin-operation').click();
+    await expect(page.getByTestId('battle-status')).toHaveText('RUNNING');
+    await expectNoFramesWhilePaused(page);
+    return page.getByTestId('battlefield').locator('canvas').screenshot();
+  };
+  const everything = await begin('all');
+  await page.getByTestId('reset-battle').click();
+  // The same picture for his own side would show him the enemy.
+  expect((await begin('0')).equals(everything)).toBe(false);
 });

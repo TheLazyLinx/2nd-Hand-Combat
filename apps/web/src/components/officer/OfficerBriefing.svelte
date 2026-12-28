@@ -1,15 +1,12 @@
 <script lang="ts">
   /**
-   * Officer Mode command briefing (ADR 0021 Part B, §12; ADR 0024 §1): scenario, command
-   * faction, starting commander and their experience, and the All-seeing viewer opt-in (starts
-   * as the scenario sets it, else off). Edits briefing choices only; `OfficerMode` folds them into the
-   * scenario for Rust.
+   * Officer Mode command briefing (ADR 0021 Part B, §12): the scenario or linked battles, the command
+   * faction, and the choices about the officer (`OfficerCommander`), which start as the scenario sets
+   * them. Edits briefing choices only; `OfficerMode` folds them into the scenario for Rust.
    */
-  import { unitDefinition } from '../../lib/factions';
-  import { defaultCommanderForFaction } from '../../lib/officer-setup';
-  import SeedField from '../SeedField.svelte';
   import type { SavedScenario } from '../../lib/scenario-library';
   import type { Catalog, OfficerExperience, Scenario } from '../../lib/types';
+  import OfficerCommander from './OfficerCommander.svelte';
 
   interface Props {
     catalog: Catalog;
@@ -44,14 +41,6 @@
     onAllowAllSeeing,
     onCommanderExperience,
   }: Props = $props();
-
-  const playerUnits = $derived(scenario.units.filter((u) => u.faction === playerFaction));
-  const authoredExperience = $derived.by(() => {
-    const id = commanderUnitId ?? defaultCommanderForFaction(scenario, playerFaction);
-    return scenario.units.find((u) => u.id === id)?.officerExperience ?? 'regular';
-  });
-  const EXPERIENCE: readonly OfficerExperience[] = ['green', 'regular', 'veteran', 'master'];
-  const title = (e: OfficerExperience) => e[0].toUpperCase() + e.slice(1);
 </script>
 
 <div class="sidebar-head">
@@ -81,6 +70,13 @@
           {/each}
         </optgroup>
       {/if}
+      {#if catalog.operations.length}
+        <optgroup label="Linked battles">
+          {#each catalog.operations as preset (preset.id)}
+            <option value={`operation:${preset.id}`}>{preset.name}</option>
+          {/each}
+        </optgroup>
+      {/if}
     </select>
   </label>
 
@@ -97,70 +93,16 @@
     </select>
   </label>
 
-  <label>
-    Starting commander
-    <select
-      data-testid="officer-commander-select"
-      value={commanderUnitId === null ? '' : String(commanderUnitId)}
-      onchange={(e) => onCommander(e.currentTarget.value ? Number(e.currentTarget.value) : null)}
-    >
-      <option value="">Auto (root command)</option>
-      {#each playerUnits as u (u.id)}
-        <option value={String(u.id)}>
-          #{u.id}
-          {unitDefinition(catalog, u.definitionId).name}
-        </option>
-      {/each}
-    </select>
-  </label>
-
-  <label>
-    Commander experience
-    <select
-      data-testid="officer-experience-select"
-      value={commanderExperience ?? ''}
-      onchange={(e) =>
-        onCommanderExperience((e.currentTarget.value as OfficerExperience | '') || null)}
-    >
-      <option value="">As authored ({title(authoredExperience)})</option>
-      {#each EXPERIENCE as exp (exp)}
-        <option value={exp}>{title(exp)}</option>
-      {/each}
-    </select>
-  </label>
-
-  <label class="opt-check">
-    <input
-      type="checkbox"
-      data-testid="officer-allow-all-seeing"
-      checked={allowAllSeeingViewer}
-      onchange={(e) => onAllowAllSeeing(e.currentTarget.checked)}
-    />
-    Allow All-seeing viewer
-  </label>
-  <div class="seed">
-    <SeedField seed={scenario.seed} {onSeed} />
-    <small>
-      The same seed, setup and orders give the same battle. It is kept until you change it.
-    </small>
-  </div>
+  <OfficerCommander
+    {catalog}
+    {scenario}
+    {playerFaction}
+    {commanderUnitId}
+    {allowAllSeeingViewer}
+    {commanderExperience}
+    {onSeed}
+    {onCommander}
+    {onAllowAllSeeing}
+    {onCommanderExperience}
+  />
 </section>
-
-<style>
-  .seed {
-    display: grid;
-    gap: 6px;
-    margin-top: 14px;
-  }
-  .seed small {
-    font-size: 11px;
-    color: var(--ink-muted);
-  }
-  .opt-check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 14px;
-    justify-content: flex-start;
-  }
-</style>

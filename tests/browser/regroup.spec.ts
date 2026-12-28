@@ -38,6 +38,7 @@ function report(rest: Partial<RegroupReport> = {}): RegroupReport {
     verdict: { kind: 'goesOn', secured: true },
     squads: [tally(1), tally(2)],
     men: [],
+    commander: null,
     lossesWeigh: 0.5,
     reinforcements: [3],
     mapShift: setup.mapShift,

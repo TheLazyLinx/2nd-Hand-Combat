@@ -4,7 +4,15 @@
  * weigh on it, and how the map has moved. Wording only: every figure is Rust's (`RegroupReport`).
  */
 import { formatDecimal } from './format';
-import type { Doctrine, EndReason, Fate, SquadTally, Verdict } from './types';
+import type {
+  Doctrine,
+  EndReason,
+  Fate,
+  OperationSetup,
+  RegroupReport,
+  SquadTally,
+  Verdict,
+} from './types';
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -36,6 +44,17 @@ export function verdictWords(verdict: Verdict): { title: string; reason: string 
       ? 'You won, and every objective is in your hands.'
       : 'The enemy was driven off. Your men take over the position in the break.',
   };
+}
+
+/** Officer Mode: who commands the second battle. `null` in Skirmish, or when there is none. */
+export function commandWords(setup: OperationSetup, report: RegroupReport): string | null {
+  const { commander } = report;
+  if (commander === null) return null;
+  if (commander === setup.first.officerMode?.commanderUnitId)
+    return `You still command as soldier #${commander}.`;
+  const squad = report.men.find((man) => man.id === commander)?.group;
+  const name = setup.first.groups.find((g) => g.id === squad)?.name;
+  return `Command has passed to soldier #${commander}${name ? ` of ${name}` : ''}. You go on as him.`;
 }
 
 /** The men of a squad who are missing, by reason, each man once. */

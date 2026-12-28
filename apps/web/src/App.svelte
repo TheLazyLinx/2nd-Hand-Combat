@@ -10,17 +10,20 @@
   import OfficerMode from './components/OfficerMode.svelte';
   import OptionsScreen from './components/OptionsScreen.svelte';
   import { preferences } from './components/preferences.svelte';
+  import OfficerOperation from './components/operation/OfficerOperation.svelte';
   import OperationScreen from './components/operation/OperationScreen.svelte';
   import Skirmish from './components/Skirmish.svelte';
   import { createSession, isUnsaved, type EditorSession } from './lib/editor';
   import type { ScenarioDocument } from './lib/types';
 
-  let screen = $state<'home' | 'options' | 'maker' | 'skirmish' | 'officer' | 'operation'>('home');
+  let screen = $state<
+    'home' | 'options' | 'maker' | 'skirmish' | 'officer' | 'operation' | 'officerOperation'
+  >('home');
   let editorSession = $state.raw<EditorSession | null>(null);
   let initialDocument = $state.raw<ScenarioDocument | null>(null);
   /** A built-in scenario (`scenario:<id>`) Skirmish opens on, from the featured card. */
   let initialPreset = $state<string | null>(null);
-  /** The linked battles (`Catalog.operations`) the operation screen opens on. */
+  /** The linked battles (`Catalog.operations`) either operation screen opens on. */
   let operationId = $state('');
   const prefs = $derived(preferences.value);
 
@@ -74,6 +77,17 @@
   />
 {:else if screen === 'officer'}
   <OfficerMode
+    showHp={prefs.showHp}
+    exactEnemyHp={prefs.exactEnemyHp}
+    onOpenOperation={(id) => {
+      operationId = id;
+      screen = 'officerOperation';
+    }}
+    onBack={() => (screen = 'home')}
+  />
+{:else if screen === 'officerOperation'}
+  <OfficerOperation
+    {operationId}
     showHp={prefs.showHp}
     exactEnemyHp={prefs.exactEnemyHp}
     onBack={() => (screen = 'home')}

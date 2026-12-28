@@ -10,6 +10,7 @@
  * - Rust has the last word on a deployment. A post offered here is one it is expected to accept.
  */
 import { gunsOf } from './guns';
+import { PICK_RADIUS_M } from './unit-selection';
 import type { CompactSnapshotView } from './compact-snapshot';
 import type {
   Behavior,
@@ -67,6 +68,18 @@ export function placeSquads(
     }
   }
   return units.map((u) => ({ ...u, position: placed.get(u.id) ?? u.position }));
+}
+
+/** The squad of the man of `faction` nearest to `(x, y)`, if one stands close enough to pick. */
+export function squadAt(
+  units: readonly UnitPlacement[],
+  faction: number,
+  x: number,
+  y: number,
+): number | null {
+  const far = (u: UnitPlacement) => Math.hypot(u.position.x - x, u.position.y - y);
+  const near = units.filter((u) => u.faction === faction && far(u) <= PICK_RADIUS_M);
+  return near.sort((a, b) => far(a) - far(b))[0]?.group ?? null;
 }
 
 /** The report's deployment with the squads posted as `posts` says; `null` when an area is full. */
