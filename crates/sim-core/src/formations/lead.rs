@@ -1,10 +1,12 @@
 //! Where a man on the march aims for his place in the squad (ADR 0018 §2, amendment of 23 December
 //! 2026). He decides once or twice a second. Making for where his place was at that moment, he
 //! reached it and stood until his next decision, so squads marched stop and go. He makes for where
-//! his place will be by then.
+//! his place will be by then. Where the way bends he can still be there early, and then he decides
+//! again at once.
 //!
-//! Invariant: reads only the leader he follows: his position, pace and goal. No RNG.
+//! Invariant: reads only the man and the leader he follows: position, pace and goal. No RNG.
 
+use super::FormationSystem;
 use crate::{definitions::STEP, types::Point, unit::Unit};
 
 /// How far ahead he looks: his longest wait between decisions (`quiet_decision_interval_ticks`),
@@ -24,6 +26,15 @@ pub(super) fn ahead(place: Point, leader: &Unit) -> Point {
     Point {
         x: place.x + (goal.x - from.x) * share,
         y: place.y + (goal.y - from.y) * share,
+    }
+}
+
+impl FormationSystem {
+    /// Whether the man at `i` has come to where he was going while his leader marches on. He looks
+    /// for his place again at once, or he would stand until his next turn to decide.
+    pub(crate) fn marches_on(&self, i: usize, units: &[Unit], tick: u32) -> bool {
+        let there = units[i].nav.goal.is_some() && !units[i].en_route();
+        there && (self.directive(i, units, false, tick)).is_some_and(|follow| follow.leader_moving)
     }
 }
 

@@ -81,3 +81,60 @@ fn a_marching_squad_does_not_stop_and_start() {
         "{halts} halts by {seconds:.0} s ({STEP} s steps)"
     );
 }
+
+/// Round the end of a wall the squad's way bends, so men reach the spot they made for before their
+/// next turn to decide. They go on at once and do not wait there while the leader walks away.
+#[test]
+fn nobody_waits_where_he_has_come_to_while_his_leader_walks_on() {
+    let wall = |x, y, height| Obstacle {
+        x,
+        y,
+        width: 1,
+        height,
+        height_metres: 3.0,
+    };
+    let mut map = ArenaMap::flat(130, 60);
+    map.obstacles
+        .extend([wall(50, 12, 48), wall(75, 0, 48), wall(122, 0, 60)]);
+    let men: Vec<(u32, Point)> = (1..=8)
+        .map(|i| (i, pt(30.5 - 1.8 * f64::from(i), 30.5)))
+        .collect();
+    let doctrine = |mission, formation| DoctrineOverrides {
+        mission: Some(mission),
+        formation: Some(formation),
+        ..Default::default()
+    };
+    let mut sc = make_squad_scenario(
+        map,
+        3,
+        doctrine(Mission::Patrol, Formation::Column),
+        &men,
+        &[(100, pt(126.5, 30.5))],
+        doctrine(Mission::Hold, Formation::Loose),
+    );
+    sc.groups[0].standing_plan = Some(OrderPlan {
+        steps: vec![OrderStep {
+            payload: OrderPayload::MoveAdvance {
+                destination: pt(110.5, 30.5),
+                route: None,
+            },
+            advance_when: StepCompletion::OnArrival { radius_m: 3.0 },
+        }],
+        contingencies: vec![],
+    });
+    let mut b = Battle::new(sc).unwrap();
+    let mut waited = [0; 8];
+    while b.units_for_test()[0].nav.position.x < 100.0 {
+        b.step();
+        assert!(b.elapsed() < 200.0, "the leader stopped");
+        let units = b.units_for_test();
+        if !units[0].en_route() {
+            continue;
+        }
+        for (ticks, u) in waited.iter_mut().zip(units).skip(1) {
+            let there = u.nav.goal.is_some() && !u.en_route();
+            *ticks += u32::from(there && u.nav.movement_multiplier == 0.0);
+        }
+    }
+    assert_eq!(waited, [0; 8], "ticks each man stood where he had come to");
+}

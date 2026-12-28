@@ -390,3 +390,34 @@ French wins in 20 battles: *Bois-le-Comte* 1, now 0; *Château-Bois* 0, now 0; *
 - One escouade flanks and three cover it: 19 of 20, too sure a win.
 
 **Tests.** `definitions/scenarios_orders_tests.rs`: `the_hamlets_flank_nears_its_assault_line_unhurt_behind_the_75`. `report1914` has a "no standing plans" control for the hamlet.
+
+## Amendment: no waiting where the way bends (28 December 2026; numbers provisional)
+
+**Context.** The rule of 23 December has a man on the march make for where his place will be by his next decision. Where the way bends, the spot he makes for is nearer than that. He reached it early and stood until his next turn to decide, while his leader walked on.
+
+**Decision** (`FormationSystem::marches_on`, `formations/lead.rs`). A man who has come to where he was going while his leader is still on the move decides again at once.
+
+**Consequences.** Before and after, on the same seeds:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Men who stopped and set off again on the march, 4 battles, *La Ferté* / hamlet | 1,542 / 1,646 | 652 / 655 |
+| French wins of 40, *La Ferté* | 13 | 24 |
+| French wins of 40, *The mill hamlet* | 34 | 32 |
+| French wins of 40, Vaux | 15 | 18 |
+| French wins of 40, *Bois-le-Comte* | 3 | 4 |
+| French wins of 40, *Château-Bois* | 0 | 0 |
+
+*La Ferté* turns on when the 3e and 4e escouades reach the crest. With the 1re's signal point moved by one or two metres, so that they set out up to about 2 s sooner or later, the French win this many of 40:
+
+| Signal point moved by | Before | After |
+| --- | ---: | ---: |
+| nothing | 13 | 24 |
+| 1.2 m, sooner | 21 | 25 |
+| 2.4 m, sooner | 24 | 20 |
+| 2.4 m, later | 17 | 22 |
+| All four | 75 of 160 | 91 of 160 |
+
+So 13 was the low end of a wide range, and most of the step from 13 to 24 is timing. The owner accepted *La Ferté* at about 20 to 25 of 40.
+
+**Tests.** `formations/lead_tests.rs`, `nobody_waits_where_he_has_come_to_while_his_leader_walks_on` (fails without the rule).
