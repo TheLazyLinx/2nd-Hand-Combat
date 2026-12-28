@@ -101,8 +101,9 @@ pub(super) fn plans() -> Vec<OperationPlan> {
     vec![
         OperationPlan {
             name: "Straight across".into(),
-            description: "All three escouades cross the open valley and charge. It takes about \
-                          three minutes and can cost a third of the men."
+            description: "All three escouades come over the crest and shoot their way across the \
+                          open valley. They charge if the outpost does not run first. It takes \
+                          about three minutes, costs a third of the men or more, and can fail."
                 .into(),
             squads: vec![
                 lieutenant(),
@@ -113,9 +114,10 @@ pub(super) fn plans() -> Vec<OperationPlan> {
         },
         OperationPlan {
             name: "Round by the lane".into(),
-            description: "The 1re escouade goes down the sunken lane, out of sight, while the \
-                          others fire from the crest. Then all three close in. It costs fewer men \
-                          and about two minutes more."
+            description: "The 1re escouade goes down the sunken lane and opens fire from its end. \
+                          The others join in from the crest about a minute later, and all three \
+                          close in if the outpost does not run first. It costs fewer men, most \
+                          of them from the 1re, and takes about two minutes more."
                 .into(),
             squads: vec![
                 lieutenant(),

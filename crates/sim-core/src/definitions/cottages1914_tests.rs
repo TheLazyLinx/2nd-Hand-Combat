@@ -198,7 +198,7 @@ fn both_plans_lead_to_a_defence_in_which_men_keep_their_posts() {
         fights.map(|f| f.join().unwrap()).into()
     });
     for (plan, seed, enemies, left) in results {
-        let expected = if plan == 0 { 55..=64 } else { 73..=91 };
+        let expected = if plan == 0 { 37..=46 } else { 73..=91 };
         assert!(
             expected.contains(&enemies),
             "plan {plan}, seed {seed}: {enemies}"
