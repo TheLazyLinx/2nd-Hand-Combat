@@ -237,6 +237,13 @@
     <aside class="dock dock-left" aria-label="Situation">
       {#if posting && setup && report}
         <RegroupOutcome {setup} {report} {lostSquad} />
+        {#if planning && preset}<OperationPlans
+            plans={preset.secondPlans}
+            battle="second"
+            chosen={battle.secondPlan}
+            busy={battle.busy}
+            onChoose={(index) => battle.choosePlan(index)}
+          />{/if}
       {:else}
         <div class="dock-head">
           <p class="eyebrow">{stage === 'second' ? 'SECOND BATTLE' : 'FIRST BATTLE'}</p>
@@ -245,6 +252,7 @@
         <p class="dock-description" data-testid="operation-briefing">{preset?.description}</p>
         {#if stage === 'briefing' && preset}<OperationPlans
             plans={preset.plans}
+            battle="first"
             chosen={battle.plan}
             busy={battle.busy}
             onChoose={(index) => battle.choosePlan(index)}

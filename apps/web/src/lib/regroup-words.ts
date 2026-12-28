@@ -89,6 +89,12 @@ export function taskWords({ mission, chargeDistance }: Doctrine): string {
   return `${stay} and ${charge}`;
 }
 
+/** What the hour between the battles is for: getting ready to attack, or the enemy's own march. */
+export const hourWords = (attacks: boolean): string =>
+  attacks
+    ? 'About an hour goes by. Fresh men come up, and your squads form up to attack. The enemy has the same hour to get ready.'
+    : "About an hour goes by. Word has to reach the enemy's line, and a fresh unit has to form up and march here.";
+
 /** How the map has moved, `null` if it has not. */
 export function shiftWords(mapShift: number): string | null {
   if (mapShift === 0) return null;

@@ -628,6 +628,10 @@ export type OperationPreset = {
    * another. Empty if the setup's own is the only one.
    */
   plans: Array<OperationPlan>;
+  /**
+   * Those for the second battle, which he chooses from in the break, in the same way.
+   */
+  secondPlans: Array<OperationPlan>;
 };
 export type OperationSetup = {
   /**

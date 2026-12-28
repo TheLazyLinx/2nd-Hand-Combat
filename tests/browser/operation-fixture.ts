@@ -186,6 +186,7 @@ export async function offerOperation(
   page: Page,
   setup: OperationSetup,
   plans: OperationPlan[] = [],
+  secondPlans: OperationPlan[] = [],
 ) {
   const preset: OperationPreset = {
     id: 'fixture',
@@ -193,6 +194,7 @@ export async function offerOperation(
     description: 'Hold the post, then hold it again.',
     setup,
     plans,
+    secondPlans,
   };
   await offerOnly(page, [preset]);
 }

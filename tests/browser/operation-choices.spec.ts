@@ -24,9 +24,14 @@ const lastSent = <T extends WorkerCommand['type']>(page: Page, type: T) =>
     type,
   ) as Promise<Sent<T>>;
 
-async function openBriefing(page: Page, setup: OperationSetup, plans: OperationPlan[] = []) {
+async function openBriefing(
+  page: Page,
+  setup: OperationSetup,
+  plans: OperationPlan[] = [],
+  secondPlans: OperationPlan[] = [],
+) {
   await observeWorkers(page);
-  await offerOperation(page, setup, plans);
+  await offerOperation(page, setup, plans, secondPlans);
   await openSkirmish(page);
   await page.getByTestId('map-preset').selectOption('operation:fixture');
   await expect(page.getByTestId('battle-status')).toHaveText('BRIEFING');
@@ -93,6 +98,33 @@ test('plan, posts and doctrine are the player’s to set, each for its battle @s
   await page.getByTestId('begin-operation').click();
   await expect(status(page)).toHaveText('RUNNING');
   expect((await lastSent(page, 'startOperation')).operation).toEqual(begun);
+});
+
+test('the plan for the second battle is chosen in the break', async ({ page }) => {
+  const { setup, plans } = withChoices([]);
+  // The author has orders for 2e section in the second battle, which neither plan mentions.
+  const authored = plans[1].squads[0].plan;
+  setup.second.groups.find((g) => g.id === 2)!.standingPlan = authored;
+  await openBriefing(page, setup, [], plans);
+  await expect(page.getByTestId('operation-plans')).toHaveCount(0);
+  await fightFirst(page);
+  await expect(page.getByTestId('operation-plans')).toContainText('Plan for the second battle');
+  await expect(page.getByTestId('plan-0')).toBeChecked();
+  await page.getByTestId('plan-1').check();
+  await page.getByTestId('start-second').click();
+  await expect(status(page)).toHaveText('RUNNING');
+  await page.keyboard.press('Shift+Digit2');
+  const { deployment } = await lastSent(page, 'startSecondBattle');
+  const orders = (id: number) => deployment.groups.find((g) => g.id === id)!.standingPlan;
+  expect(orders(1)).toEqual(plans[1].squads[0].plan);
+  expect(orders(2)).toEqual(authored);
+  expect(orders(3)).toBeFalsy();
+
+  // The next attempt starts from the author's choice.
+  await expect(page.getByTestId('aar-modal')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('reset-battle').click();
+  await fightFirst(page);
+  await expect(page.getByTestId('plan-0')).toBeChecked();
 });
 
 test('a watched squad with nobody left gives way to its side', async ({ page }) => {

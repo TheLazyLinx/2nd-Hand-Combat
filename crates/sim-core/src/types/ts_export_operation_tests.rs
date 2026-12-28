@@ -24,6 +24,7 @@ fn an_operation_and_its_report_match_the_exported_typescript_contract() {
                 plan: setup.first.groups[1].standing_plan.clone().unwrap(),
             }],
         }],
+        second_plans: vec![],
     };
     assert_json_keys_match_ts(&decls, "OperationPreset", &preset, false);
     assert_json_keys_match_ts(&decls, "OperationPlan", &preset.plans[0], false);

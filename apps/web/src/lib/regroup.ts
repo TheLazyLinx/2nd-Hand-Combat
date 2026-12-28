@@ -154,6 +154,12 @@ function heldZones(setup: OperationSetup) {
   );
 }
 
+/** The names of what the side has to take in the second battle; none if it only has to hold. */
+export const nextToTake = (setup: OperationSetup): string[] =>
+  heldZones(setup)
+    .filter((zone) => zone.initialOwner !== setup.faction)
+    .map((zone) => zone.name);
+
 function withOwnMen(setup: OperationSetup, deployment: Deployment): Scenario {
   const { second, faction } = setup;
   const own = { doctrine: deployment.doctrine };
@@ -173,8 +179,8 @@ export function breakScenario(setup: OperationSetup, deployment: Deployment): Sc
 }
 
 /**
- * The second battle as `deployment` starts it, to draw its frames with. Enemies who may stay away
- * are listed too; a frame shows only the men who are there and in sight.
+ * The second battle as `deployment` starts it, to draw its frames with. Every enemy is listed;
+ * a frame shows only those in sight.
  */
 export function secondScenario(setup: OperationSetup, deployment: Deployment): Scenario {
   const own = withOwnMen(setup, deployment);

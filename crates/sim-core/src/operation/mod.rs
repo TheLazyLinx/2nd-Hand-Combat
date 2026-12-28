@@ -86,9 +86,11 @@ pub struct OperationPreset {
     /// The plans for the first battle that the player chooses from, the first unless he picks
     /// another. Empty if the setup's own is the only one.
     pub plans: Vec<OperationPlan>,
+    /// Those for the second battle, which he chooses from in the break, in the same way.
+    pub second_plans: Vec<OperationPlan>,
 }
 
-/// One way for the side to fight the first battle.
+/// One way for the side to fight a battle.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
 #[serde(rename_all = "camelCase")]
