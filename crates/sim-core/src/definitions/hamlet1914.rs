@@ -2,6 +2,20 @@
 use super::la_ferte1914::la_ferte_without_orders;
 use crate::types::*;
 
+/// The two cottages in the valley.
+pub(super) fn cottages() -> Vec<Room> {
+    let cottage = |y, material| Room {
+        x: 213,
+        y,
+        material,
+        ..Default::default()
+    };
+    vec![
+        cottage(103, Material::Brick),
+        cottage(116, Material::Timber),
+    ]
+}
+
 pub(super) fn hamlet() -> ScenarioPreset {
     let mut preset = la_ferte_without_orders();
     preset.id = "hamlet-1914".into();
@@ -65,20 +79,7 @@ pub(super) fn hamlet() -> ScenarioPreset {
     }
     super::la_ferte_orders1914::give_escouades(&mut s.groups);
     s.map.battlefield = Some(Battlefield {
-        rooms: vec![
-            Room {
-                x: 213,
-                y: 103,
-                material: Material::Brick,
-                ..Default::default()
-            },
-            Room {
-                x: 213,
-                y: 116,
-                material: Material::Timber,
-                ..Default::default()
-            },
-        ],
+        rooms: cottages(),
         batteries: vec![
             Battery {
                 faction: 0,

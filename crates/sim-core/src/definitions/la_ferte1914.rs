@@ -19,7 +19,7 @@ use crate::types::*;
 const MG_AMMO_ROUNDS: u32 = 1500;
 const ST_ETIENNE_AMMO_ROUNDS: u32 = 1200;
 
-fn la_ferte_map() -> ArenaMap {
+pub(super) fn la_ferte_map() -> ArenaMap {
     let mut m = ArenaMap::flat(W, H);
 
     // Two terraces (+3 m each, grade <= 0.15) rising east; the crest falls away to a reverse
