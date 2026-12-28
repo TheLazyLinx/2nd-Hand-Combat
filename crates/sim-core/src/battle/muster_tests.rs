@@ -131,13 +131,15 @@ fn a_plan_that_waits_on_a_lost_squad_ends_there() {
     resumed(&b, next);
 }
 
-/// The French attacked on Patrol and charged. They now hold and do not charge, at every level, and
-/// keep the rest of their doctrine. A second battle that attacks can say so.
+/// The French attacked on Patrol, in a skirmish line, and charged. They now hold where they are put
+/// and do not charge, at every level, and keep the rest of their doctrine. A second battle that
+/// attacks can say so.
 #[test]
-fn the_second_battle_sets_the_mission_and_charge_distance_and_nothing_else() {
+fn the_second_battle_sets_the_mission_charge_distance_and_formation_and_nothing_else() {
     let attack = DoctrineOverrides {
         mission: Some(Mission::Patrol),
         charge_distance: Some(45.0),
+        formation: Some(Formation::SkirmishLine),
         ..Default::default()
     };
     let mut first = platoon();
@@ -164,10 +166,10 @@ fn the_second_battle_sets_the_mission_and_charge_distance_and_nothing_else() {
     silent.factions[0].doctrine = DoctrineOverrides::default();
     let mut onward = second();
     onward.factions[0].doctrine = attack.clone();
-    for (next, mission, charge) in [
-        (second(), Mission::Hold, 0.0),
-        (silent, Mission::Hold, 0.0),
-        (onward, Mission::Patrol, 45.0),
+    for (next, mission, charge, formation) in [
+        (second(), Mission::Hold, 0.0, Formation::Loose),
+        (silent, Mission::Hold, 0.0, Formation::Loose),
+        (onward, Mission::Patrol, 45.0, Formation::SkirmishLine),
     ] {
         let s = mustered(&b, next);
         for u in s.units.iter().filter(|u| u.faction == FR) {
@@ -177,6 +179,7 @@ fn the_second_battle_sets_the_mission_and_charge_distance_and_nothing_else() {
             let same_task = Doctrine {
                 mission,
                 charge_distance: charge,
+                formation,
                 ..before
             };
             assert_eq!(now, same_task, "man {}", u.id);

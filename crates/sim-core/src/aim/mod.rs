@@ -43,6 +43,8 @@ mod spread_tests;
 #[path = "observed_aim_tests.rs"]
 mod observed_aim_tests;
 
+#[cfg(test)]
+pub(crate) use safety::MAX_SIDE_STEP_M;
 pub(crate) use safety::{
     assess_friendly_safety, evaluate_fire_compliance, is_known_friendly, muzzle_clear,
     muzzle_clear_from, way_past_friend, FireCompliance, FriendlySafety, WithholdReason,

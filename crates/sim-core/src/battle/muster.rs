@@ -6,7 +6,7 @@
 //!
 //! Invariants:
 //! - The men, their squads and their doctrine come from the record. The authored battle gives them
-//!   only a place each, a plan for each squad, and a mission and charge distance.
+//!   only a place each, a plan for each squad, and a mission, charge distance and formation.
 //! - Men of that side who did not fight the first battle are reinforcements. They come in squads of
 //!   their own, as authored, and never fill the gaps in a squad that fought.
 //! - Nothing here carries wounds, rounds or morale: they are not in a scenario, and `resume` takes
@@ -47,23 +47,26 @@ impl EngagementRecord {
     /// reinforcements `next` has. `next` places every man who might have come through. The other
     /// side is `next`'s own.
     ///
-    /// The men keep the doctrine they had, but for the mission and charge distance: those are what
-    /// `next` sets for the side, or to hold and not to charge if it sets none.
+    /// The men keep the doctrine they had, but for the mission, charge distance and formation: those
+    /// are what `next` sets for the side, or else to hold, not to charge, and to stand where each is
+    /// put. In the formation they attacked in they would leave their places at once to form it.
     pub fn muster(&self, faction: u32, mut next: Scenario) -> Result<Scenario, String> {
         let task = |d: &DoctrineOverrides| {
             (
                 d.mission.unwrap_or(Mission::Hold),
                 d.charge_distance.unwrap_or(0.0),
+                d.formation.unwrap_or(Formation::Loose),
             )
         };
         let own = (self.factions.iter().find(|f| f.id == faction))
             .ok_or("That side did not fight the first battle.")?;
         let side = (next.factions.iter_mut().find(|f| f.id == faction))
             .ok_or("The second battle does not have that side.")?;
-        let (mission, charge_distance) = task(&side.doctrine);
+        let (mission, charge_distance, formation) = task(&side.doctrine);
         side.doctrine = own.doctrine.clone();
         side.doctrine.mission = Some(mission);
         side.doctrine.charge_distance = Some(charge_distance);
+        side.doctrine.formation = Some(formation);
 
         let mut units = Vec::new();
         for man in self.fit_men(faction) {
@@ -156,9 +159,10 @@ fn drop_the_empty(groups: &mut Vec<GroupDefinition>, units: &[UnitPlacement]) {
     }
 }
 
-/// Drops the mission and charge distance set below the side, so that the side's apply.
+/// Drops the mission, charge distance and formation set below the side, so that the side's apply.
 fn clear_task(doctrine: &mut DoctrineOverrides) {
     (doctrine.mission, doctrine.charge_distance) = (None, None);
+    doctrine.formation = None;
 }
 
 impl SoldierRecord {

@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Viewer, WorkerCommand } from '../../apps/web/src/lib/types';
 import { latestFrame, observeWorkers, openSkirmish } from './helpers';
-import { offerOperation, OUTPOST, RESERVE, twoSquads } from './operation-fixture';
+import { offerOnly, offerOperation, OUTPOST, RESERVE, twoSquads } from './operation-fixture';
 
 type Second = Extract<WorkerCommand, { type: 'startSecondBattle' }>;
 
@@ -174,6 +174,7 @@ test('a side is told nothing of the enemy in the break', async ({ page }) => {
 });
 
 test('without linked battles the map list has none', async ({ page }) => {
+  await offerOnly(page, []);
   await openSkirmish(page);
   await expect(page.getByTestId('map-preset').locator('optgroup')).not.toHaveCount(0);
   await expect(page.locator('optgroup[label="Linked battles"]')).toHaveCount(0);

@@ -1,5 +1,5 @@
-// Two small linked battles for the browser specs, until the catalog has some: Frenchmen hold a post
-// for ten seconds against a German close by, then against three more.
+// Two small linked battles for the browser specs, over in seconds: Frenchmen hold a post for ten
+// seconds against a German close by, then against three more. `cottages.spec.ts` plays the real ones.
 
 import type { Page } from '@playwright/test';
 import type {
@@ -177,7 +177,12 @@ export async function offerOperation(
     setup,
     plans,
   };
-  await page.addInitScript((offered: OperationPreset) => {
+  await offerOnly(page, [preset]);
+}
+
+/** Lists `presets` and no other linked battles in every catalog the page gets. */
+export async function offerOnly(page: Page, presets: OperationPreset[]) {
+  await page.addInitScript((offered: OperationPreset[]) => {
     const RealWorker = window.Worker;
     window.Worker = class extends RealWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -185,11 +190,11 @@ export async function offerOperation(
         // Added before the client's own handler, so it sees the catalog first.
         this.addEventListener('message', ({ data }: MessageEvent<WorkerReply>) => {
           if (data.type !== 'ready') return;
-          for (const stage of [offered.setup.first, offered.setup.second])
+          for (const stage of offered.flatMap(({ setup }) => [setup.first, setup.second]))
             stage.factions = data.catalog.defaultFactions;
-          data.catalog.operations = [offered];
+          data.catalog.operations = offered;
         });
       }
     };
-  }, preset);
+  }, presets);
 }

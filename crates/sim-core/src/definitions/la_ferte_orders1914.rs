@@ -39,14 +39,14 @@ const SECOND_SIGNAL_X_M: f64 = 177.0;
 /// The step of a flanking escouade that ends there.
 const SIGNAL_STEP: u32 = 1;
 
-fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
+pub(super) fn step(payload: OrderPayload, advance_when: StepCompletion) -> OrderStep {
     OrderStep {
         payload,
         advance_when,
     }
 }
 
-fn advance(destination: Point, route: RoutePreference, radius_m: f64) -> OrderStep {
+pub(super) fn advance(destination: Point, route: RoutePreference, radius_m: f64) -> OrderStep {
     step(
         OrderPayload::MoveAdvance {
             destination,
@@ -56,12 +56,12 @@ fn advance(destination: Point, route: RoutePreference, radius_m: f64) -> OrderSt
     )
 }
 
-fn hold(advance_when: StepCompletion) -> OrderStep {
+pub(super) fn hold(advance_when: StepCompletion) -> OrderStep {
     step(OrderPayload::Hold { position: None }, advance_when)
 }
 
 /// Holds until word comes that squad `group_id` has completed its step `step_index`.
-fn wait_for(group_id: u32, step_index: u32) -> OrderStep {
+pub(super) fn wait_for(group_id: u32, step_index: u32) -> OrderStep {
     hold(StepCompletion::OnGroupStepCompleted {
         group_id,
         step_index,
@@ -86,7 +86,7 @@ fn flank_steps(signal_x: f64, line: Point, target: Point) -> Vec<OrderStep> {
 }
 
 /// The point of the lane's last leg at `x`.
-fn on_last_leg(x: f64) -> Point {
+pub(super) fn on_last_leg(x: f64) -> Point {
     let (from, to) = (SUNKEN_LANE[2], SUNKEN_LANE[3]);
     Point {
         x,
