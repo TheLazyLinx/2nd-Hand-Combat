@@ -30,10 +30,11 @@ const DEFENCE_SECONDS: f64 = 600.0;
 
 /// The German Zug's own group; its Gruppen follow.
 pub(super) const ZUG: u32 = 200;
-/// Gruppen that always come. With the Leutnant they are 55 men.
-const VANGUARD: u32 = 6;
-/// Gruppen that may come as well: 91 men in all.
-const LATE: u32 = 4;
+/// Gruppen that always come. With the Leutnant they are 37 men.
+const VANGUARD: u32 = 4;
+/// Gruppen that may come as well: 91 men in all. The vanguard is small so that a quick assault pays
+/// (#244).
+const LATE: u32 = 6;
 
 fn at(x: f64, y: f64) -> Point {
     Point { x, y }

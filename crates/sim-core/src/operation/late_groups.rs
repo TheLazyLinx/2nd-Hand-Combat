@@ -3,14 +3,13 @@
 use crate::{definitions::STEP, types::*};
 use serde::{Deserialize, Serialize};
 
-/// How long the first battle may take before the enemy is any stronger. Provisional, as is
-/// `INTERVAL_SECONDS`: the trials in #244 tried fixed strengths, not the steps between them.
+/// How long the first battle may take before the enemy is any stronger, and after how long all its
+/// late groups are there. Provisional: #244 has the trials behind them.
 const GRACE_SECONDS: f64 = 180.0;
-/// How much longer brings each further group.
-const INTERVAL_SECONDS: f64 = 30.0;
+const FULL_SECONDS: f64 = 300.0;
 
 /// Enemy groups that join the second battle one by one, in this order, the longer the first takes:
-/// one for every full 30 seconds beyond the third minute. Each brings the groups under it.
+/// evenly spread from 3 minutes to 5. Each brings the groups under it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[serde(transparent)]
@@ -19,10 +18,10 @@ pub struct LateGroups(pub Vec<u32>);
 impl LateGroups {
     /// Those that stay away after a first battle of `ticks`.
     pub(super) fn absent_after(&self, ticks: u32) -> &[u32] {
-        let whole = |seconds: f64| (seconds / STEP).round() as u32;
-        let beyond = ticks.saturating_sub(whole(GRACE_SECONDS));
-        let come = (beyond / whole(INTERVAL_SECONDS)) as usize;
-        &self.0[come.min(self.0.len())..]
+        let whole = |seconds: f64| (seconds / STEP).round() as usize;
+        let (grace, full) = (whole(GRACE_SECONDS), whole(FULL_SECONDS));
+        let beyond = (ticks as usize).clamp(grace, full) - grace;
+        &self.0[self.0.len() * beyond / (full - grace)..]
     }
 
     /// Each is a group of `second`, listed once, and not of `faction`, whose men carry over.

@@ -105,13 +105,14 @@ fn the_enemy_grows_with_the_time_the_first_battle_took() {
     assert_eq!(force(60 * minute), 54);
 }
 
-/// With a schedule of the size meant for the cottages, 55 men become at most 91.
+/// However many groups there are, all have come after five minutes: at the cottages, 37 men become
+/// at most 91.
 #[test]
-fn the_cottages_meet_between_55_and_91_men() {
-    let late = LateGroups(vec![1, 2, 3, 4]);
+fn the_cottages_meet_between_37_and_91_men() {
+    let late = LateGroups(vec![1, 2, 3, 4, 5, 6]);
     let men = |seconds: u32| 91 - 9 * late.absent_after(seconds * 20).len();
-    let at = [120, 180, 209, 210, 240, 270, 299, 300, 900].map(men);
-    assert_eq!(at, [55, 55, 55, 64, 73, 82, 82, 91, 91]);
+    let at = [120, 180, 199, 200, 220, 240, 260, 280, 299, 300, 900].map(men);
+    assert_eq!(at, [37, 37, 37, 46, 55, 64, 73, 82, 82, 91, 91]);
 }
 
 /// It is the first battle's own clock that counts, to the tick, and not whom it cost.
