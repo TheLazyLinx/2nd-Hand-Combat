@@ -251,6 +251,40 @@ fn only_places_plans_and_doctrine_can_be_changed_in_the_break() {
     regroup.begin_second(&chosen).expect("he can try again");
 }
 
+/// The plan he picks in the break was written for both squads, and one is gone. The other does what
+/// it can without waiting for it.
+#[test]
+fn a_plan_chosen_in_the_break_does_not_wait_on_a_lost_squad() {
+    let op = Operation::new(holding(5.0)).unwrap();
+    let mut b = op.begin().unwrap();
+    let lost = op.setup.first.units.iter();
+    for man in lost.filter(|u| u.group == Some(SECOND)) {
+        edit(&mut b, man.id, kill);
+    }
+    fight(&mut b);
+    let regroup = op.regroup(&b).unwrap();
+    let mut chosen = regroup.deployment().expect("one squad is left");
+    assert!(chosen.groups.iter().all(|g| g.id != SECOND));
+    let squad = chosen.groups.iter_mut().find(|g| g.id == FIRST).unwrap();
+    let hold = |advance_when| OrderStep {
+        payload: OrderPayload::Hold { position: None },
+        advance_when,
+    };
+    squad.standing_plan = Some(OrderPlan {
+        steps: vec![
+            hold(StepCompletion::OnGroupStepCompleted {
+                group_id: SECOND,
+                step_index: 0,
+            }),
+            hold(StepCompletion::Immediate),
+        ],
+        contingencies: vec![],
+    });
+    regroup
+        .begin_second(&chosen)
+        .expect("the plan is cut short");
+}
+
 #[test]
 fn an_unsound_setup_is_refused() {
     type Change = fn(&mut OperationSetup);

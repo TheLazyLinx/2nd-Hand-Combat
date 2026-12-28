@@ -1,6 +1,6 @@
 /**
- * What the player may change of two linked battles without touching who fights them: the plan and
- * the starting places of the first battle, and the doctrine of his side and its squads before either.
+ * What the player may change of two linked battles without touching who fights them: the plan for
+ * either, the starting places of the first, and the doctrine of his side and its squads before each.
  *
  * Invariants:
  * - Plans and places are always worked out from the preset, so any choice can be taken back.
@@ -19,6 +19,7 @@ import type {
   Deployment,
   DoctrineOverrides,
   OfficerExperience,
+  OperationPlan,
   OperationPreset,
   OperationSetup,
   Scenario,
@@ -43,6 +44,16 @@ export function withPlan(
   return { ...setup, first: { ...setup.first, groups } };
 }
 
+/** `deployment` with its squads under `plan`; those it does not list keep the author's orders. */
+export function underPlan(deployment: Deployment, plan: OperationPlan | undefined): Deployment {
+  if (!plan) return deployment;
+  const groups = deployment.groups.map((group) => {
+    const given = plan.squads.find((squad) => squad.group === group.id);
+    return given ? { ...group, standingPlan: given.plan } : group;
+  });
+  return { ...deployment, groups };
+}
+
 /** What the player settles before he commands an operation in person. */
 export interface CommandChoices {
   /** `null` for the officer at the top of the side. */
@@ -61,24 +72,24 @@ export function commanded(preset: OperationPreset, choices: CommandChoices): Ope
   const { setup } = preset;
   const { faction } = setup;
   const commander = choices.commander ?? defaultCommanderForFaction(setup.first, faction);
-  const waiting: Scenario = {
-    ...setup.first,
-    seed: choices.seed,
-    factions: setup.first.factions.map((f) =>
+  const waiting = (battle: Scenario): Scenario => ({
+    ...battle,
+    factions: battle.factions.map((f) =>
       f.id === faction ? { ...f, doctrine: { ...f.doctrine, mission: 'hold' } } : f,
     ),
-    groups: setup.first.groups.map((group) => {
+    groups: battle.groups.map((group) => {
       if (group.faction !== faction) return group;
       const waits = { ...group };
       delete waits.standingPlan;
       return waits;
     }),
-  };
-  const first = withCommanderExperience(waiting, faction, commander, choices.experience);
+  });
+  const seeded = { ...waiting(setup.first), seed: choices.seed };
+  const first = withCommanderExperience(seeded, faction, commander, choices.experience);
   const config = (battle: Scenario) =>
     withOfficerConfig(battle, faction, commander, choices.allowAllSeeing);
   // Rust gives the second battle the same setting. It is here for the map, which hides the enemy.
-  return { ...setup, first: config(first), second: config(setup.second) };
+  return { ...setup, first: config(first), second: config(waiting(setup.second)) };
 }
 
 /** `setup` with the squads in `posts` in their starting areas; `null` when one has no room. */

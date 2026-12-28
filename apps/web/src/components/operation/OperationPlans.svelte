@@ -1,23 +1,24 @@
 <script lang="ts">
   /**
-   * The briefing's choice between the plans the author wrote for the first battle. Nothing is shown
-   * when there is no choice. Presentation only.
+   * The choice between the plans the author wrote for the battle to come, in the briefing or the
+   * break. Nothing is shown when there is no choice. Presentation only.
    */
   import type { OperationPlan } from '../../lib/types';
 
   interface Props {
     plans: readonly OperationPlan[];
+    battle: 'first' | 'second';
     chosen: number;
     busy: boolean;
     onChoose: (index: number) => void;
   }
 
-  let { plans, chosen, busy, onChoose }: Props = $props();
+  let { plans, battle, chosen, busy, onChoose }: Props = $props();
 </script>
 
 {#if plans.length > 1}
   <fieldset data-testid="operation-plans" disabled={busy}>
-    <legend>Plan for the first battle</legend>
+    <legend>Plan for the {battle} battle</legend>
     {#each plans as plan, i (i)}
       <label>
         <input

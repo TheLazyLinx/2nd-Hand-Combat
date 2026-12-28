@@ -19,8 +19,8 @@ use crate::{
     types::*,
 };
 
-const FRENCH: u32 = 0;
-const GERMAN: u32 = 1;
+pub(super) const FRENCH: u32 = 0;
+pub(super) const GERMAN: u32 = 1;
 /// How many metres further east the second map lies.
 const SHIFT: u32 = 100;
 /// The objective, the same in both battles.
@@ -34,7 +34,7 @@ pub(super) const ZUG: u32 = 200;
 /// they have to form up and march, so they all have the time to come (owner, 28 December 2026).
 const GRUPPEN: u32 = 10;
 
-fn at(x: f64, y: f64) -> Point {
+pub(super) fn at(x: f64, y: f64) -> Point {
     Point { x, y }
 }
 
@@ -50,7 +50,7 @@ fn assault_ground() -> ArenaMap {
 
 /// The same ground `SHIFT` metres further east. Beyond the ridge lie open fields, then the wood the
 /// Germans form up in.
-fn defence_ground() -> ArenaMap {
+pub(super) fn defence_ground() -> ArenaMap {
     let first = assault_ground();
     let mut map = ArenaMap::flat(W, H);
     for y in 0..=H {
@@ -90,7 +90,7 @@ fn defence_ground() -> ArenaMap {
 
 /// The French command: a lieutenant and escouades of 15, each on the given places. The fourth is the
 /// one that joins for the defence.
-fn section(
+pub(super) fn section(
     lieutenant: Point,
     escouades: &[Vec<Point>],
 ) -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
@@ -125,51 +125,55 @@ fn outpost() -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
         (212.5, 124.0),
         (212.5, 126.0),
     ];
-    let (mut groups, mut units) = (vec![], vec![]);
-    let posts = [
-        (101, 101, "Posten Nord", &north[..]),
-        (102, 121, "Posten Süd", &south[..]),
-    ];
-    for (group, first, name, places) in posts {
-        for (id, &(x, y)) in (first..).zip(places) {
-            let private = "de-infantry-1914";
-            let definition = if id == first {
-                super::ww1::nco_of(private)
-            } else {
-                private
-            };
-            units.push(UnitPlacement {
-                id,
-                faction: GERMAN,
-                group: Some(group),
-                definition_id: definition.into(),
-                position: at(x, y),
-                ..Default::default()
-            });
-        }
-        groups.push(GroupDefinition {
-            id: group,
-            name: name.into(),
-            faction: GERMAN,
-            parent: None,
-            leader: Some(first),
-            doctrine: DoctrineOverrides::default(),
-            standing_plan: None,
-        });
-    }
-    (groups, units)
+    let (north, mut units) = posten(101, 101, "Posten Nord", &north);
+    let (south, others) = posten(102, 121, "Posten Süd", &south);
+    units.extend(others);
+    (vec![north, south], units)
 }
 
-/// The Zug that comes for the cottages: two waves of five Gruppen in the
-/// eastern wood.
-fn zug() -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
-    let gruppen: Vec<Vec<Point>> = (0..GRUPPEN)
+/// A German group on its own under an Unteroffizier, with a man on each of `places` and IDs from
+/// `first`.
+pub(super) fn posten(
+    group: u32,
+    first: u32,
+    name: &str,
+    places: &[(f64, f64)],
+) -> (GroupDefinition, Vec<UnitPlacement>) {
+    let private = "de-infantry-1914";
+    let units = (first..).zip(places).map(|(id, &(x, y))| UnitPlacement {
+        id,
+        faction: GERMAN,
+        group: Some(group),
+        definition_id: if id == first {
+            super::ww1::nco_of(private).into()
+        } else {
+            private.into()
+        },
+        position: at(x, y),
+        ..Default::default()
+    });
+    let definition = GroupDefinition {
+        id: group,
+        name: name.into(),
+        faction: GERMAN,
+        parent: None,
+        leader: Some(first),
+        doctrine: DoctrineOverrides::default(),
+        standing_plan: None,
+    };
+    (definition, units.collect())
+}
+
+/// The first `count` Gruppen of the Zug that comes for the cottages, in waves of five in the eastern
+/// wood, and its Leutnant.
+pub(super) fn zug(count: u32) -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
+    let gruppen: Vec<Vec<Point>> = (0..count)
         .map(|i| {
             let x = 344.5 + 10.0 * f64::from(i / 5);
             deployed_line(x + 3.0, x, orders::front_of(i), 8, 2.0)
         })
         .collect();
-    let names: Vec<String> = (1..=GRUPPEN).map(|n| format!("{n}. Gruppe")).collect();
+    let names: Vec<String> = (1..=count).map(|n| format!("{n}. Gruppe")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (mut groups, units) = command(
         GERMAN,
@@ -187,7 +191,7 @@ fn zug() -> (Vec<GroupDefinition>, Vec<UnitPlacement>) {
     (groups, units)
 }
 
-fn attacking() -> DoctrineOverrides {
+pub(super) fn attacking() -> DoctrineOverrides {
     DoctrineOverrides {
         mission: Some(Mission::Patrol),
         engagement_distance: Some(260.0),
@@ -198,7 +202,7 @@ fn attacking() -> DoctrineOverrides {
     }
 }
 
-fn holding() -> DoctrineOverrides {
+pub(super) fn holding() -> DoctrineOverrides {
     DoctrineOverrides {
         mission: Some(Mission::Hold),
         engagement_distance: Some(300.0),
@@ -219,7 +223,10 @@ fn steadfast() -> DoctrineOverrides {
     }
 }
 
-fn factions(french: DoctrineOverrides, german: DoctrineOverrides) -> Vec<FactionDefinition> {
+pub(super) fn factions(
+    french: DoctrineOverrides,
+    german: DoctrineOverrides,
+) -> Vec<FactionDefinition> {
     let side = |id, name: &str, color, patrol_direction, doctrine| FactionDefinition {
         id,
         name: name.into(),
@@ -235,7 +242,7 @@ fn factions(french: DoctrineOverrides, german: DoctrineOverrides) -> Vec<Faction
 }
 
 /// A battle for the cottages, which lie at `x` on its map and belong to `owner`.
-fn battle(
+pub(super) fn battle(
     map: ArenaMap,
     factions: Vec<FactionDefinition>,
     (mut groups, mut units): (Vec<GroupDefinition>, Vec<UnitPlacement>),
@@ -270,7 +277,7 @@ fn battle(
     }
 }
 
-fn area(name: &str, x: (f64, f64), y: (f64, f64), places: Vec<Point>) -> DeploymentArea {
+pub(super) fn area(name: &str, x: (f64, f64), y: (f64, f64), places: Vec<Point>) -> DeploymentArea {
     DeploymentArea {
         name: name.into(),
         shape: ObjectiveZoneShape::Rect {
@@ -286,7 +293,7 @@ fn area(name: &str, x: (f64, f64), y: (f64, f64), places: Vec<Point>) -> Deploym
 /// Where the French may stand to hold the cottages. One man fits at each eastern window; the others
 /// lie in the gap and beside the walls, where they can fire and dig. The rear is on the crest the
 /// assault came over, from where they see over the terrace walls.
-fn posts() -> DeploymentAreas {
+pub(super) fn posts() -> DeploymentAreas {
     let line = |from: f64, step: f64| (0..).map(move |i| from + step * f64::from(i));
     // The line leaves the view from the window open.
     let north = line(112.0, -1.5)
@@ -334,7 +341,7 @@ pub(super) fn cottages_1914() -> OperationPreset {
         defence_ground(),
         factions(holding(), attacking()),
         section(at(116.5, 112.5), &squads),
-        zug(),
+        zug(GRUPPEN),
         (110.0, FRENCH),
         DEFENCE_SECONDS,
     );
@@ -356,6 +363,7 @@ pub(super) fn cottages_1914() -> OperationPreset {
             deployment_areas,
         },
         plans,
+        second_plans: vec![],
     }
 }
 

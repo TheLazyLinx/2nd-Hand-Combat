@@ -19,6 +19,7 @@ use super::{
 use crate::{
     battle::{Battle, EngagementRecord, SquadTally},
     earthworks::Scrape,
+    orders::cut_waits_on_the_missing,
     types::*,
 };
 
@@ -159,6 +160,8 @@ fn apply_choices(
         group.doctrine = orders.doctrine.clone();
         group.standing_plan = orders.standing_plan.clone();
     }
+    // A plan may have been written for squads that did not come through.
+    cut_waits_on_the_missing(&mut second.groups, faction);
     for side in (second.factions.iter_mut()).filter(|f| f.id == faction) {
         side.doctrine = chosen.doctrine.clone();
     }

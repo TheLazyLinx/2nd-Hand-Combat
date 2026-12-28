@@ -30,14 +30,18 @@ fn at(x: f64, y: f64) -> Point {
     Point { x, y }
 }
 
-fn charge(target_point: Point) -> OrderStep {
+pub(super) fn charge(target_point: Point) -> OrderStep {
     step(
         OrderPayload::AssaultCharge { target_point },
         StepCompletion::Immediate,
     )
 }
 
-fn squad(group: u32, steps: Vec<OrderStep>, contingencies: Vec<ContingencyBranch>) -> SquadPlan {
+pub(super) fn squad(
+    group: u32,
+    steps: Vec<OrderStep>,
+    contingencies: Vec<ContingencyBranch>,
+) -> SquadPlan {
     SquadPlan {
         group,
         plan: OrderPlan {

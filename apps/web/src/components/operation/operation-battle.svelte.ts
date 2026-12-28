@@ -15,6 +15,7 @@ import { BattleRestartedError } from '../../lib/client';
 import {
   doctrineOf,
   underDoctrine,
+  underPlan,
   withDoctrine,
   withPlan,
   withStarts,
@@ -48,6 +49,8 @@ export class OperationBattle extends LiveBattle {
   report = $state.raw<RegroupReport | null>(null);
   /** Where the player sends his squads in the break. */
   posts = $state.raw<Posts>({});
+  /** Which of the preset's plans the second battle follows. In Officer Mode it follows none. */
+  secondPlan = $state(0);
   /** The doctrine he gave them in the break; `null` while it is as the report has it. */
   private doctrine = $state.raw<BreakDoctrine | null>(null);
   /** In the break: the map shows the last battle's field instead of the next one's. */
@@ -55,7 +58,10 @@ export class OperationBattle extends LiveBattle {
 
   readonly deployment: Deployment | null = $derived.by(() => {
     const posted = this.report && deploy(this.report, this.posts);
-    return posted && this.doctrine ? underDoctrine(posted, this.doctrine) : posted;
+    if (!posted) return null;
+    const plans = this.setup?.first.officerMode ? [] : (this.preset?.secondPlans ?? []);
+    const planned = underPlan(posted, plans[this.secondPlan]);
+    return this.doctrine ? underDoctrine(planned, this.doctrine) : planned;
   });
   /** The ground of the second battle with the player's men as posted, for the break. */
   readonly preview = $derived(
@@ -78,9 +84,12 @@ export class OperationBattle extends LiveBattle {
     this.setup = preset && withPlan(preset, preset.setup, 0);
   }
 
+  /** Picks the plan for the battle to come. */
   choosePlan(index: number) {
     const { preset, setup } = this;
-    if (!preset || !setup || this.busy || this.stage !== 'briefing') return;
+    if (!preset || !setup || this.busy) return;
+    if (this.stage === 'break') this.secondPlan = index;
+    if (this.stage !== 'briefing') return;
     this.plan = index;
     this.setup = withPlan(preset, setup, index);
   }
@@ -189,6 +198,7 @@ export class OperationBattle extends LiveBattle {
     this.stage = 'briefing';
     this.report = null;
     this.posts = {};
+    this.secondPlan = 0;
     this.doctrine = null;
     this.inspecting = false;
   }

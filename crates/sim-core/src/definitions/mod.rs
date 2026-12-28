@@ -28,6 +28,7 @@ pub(crate) use weapons::*;
 mod chateau_bois1914;
 mod cottages1914;
 mod cottages_orders1914;
+mod counterattack1914;
 mod encounter1914;
 mod firearms;
 mod hamlet1914;
@@ -184,7 +185,10 @@ pub fn catalog() -> Catalog {
         editor_rules: editor_rules(),
         maps,
         scenarios: scenarios::scenario_presets(),
-        operations: vec![cottages1914::cottages_1914()],
+        operations: vec![
+            cottages1914::cottages_1914(),
+            counterattack1914::counterattack_1914(),
+        ],
         surfaces: [
             Surface::Open,
             Surface::Road,
