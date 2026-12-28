@@ -1,7 +1,7 @@
 // Two small linked battles for the browser specs, over in seconds: Frenchmen hold a post for ten
 // seconds against a German close by, then against three more. `cottages.spec.ts` plays the real ones.
 
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type {
   Catalog,
   OperationPlan,
@@ -159,6 +159,28 @@ export function lostSquad(factions: Factions): OperationSetup {
   setup.first.units.find((u) => u.id === OUTPOST)!.position = { x: 53.5, y: 32.5 };
   setup.first.units.push(man(902, 1, 91, 53.5, 30.5), man(903, 1, 91, 53.5, 34.5));
   return setup;
+}
+
+/**
+ * Pauses the battle that was just begun, so that it cannot end while a test looks at it: the first
+ * one lasts ten seconds, which a slow machine needs for a few clicks. `reachBreak` lets it go on.
+ */
+export async function pauseBattle(page: Page) {
+  const status = page.locator('[data-testid$="battle-status"]');
+  await expect(status).toHaveText('RUNNING');
+  await page.keyboard.press('Space');
+  await expect(status).toHaveText('PAUSED');
+}
+
+/** Fights the first battle, running or paused, to its end at 4×. */
+export async function reachBreak(page: Page) {
+  const status = page.locator('[data-testid$="battle-status"]');
+  await expect(status).toHaveText(/RUNNING|PAUSED|REGROUP/);
+  // By keyboard: a button may be gone with the battle before it is clicked.
+  await page.keyboard.press('Shift+Digit4');
+  if ((await status.textContent())?.trim() === 'PAUSED') await page.keyboard.press('Space');
+  await expect(status).toHaveText('REGROUP', { timeout: 20_000 });
+  await expect(page.getByTestId('regroup-outcome')).toBeVisible();
 }
 
 /**

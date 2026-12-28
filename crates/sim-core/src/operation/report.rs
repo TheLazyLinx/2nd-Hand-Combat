@@ -39,6 +39,8 @@ pub struct RegroupReport {
     pub squads: Vec<SquadTally>,
     /// His men one by one, in ID order. Empty if he stopped it.
     pub men: Vec<ManReport>,
+    /// Officer Mode: who commands the second battle. `None` when the operation is over.
+    pub commander: Option<u32>,
     /// The part of a squad's losses that still weighs on it after the break.
     pub losses_weigh: f64,
     /// Groups of the deployment that did not fight the first battle.
@@ -85,6 +87,7 @@ impl Regroup {
             verdict: self.verdict(),
             squads: self.squads().copied().collect(),
             men: self.men.clone(),
+            commander: (self.second()).and_then(|s| s.officer_mode.as_ref()?.commander_unit_id),
             losses_weigh: CARRIED_LOSSES,
             reinforcements: groups.map(|g| g.id).filter(|&g| self.is_new(g)).collect(),
             map_shift: self.map_shift,

@@ -146,6 +146,15 @@ export class OfficerOrders {
     if (unitId !== null || gunId !== null) this.dockTab = 'inspect';
   }
 
+  /** Shows the soldier or gun at `(x, y)`, on the field of a battle that is over. */
+  inspectAt(x: number, y: number) {
+    const pick = livePick(this.battle.snapshot, x, y, PICK_RADIUS_M);
+    this.inspectOnMap(
+      pick?.kind === 'soldier' ? pick.id : null,
+      pick?.kind === 'gun' ? pick.id : null,
+    );
+  }
+
   /** Makes `target` the only recipient. A plan drafted for it is kept if it already was one. */
   selectTarget(target: string) {
     if (target !== this.selectedTarget) this.resetPlan();

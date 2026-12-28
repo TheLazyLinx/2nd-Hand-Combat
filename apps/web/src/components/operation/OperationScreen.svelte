@@ -2,7 +2,8 @@
   /**
    * Two linked battles (`Catalog.operations`): the briefing with its plans, the first battle, the
    * break in which the player posts the squads he has left, and the second battle, all on one
-   * map-first screen. The squads fight on their own: it gives no orders.
+   * map-first screen. The squads fight on their own: it gives no orders. `OfficerOperation` is the
+   * same operation with the player in command.
    * The battle and its stages live in `operation-battle.svelte.ts`, what the break means in
    * `lib/regroup.ts`; this component owns layout, selection and wiring.
    *
@@ -11,7 +12,7 @@
    */
   import { onMount, tick } from 'svelte';
   import { livePick } from '../../lib/live-frame';
-  import { briefingScenario } from '../../lib/regroup';
+  import { briefingScenario, squadAt } from '../../lib/regroup';
   import { SEED_ERROR } from '../../lib/seed';
   import type { Viewer } from '../../lib/types';
   import { PICK_RADIUS_M } from '../../lib/unit-selection';
@@ -119,6 +120,8 @@
   $effect(() => {
     const field = battle.battlefield;
     if (!field || !scenario || !catalog) return;
+    // Until its first frame comes, a battle has no fog to hide the enemy: the last picture stays.
+    if (!preparing && !battle.snapshot) return;
     const layers = { ...preferences.value.layers, showHp };
     const frame = planning ? null : battle.snapshot;
     field.update(scenario, frame, highlighted, phase === 'running', catalog, layers);
@@ -146,10 +149,7 @@
 
   function pick(x: number, y: number) {
     if (preparing) {
-      const men = (scenario?.units ?? []).filter((u) => u.faction === setup?.faction);
-      const far = (u: (typeof men)[number]) => Math.hypot(u.position.x - x, u.position.y - y);
-      const near = men.filter((u) => far(u) <= PICK_RADIUS_M).sort((a, b) => far(a) - far(b));
-      squad = near[0]?.group ?? null;
+      squad = scenario && setup ? squadAt(scenario.units, setup.faction, x, y) : null;
       if (stage === 'briefing') editing = squad === null ? null : 'squad';
       return;
     }

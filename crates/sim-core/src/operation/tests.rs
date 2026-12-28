@@ -220,6 +220,10 @@ fn officer_mode_goes_on_under_whoever_took_over() {
     let same = format!("{same:?}");
     assert_eq!(same, format!("{:?}", unled.second().unwrap()));
 
+    // The player is told who took over. In Skirmish nobody commands.
+    let commander = |r: &Regroup| r.report(&Viewer::Commander { unit_id: 2 }).commander;
+    assert_eq!((commander(&led), commander(&unled)), (Some(2), None));
+
     let mut b = second(&led);
     assert_eq!(b.active_commander_id(), Some(2));
     let hold = OrderInput {

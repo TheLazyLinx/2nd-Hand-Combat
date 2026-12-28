@@ -5,12 +5,20 @@
  * Invariants:
  * - Plans and places are always worked out from the preset, so any choice can be taken back.
  * - Nothing here adds, removes or equips a man, or changes the enemy or the second battle.
+ *
+ * `commanded` is the same operation for Officer Mode, where the player gives orders instead.
  */
 import { copy } from './editor';
+import {
+  defaultCommanderForFaction,
+  withCommanderExperience,
+  withOfficerConfig,
+} from './officer-setup';
 import { placeSquads, type Posts } from './regroup';
 import type {
   Deployment,
   DoctrineOverrides,
+  OfficerExperience,
   OperationPreset,
   OperationSetup,
   Scenario,
@@ -33,6 +41,44 @@ export function withPlan(
     return next;
   });
   return { ...setup, first: { ...setup.first, groups } };
+}
+
+/** What the player settles before he commands an operation in person. */
+export interface CommandChoices {
+  /** `null` for the officer at the top of the side. */
+  commander: number | null;
+  /** `null` as authored. */
+  experience: OfficerExperience | null;
+  allowAllSeeing: boolean;
+  seed: number;
+}
+
+/**
+ * The operation of `preset` with the player in command of its side. His men have no plan and hold
+ * where they are until he orders them, or they would attack without him. The enemy keeps its plans.
+ */
+export function commanded(preset: OperationPreset, choices: CommandChoices): OperationSetup {
+  const { setup } = preset;
+  const { faction } = setup;
+  const commander = choices.commander ?? defaultCommanderForFaction(setup.first, faction);
+  const waiting: Scenario = {
+    ...setup.first,
+    seed: choices.seed,
+    factions: setup.first.factions.map((f) =>
+      f.id === faction ? { ...f, doctrine: { ...f.doctrine, mission: 'hold' } } : f,
+    ),
+    groups: setup.first.groups.map((group) => {
+      if (group.faction !== faction) return group;
+      const waits = { ...group };
+      delete waits.standingPlan;
+      return waits;
+    }),
+  };
+  const first = withCommanderExperience(waiting, faction, commander, choices.experience);
+  const config = (battle: Scenario) =>
+    withOfficerConfig(battle, faction, commander, choices.allowAllSeeing);
+  // Rust gives the second battle the same setting. It is here for the map, which hides the enemy.
+  return { ...setup, first: config(first), second: config(setup.second) };
 }
 
 /** `setup` with the squads in `posts` in their starting areas; `null` when one has no room. */

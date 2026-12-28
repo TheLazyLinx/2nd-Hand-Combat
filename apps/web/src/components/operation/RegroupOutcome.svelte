@@ -9,7 +9,7 @@
   import { factionName } from '../../lib/factions';
   import { formatDuration } from '../../lib/format';
   import { fitMen } from '../../lib/regroup';
-  import { counted, shiftWords, verdictWords } from '../../lib/regroup-words';
+  import { commandWords, counted, shiftWords, verdictWords } from '../../lib/regroup-words';
   import type { OperationSetup, RegroupReport } from '../../lib/types';
 
   interface Props {
@@ -29,6 +29,7 @@
     ).length ?? 0,
   );
   const winner = $derived(report.result.winner);
+  const command = $derived(commandWords(setup, report));
   const shift = $derived(shiftWords(report.mapShift));
 
   let heading = $state<HTMLHeadingElement>();
@@ -51,6 +52,7 @@
       report.result.elapsed,
     )}.
   </p>
+  {#if command}<p data-testid="regroup-commander">{command}</p>{/if}
   {#if lostSquad}<p role="status" data-testid="lost-view">
       {lostSquad} has nobody left to watch. You now see what your whole side sees.
     </p>{/if}

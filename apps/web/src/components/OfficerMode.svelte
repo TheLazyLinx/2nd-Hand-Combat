@@ -27,8 +27,8 @@
   import StageHead from './StageHead.svelte';
   import HandoverBanner from './officer/HandoverBanner.svelte';
   import OfficerBriefing from './officer/OfficerBriefing.svelte';
-  import OfficerCommandPanel from './officer/OfficerCommandPanel.svelte';
   import OfficerMapFrame from './officer/OfficerMapFrame.svelte';
+  import OfficerOrdersDock from './officer/OfficerOrdersDock.svelte';
   import OfficerReportsDock from './officer/OfficerReportsDock.svelte';
   import { OfficerMapView } from './officer/officer-map-view.svelte';
   import { OfficerOrders } from './officer/officer-orders.svelte';
@@ -42,10 +42,12 @@
     showHp?: boolean;
     /** Show a visible enemy's exact HP under fog of war. */
     exactEnemyHp?: boolean;
+    /** Opens the linked battles `Catalog.operations` lists under this ID. */
+    onOpenOperation: (id: string) => void;
     onBack: () => void;
   }
 
-  let { showHp = true, exactEnemyHp = true, onBack }: Props = $props();
+  let { showHp = true, exactEnemyHp = true, onOpenOperation, onBack }: Props = $props();
 
   // Briefing choices; `scenario` carries them in its `officerMode` block.
   let scenario = $state.raw<Scenario | null>(null);
@@ -72,10 +74,6 @@
   battle.togglePauseOnContact(preferences.value.pauseOnContact);
   const orders = new OfficerOrders(battle, () => scenario);
   const view: OfficerMapView = new OfficerMapView(battle, () => scenario);
-  /** Names of the squads Shift-clicked besides the recipient. */
-  const alsoOrdering = $derived(
-    orders.extraGroups.map((id) => scenario?.groups.find((g) => g.id === id)?.name ?? `#${id}`),
-  );
 
   const officer = $derived(battle.officer);
   const phase = $derived(battle.phase);
@@ -128,6 +126,8 @@
   function changeScenarioKey(key: string) {
     const catalog = battle.catalog;
     if (!catalog || phase !== 'setup' || battle.busy) return;
+    const [kind, id] = key.split(':');
+    if (kind === 'operation') return onOpenOperation(id);
     const builtIn = catalog.scenarios.find((s) => `scenario:${s.id}` === key);
     const entry = battle.saved.find((s) => `saved:${s.id}` === key);
     const next = builtIn?.scenario ?? entry?.document.scenario;
@@ -160,19 +160,6 @@
 
   $effect(() => battle.inspect(orders.selectedUnitId));
   $effect(() => preferences.rememberDocks(leftOpen, rightOpen));
-
-  /** What Rust's plan check depends on besides the draft: the live commander and his capacity. */
-  const planCheckKey = $derived(
-    officer
-      ? `${officer.activeCommanderId}:${officer.maxQueueSteps}:${officer.maxContingencies}`
-      : '',
-  );
-  $effect(() => {
-    void planCheckKey;
-    void orders.planDraft;
-    void orders.targetGroups;
-    if (battle.live) void orders.checkPlan();
-  });
 
   async function start() {
     if (!scenario) return;
@@ -296,32 +283,7 @@
           }}
         />
       {:else if battle.catalog && scenario}
-        <OfficerCommandPanel
-          catalog={battle.catalog}
-          {scenario}
-          {officer}
-          tick={battle.snapshot?.tick ?? 0}
-          disabled={ordersDisabled}
-          armedTool={orders.armedTool}
-          selectedTarget={orders.selectedTarget}
-          {alsoOrdering}
-          stripRows={view.stripRows}
-          extraGroups={orders.extraGroups}
-          onToggleSquad={(id) => orders.toggleSquad(id)}
-          onCenterSquad={(id) => view.centerOnSquad(id)}
-          moveRoute={orders.moveRoute}
-          beatenRadius={orders.beatenRadius}
-          followGroupId={orders.followGroupId}
-          followDistance={orders.followDistance}
-          onSelectTool={(tool) => (orders.armedTool = tool)}
-          onSelectTarget={(t) => orders.selectTarget(t)}
-          onClearExtras={() => (orders.extraGroups = [])}
-          onMoveRouteChange={(r) => (orders.moveRoute = r)}
-          onBeatenRadiusChange={(r) => (orders.beatenRadius = r)}
-          onFollowGroupChange={(g) => (orders.followGroupId = g)}
-          onFollowDistanceChange={(d) => (orders.followDistance = d)}
-          onIssueOrder={(order) => void orders.issue(order)}
-        />
+        <OfficerOrdersDock {battle} {orders} {view} {scenario} disabled={ordersDisabled} />
       {/if}
     </aside>
 
