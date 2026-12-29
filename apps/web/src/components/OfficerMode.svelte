@@ -7,9 +7,11 @@
    * map-first layout: orders (or the briefing) dock left, with the squad strip, the map
    * fills the centre with its hover card and terrain readout (`officer/officer-map-view.svelte.ts`),
    * and `OfficerReportsDock` (Plan, Events and Inspect tabs) docks right. Keys: camera and playback
-   * and the order tools, Esc and "?" (`officer/officer-shortcuts.ts`).
+   * and the order tools, Esc and "?" (`officer/officer-shortcuts.ts`). The mouse on the map, which
+   * also places the squads in the briefing, is `officer/officer-gestures.svelte.ts`.
    */
   import { onMount } from 'svelte';
+  import { acceptsPlacement } from './accept-placement';
   import { attachBattleKeyboard } from './battle-keyboard';
   import { LiveBattle } from './live-battle.svelte';
   import { pauseWhenHidden } from './pause-when-hidden';
@@ -19,8 +21,8 @@
     withCommanderExperience,
     withOfficerConfig,
   } from '../lib/officer-setup';
-  import { draftRouteStops } from '../lib/order-plan';
   import { SEED_ERROR } from '../lib/seed';
+  import { withSquadsMoved } from '../lib/squad-placement';
   import { startBlocker } from '../lib/start-blocker';
   import type { Catalog, OfficerExperience, Scenario, Viewer } from '../lib/types';
   import { preferences } from './preferences.svelte';
@@ -30,10 +32,12 @@
   import OfficerMapFrame from './officer/OfficerMapFrame.svelte';
   import OfficerOrdersDock from './officer/OfficerOrdersDock.svelte';
   import OfficerReportsDock from './officer/OfficerReportsDock.svelte';
+  import { OfficerGestures } from './officer/officer-gestures.svelte';
   import { OfficerMapView } from './officer/officer-map-view.svelte';
   import { OfficerOrders } from './officer/officer-orders.svelte';
   import { officerShortcuts, officerShortcutSections } from './officer/officer-shortcuts';
   import OrderMessages from './officer/OrderMessages.svelte';
+  import SquadGroups from './officer/SquadGroups.svelte';
   import ResultsModal from './ResultsModal.svelte';
   import ShortcutSheet from './skirmish/ShortcutSheet.svelte';
   import SkirmishActionBar from './skirmish/SkirmishActionBar.svelte';
@@ -64,7 +68,9 @@
 
   const battle = new LiveBattle({
     onReady: chooseDefaultScenario,
-    onMapClick: (x, y, modifiers) => orders.mapClick(x, y, modifiers),
+    // While he can do anything there, `OfficerGestures` has the left button.
+    onMapClick: (x, y) => orders.inspectAt(x, y),
+    onSecondaryClick: (point, modifiers) => orders.rightClick(point, modifiers),
     onHover: (x, y) => view.hover(x, y),
     onPointer: (point) => (view.pointer = point),
     refusalsAsOrderErrors: true,
@@ -74,6 +80,14 @@
   battle.togglePauseOnContact(preferences.value.pauseOnContact);
   const orders = new OfficerOrders(battle, () => scenario);
   const view: OfficerMapView = new OfficerMapView(battle, () => scenario);
+
+  const placement = $derived({ faction: playerFaction, move: moveSquads });
+  new OfficerGestures(
+    battle,
+    orders,
+    () => scenario,
+    () => (phase === 'setup' ? placement : null),
+  );
 
   const officer = $derived(battle.officer);
   const phase = $derived(battle.phase);
@@ -118,6 +132,13 @@
     syncOfficerSetup();
   }
 
+  /** Drags squads to where they start. Nobody moves if Rust finds no room for one of them. */
+  async function moveSquads(groupIds: readonly number[], dx: number, dy: number) {
+    if (!scenario) return;
+    const accepted = await acceptsPlacement(battle, withSquadsMoved(scenario, groupIds, dx, dy));
+    if (accepted) scenario = withSquadsMoved(scenario, groupIds, dx, dy);
+  }
+
   function changeSeed(seed: number | null) {
     battle.error = seed === null ? SEED_ERROR : '';
     if (scenario && seed !== null && phase === 'setup') scenario = { ...scenario, seed };
@@ -155,7 +176,7 @@
   });
 
   $effect(() => {
-    battle.battlefield?.setPlanPreview(draftRouteStops(orders.planDraft));
+    battle.battlefield?.setPlanPreview(orders.routes);
   });
 
   $effect(() => battle.inspect(orders.selectedUnitId));
@@ -204,6 +225,7 @@
       onAction: officerShortcuts({
         orders,
         canOrder: () => battle.live && !ordersDisabled,
+        canPlace: () => phase === 'setup',
         sheetOpen: () => view.sheetOpen,
         setSheetOpen: (open) => (view.sheetOpen = open),
       }),
@@ -282,6 +304,7 @@
             syncOfficerSetup();
           }}
         />
+        <SquadGroups {orders} {scenario} />
       {:else if battle.catalog && scenario}
         <OfficerOrdersDock {battle} {orders} {view} {scenario} disabled={ordersDisabled} />
       {/if}

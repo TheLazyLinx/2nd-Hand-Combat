@@ -10,6 +10,8 @@
     areas: DeploymentAreas;
     /** The area the squad was sent to, by its index; `undefined` where its author put it. */
     post: number | undefined;
+    /** The player dragged it into place on the map. */
+    dragged?: boolean;
     /** What the author's place is called. */
     planned: string;
     busy: boolean;
@@ -17,7 +19,7 @@
     onPost: (groupId: number, area: number | null) => void;
   }
 
-  let { group, areas, post, planned, busy, canPost, onPost }: Props = $props();
+  let { group, areas, post, dragged = false, planned, busy, canPost, onPost }: Props = $props();
 </script>
 
 <label>
@@ -25,10 +27,11 @@
     data-testid={`post-${group.id}`}
     aria-label={`Post of ${group.name}`}
     disabled={busy}
-    value={post === undefined ? 'authored' : String(post)}
+    value={dragged ? 'dragged' : post === undefined ? 'authored' : String(post)}
     onchange={({ currentTarget: { value } }) =>
       onPost(group.id, value === 'authored' ? null : Number(value))}
   >
+    {#if dragged}<option value="dragged">Where you put it</option>{/if}
     <option value="authored" disabled={!canPost(group.id, null)}>
       As planned{planned ? ` (${planned})` : ''}
     </option>

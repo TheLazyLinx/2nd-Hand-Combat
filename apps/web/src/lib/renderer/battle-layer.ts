@@ -90,6 +90,10 @@ export class BattleLayer {
 
   private lookupUnitPos = (id: number) => this.units.get(id);
 
+  squadPlateAt(point: Point): number | null {
+    return this.squadMarkers.plateAt(point);
+  }
+
   /** Draft Officer Mode plan route preview (ADR 0024 §2); presentation only. */
   setPlanPreview(chains: readonly (readonly RouteStop[])[]) {
     this.officerLayer.setPlanPreview(chains);

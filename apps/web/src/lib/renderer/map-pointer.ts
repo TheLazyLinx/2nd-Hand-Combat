@@ -97,7 +97,7 @@ export class MapPointer {
     const travel = Math.hypot(event.clientX - this.pressedAt.x, event.clientY - this.pressedAt.y);
     if (this.panning && event.button === 2 && travel < SECONDARY_CLICK_SLOP_PX) {
       const at = this.view.pointAt(event);
-      if (at) this.callbacks.onSecondaryClick?.(at);
+      if (at) this.callbacks.onSecondaryClick?.(at, modifiersOf(event));
     }
     if (this.panning) {
       this.suppressClick = true;

@@ -35,6 +35,8 @@ export type ShortcutAction =
   | { kind: 'fit' }
   /** Unmodified `1`–`7`, kept free for Officer Mode order tools. */
   | { kind: 'digit'; digit: number }
+  /** Alt + `1`–`9`, for Officer Mode's groups of squads: browsers keep Ctrl + a digit. */
+  | { kind: 'recallGroup'; digit: number }
   | { kind: 'undo' }
   | { kind: 'redo' }
   /** Delete, or Backspace (`backspace`), which Map Maker leaves alone. */
@@ -85,7 +87,12 @@ export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
     if (letter === 'y') return { kind: 'redo' };
     return null;
   }
-  if (event.altKey) return null;
+  if (event.altKey) {
+    const group = event.shiftKey ? null : digitAt(event.code);
+    return group && !group.numpad && group.digit > 0
+      ? { kind: 'recallGroup', digit: group.digit }
+      : null;
+  }
 
   const pan = panVectorOf(event.code);
   if (pan) return { kind: 'pan', vector: pan };

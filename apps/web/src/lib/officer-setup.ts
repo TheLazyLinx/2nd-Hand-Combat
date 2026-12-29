@@ -98,7 +98,7 @@ export function officerMapHint(
   beatenRadius: number,
   recordingPlan: boolean,
 ): string {
-  if (briefing) return 'CONFIGURE COMMANDER AND START OFFICER MODE';
+  if (briefing) return 'DRAG SQUADS INTO PLACE · DRAG A BOX TO SELECT SEVERAL';
   if (tool === 'requestFire') return 'CLICK MAP TO DIRECT THE BATTERY · AT LEAST 5 S DELAY';
   if (recordingPlan && tool !== 'commanderMove' && tool !== 'inspect') {
     return 'CLICK MAP TO ADD A PLAN STEP (STOP RECORDING TO ISSUE DIRECTLY)';
@@ -107,7 +107,7 @@ export function officerMapHint(
     case 'commanderMove':
       return 'CLICK MAP TO MOVE COMMANDER (ZERO DELAY)';
     case 'inspect':
-      return 'CLICK A SOLDIER TO INSPECT · PRESS 1 OR MOVE HQ TO MOVE YOUR OFFICER';
+      return 'CLICK OR BOX SQUADS · RIGHT CLICK SENDS THEM · SHIFT LINES UP ORDERS';
     case 'moveAdvance':
       return 'CLICK MAP FOR SQUAD MOVE / ADVANCE DESTINATION';
     case 'holdAtPoint':

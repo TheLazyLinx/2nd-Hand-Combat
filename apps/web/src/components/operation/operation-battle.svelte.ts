@@ -13,6 +13,7 @@
  */
 import { BattleRestartedError } from '../../lib/client';
 import {
+  commanded,
   doctrineOf,
   underDoctrine,
   underPlan,
@@ -20,8 +21,21 @@ import {
   withPlan,
   withStarts,
   type BreakDoctrine,
+  type CommandChoices,
 } from '../../lib/operation-setup';
-import { breakScenario, deploy, secondScenario, withPost, type Posts } from '../../lib/regroup';
+import {
+  allInside,
+  NOBODY_DRAGGED,
+  withoutStanding,
+  withStanding,
+  breakScenario,
+  deploy,
+  secondScenario,
+  withPost,
+  type Posts,
+  type Stands,
+} from '../../lib/regroup';
+import { menOf, NO_ROOM, withSquadsMoved } from '../../lib/squad-placement';
 import type {
   BattleResult,
   Deployment,
@@ -31,6 +45,7 @@ import type {
   Scenario,
   Viewer,
 } from '../../lib/types';
+import { acceptsPlacement } from '../accept-placement';
 import { LiveBattle } from '../live-battle.svelte';
 
 export type OperationStage = 'briefing' | 'first' | 'break' | 'second';
@@ -45,6 +60,9 @@ export class OperationBattle extends LiveBattle {
   plan = $state(0);
   /** The area each squad moved in the briefing starts the first battle in. */
   starts = $state.raw<Posts>({});
+  /** The men he dragged into place in the briefing, and in the break. */
+  private startStands = $state.raw<Stands>(NOBODY_DRAGGED);
+  private stands = $state.raw<Stands>(NOBODY_DRAGGED);
   stage = $state<OperationStage>('briefing');
   report = $state.raw<RegroupReport | null>(null);
   /** Where the player sends his squads in the break. */
@@ -57,7 +75,7 @@ export class OperationBattle extends LiveBattle {
   inspecting = $state(false);
 
   readonly deployment: Deployment | null = $derived.by(() => {
-    const posted = this.report && deploy(this.report, this.posts);
+    const posted = this.report && deploy(this.report, this.posts, this.stands);
     if (!posted) return null;
     const plans = this.setup?.first.officerMode ? [] : (this.preset?.secondPlans ?? []);
     const planned = underPlan(posted, plans[this.secondPlan]);
@@ -80,8 +98,17 @@ export class OperationBattle extends LiveBattle {
   choose(preset: OperationPreset | null) {
     this.preset = preset;
     this.starts = {};
+    this.startStands = NOBODY_DRAGGED;
     this.plan = 0;
     this.setup = preset && withPlan(preset, preset.setup, 0);
+  }
+
+  /** Puts the player in command, with his squads where he has placed them. */
+  command(choices: CommandChoices) {
+    const { preset, stage } = this;
+    if (!preset || stage !== 'briefing') return;
+    const setup = commanded(preset, choices);
+    this.setup = withStarts(preset, setup, this.starts, this.startStands) ?? setup;
   }
 
   /** Picks the plan for the battle to come. */
@@ -140,12 +167,69 @@ export class OperationBattle extends LiveBattle {
   /** Whether squad `groupId` finds room in `area` with the other squads as they are placed. */
   canPost(groupId: number, area: number | null): boolean {
     if (this.stage === 'briefing') return this.startingAt(groupId, area) !== null;
-    return !!this.report && deploy(this.report, withPost(this.posts, groupId, area)) !== null;
+    const posts = withPost(this.posts, groupId, area);
+    return !!this.report && deploy(this.report, posts, this.without(groupId)) !== null;
   }
 
   private startingAt(groupId: number, area: number | null): OperationSetup | null {
-    const { preset, setup, starts } = this;
-    return preset && setup && withStarts(preset, setup, withPost(starts, groupId, area));
+    const { preset, setup } = this;
+    const posts = withPost(this.starts, groupId, area);
+    return preset && setup && withStarts(preset, setup, posts, this.without(groupId));
+  }
+
+  /** Where men were dragged for the battle to come, but for squad `groupId`. */
+  private without(groupId: number): Stands {
+    const briefing = this.stage === 'briefing';
+    const scenario = briefing ? this.setup?.first : this.preview;
+    const men = scenario ? menOf(scenario, [groupId]) : [];
+    return withoutStanding(briefing ? this.startStands : this.stands, men);
+  }
+
+  /** Whether the player dragged squad `groupId` into place himself for the second battle. */
+  wasDragged(groupId: number): boolean {
+    return (
+      this.posts[groupId] === undefined &&
+      !!this.preview?.units.some((u) => u.group === groupId && this.stands.has(u.id))
+    );
+  }
+
+  /**
+   * Shifts the squads `groupIds` by (`dx`, `dy`) metres before the battle to come. All of them must
+   * stay on the ground marked out for them, or nobody moves. Other squads keep their places.
+   */
+  async moveSquads(groupIds: readonly number[], dx: number, dy: number) {
+    const { preset, setup, report } = this;
+    const briefing = this.stage === 'briefing';
+    const before = briefing ? setup?.first : this.preview;
+    const areas = briefing ? setup?.startAreas : report?.deploymentAreas;
+    if (!preset || !setup || !before || !areas || this.busy) return;
+    if (areas.length === 0) {
+      this.error = 'In this battle your squads start where they are.';
+      return;
+    }
+    const after = withSquadsMoved(before, groupIds, dx, dy);
+    const men = menOf(after, groupIds);
+    if (!allInside(areas, men)) {
+      this.error = `${NO_ROOM} Keep them on the ground marked out for your squads.`;
+      return;
+    }
+    if (!(await acceptsPlacement(this, after))) return;
+    let posts = briefing ? this.starts : this.posts;
+    // The posted squads stay on the places they have now, whatever this one leaves free.
+    const posted = menOf(after, Object.keys(posts).map(Number));
+    const dragged = briefing ? this.startStands : this.stands;
+    const stands = withStanding(dragged, [...posted, ...men]);
+    for (const id of groupIds) posts = withPost(posts, id, null);
+    if (briefing) {
+      this.startStands = stands;
+      this.starts = posts;
+      // He may have chosen another officer while Rust was asked.
+      const now = this.setup ?? setup;
+      this.setup = withStarts(preset, now, posts, stands) ?? now;
+    } else {
+      this.stands = stands;
+      this.posts = posts;
+    }
   }
 
   /** Places squad `groupId` in `area` for the battle to come, or back where it was with `null`. */
@@ -153,9 +237,11 @@ export class OperationBattle extends LiveBattle {
     if (this.busy || !this.canPost(groupId, area)) return;
     if (this.stage === 'briefing') {
       this.setup = this.startingAt(groupId, area);
+      this.startStands = this.without(groupId);
       this.starts = withPost(this.starts, groupId, area);
     } else if (this.stage === 'break') {
       this.error = '';
+      this.stands = this.without(groupId);
       this.posts = withPost(this.posts, groupId, area);
     }
   }
@@ -198,6 +284,7 @@ export class OperationBattle extends LiveBattle {
     this.stage = 'briefing';
     this.report = null;
     this.posts = {};
+    this.stands = NOBODY_DRAGGED;
     this.secondPlan = 0;
     this.doctrine = null;
     this.inspecting = false;

@@ -119,7 +119,15 @@ test('a plan goes to every selected squad, and a squad that would refuse it is n
   const sent = (await sentOrders(page)).slice(before);
   expect(sent.map(groupOf)).toEqual([first, second]);
   expect(sent[0].plan?.steps).toHaveLength(1);
-  expect(sent[1].plan).toEqual(sent[0].plan);
+  // The same plan, but for a place of its own beside the other squad.
+  const places = sent.map(({ plan }) => {
+    const [{ payload }] = plan!.steps;
+    return payload.kind === 'moveAdvance' ? payload.destination : { x: NaN, y: NaN };
+  });
+  expect(Math.hypot(places[0].x - places[1].x, places[0].y - places[1].y)).toBeGreaterThan(5);
+  const elsewhere = structuredClone(sent[0].plan!);
+  Object.assign(elsewhere.steps[0].payload, { destination: places[1] });
+  expect(sent[1].plan).toEqual(elsewhere);
   await expect(page.getByTestId('officer-order-error')).toHaveCount(0);
 });
 

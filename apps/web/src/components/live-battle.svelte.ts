@@ -89,7 +89,7 @@ export class LiveBattle {
         onClick: (x, y, modifiers) => this.options.onMapClick(x, y, modifiers),
         onHover: (x, y) => this.options.onHover?.(x, y),
         onPointer: (point) => this.options.onPointer?.(point),
-        onSecondaryClick: (point) => this.options.onSecondaryClick?.(point),
+        onSecondaryClick: (point, mods) => this.options.onSecondaryClick?.(point, mods),
       });
       await field.init();
       if (current !== this.generationId) {

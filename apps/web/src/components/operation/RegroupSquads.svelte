@@ -40,6 +40,8 @@
     /** The second battle as the player may see it; `null` when there is none. */
     preview: Scenario | null;
     posts: Posts;
+    /** Whether the player dragged the squad into place on the map. */
+    dragged: (groupId: number) => boolean;
     selected: number | null;
     busy: boolean;
     canPost: (groupId: number, area: number | null) => boolean;
@@ -57,6 +59,7 @@
     deployment,
     preview,
     posts,
+    dragged,
     selected,
     busy,
     canPost,
@@ -164,6 +167,7 @@
       {group}
       areas={report.deploymentAreas}
       post={posts[group.id]}
+      dragged={dragged(group.id)}
       planned={originalPost(squad)}
       {busy}
       {canPost}
