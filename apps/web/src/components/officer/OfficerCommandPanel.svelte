@@ -2,8 +2,7 @@
   /**
    * Officer Mode live command panel (ADR 0021 Part B): composes the HQ card
    * (`OfficerHqCard`), the clickable squad strip (`OfficerSquadStrip`), squad & nearby-voice
-   * order buttons with standing formation / fire-discipline controls, and the in-transit / active
-   * order readout (`OfficerOrderStatus`).
+   * order buttons with standing formation / fire-discipline controls, and a pinned recipient selector.
    */
   import type { Snippet } from 'svelte';
   import { orderedGroupsForFaction } from '../../lib/doctrine';
@@ -12,7 +11,9 @@
   import type { ArmedOrderTool } from '../../lib/order-plan';
   import OfficerHqCard from './OfficerHqCard.svelte';
   import OfficerSquadStrip from './OfficerSquadStrip.svelte';
-  import OfficerOrderStatus from './OfficerOrderStatus.svelte';
+  import { onMount } from 'svelte';
+  import { keyLabeller, usKeyLabel } from '../../lib/keyboard';
+  import { preferences } from '../preferences.svelte';
   import type {
     Catalog,
     FireDiscipline,
@@ -37,6 +38,11 @@
     /** The squad strip's rows, and the squads Shift-clicked besides the recipient. */
     stripRows: StripRow[];
     extraGroups: readonly number[];
+    affected: ReadonlySet<number>;
+    canArm: (tool: ArmedOrderTool) => boolean;
+    targeting: boolean;
+    recording: boolean;
+    onCancel: () => void;
     onToggleSquad: (groupId: number) => void;
     onCenterSquad: (groupId: number) => void;
     moveRoute: RoutePreference | 'doctrine';
@@ -66,6 +72,11 @@
     alsoOrdering = [],
     stripRows,
     extraGroups,
+    affected,
+    canArm,
+    targeting,
+    recording,
+    onCancel,
     onToggleSquad,
     onCenterSquad,
     moveRoute,
@@ -102,6 +113,15 @@
     };
   }
 
+  const noTarget = $derived(selectedTarget === 'none');
+  const immediateDisabled = $derived(disabled || noTarget || recording);
+  let key = $state.raw<(code: string) => string>(usKeyLabel);
+  onMount(() => {
+    void keyLabeller().then((label) => (key = label));
+  });
+  const shortcut = (n: number) =>
+    (preferences.value.digitsRecallGroups ? 'Alt+' : '') + key(`Digit${n}`);
+
   const FORMATIONS: readonly { id: Formation; label: string }[] = [
     { id: 'loose', label: 'Loose' },
     { id: 'line', label: 'Line' },
@@ -116,35 +136,39 @@
   ];
 </script>
 
-<OfficerHqCard
-  {catalog}
-  {scenario}
-  {officer}
-  {tick}
-  {disabled}
-  {armedTool}
-  {followGroupId}
-  {followDistance}
-  {onSelectTool}
-  {onFollowGroupChange}
-  {onFollowDistanceChange}
-  {onIssueOrder}
-/>
+<div class="command-roster">
+  <OfficerHqCard
+    {shortcut}
+    {recording}
+    {catalog}
+    {scenario}
+    {officer}
+    {tick}
+    {disabled}
+    {armedTool}
+    {followGroupId}
+    {followDistance}
+    {onSelectTool}
+    {onFollowGroupChange}
+    {onFollowDistanceChange}
+    {onIssueOrder}
+  />
 
-<OfficerSquadStrip
-  rows={stripRows}
-  {selectedTarget}
-  {extraGroups}
-  {disabled}
-  onSelect={onSelectTarget}
-  onToggle={onToggleSquad}
-  onCenter={onCenterSquad}
-/>
+  <OfficerSquadStrip
+    rows={stripRows}
+    {selectedTarget}
+    {extraGroups}
+    {affected}
+    {disabled}
+    onSelect={onSelectTarget}
+    onToggle={onToggleSquad}
+    onCenter={onCenterSquad}
+  />
 
-{@render children?.()}
+  {@render children?.()}
+</div>
 
-<section class="editor officer-card" data-testid="officer-orders-panel">
-  <p class="eyebrow">SQUAD & VOICE ORDERS</p>
+<section class="editor officer-card command-actions" data-testid="officer-orders-panel">
   <label>
     Recipient
     <select
@@ -154,36 +178,35 @@
       onchange={(e) => onSelectTarget(e.currentTarget.value)}
     >
       {#each friendlyGroups as { group, depth } (group.id)}
-        <option value={`group:${group.id}`}>{'— '.repeat(depth)}{group.name}</option>
+        <option value={`group:${group.id}`}> {'— '.repeat(depth)}{group.name}</option>
       {/each}
-      <option value="officer">Your officer</option>
+      <option value="officer">Officer only</option>
       <option value="nearby">Nearby soldiers (voice)</option>
+      <option value="none">No recipient</option>
     </select>
   </label>
+  {#if affected.size > 1 + extraGroups.length}
+    <p class="officer-meta">Includes subordinates · {affected.size} groups total</p>
+  {/if}
   {#if alsoOrdering.length > 0}
     <p class="officer-also" data-testid="officer-also-ordering">
       Also ordering: {alsoOrdering.join(', ')}
       {#if onClearExtras}<button class="text-button" onclick={onClearExtras}>clear</button>{/if}
     </p>
-  {:else}
-    <p class="officer-also muted">
-      Click a squad on the map, or drag a box round several. Right click sends them; hold Shift to
-      line up orders.
-    </p>
   {/if}
-
+  {#if recording}<p class="officer-meta">Recording plan · Orders below add steps</p>{/if}
   <div class="officer-grid">
     <button
       class:active-tool={armedTool === 'moveAdvance'}
       data-testid="order-move-advance"
-      {disabled}
+      disabled={disabled || !canArm('moveAdvance')}
       onclick={() => onSelectTool('moveAdvance')}
     >
-      Move / Advance
+      <kbd>{shortcut(3)}</kbd>Move / Advance
     </button>
     <button
       data-testid="order-hold-here"
-      {disabled}
+      disabled={immediateDisabled}
       onclick={() => onIssueOrder({ target: currentTarget(), payload: { kind: 'hold' } })}
     >
       Hold Here
@@ -191,41 +214,44 @@
     <button
       class:active-tool={armedTool === 'holdAtPoint'}
       data-testid="order-hold-point"
-      disabled={disabled || isOfficer}
+      disabled={disabled || !canArm('holdAtPoint')}
       onclick={() => onSelectTool('holdAtPoint')}
     >
-      Hold at Point
+      <kbd>{shortcut(4)}</kbd>Hold at Point
     </button>
     <button
       class:active-tool={armedTool === 'assaultCharge'}
       data-testid="order-assault-charge"
-      disabled={disabled || isOfficer}
+      disabled={disabled || !canArm('assaultCharge')}
       onclick={() => onSelectTool('assaultCharge')}
     >
-      Assault / Charge
+      <kbd>{shortcut(5)}</kbd>Assault / Charge
     </button>
     <button
       class:active-tool={armedTool === 'fallBackRally'}
       data-testid="order-fallback-rally"
-      disabled={disabled || isOfficer}
+      disabled={disabled || !canArm('fallBackRally')}
       onclick={() => onSelectTool('fallBackRally')}
     >
-      Fall Back / Rally
+      <kbd>{shortcut(6)}</kbd>Fall Back / Rally
     </button>
     <button
       class:active-tool={armedTool === 'beatenZone'}
       data-testid="order-beaten-zone"
-      disabled={disabled || isOfficer}
+      disabled={disabled || !canArm('beatenZone')}
       onclick={() => onSelectTool('beatenZone')}
     >
-      Fire Beaten Zone
+      <kbd>{shortcut(7)}</kbd>Fire Beaten Zone
     </button>
     <button
       data-testid="order-cancel"
-      {disabled}
+      disabled={immediateDisabled}
       onclick={() => onIssueOrder({ target: currentTarget(), payload: { kind: 'cancelOrder' } })}
     >
-      Cancel Order
+      Revoke orders
+    </button>
+    <button data-testid="cancel-targeting" disabled={!targeting} onclick={onCancel}>
+      <kbd>Esc</kbd>{recording ? 'Stop recording' : 'Cancel targeting'}
     </button>
   </div>
 
@@ -260,11 +286,11 @@
 
   {#if isGroupTarget}
     <p class="officer-subhead">Formation</p>
-    <div class="officer-grid">
+    <div class="officer-grid formations">
       {#each FORMATIONS as f (f.id)}
         <button
           data-testid={`order-formation-${f.id}`}
-          {disabled}
+          disabled={immediateDisabled}
           onclick={() =>
             onIssueOrder({
               target: currentTarget(),
@@ -282,7 +308,7 @@
     {#each DISCIPLINES as d (d.id)}
       <button
         data-testid={`order-discipline-${d.id}`}
-        disabled={disabled || isOfficer}
+        disabled={immediateDisabled || isOfficer}
         onclick={() =>
           onIssueOrder({
             target: currentTarget(),
@@ -294,5 +320,3 @@
     {/each}
   </div>
 </section>
-
-<OfficerOrderStatus {scenario} {officer} {tick} />

@@ -28,6 +28,8 @@ export interface ViewBounds {
 
 /** Modifier keys held during a map click or gesture: Shift, Ctrl or Cmd add to a selection. */
 export interface PointerModifiers {
+  /** Furthest distance from pointer-down, in CSS pixels. */
+  travelPx?: number;
   additive: boolean;
 }
 

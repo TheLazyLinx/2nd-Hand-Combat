@@ -205,7 +205,17 @@ test('a stray click on open ground does not move the officer; key 1 and a click 
   // One click, one move: the next stray click is harmless again.
   await expect(inspect).toHaveClass(/active-tool/);
   await clickMap(page, 150, 128);
-  // After any other order too.
+  // Empty ground clears the recipient. The hotkey must respect the disabled Move button.
+  await expect(page.getByTestId('officer-target-select')).toHaveValue('none');
+  await expect(page.getByTestId('order-move-advance')).toBeDisabled();
+  await page.keyboard.press('3');
+  await expect(inspect).toHaveClass(/active-tool/);
+  await clickMap(page, 140, 128);
+  expect(await sent()).toEqual(['commanderMove']);
+
+  // After explicitly selecting a squad, one click still gives exactly one move.
+  const [first] = await stripGroups(page);
+  await page.getByTestId(`squad-strip-${first}`).click();
   await page.keyboard.press('3');
   await clickMap(page, 140, 128);
   await clickMap(page, 150, 128);

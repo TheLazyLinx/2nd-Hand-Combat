@@ -68,7 +68,7 @@ function applyOverrides(
   }
 }
 
-function ancestorChain(scenario: Scenario, leafId: number): GroupDefinition[] {
+export function ancestorChain(scenario: Scenario, leafId: number): GroupDefinition[] {
   const chain: GroupDefinition[] = [];
   const visited = new Set<number>();
   let cursor: number | undefined = leafId;

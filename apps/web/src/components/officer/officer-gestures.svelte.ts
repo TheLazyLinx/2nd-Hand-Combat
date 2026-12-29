@@ -90,7 +90,7 @@ export class OfficerGestures {
       const keyup = (e: KeyboardEvent) => {
         if (!e.shiftKey && !e.ctrlKey && !e.metaKey) void this.orders.sendStack();
       };
-      const blur = () => (this.orders.stack = []);
+      const blur = () => this.orders.clearStack();
       window.addEventListener('keyup', keyup);
       window.addEventListener('blur', blur);
       return () => {
@@ -138,14 +138,15 @@ export class OfficerGestures {
     this.drag = null;
     const { orders } = this;
     const additive = drag.additive || modifiers.additive;
-    const moved = this.isDrag(drag);
+    const moved = this.isDrag(drag) || (modifiers.travelPx ?? 0) > CLICK_SLOP_PX;
     if (drag.squad !== null) {
       const [dx, dy] = [point.x - drag.from.x, point.y - drag.from.y];
       if (moved) await this.placement()?.move(orders.targetGroups, dx, dy);
       else if (drag.wasSelected && additive) orders.toggleSquad(drag.squad);
       else if (drag.wasSelected) orders.choose({ squads: [drag.squad], officer: false });
-    } else if (moved && this.canBox) this.selectBox(drag, additive);
-    else if (this.mode === 'battle') orders.mapClick(point.x, point.y, modifiers);
+    } else if (moved) {
+      if (this.canBox) this.selectBox(drag, additive);
+    } else if (this.mode === 'battle') orders.mapClick(point.x, point.y, modifiers);
   }
 
   private selectBox({ from, to }: Drag, additive: boolean) {

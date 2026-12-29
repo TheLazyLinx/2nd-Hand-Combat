@@ -31,7 +31,7 @@
       <button class="menu-main" onclick={onSkirmish}>
         <span>01</span><span class="menu-text">
           <strong>Skirmish</strong><small>
-            Deploy squads, set their doctrine, and watch them fight.
+            Build a skirmish from scratch or load a scenario.
           </small>
         </span><b>&rarr;</b>
       </button><button onclick={onMaker}>
@@ -59,9 +59,9 @@
       </p>
       <div class="featured-actions">
         <button data-testid="featured-skirmish" onclick={() => onFeatured('skirmish')}>
-          Watch in Skirmish
+          Watch a battle
         </button><button data-testid="featured-officer" onclick={() => onFeatured('officer')}>
-          Command in Officer Mode
+          Command a battle
         </button>
       </div>
     </section>

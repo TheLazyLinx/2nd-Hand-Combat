@@ -148,3 +148,63 @@
 .landing-foot span {
   color: #c66f43;
 }
+
+/* Let players choose a ready battle alongside the sandbox on the first screen. */
+@media (min-width: 860px) {
+  .landing-content {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    column-gap: clamp(36px, 6vw, 104px);
+    max-width: 1100px;
+    align-content: center;
+    margin: 0 auto;
+    min-height: calc(100vh - 90px);
+  }
+  .landing-content > :not(.menu, .roadmap) {
+    grid-column: 1;
+  }
+  .landing h1 {
+    font-size: clamp(64px, 7.6vw, 110px);
+    margin: 16px 0 20px;
+  }
+  .landing .intro {
+    margin: 0;
+  }
+  .landing .menu {
+    grid-column: 2;
+    grid-row: 1/5;
+    align-self: center;
+    background: #eae5d5e6;
+  }
+  .landing .roadmap {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: end;
+  }
+  .landing .featured {
+    border-left: 3px solid var(--accent);
+  }
+  .landing .featured-actions button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 859px) {
+  .landing .landing-content {
+    margin: 4vh auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .landing .intro {
+    margin-bottom: 0;
+  }
+  .landing .featured {
+    order: 1;
+  }
+  .landing .menu {
+    order: 2;
+    margin-top: 24px;
+  }
+  .landing .roadmap {
+    order: 3;
+  }
+}

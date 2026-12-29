@@ -3,6 +3,7 @@
  * or the officer himself; and the groups of squads the player made (#278), kept from the briefing
  * through the battle until he chooses another scenario or side. Presentation only.
  */
+import { groupSubtreeIds } from '../../lib/doctrine';
 import { sameChoice, withoutLeaders, type SquadChoice } from '../../lib/squad-selection';
 import type { Scenario } from '../../lib/types';
 import { idSet, soldiersOf } from '../../lib/unit-selection';
@@ -12,7 +13,7 @@ import type { LiveBattle } from '../live-battle.svelte';
 export const MAX_SQUAD_GROUPS = 9;
 
 export class OrderRecipients {
-  /** `nearby` (voice range), `officer` (himself) or `group:<id>`. */
+  /** `none`, `nearby` (voice range), `officer` (himself) or `group:<id>`. */
   selectedTarget = $state('nearby');
   /** Further squads besides the recipient; orders go to each of them too. */
   extraGroups = $state.raw<number[]>([]);
@@ -21,7 +22,7 @@ export class OrderRecipients {
   /** Soldier shown in the live status card. */
   selectedUnitId = $state<number | null>(null);
   /** The groups the player made, by number from 1. */
-  squadGroups = $state.raw<SquadChoice[]>([]);
+  squadGroups = $state.raw<(SquadChoice | null)[]>([]);
 
   readonly planGroupId = $derived(
     this.selectedTarget.startsWith('group:')
@@ -44,12 +45,19 @@ export class OrderRecipients {
   /** There is something to group that is not a group yet. */
   readonly canGroup = $derived(
     this.toGroup.squads.length + (this.toGroup.officer ? 1 : 0) > 1 &&
-      this.squadGroups.length < MAX_SQUAD_GROUPS &&
-      !this.squadGroups.some((g) => sameChoice(g, this.toGroup)),
+      (this.squadGroups.length < MAX_SQUAD_GROUPS || this.squadGroups.includes(null)) &&
+      !this.squadGroups.some((g) => g && sameChoice(g, this.toGroup)),
   );
+  /** Only orders propagate down the hierarchy. Deployment drags move direct members. */
+  readonly affected = $derived.by(() => {
+    const groups = this.scenario()?.groups;
+    return groups && this.battle.live
+      ? idSet(this.targetGroups.flatMap((id) => [...groupSubtreeIds(groups, id)]))
+      : idSet(this.targetGroups);
+  });
   /** Soldiers to ring on the map: those selected and the inspected soldier. */
   readonly highlighted: ReadonlySet<number> = $derived.by(() => {
-    const ids = soldiersOf(this.scenario(), this.targetGroups, this.selectedUnitId);
+    const ids = soldiersOf(this.scenario(), [...this.affected], this.selectedUnitId);
     const officer = this.choice.officer ? this.battle.officer?.activeCommanderId : null;
     return officer == null ? ids : idSet([...ids, officer]);
   });
@@ -61,6 +69,7 @@ export class OrderRecipients {
 
   /** Makes `target` the only recipient. */
   selectTarget(target: string) {
+    this.battle.edits.recipient = target;
     this.selectedTarget = target;
     this.extraGroups = [];
     this.withOfficer = false;
@@ -88,7 +97,7 @@ export class OrderRecipients {
     } else if (groupId === this.planGroupId) {
       const [next, ...rest] = this.extraGroups;
       if (next !== undefined) this.choose({ squads: [next, ...rest], officer: this.withOfficer });
-      else if (this.withOfficer) this.selectTarget('officer');
+      else this.selectTarget(this.withOfficer ? 'officer' : 'none');
     } else {
       this.extraGroups = this.extraGroups.includes(groupId)
         ? this.extraGroups.filter((g) => g !== groupId)
@@ -102,9 +111,22 @@ export class OrderRecipients {
     else this.withOfficer = !this.withOfficer;
   }
 
+  private rememberGroups() {
+    this.battle.edits.save(
+      'control group change',
+      () => this.squadGroups,
+      (groups) => (this.squadGroups = groups),
+    );
+  }
+
   /** Makes a group of everyone selected. */
   groupSelected() {
-    if (this.canGroup) this.squadGroups = [...this.squadGroups, this.toGroup];
+    if (!this.canGroup) return;
+    const groups = [...this.squadGroups];
+    const free = groups.indexOf(null);
+    groups[free < 0 ? groups.length : free] = this.toGroup;
+    this.rememberGroups();
+    this.squadGroups = groups;
   }
 
   /** Selects group number `n` (from 1) again; `false` when there is none. */
@@ -113,10 +135,12 @@ export class OrderRecipients {
     // A squad lost in the first of two linked battles is not in the second.
     const there = (id: number) => !!this.scenario()?.groups.some((g) => g.id === id);
     if (group) this.choose({ ...group, squads: group.squads.filter(there) });
-    return group !== undefined;
+    return group != null;
   }
 
   ungroup(n: number) {
-    this.squadGroups = this.squadGroups.filter((_, i) => i !== n - 1);
+    if (!this.squadGroups[n - 1]) return;
+    this.rememberGroups();
+    this.squadGroups = this.squadGroups.map((g, i) => (i === n - 1 ? null : g));
   }
 }

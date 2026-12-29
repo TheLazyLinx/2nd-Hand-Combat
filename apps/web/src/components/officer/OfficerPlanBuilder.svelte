@@ -68,6 +68,9 @@
     recipients = 1,
     onSend,
   }: Props = $props();
+  const editing = $derived(
+    !onSend || recording !== null || draft.steps.length > 0 || draft.contingencies.length > 0,
+  );
   const hasObjectives = $derived(scenario.objectiveZones.length > 0);
   const canWait = $derived(waitableGroups(scenario, groupId).length > 0);
 
@@ -149,135 +152,141 @@
       >
         {recording === 'main' ? 'Stop recording' : 'Record steps'}
       </button>
-      <select
-        aria-label="Add a standing step"
-        data-testid="plan-add-step"
-        disabled={disabled || recording === null || !slotHasRoom(draft, recording, caps)}
-        value=""
-        onchange={(e) => {
-          addQuick(e.currentTarget.value);
-          e.currentTarget.value = '';
-        }}
-      >
-        <option value="">+ Standing step…</option>
-        {#each QUICK_STEPS as q (q.key)}
-          <option value={q.key}>{q.label}</option>
-        {/each}
-      </select>
+      {#if editing}<select
+          aria-label="Add a standing step"
+          data-testid="plan-add-step"
+          disabled={disabled || recording === null || !slotHasRoom(draft, recording, caps)}
+          value=""
+          onchange={(e) => {
+            addQuick(e.currentTarget.value);
+            e.currentTarget.value = '';
+          }}
+        >
+          <option value="">+ Standing step…</option>
+          {#each QUICK_STEPS as q (q.key)}
+            <option value={q.key}>{q.label}</option>
+          {/each}
+        </select>{/if}
     </div>
     {#if recording !== null}
       <p class="plan-hint" data-testid="plan-recording-hint">
         Recording {slotName(recording)}: {recordHint}
       </p>
     {/if}
-    <OfficerPlanSteps
-      {scenario}
-      {disabled}
-      steps={draft.steps}
-      planGroupId={groupId}
-      onCompletion={(i, c) => changeCompletion('main', i, c)}
-      onRemove={(i) => onDraftChange(removeStep(draft, 'main', i))}
-    />
+    {#if editing}
+      <OfficerPlanSteps
+        {scenario}
+        {disabled}
+        steps={draft.steps}
+        planGroupId={groupId}
+        onCompletion={(i, c) => changeCompletion('main', i, c)}
+        onRemove={(i) => onDraftChange(removeStep(draft, 'main', i))}
+      />
 
-    {#each draft.contingencies as branch, bi (bi)}
-      <div class="plan-branch" data-testid="plan-branch">
-        <div class="plan-branch-head">
-          <input
-            aria-label="Contingency label"
-            data-testid="plan-branch-label"
-            maxlength={LABEL_MAX}
-            {disabled}
-            value={branch.label}
-            oninput={(e) =>
-              onDraftChange(updateBranch(draft, bi, { label: e.currentTarget.value }))}
-          />
+      {#each draft.contingencies as branch, bi (bi)}
+        <div class="plan-branch" data-testid="plan-branch">
+          <div class="plan-branch-head">
+            <input
+              aria-label="Contingency label"
+              data-testid="plan-branch-label"
+              maxlength={LABEL_MAX}
+              {disabled}
+              value={branch.label}
+              oninput={(e) =>
+                onDraftChange(updateBranch(draft, bi, { label: e.currentTarget.value }))}
+            />
+            <button
+              class="plan-remove"
+              aria-label="Remove contingency"
+              {disabled}
+              onclick={() => dropBranch(bi)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          <div class="plan-step-controls">
+            <select
+              aria-label="Contingency trigger"
+              data-testid="plan-branch-trigger"
+              {disabled}
+              value={branch.trigger.kind}
+              onchange={(e) =>
+                changeTrigger(
+                  bi,
+                  triggerOfKind(
+                    e.currentTarget.value as ContingencyTrigger['kind'],
+                    scenario,
+                    undefined,
+                    0,
+                    groupId,
+                  ),
+                )}
+            >
+              {#each TRIGGER_KINDS as k (k.kind)}
+                {#if (k.kind !== 'objectiveCaptured' || hasObjectives) && (k.kind !== 'groupStepCompleted' || canWait || branch.trigger.kind === k.kind)}
+                  <option value={k.kind}>{k.label}</option>
+                {/if}
+              {/each}
+            </select>
+            <PlanConditionField
+              {scenario}
+              {disabled}
+              condition={branch.trigger}
+              planGroupId={groupId}
+              onChange={(v, stepIndex) =>
+                changeTrigger(
+                  bi,
+                  triggerOfKind(branch.trigger.kind, scenario, v, stepIndex, groupId),
+                )}
+            />
+          </div>
           <button
-            class="plan-remove"
-            aria-label="Remove contingency"
-            {disabled}
-            onclick={() => dropBranch(bi)}
+            class:recording={recording === bi}
+            data-testid="plan-record-branch"
+            disabled={disabled || (recording !== bi && !slotHasRoom(draft, bi, caps))}
+            onclick={() => toggleRecording(bi)}
           >
-            <Icon name="close" size={14} />
+            {recording === bi
+              ? 'Stop recording'
+              : `Record ${branch.label || 'branch'} steps (${branch.steps.length}/${BRANCH_MAX_STEPS})`}
           </button>
-        </div>
-        <div class="plan-step-controls">
-          <select
-            aria-label="Contingency trigger"
-            data-testid="plan-branch-trigger"
-            {disabled}
-            value={branch.trigger.kind}
-            onchange={(e) =>
-              changeTrigger(
-                bi,
-                triggerOfKind(
-                  e.currentTarget.value as ContingencyTrigger['kind'],
-                  scenario,
-                  undefined,
-                  0,
-                  groupId,
-                ),
-              )}
-          >
-            {#each TRIGGER_KINDS as k (k.kind)}
-              {#if (k.kind !== 'objectiveCaptured' || hasObjectives) && (k.kind !== 'groupStepCompleted' || canWait || branch.trigger.kind === k.kind)}
-                <option value={k.kind}>{k.label}</option>
-              {/if}
-            {/each}
-          </select>
-          <PlanConditionField
+          <OfficerPlanSteps
             {scenario}
             {disabled}
-            condition={branch.trigger}
+            steps={branch.steps}
             planGroupId={groupId}
-            onChange={(v, stepIndex) =>
-              changeTrigger(
-                bi,
-                triggerOfKind(branch.trigger.kind, scenario, v, stepIndex, groupId),
-              )}
+            onCompletion={(i, c) => changeCompletion(bi, i, c)}
+            onRemove={(i) => onDraftChange(removeStep(draft, bi, i))}
           />
         </div>
-        <button
-          class:recording={recording === bi}
-          data-testid="plan-record-branch"
-          disabled={disabled || (recording !== bi && !slotHasRoom(draft, bi, caps))}
-          onclick={() => toggleRecording(bi)}
-        >
-          {recording === bi
-            ? 'Stop recording'
-            : `Record ${branch.label || 'branch'} steps (${branch.steps.length}/${BRANCH_MAX_STEPS})`}
-        </button>
-        <OfficerPlanSteps
-          {scenario}
-          {disabled}
-          steps={branch.steps}
-          planGroupId={groupId}
-          onCompletion={(i, c) => changeCompletion(bi, i, c)}
-          onRemove={(i) => onDraftChange(removeStep(draft, bi, i))}
-        />
-      </div>
-    {/each}
+      {/each}
 
-    <div class="plan-row">
-      <button
-        data-testid="plan-add-branch"
-        disabled={disabled || draft.contingencies.length >= caps.branches}
-        onclick={() => onDraftChange(addBranch(draft, caps))}
-      >
-        + Contingency plan
-      </button>
-      <button
-        data-testid="plan-clear"
-        disabled={disabled || (draft.steps.length === 0 && draft.contingencies.length === 0)}
-        onclick={() => {
-          onRecordingChange(null);
-          onDraftChange({ steps: [], contingencies: [] });
-        }}
-      >
-        Clear
-      </button>
-    </div>
+      <div class="plan-row">
+        <button
+          data-testid="plan-add-branch"
+          disabled={disabled || draft.contingencies.length >= caps.branches}
+          onclick={() => onDraftChange(addBranch(draft, caps))}
+        >
+          + Contingency plan
+        </button>
+        <button
+          data-testid="plan-clear"
+          disabled={disabled || (draft.steps.length === 0 && draft.contingencies.length === 0)}
+          onclick={() => {
+            onRecordingChange(null);
+            onDraftChange({ steps: [], contingencies: [] });
+          }}
+        >
+          Clear
+        </button>
+      </div>
+    {/if}
     {#if issues.length > 0}
-      <ul class="plan-issues" data-testid="plan-issues">
+      <ul
+        class="plan-issues"
+        class:empty-plan={draft.steps.length === 0 && !draft.contingencies.length}
+        data-testid="plan-issues"
+      >
         {#each issues as issue (issue)}
           <li>{issue}</li>
         {/each}

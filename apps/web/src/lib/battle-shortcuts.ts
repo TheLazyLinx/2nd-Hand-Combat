@@ -6,9 +6,9 @@
  * Keyboard-layout rule. A shortcut is matched either by the key's **position** or by its
  * **letter**:
  * - Position (`event.code`): camera movement (`KeyW`/`KeyA`/`KeyS`/`KeyD` and the arrows, so
- *   `ZQSD` on AZERTY), the digit row (`Digit0`–`Digit7`) and `Space`. On AZERTY the unshifted
+ *   `ZQSD` on AZERTY), the digit row (`Digit0`–`Digit9`) and `Space`. On AZERTY the unshifted
  *   digit row types `&é"'(-è`, and shifted digits on QWERTY report `!@#$`, so digits are never
- *   matched by `event.key`. Unmodified `Numpad0`–`Numpad7` count as digits; `Shift+Numpad` does
+ *   matched by `event.key`. Unmodified `Numpad0`–`Numpad9` count as digits; `Shift+Numpad` does
  *   not (with Num Lock on, Windows sends navigation keys instead).
  * - Letter (`event.key`, case-insensitive): mnemonics whose meaning is the letter printed on the
  *   key: Ctrl/Cmd+Z and Ctrl/Cmd+Y (undo, redo), G, F, R, Delete, Esc and `?`.
@@ -16,7 +16,7 @@
  * (Colemak) pans there.
  *
  * A shortcut is ignored while the focused control needs its key (`controlNeedsKey`: a text field or
- * select needs every key, a slider its arrows, a tick box Space), and while an input method is
+ * select needs typing keys, a slider its arrows, a tick box Space), and while an input method is
  * composing.
  */
 import { controlNeedsKey } from './keyboard';
@@ -33,7 +33,7 @@ export type ShortcutAction =
   | { kind: 'togglePause' }
   | { kind: 'speed'; speed: PlaybackSpeed }
   | { kind: 'fit' }
-  /** Unmodified `1`–`7`, kept free for Officer Mode order tools. */
+  /** Unmodified digits for Officer Mode orders or group recall. */
   | { kind: 'digit'; digit: number }
   /** Alt + `1`–`9`, for Officer Mode's groups of squads: browsers keep Ctrl + a digit. */
   | { kind: 'recallGroup'; digit: number }
@@ -79,8 +79,14 @@ export function panVectorOf(code: string): PanVector | null {
 
 /** What `event` asks for, or `null` when it is no shortcut (or must be ignored). */
 export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
-  if (event.isComposing || controlNeedsKey(event)) return null;
+  if (event.isComposing) return null;
   const letter = event.key.toLowerCase();
+  // A dropdown can stay focused after a keyboard selection. It has no native text history.
+  const historyInSelect =
+    (event.ctrlKey || event.metaKey) &&
+    (letter === 'z' || letter === 'y') &&
+    (event.target as HTMLElement | null)?.tagName === 'SELECT';
+  if (!historyInSelect && controlNeedsKey(event)) return null;
   if (event.ctrlKey || event.metaKey) {
     if (event.altKey) return null;
     if (letter === 'z') return { kind: event.shiftKey ? 'redo' : 'undo' };
@@ -106,7 +112,7 @@ export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
       return speed !== undefined ? { kind: 'speed', speed } : null;
     }
     if (digit.digit === 0) return { kind: 'fit' };
-    return digit.digit <= 7 ? { kind: 'digit', digit: digit.digit } : null;
+    return digit.digit <= 9 ? { kind: 'digit', digit: digit.digit } : null;
   }
 
   if (event.key === 'Home') return { kind: 'fit' };

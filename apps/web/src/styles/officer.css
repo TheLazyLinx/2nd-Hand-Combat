@@ -303,3 +303,125 @@
 .dock-tab-panel > .officer-empty {
   padding: var(--space-3);
 }
+
+/* Keep the commands in reach while the roster scrolls above them. */
+@media (min-width: 801px) {
+  .shell .dock-left:has(.command-actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+  .command-roster {
+    overflow-y: auto;
+  }
+  .command-actions {
+    max-height: 62vh;
+    overflow-y: auto;
+  }
+}
+.command-roster .editor,
+.editor.command-actions,
+.dock-tab-panel .editor.officer-card {
+  padding: 12px;
+}
+.command-roster .officer-card h3,
+.recipient-summary h3 {
+  margin: 4px 0;
+  font-size: 16px;
+}
+.command-roster .officer-row,
+.command-roster .officer-follow {
+  margin-top: 5px;
+}
+.command-roster .officer-row button,
+.command-actions button {
+  padding: 6px 3px;
+}
+.command-actions {
+  border-top: 2px solid var(--olive);
+  background: var(--surface-card);
+}
+.command-actions .officer-also {
+  font-size: 12px;
+  margin: 5px 0;
+  max-height: 52px;
+  overflow: auto;
+}
+.command-actions .officer-grid,
+.command-actions .officer-row {
+  gap: 4px;
+  margin-top: 4px;
+}
+.command-actions .formations {
+  grid-template-columns: repeat(4, 1fr);
+}
+.command-actions .officer-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+.command-actions .officer-subhead {
+  margin: 8px 0 3px;
+}
+.editor.command-actions label {
+  display: flex;
+  align-items: center;
+  margin: 0 0 6px;
+  gap: 6px;
+}
+.editor.command-actions select {
+  min-width: 0;
+  margin: 0;
+  padding: 5px;
+}
+.officer-card kbd {
+  font: 600 10px var(--font-body, sans-serif);
+  border: 1px solid currentColor;
+  padding: 0 3px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+.strip-row.included {
+  background: #e8ebde;
+  border-left: 3px solid #738063;
+}
+.strip-scope {
+  font-size: 11px;
+  font-weight: bold;
+  color: #505f41;
+}
+.plan-issues.empty-plan {
+  color: var(--ink-muted);
+  list-style: none;
+  padding: 0;
+  font-size: 12px;
+}
+
+.order-notice {
+  max-height: 3em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.command-roster .strip-row {
+  font-size: 13px;
+  padding: 4px 6px;
+}
+.command-roster .strip-row .strip-head small {
+  font-size: 11px;
+}
+.command-roster .officer-meta {
+  margin: 3px 0;
+}
+.command-roster .squad-strip {
+  padding-top: 8px;
+}
+.command-roster .officer-follow label {
+  margin: 0;
+}
+.command-roster .officer-follow {
+  align-items: end;
+}
+.command-actions button.active-tool kbd,
+.command-roster button.active-tool kbd {
+  background: transparent;
+  color: inherit;
+}

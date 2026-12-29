@@ -75,7 +75,9 @@
       setup.inspectY = y;
     },
     onPointer: (point) => (deploy.pointer = point),
-    onSecondaryClick: () => deploy.arm(null),
+    onSecondaryClick: () => {
+      if (battle.phase === 'setup') deploy.cancel();
+    },
     onFrame: (frame) => {
       if (setup.selected !== null && frame.unitSummary(setup.selected) === null)
         setup.selected = null;
@@ -197,6 +199,8 @@
 
   function chooseMap(id: string) {
     const [kind, operation] = id.split(':');
+    if (kind === 'operation' && !setup.canLeave()) return;
+    deploy.arm(null);
     if (kind === 'operation') onOpenOperation?.(operation);
     else void setup.changeMap(id);
   }
@@ -377,7 +381,7 @@
     </section>
     <SkirmishRosterDock {battle} {setup} {deploy} />
   </div>
-  {#if shortcutsOpen}<ShortcutSheet onClose={() => (shortcutsOpen = false)} />{/if}
+  {#if shortcutsOpen}<ShortcutSheet {battle} onClose={() => (shortcutsOpen = false)} />{/if}
   {#if battle.result && battle.reportOpen}<ResultsModal
       result={battle.result}
       seed={battle.starting?.seed}

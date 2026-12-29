@@ -19,6 +19,7 @@ export class MapPointer {
   private panning = false;
   private suppressClick = false;
   private lastPointer = { x: 0, y: 0 };
+  private travelPx = 0;
   private pressedAt = { x: 0, y: 0 };
 
   constructor(
@@ -56,8 +57,14 @@ export class MapPointer {
     if (point) this.callbacks.onClick(point.x, point.y, modifiersOf(event));
   };
 
+  private trackTravel(event: PointerEvent) {
+    const distance = Math.hypot(event.clientX - this.pressedAt.x, event.clientY - this.pressedAt.y);
+    this.travelPx = Math.max(this.travelPx, distance);
+  }
+
   private hover = (event: PointerEvent) => {
     if (this.pointer === event.pointerId) {
+      this.trackTravel(event);
       if (this.panning) {
         const { camera, scene } = this.view;
         this.view.moveCamera({
@@ -85,6 +92,7 @@ export class MapPointer {
     event.preventDefault();
     this.pointer = event.pointerId;
     this.lastPointer = { x: event.clientX, y: event.clientY };
+    this.travelPx = 0;
     this.pressedAt = { x: event.clientX, y: event.clientY };
     this.view.app.canvas.setPointerCapture(event.pointerId);
     if (!this.panning) this.callbacks.onGestureStart?.(point, modifiersOf(event));
@@ -93,9 +101,10 @@ export class MapPointer {
   private pointerUp = (event: PointerEvent) => {
     if (this.pointer !== event.pointerId) return;
     const point = this.view.pointAt(event, true);
-    if (!this.panning && point) this.callbacks.onGestureEnd?.(point, modifiersOf(event));
-    const travel = Math.hypot(event.clientX - this.pressedAt.x, event.clientY - this.pressedAt.y);
-    if (this.panning && event.button === 2 && travel < SECONDARY_CLICK_SLOP_PX) {
+    this.trackTravel(event);
+    if (!this.panning && point)
+      this.callbacks.onGestureEnd?.(point, { ...modifiersOf(event), travelPx: this.travelPx });
+    if (this.panning && event.button === 2 && this.travelPx < SECONDARY_CLICK_SLOP_PX) {
       const at = this.view.pointAt(event);
       if (at) this.callbacks.onSecondaryClick?.(at, modifiersOf(event));
     }

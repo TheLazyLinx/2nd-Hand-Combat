@@ -58,6 +58,12 @@ export class OperationBattle extends LiveBattle {
   setup = $state.raw<OperationSetup | null>(null);
   /** Which of the preset's plans the first battle follows. */
   plan = $state(0);
+  choices = $state.raw<CommandChoices>({
+    commander: null,
+    experience: null,
+    allowAllSeeing: false,
+    seed: 0,
+  });
   /** The area each squad moved in the briefing starts the first battle in. */
   starts = $state.raw<Posts>({});
   /** The men he dragged into place in the briefing, and in the break. */
@@ -94,6 +100,35 @@ export class OperationBattle extends LiveBattle {
       : null,
   );
 
+  /** Keep each choice together with the places and orders it changed, never the live battle. */
+  private remember(label: string) {
+    this.edits.save(
+      label,
+      () => ({
+        setup: this.setup,
+        plan: this.plan,
+        choices: this.choices,
+        starts: this.starts,
+        startStands: this.startStands,
+        posts: this.posts,
+        stands: this.stands,
+        secondPlan: this.secondPlan,
+        doctrine: this.doctrine,
+      }),
+      (saved) => {
+        Object.assign(this, saved);
+        this.error = '';
+      },
+    );
+  }
+
+  changeSeed(seed: number) {
+    const setup = this.setup;
+    if (!setup || this.stage !== 'briefing' || setup.first.seed === seed) return;
+    this.remember('seed change');
+    this.setup = { ...setup, first: { ...setup.first, seed } };
+  }
+
   /** Opens the briefing of `preset` with the author's choices. */
   choose(preset: OperationPreset | null) {
     this.preset = preset;
@@ -104,9 +139,11 @@ export class OperationBattle extends LiveBattle {
   }
 
   /** Puts the player in command, with his squads where he has placed them. */
-  command(choices: CommandChoices) {
+  command(choices: CommandChoices, initial = false) {
     const { preset, stage } = this;
     if (!preset || stage !== 'briefing') return;
+    if (!initial) this.remember('commander settings');
+    this.choices = choices;
     const setup = commanded(preset, choices);
     this.setup = withStarts(preset, setup, this.starts, this.startStands) ?? setup;
   }
@@ -115,6 +152,9 @@ export class OperationBattle extends LiveBattle {
   choosePlan(index: number) {
     const { preset, setup } = this;
     if (!preset || !setup || this.busy) return;
+    if (this.stage !== 'briefing' && this.stage !== 'break') return;
+    if (index === (this.stage === 'break' ? this.secondPlan : this.plan)) return;
+    this.remember('plan choice');
     if (this.stage === 'break') this.secondPlan = index;
     if (this.stage !== 'briefing') return;
     this.plan = index;
@@ -125,6 +165,8 @@ export class OperationBattle extends LiveBattle {
   changeDoctrine(change: (draft: Scenario) => void) {
     const { setup, preview } = this;
     if (!setup || this.busy) return;
+    if (this.stage !== 'briefing' && !preview) return;
+    this.remember('doctrine edit');
     if (this.stage === 'briefing')
       this.setup = { ...setup, first: withDoctrine(setup.first, change) };
     else if (preview) this.doctrine = doctrineOf(withDoctrine(preview, change), setup.faction);
@@ -214,6 +256,7 @@ export class OperationBattle extends LiveBattle {
       return;
     }
     if (!(await acceptsPlacement(this, after))) return;
+    this.remember('squad placement');
     let posts = briefing ? this.starts : this.posts;
     // The posted squads stay on the places they have now, whatever this one leaves free.
     const posted = menOf(after, Object.keys(posts).map(Number));
@@ -235,6 +278,7 @@ export class OperationBattle extends LiveBattle {
   /** Places squad `groupId` in `area` for the battle to come, or back where it was with `null`. */
   post(groupId: number, area: number | null) {
     if (this.busy || !this.canPost(groupId, area)) return;
+    this.remember('squad post');
     if (this.stage === 'briefing') {
       this.setup = this.startingAt(groupId, area);
       this.startStands = this.without(groupId);

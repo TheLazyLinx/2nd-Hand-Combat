@@ -8,7 +8,7 @@
  * nothing and reads nothing the commander has not been told.
  */
 import type { CompactSnapshotView } from './compact-snapshot';
-import { orderedGroupsForFaction } from './doctrine';
+import { ancestorChain, groupSubtreeIds, orderedGroupsForFaction } from './doctrine';
 import { payloadLabel } from './order-plan';
 import { squadStatus, type SquadStatus } from './squad-status';
 import type { OfficerSnapshot, Scenario } from './types';
@@ -21,10 +21,12 @@ export interface StripRow {
   /** `null` before the battle's first frame. */
   status: SquadStatus | null;
   order: string;
+  /** Number of groups under this HQ. */
+  subordinates: number;
 }
 
 /** The one-line order readout for squad `groupId`. */
-function orderLine(scenario: Scenario, officer: OfficerSnapshot, groupId: number): string {
+function directOrder(scenario: Scenario, officer: OfficerSnapshot, groupId: number): string | null {
   const sent = officer.inTransitOrders.filter(
     (o) => o.target.kind === 'group' && o.target.groupId === groupId,
   );
@@ -36,7 +38,18 @@ function orderLine(scenario: Scenario, officer: OfficerSnapshot, groupId: number
     const maneuver = payloadLabel(scenario, active.maneuver);
     return beaten ? `${maneuver} + beaten zone` : maneuver;
   }
-  return beaten ?? 'Own doctrine';
+  return beaten;
+}
+
+/** Never infer delivery or compliance. Name a parent command only from the officer's own log. */
+function orderLine(scenario: Scenario, officer: OfficerSnapshot, groupId: number): string {
+  const own = directOrder(scenario, officer, groupId);
+  if (own) return own;
+  for (const group of ancestorChain(scenario, groupId).reverse().slice(1)) {
+    const command = directOrder(scenario, officer, group.id);
+    if (command) return `Via ${group.name} · ${command}`;
+  }
+  return 'Own doctrine';
 }
 
 /** The strip's rows for the commander's faction; empty before the battle starts. */
@@ -52,6 +65,7 @@ export function officerStripRows(
       groupId: group.id,
       name: group.name,
       depth,
+      subordinates: groupSubtreeIds(scenario.groups, group.id).size - 1,
       status: frame ? squadStatus(frame, members) : null,
       order: orderLine(scenario, officer, group.id),
     };

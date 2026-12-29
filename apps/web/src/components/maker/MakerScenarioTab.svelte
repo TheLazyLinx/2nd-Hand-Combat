@@ -75,7 +75,9 @@
       onchange={(e) => onNumberChange('seed', e.currentTarget)}
     />
   </label><label>
-    Time limit <input
+    Time limit <span aria-hidden="true">(seconds)</span>
+    <input
+      aria-label="Time limit"
       type="number"
       min="1"
       disabled={scenario.timeLimit === null}

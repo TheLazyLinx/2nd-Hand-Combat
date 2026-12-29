@@ -138,6 +138,13 @@ export class SkirmishSetup {
     this.history.clear();
   }
 
+  canLeave() {
+    return (
+      !(this.history.canUndo || this.history.canRedo) ||
+      window.confirm('Leave this setup? Your current deployment and undo history will be lost.')
+    );
+  }
+
   clear() {
     this.scenario = null;
     this.history.clear();
@@ -218,6 +225,9 @@ export class SkirmishSetup {
     return (
       scenario && {
         scenario,
+        mapId: this.mapId,
+        description: this.description,
+        viewer: this.viewer,
         lastNumericTimeLimit: this.lastNumericTimeLimit,
         selection: this.selection,
         gun: this.selectedGun,
@@ -234,6 +244,13 @@ export class SkirmishSetup {
   private restore(entry: SetupEntry | null) {
     if (!entry) return;
     this.battle.error = '';
+    if (this.mapId !== entry.mapId) {
+      this.viewer = entry.viewer;
+      this.inspectX = this.inspectY = 0;
+      this.selectedFaction = null;
+    }
+    this.mapId = entry.mapId;
+    this.description = entry.description;
     this.scenario = entry.scenario;
     this.lastNumericTimeLimit = entry.lastNumericTimeLimit;
     this.#selection = entry.selection;
@@ -294,20 +311,23 @@ export class SkirmishSetup {
     const builtIn = catalog.scenarios.find((p) => `scenario:${p.id}` === id);
     const entry = this.battle.saved.find((item) => `saved:${item.id}` === id);
     let next: Scenario;
+    let description: string;
     if (builtIn) {
       next = structuredClone(builtIn.scenario);
-      this.description = builtIn.description;
+      description = builtIn.description;
     } else if (preset) {
       next = emptySkirmishScenario(catalog, preset.map);
-      this.description = preset.description;
+      description = preset.description;
     } else if (entry) {
       const loaded = await this.loadSaved(entry.document);
       if (!loaded) return;
       next = loaded;
-      this.description = entry.document.description;
+      description = entry.document.description;
     } else return;
+    if (this.history.canUndo || this.history.canRedo) this.remember();
+    this.description = description;
     this.scenario = next;
-    this.history.clear();
+    this.selectedFaction = null;
     this.lastNumericTimeLimit = next.timeLimit ?? catalog.defaultTimeLimit;
     this.mapId = id;
     this.viewer = { kind: 'allSeeing' };

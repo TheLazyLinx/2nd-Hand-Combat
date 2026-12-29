@@ -97,16 +97,20 @@ export function officerMapHint(
   tool: ArmedOrderTool,
   beatenRadius: number,
   recordingPlan: boolean,
+  noRecipient = false,
 ): string {
   if (briefing) return 'DRAG SQUADS INTO PLACE · DRAG A BOX TO SELECT SEVERAL';
   if (tool === 'requestFire') return 'CLICK MAP TO DIRECT THE BATTERY · AT LEAST 5 S DELAY';
-  if (recordingPlan && tool !== 'commanderMove' && tool !== 'inspect') {
-    return 'CLICK MAP TO ADD A PLAN STEP (STOP RECORDING TO ISSUE DIRECTLY)';
+  if (recordingPlan) {
+    return tool === 'inspect'
+      ? 'RECORDING · RIGHT CLICK ADDS A MOVE · ESC STOPS RECORDING'
+      : 'RECORDING · CLICK TO ADD A STEP · ESC STOPS RECORDING';
   }
   switch (tool) {
     case 'commanderMove':
       return 'CLICK MAP TO MOVE COMMANDER (ZERO DELAY)';
     case 'inspect':
+      if (noRecipient) return 'NO RECIPIENT · CLICK OR BOX SQUADS TO GIVE ORDERS';
       return 'CLICK OR BOX SQUADS · RIGHT CLICK SENDS THEM · SHIFT LINES UP ORDERS';
     case 'moveAdvance':
       return 'CLICK MAP FOR SQUAD MOVE / ADVANCE DESTINATION';

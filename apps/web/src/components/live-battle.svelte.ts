@@ -9,11 +9,17 @@
  * analysis (`analysisRevision`) are ignored, so a fast screen change never applies stale data.
  */
 import { tick } from 'svelte';
+import { BattleEdits } from './battle-edits.svelte';
 import { Battlefield } from '../lib/battlefield';
 import { BattleClient, BattleRestartedError } from '../lib/client';
 import type { CompactSnapshotView } from '../lib/compact-snapshot';
 import { compactFrameFromMessage } from '../lib/live-frame';
-import { describeRefusals, type SquadOrder, type SquadRefusal } from '../lib/order-dispatch';
+import {
+  dispatchLabel,
+  describeRefusals,
+  type SquadOrder,
+  type SquadRefusal,
+} from '../lib/order-dispatch';
 import { listScenarios, type SavedScenario } from '../lib/scenario-library';
 import type {
   BattleResult,
@@ -52,6 +58,7 @@ export class LiveBattle {
   orderError = $state('');
   orderNotice = $state('');
   busy = $state(false);
+  readonly edits = new BattleEdits(() => this.busy || this.reportOpen);
   behindRealTime = $state(false);
   playbackSpeed = $state<PlaybackSpeed>(1);
   pauseOnContact = $state(false);
@@ -127,6 +134,7 @@ export class LiveBattle {
 
   /** Forgets the battle on screen, with what was said of the orders given in it. */
   protected clearLive() {
+    this.edits.clear();
     this.orderError = '';
     this.orderNotice = '';
     this.snapshot = null;
@@ -175,7 +183,10 @@ export class LiveBattle {
 
   protected finish(result: BattleResult) {
     // Switching viewers republishes the final frame while the player inspects the field.
-    if (!this.result) this.reportOpen = true;
+    if (!this.result) {
+      this.edits.clear();
+      this.reportOpen = true;
+    }
     this.result = result;
     this.behindRealTime = false;
     this.autoPausedReason = null;
@@ -260,17 +271,19 @@ export class LiveBattle {
   }
 
   /** Sends `orders` in turn and reports every refusal; `true` when all were accepted. */
-  async issueOrders(orders: readonly SquadOrder[]): Promise<boolean> {
+  async issueOrders(orders: readonly SquadOrder[], scenario = this.starting): Promise<boolean> {
     const client = this.client;
     if (!client || !this.live) return false;
     // Both messages describe this send only.
     this.orderError = '';
     this.orderNotice = '';
     const refusals: SquadRefusal[] = [];
+    const dispatched: string[] = [];
     for (const { order, squad } of orders) {
       try {
         const seq = await client.issueOrder(order);
-        this.orderNotice = `Order #${seq} dispatched.`;
+        dispatched.push(dispatchLabel(scenario, order));
+        this.orderNotice = `Order #${seq} dispatched · ${dispatched.join(' / ')}`;
       } catch (e) {
         // The battle the order targeted is gone; the new one has nothing to report.
         if (e instanceof BattleRestartedError || client !== this.client) return false;

@@ -10,12 +10,14 @@
   import { inventoryPending, livePosture, liveUnitState } from '../../lib/live-frame';
   import { squadOf } from '../../lib/live-status';
   import { officerLogLines } from '../../lib/officer-events';
-  import { planCaps } from '../../lib/order-plan';
+  import { groupLabel, planCaps } from '../../lib/order-plan';
   import { tabKeyTarget } from '../../lib/tab-keys';
   import type { Scenario } from '../../lib/types';
   import type { LiveBattle } from '../live-battle.svelte';
   import LiveGunStatus from '../LiveGunStatus.svelte';
   import LiveUnitStatus from '../skirmish/LiveUnitStatus.svelte';
+  import OfficerOrderStatus from './OfficerOrderStatus.svelte';
+  import MissionBrief from './MissionBrief.svelte';
   import OfficerEventLog from './OfficerEventLog.svelte';
   import type { DockTab, OfficerOrders } from './officer-orders.svelte';
   import OfficerPlanBuilder from './OfficerPlanBuilder.svelte';
@@ -84,6 +86,11 @@
 
 <aside class="dock dock-right sidebar" aria-label="Plans and reports">
   {#if phase === 'setup'}
+    {#if scenario?.officerMode}<MissionBrief
+        {scenario}
+        faction={scenario.officerMode.playerFaction}
+        onLocate={(point) => battle.battlefield?.centerOn(point)}
+      />{/if}
     <div class="sidebar-head">
       <p class="eyebrow">COMMAND</p>
       <h2>How to command</h2>
@@ -128,19 +135,45 @@
       aria-labelledby={`officer-tab-${orders.dockTab}`}
     >
       {#if orders.dockTab === 'plan'}
+        <section class="editor officer-card recipient-summary">
+          <p class="eyebrow">ORDER RECIPIENT</p>
+          <h3>
+            {orders.planGroupId !== null
+              ? groupLabel(scenario, orders.planGroupId)
+              : orders.selectedTarget === 'officer'
+                ? 'Officer only'
+                : orders.selectedTarget === 'nearby'
+                  ? 'Nearby soldiers'
+                  : 'No recipient'}
+          </h3>
+          {#if orders.affected.size > 1 || orders.withOfficer}
+            <p class="officer-meta">
+              {orders.affected.size}
+              {orders.affected.size === 1 ? 'group' : 'groups'} selected{orders.withOfficer
+                ? ' · plus officer'
+                : ''}
+            </p>
+          {/if}
+          {#if orders.planRecording !== null || orders.planDraft.steps.length}
+            <p class="plan-hint" data-testid="draft-status">
+              Unsent draft · {orders.planDraft.steps.length}/{planCaps(officer).steps} steps
+            </p>
+          {/if}
+        </section>
+        <OfficerOrderStatus {scenario} {officer} tick={battle.snapshot?.tick ?? 0} />
         <OfficerPlanBuilder
           {scenario}
           caps={planCaps(officer)}
           capsNote={officer
-            ? `${officer.commanderExperience} commander: up to ${planCaps(officer).steps} step(s) and ${planCaps(officer).branches} contingency plan(s).`
+            ? `Capacity set by your ${officer.commanderExperience} commander.`
             : null}
           recordHint="arm Move, Hold, Charge, Rally or Beaten Zone and click the map for each step."
           groupId={orders.planGroupId}
           {disabled}
           draft={orders.planDraft}
           recording={orders.planRecording}
-          onDraftChange={(d) => (orders.planDraft = d)}
-          onRecordingChange={(slot) => (orders.planRecording = slot)}
+          onDraftChange={(d) => orders.editPlan(d)}
+          onRecordingChange={(slot) => orders.record(slot)}
           issues={orders.planRefusals}
           checking={orders.planChecking}
           recipients={orders.targetGroups.length}
@@ -173,8 +206,8 @@
         />
       {:else}
         <p class="officer-empty" data-testid="inspect-empty">
-          Click a soldier or gun on the map to inspect it (the Inspect tool, key 2, picks any
-          soldier you can see).
+          Click a soldier or gun on the map to inspect it (the Inspect tool picks any soldier you
+          can see).
         </p>
       {/if}
     </div>

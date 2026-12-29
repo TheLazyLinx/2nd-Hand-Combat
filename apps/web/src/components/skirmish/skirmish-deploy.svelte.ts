@@ -51,7 +51,7 @@ const DRAG_SLOP_M = 0.3;
 const ROTATE_STEP_RAD = Math.PI / 4;
 
 type Drag =
-  | { kind: 'move'; from: Point; to: Point; ids: number[]; toggleOff: number | null }
+  | { kind: 'move'; from: Point; to: Point; ids: number[]; toggleOff: number[] }
   | { kind: 'gun'; from: Point; to: Point; id: number }
   | { kind: 'box'; from: Point; to: Point; additive: boolean };
 
@@ -206,6 +206,20 @@ export class SkirmishDeploy {
   gestureStart(point: Point, { additive }: PointerModifiers) {
     const scenario = this.setup.scenario;
     if (!scenario || !this.setup.editable || this.armed) return;
+    const plate = this.battle.battlefield?.squadPlateAt(point);
+    if (plate != null) {
+      const members = squadMembers(scenario, plate);
+      const selected = members.every((id) => this.setup.selection.includes(id));
+      if (!selected) this.selectSquad(plate, { additive });
+      this.drag = {
+        kind: 'move',
+        from: point,
+        to: point,
+        ids: this.setup.selection,
+        toggleOff: additive && selected ? members : [],
+      };
+      return;
+    }
     const hit = unitAt(scenario.units, point);
     if (hit === null) {
       const gun = additive ? null : gunAt(scenario, point);
@@ -227,7 +241,7 @@ export class SkirmishDeploy {
       to: point,
       ids: this.setup.selection,
       // Shift-clicking a selected soldier deselects him unless the press becomes a drag.
-      toggleOff: additive && wasSelected ? hit : null,
+      toggleOff: additive && wasSelected ? [hit] : [],
     };
   }
 
@@ -261,8 +275,8 @@ export class SkirmishDeploy {
       return;
     }
     if (!moved) {
-      if (drag.toggleOff !== null) {
-        this.setup.selection = this.setup.selection.filter((id) => id !== drag.toggleOff);
+      if (drag.toggleOff.length > 0) {
+        this.setup.selection = this.setup.selection.filter((id) => !drag.toggleOff.includes(id));
       }
       return;
     }

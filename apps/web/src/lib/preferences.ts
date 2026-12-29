@@ -41,6 +41,8 @@ export interface Preferences {
   pauseOnContact: boolean;
   /** Keyboard camera pan speed, a multiplier in `PAN_SPEED_RANGE`. */
   cameraPanSpeed: number;
+  /** Swap bare digits and Alt+digits in Officer Mode. */
+  digitsRecallGroups: boolean;
   /** Map layers shown on the battle screens (the Layers popover). */
   layers: MapLayers;
   /** Battle screen docks, remembered as the player leaves them. */
@@ -54,6 +56,7 @@ export function defaultPreferences(): Preferences {
     defaultSpeed: 1,
     pauseOnContact: false,
     cameraPanSpeed: 1,
+    digitsRecallGroups: false,
     layers: { terrainOverlay: true, showSquadCues: true, showMgArcs: true, showContacts: true },
     docks: { left: true, right: true },
   };
@@ -98,6 +101,7 @@ export function parsePreferences(raw: string | null): Preferences {
     exactEnemyHp: flag(p.exactEnemyHp, defaults.exactEnemyHp),
     defaultSpeed: speed(p.defaultSpeed, defaults.defaultSpeed),
     pauseOnContact: flag(p.pauseOnContact, defaults.pauseOnContact),
+    digitsRecallGroups: flag(p.digitsRecallGroups, defaults.digitsRecallGroups),
     cameraPanSpeed: panSpeed(p.cameraPanSpeed, defaults.cameraPanSpeed),
     layers: {
       terrainOverlay: flag(layers.terrainOverlay, defaults.layers.terrainOverlay),

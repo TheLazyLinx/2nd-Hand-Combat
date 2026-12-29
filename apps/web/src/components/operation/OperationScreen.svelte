@@ -166,7 +166,7 @@
   function changeSeed(seed: number | null) {
     if (!setup || stage !== 'briefing') return;
     battle.error = seed === null ? SEED_ERROR : '';
-    if (seed !== null) battle.setup = { ...setup, first: { ...setup.first, seed } };
+    if (seed !== null) battle.changeSeed(seed);
   }
 
   function forgetSelection() {
@@ -196,12 +196,14 @@
     onBack();
   }
 
+  const activeEdits = $derived(preparing ? battle.edits : null);
   const open = () => void battle.open(() => host);
 
   onMount(() => {
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battle.battlefield,
       playback: battle,
+      edits: () => activeEdits,
       blocked: () => battle.reportOpen,
     });
     const detachVisibility = pauseWhenHidden(battle);
@@ -260,7 +262,7 @@
       {/if}
     </aside>
     <section class="stage">
-      <StageHead bind:leftOpen bind:rightOpen>
+      <StageHead bind:leftOpen bind:rightOpen edits={activeEdits}>
         {#if setup}
           <OperationStrip
             factions={setup.first.factions}

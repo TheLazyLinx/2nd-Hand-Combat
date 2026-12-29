@@ -65,10 +65,11 @@ export class TacticalLayer {
           fontFamily: 'sans-serif',
           fontSize: 14,
           fill: 0x262b20,
+          stroke: { color: 0xf6f3dd, width: 3 },
           fontWeight: '700',
         },
       });
-      label.scale.set(0.032);
+
       label.anchor.set(0.5, 1);
       this.labels.addChild(label);
       this.labelPool[index] = label;
@@ -185,8 +186,7 @@ export class TacticalLayer {
     for (const st of this.lastObjectives) byId.set(st.id, st);
 
     let count = 0;
-    let labelIndex = 0;
-    const showLabels = this.mapView.scene.scale.x >= 2.2;
+    const scale = this.mapView.scene.scale.x;
 
     for (const zone of zones) {
       const state = byId.get(zone.id);
@@ -245,18 +245,22 @@ export class TacticalLayer {
         }
       }
 
-      if (showLabels) {
-        const pos = this.zoneCenter(zone);
-        const label = this.borrowLabel(labelIndex++);
-        const suffix = contested
-          ? ' · CONTESTED'
-          : progress > 0.005
-            ? ` · ${formatWhole(progress * 100)}%`
-            : '';
-        label.text = `${zone.name}${suffix}`;
-        label.position.set(pos.x, pos.topY - (progress > 0.005 ? 0.5 : 0));
-        label.visible = true;
-      }
+      const pos = this.zoneCenter(zone);
+      const label = this.borrowLabel(count);
+      const suffix = contested
+        ? ' · CONTESTED'
+        : progress > 0.005
+          ? ` · ${formatWhole(progress * 100)}%`
+          : '';
+      const name = zones.length === 1 || scale >= 2.2 ? ` · ${zone.name}` : '';
+      label.text = `${count + 1}${name}${suffix}`;
+      label.scale.set(0.84 / scale);
+      const half = label.width / 2;
+      label.position.set(
+        Math.max(half, Math.min(scenario.map.width - half, pos.x)),
+        Math.max(label.height, pos.topY - 2 / scale),
+      );
+      label.visible = true;
       count++;
     }
     return count;

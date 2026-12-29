@@ -7,14 +7,11 @@
    * stages live in `operation-battle.svelte.ts`, order drafting in `officer/officer-orders.svelte.ts`,
    * and the break is the one `OperationScreen` shows; this component owns layout and wiring.
    *
-   * Invariants:
-   * - His men have no plan of their own in either battle: they hold until he orders them.
-   * - Orders, selections and drafts end with the battle they were made in.
-   * - He sees what his officer knows, or everything if he allowed that in the briefing.
+   * Each battle starts with fresh orders and drafts. Fog follows the current commander
+   * unless the player opted into the all-seeing viewer in the briefing.
    */
   import { onMount, tick, untrack } from 'svelte';
   import { officerMapHint } from '../../lib/officer-setup';
-  import type { CommandChoices } from '../../lib/operation-setup';
   import { SEED_ERROR } from '../../lib/seed';
   import type { Scenario } from '../../lib/types';
   import { attachBattleKeyboard } from '../battle-keyboard';
@@ -53,12 +50,6 @@
   let leftOpen = $state(preferences.value.docks.left);
   let rightOpen = $state(preferences.value.docks.right);
   let host = $state<HTMLElement>();
-  let choices = $state.raw<CommandChoices>({
-    commander: null,
-    experience: null,
-    allowAllSeeing: false,
-    seed: 0,
-  });
   let viewerMode = $state<'commander' | 'allSeeing'>('commander');
   /** Whose doctrine is open in the break. */
   let editing = $state<'side' | 'squad' | null>(null);
@@ -69,7 +60,7 @@
       battle.choose(preset);
       if (!preset) return;
       const allowAllSeeing = preset.setup.first.officerMode?.allowAllSeeingViewer ?? false;
-      choose({ ...choices, allowAllSeeing, seed: preset.setup.first.seed });
+      battle.command({ ...choices, allowAllSeeing, seed: preset.setup.first.seed }, true);
       forgetOrders();
     },
     // While he can do anything there, `OfficerGestures` has the left button.
@@ -83,6 +74,7 @@
   battle.changeSpeed(preferences.value.defaultSpeed);
   battle.togglePauseOnContact(preferences.value.pauseOnContact);
 
+  const choices = $derived(battle.choices);
   const phase = $derived(battle.phase);
   const catalog = $derived(battle.catalog);
   const setup = $derived(battle.setup);
@@ -124,6 +116,7 @@
           orders.armedTool,
           orders.beatenRadius,
           orders.planRecording !== null,
+          orders.selectedTarget === 'none',
         ),
   );
 
@@ -160,14 +153,9 @@
     untrack(() => orders.selectTarget('nearby'));
   });
 
-  function choose(next: CommandChoices) {
-    choices = next;
-    battle.command(next);
-  }
-
   function changeSeed(seed: number | null) {
     battle.error = seed === null ? SEED_ERROR : '';
-    if (seed !== null) choose({ ...choices, seed });
+    if (seed !== null) battle.command({ ...choices, seed });
   }
 
   /** Nothing drafted, selected or watched in one battle is left for the next. */
@@ -219,12 +207,14 @@
     onBack();
   }
 
+  const activeEdits = $derived(placing || battle.live ? battle.edits : null);
   const open = () => void battle.open(() => host);
 
   onMount(() => {
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battle.battlefield,
       playback: battle,
+      edits: () => activeEdits,
       onAction: officerShortcuts({
         orders,
         canOrder: () => battle.live && !ordersDisabled,
@@ -285,9 +275,9 @@
             allowAllSeeingViewer={choices.allowAllSeeing}
             commanderExperience={choices.experience}
             onSeed={changeSeed}
-            onCommander={(commander) => choose({ ...choices, commander })}
-            onAllowAllSeeing={(allowAllSeeing) => choose({ ...choices, allowAllSeeing })}
-            onCommanderExperience={(experience) => choose({ ...choices, experience })}
+            onCommander={(commander) => battle.command({ ...choices, commander })}
+            onAllowAllSeeing={(allowAllSeeing) => battle.command({ ...choices, allowAllSeeing })}
+            onCommanderExperience={(experience) => battle.command({ ...choices, experience })}
           />
         </section>
         <SquadGroups {orders} scenario={setup.first} />
@@ -297,7 +287,7 @@
     </aside>
 
     <section class="stage">
-      <StageHead bind:leftOpen bind:rightOpen>
+      <StageHead bind:leftOpen bind:rightOpen edits={activeEdits}>
         <span class="stage-title">
           {scenario?.map.width} × {scenario?.map.height} m · SEED {setup?.first.seed}
         </span>
@@ -384,6 +374,7 @@
       <OperationSummary {setup} {report} result={battle.result} frame={battle.snapshot} />
     </ResultsModal>{/if}
   {#if view.sheetOpen}<ShortcutSheet
+      {battle}
       sections={officerShortcutSections}
       onClose={() => (view.sheetOpen = false)}
     />{/if}
