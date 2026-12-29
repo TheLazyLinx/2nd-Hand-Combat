@@ -80,6 +80,7 @@
         deployment={battle.deployment}
         preview={battle.preview}
         posts={battle.posts}
+        dragged={(groupId) => battle.wasDragged(groupId)}
         selected={squad}
         busy={battle.busy}
         canPost={(groupId, area) => battle.canPost(groupId, area)}

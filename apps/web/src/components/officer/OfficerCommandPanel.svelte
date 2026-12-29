@@ -5,6 +5,7 @@
    * order buttons with standing formation / fire-discipline controls, and the in-transit / active
    * order readout (`OfficerOrderStatus`).
    */
+  import type { Snippet } from 'svelte';
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import { formatDecimal } from '../../lib/format';
   import type { StripRow } from '../../lib/officer-strip';
@@ -50,6 +51,8 @@
     onFollowGroupChange: (groupId: number | null) => void;
     onFollowDistanceChange: (distance: number) => void;
     onIssueOrder: (order: OrderInput) => void;
+    /** Shown below the squad strip. */
+    children?: Snippet;
   }
 
   let {
@@ -77,18 +80,22 @@
     onFollowGroupChange,
     onFollowDistanceChange,
     onIssueOrder,
+    children,
   }: Props = $props();
 
   const friendlyGroups = $derived(
     officer ? orderedGroupsForFaction(scenario.groups, officer.playerFaction) : [],
   );
 
+  /** The officer himself can be sent somewhere, told to stay, or stopped. */
+  const isOfficer = $derived(selectedTarget === 'officer');
   const isGroupTarget = $derived(selectedTarget.startsWith('group:'));
 
   function currentTarget(): OrderTarget {
     if (selectedTarget.startsWith('group:')) {
       return { kind: 'group', groupId: Number(selectedTarget.slice('group:'.length)) };
     }
+    if (isOfficer) return { kind: 'commanderSelf' };
     return {
       kind: 'nearbyVoice',
       radiusM: Math.max(5, officer?.effectiveVoiceRange ?? 30),
@@ -134,6 +141,8 @@
   onCenter={onCenterSquad}
 />
 
+{@render children?.()}
+
 <section class="editor officer-card" data-testid="officer-orders-panel">
   <p class="eyebrow">SQUAD & VOICE ORDERS</p>
   <label>
@@ -147,6 +156,7 @@
       {#each friendlyGroups as { group, depth } (group.id)}
         <option value={`group:${group.id}`}>{'— '.repeat(depth)}{group.name}</option>
       {/each}
+      <option value="officer">Your officer</option>
       <option value="nearby">Nearby soldiers (voice)</option>
     </select>
   </label>
@@ -157,7 +167,8 @@
     </p>
   {:else}
     <p class="officer-also muted">
-      Tip: click a soldier on the map to pick his squad; Shift-click adds more.
+      Click a squad on the map, or drag a box round several. Right click sends them; hold Shift to
+      line up orders.
     </p>
   {/if}
 
@@ -180,7 +191,7 @@
     <button
       class:active-tool={armedTool === 'holdAtPoint'}
       data-testid="order-hold-point"
-      {disabled}
+      disabled={disabled || isOfficer}
       onclick={() => onSelectTool('holdAtPoint')}
     >
       Hold at Point
@@ -188,7 +199,7 @@
     <button
       class:active-tool={armedTool === 'assaultCharge'}
       data-testid="order-assault-charge"
-      {disabled}
+      disabled={disabled || isOfficer}
       onclick={() => onSelectTool('assaultCharge')}
     >
       Assault / Charge
@@ -196,7 +207,7 @@
     <button
       class:active-tool={armedTool === 'fallBackRally'}
       data-testid="order-fallback-rally"
-      {disabled}
+      disabled={disabled || isOfficer}
       onclick={() => onSelectTool('fallBackRally')}
     >
       Fall Back / Rally
@@ -204,7 +215,7 @@
     <button
       class:active-tool={armedTool === 'beatenZone'}
       data-testid="order-beaten-zone"
-      {disabled}
+      disabled={disabled || isOfficer}
       onclick={() => onSelectTool('beatenZone')}
     >
       Fire Beaten Zone
@@ -271,7 +282,7 @@
     {#each DISCIPLINES as d (d.id)}
       <button
         data-testid={`order-discipline-${d.id}`}
-        {disabled}
+        disabled={disabled || isOfficer}
         onclick={() =>
           onIssueOrder({
             target: currentTarget(),

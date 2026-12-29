@@ -12,7 +12,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import type { CompactSnapshotView } from '../compact-snapshot';
 import { factionColor } from '../factions';
 import { squadStatus, type SquadTone } from '../squad-status';
-import type { Scenario } from '../types';
+import type { Point, Scenario } from '../types';
 import type { MapView } from './map-view';
 import type { RenderedUnitPos } from './tactical-layer';
 
@@ -107,6 +107,8 @@ export class SquadMarkersLayer {
   private markers: SquadMarker[] = [];
   private loose: { id: number; faction: number }[] = [];
   private selected: ReadonlySet<number> = new Set();
+  /** Where each plate was last drawn, in map metres. */
+  private plates: { groupId: number; box: Box }[] = [];
   private members = new Map<number, number[]>();
 
   constructor(
@@ -136,8 +138,21 @@ export class SquadMarkersLayer {
     this.redraw();
   }
 
+  /** The squad whose plate covers `point`; the one drawn last lies on top. */
+  plateAt(point: Point): number | null {
+    const under = this.plates.filter(
+      ({ box }) =>
+        point.x >= box.x &&
+        point.x <= box.x + box.width &&
+        point.y >= box.y &&
+        point.y <= box.y + box.height,
+    );
+    return under.at(-1)?.groupId ?? null;
+  }
+
   redraw() {
     this.graphics.clear();
+    this.plates = [];
     for (const label of this.labelPool) label.visible = false;
     const scale = this.mapView.scene.scale.x;
     const drawn: string[] = [];
@@ -196,6 +211,10 @@ export class SquadMarkersLayer {
       placed,
     );
     placed.push(box);
+    this.plates.push({
+      groupId: marker.groupId,
+      box: { x: box.x * px, y: box.y * px, width: width * px, height: PLATE_HEIGHT * px },
+    });
 
     const alpha = marker.reported ? REPORTED_ALPHA : 1;
     if (marker.at.some((id) => this.selected.has(id))) {

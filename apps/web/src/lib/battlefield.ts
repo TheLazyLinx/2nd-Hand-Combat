@@ -42,7 +42,7 @@ export interface BattlefieldInput {
   /** The pointer's map position (`null` off the map), for placement ghosts. */
   onPointer?: (point: Point | null) => void;
   /** A right click that did not pan the camera (e.g. cancel the armed placement). */
-  onSecondaryClick?: (point: Point) => void;
+  onSecondaryClick?: (point: Point, modifiers: PointerModifiers) => void;
 }
 
 /** Left-button drag handlers a screen installs while it wants gestures instead of clicks. */
@@ -160,6 +160,16 @@ export class Battlefield {
   /** The map point under client (viewport) coordinates, e.g. an HTML drop, or `null`. */
   worldAt(clientX: number, clientY: number): Point | null {
     return this.mapView.worldAt(clientX, clientY);
+  }
+
+  /** The squad whose plate is drawn at `point` on a zoomed-out map, if any. */
+  squadPlateAt(point: Point): number | null {
+    return this.battleLayer.squadPlateAt(point);
+  }
+
+  /** Map metres a screen pixel covers at the present zoom. */
+  metresPerPixel(): number {
+    return this.mapView.metresPerPixel();
   }
 
   fit() {

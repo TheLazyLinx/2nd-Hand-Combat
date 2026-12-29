@@ -14,7 +14,7 @@ import {
   withCommanderExperience,
   withOfficerConfig,
 } from './officer-setup';
-import { placeSquads, type Posts } from './regroup';
+import { placeSquads, type Posts, type Stands } from './regroup';
 import type {
   Deployment,
   DoctrineOverrides,
@@ -92,15 +92,22 @@ export function commanded(preset: OperationPreset, choices: CommandChoices): Ope
   return { ...setup, first: config(first), second: config(waiting(setup.second)) };
 }
 
-/** `setup` with the squads in `posts` in their starting areas; `null` when one has no room. */
+/**
+ * `setup` with the squads in `posts` in their starting areas and the men in `stands` where the player
+ * dragged them; `null` when one has no room. Only their places change.
+ */
 export function withStarts(
   preset: OperationPreset,
   setup: OperationSetup,
   posts: Posts,
+  stands?: Stands,
 ): OperationSetup | null {
   const { first, startAreas } = preset.setup;
-  const units = placeSquads(first.units, first.groups, startAreas, posts);
-  return units && { ...setup, first: { ...setup.first, units } };
+  const placed = placeSquads(first.units, first.groups, startAreas, posts, stands);
+  if (!placed) return null;
+  const at = new Map(placed.map((u) => [u.id, u.position]));
+  const units = setup.first.units.map((u) => ({ ...u, position: at.get(u.id) ?? u.position }));
+  return { ...setup, first: { ...setup.first, units } };
 }
 
 /** `scenario` after `change` to the doctrine of its sides and groups. It keeps the same map. */

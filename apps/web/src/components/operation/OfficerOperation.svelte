@@ -2,9 +2,10 @@
   /**
    * Two linked battles (`Catalog.operations`) with the player in command: the briefing with the
    * choices about his officer, the first battle under his orders, the break in which he posts the
-   * squads he has left, and the second battle under whoever commands by then. The stages live in
-   * `operation-battle.svelte.ts`, order drafting in `officer/officer-orders.svelte.ts`, and the break
-   * is the one `OperationScreen` shows; this component owns layout and wiring.
+   * squads he has left, and the second battle under whoever commands by then. He can drag his squads
+   * about before each, on the ground marked out for them (`officer/officer-gestures.svelte.ts`). The
+   * stages live in `operation-battle.svelte.ts`, order drafting in `officer/officer-orders.svelte.ts`,
+   * and the break is the one `OperationScreen` shows; this component owns layout and wiring.
    *
    * Invariants:
    * - His men have no plan of their own in either battle: they hold until he orders them.
@@ -13,13 +14,12 @@
    */
   import { onMount, tick, untrack } from 'svelte';
   import { officerMapHint } from '../../lib/officer-setup';
-  import { commanded, type CommandChoices } from '../../lib/operation-setup';
-  import { draftRouteStops } from '../../lib/order-plan';
-  import { squadAt } from '../../lib/regroup';
+  import type { CommandChoices } from '../../lib/operation-setup';
   import { SEED_ERROR } from '../../lib/seed';
   import type { Scenario } from '../../lib/types';
   import { attachBattleKeyboard } from '../battle-keyboard';
   import HandoverBanner from '../officer/HandoverBanner.svelte';
+  import { OfficerGestures } from '../officer/officer-gestures.svelte';
   import { OfficerMapView } from '../officer/officer-map-view.svelte';
   import { OfficerOrders } from '../officer/officer-orders.svelte';
   import { officerShortcuts, officerShortcutSections } from '../officer/officer-shortcuts';
@@ -28,6 +28,7 @@
   import OfficerOrdersDock from '../officer/OfficerOrdersDock.svelte';
   import OfficerReportsDock from '../officer/OfficerReportsDock.svelte';
   import OrderMessages from '../officer/OrderMessages.svelte';
+  import SquadGroups from '../officer/SquadGroups.svelte';
   import { pauseWhenHidden } from '../pause-when-hidden';
   import { preferences } from '../preferences.svelte';
   import ResultsModal from '../ResultsModal.svelte';
@@ -59,8 +60,7 @@
     seed: 0,
   });
   let viewerMode = $state<'commander' | 'allSeeing'>('commander');
-  /** The squad picked in the break, and whose doctrine is open there. */
-  let squad = $state<number | null>(null);
+  /** Whose doctrine is open in the break. */
   let editing = $state<'side' | 'squad' | null>(null);
 
   const battle = new OperationBattle({
@@ -72,11 +72,9 @@
       choose({ ...choices, allowAllSeeing, seed: preset.setup.first.seed });
       forgetOrders();
     },
-    onMapClick: (x, y, modifiers) => {
-      if (planning && scenario && setup) squad = squadAt(scenario.units, setup.faction, x, y);
-      else if (battle.live) orders.mapClick(x, y, modifiers);
-      else if (phase === 'finished') orders.inspectAt(x, y);
-    },
+    // While he can do anything there, `OfficerGestures` has the left button.
+    onMapClick: (x, y) => orders.inspectAt(x, y),
+    onSecondaryClick: (point, modifiers) => orders.rightClick(point, modifiers),
     onHover: (x, y) => view.hover(x, y),
     onPointer: (point) => (view.pointer = point),
     refusalsAsOrderErrors: true,
@@ -102,18 +100,25 @@
   );
   const orders = new OfficerOrders(battle, () => scenario);
   const view: OfficerMapView = new OfficerMapView(battle, () => scenario);
-  const ordersDisabled = $derived(phase === 'finished' || !officer?.activeCommanderId);
-  const highlighted = $derived(
-    planning
-      ? new Set((scenario?.units ?? []).filter((u) => u.group === squad).map((u) => u.id))
-      : orders.highlighted,
+  const placement = $derived({
+    faction: setup?.faction ?? 0,
+    move: (groupIds: readonly number[], dx: number, dy: number) =>
+      battle.moveSquads(groupIds, dx, dy),
+  });
+  const placing = $derived(planning || (stage === 'briefing' && phase === 'setup'));
+  new OfficerGestures(
+    battle,
+    orders,
+    () => scenario,
+    () => (placing ? placement : null),
   );
+  const ordersDisabled = $derived(phase === 'finished' || !officer?.activeCommanderId);
   const status = $derived(
     stage === 'break' ? 'REGROUP' : phase === 'setup' ? 'BRIEFING' : phase.toUpperCase(),
   );
   const hint = $derived(
     planning
-      ? 'CLICK A SQUAD TO FIND ITS CARD · SMALL SQUARES ARE RIFLE PITS'
+      ? 'CLICK A SQUAD TO FIND ITS CARD, DRAG IT TO PLACE IT · SMALL SQUARES ARE RIFLE PITS'
       : officerMapHint(
           stage === 'briefing',
           orders.armedTool,
@@ -128,14 +133,15 @@
     const layers = { ...preferences.value.layers, showHp };
     const frame = planning ? null : battle.snapshot;
     const running = phase === 'running';
-    field.update(view.drawn, frame, highlighted, running, catalog, layers, battle.analysis);
-    field.setPostingGround(
-      planning && report ? { areas: report.deploymentAreas, pits: report.pits } : null,
-    );
+    field.update(view.drawn, frame, orders.highlighted, running, catalog, layers, battle.analysis);
   });
   $effect(() => {
-    const stops = battle.live ? draftRouteStops(orders.planDraft) : [];
-    battle.battlefield?.setPlanPreview(stops);
+    const areas = planning ? report?.deploymentAreas : placing ? setup?.startAreas : [];
+    const pits = planning ? (report?.pits ?? []) : [];
+    battle.battlefield?.setPostingGround(areas?.length ? { areas, pits } : null);
+  });
+  $effect(() => {
+    battle.battlefield?.setPlanPreview(battle.live ? orders.routes : []);
   });
   // The second map may lie elsewhere, so show all of it whenever the map changes.
   const map = $derived(scenario?.map);
@@ -149,12 +155,14 @@
   $effect(() => preferences.rememberDocks(leftOpen, rightOpen));
   $effect(() => {
     // The break is read in the docks, so it opens them.
-    if (stage === 'break') leftOpen = rightOpen = true;
+    if (stage !== 'break') return;
+    leftOpen = rightOpen = true;
+    untrack(() => orders.selectTarget('nearby'));
   });
 
   function choose(next: CommandChoices) {
     choices = next;
-    if (battle.preset) battle.setup = commanded(battle.preset, next);
+    battle.command(next);
   }
 
   function changeSeed(seed: number | null) {
@@ -165,11 +173,16 @@
   /** Nothing drafted, selected or watched in one battle is left for the next. */
   function forgetOrders() {
     viewerMode = 'commander';
-    squad = editing = null;
+    editing = null;
     const next = battle.second ?? battle.setup?.first;
+    const groups = orders.squadGroups;
     if (next && battle.setup) orders.chooseDefaults(next, battle.setup.faction);
+    orders.squadGroups = groups;
     orders.resetForBattle();
   }
+
+  const pickCard = (id: number | null) =>
+    orders.selectTarget(id === null ? 'nearby' : `group:${id}`);
 
   function begin() {
     battle.begin();
@@ -215,6 +228,7 @@
       onAction: officerShortcuts({
         orders,
         canOrder: () => battle.live && !ordersDisabled,
+        canPlace: () => placing,
         sheetOpen: () => view.sheetOpen,
         setSheetOpen: (open) => (view.sheetOpen = open),
       }),
@@ -276,6 +290,7 @@
             onCommanderExperience={(experience) => choose({ ...choices, experience })}
           />
         </section>
+        <SquadGroups {orders} scenario={setup.first} />
       {:else if scenario}
         <OfficerOrdersDock {battle} {orders} {view} {scenario} disabled={ordersDisabled} />
       {/if}
@@ -341,7 +356,14 @@
     </section>
 
     {#if posting}
-      <OperationDock {battle} {scenario} {posting} selection={[]} bind:squad bind:editing />
+      <OperationDock
+        {battle}
+        {scenario}
+        {posting}
+        selection={[]}
+        bind:squad={() => orders.planGroupId, pickCard}
+        bind:editing
+      />
     {:else}
       <!-- Each battle has a log of its own, with nothing read. -->
       {#key battle.second}

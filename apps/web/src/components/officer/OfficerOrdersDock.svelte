@@ -9,6 +9,7 @@
   import OfficerCommandPanel from './OfficerCommandPanel.svelte';
   import type { OfficerMapView } from './officer-map-view.svelte';
   import type { OfficerOrders } from './officer-orders.svelte';
+  import SquadGroups from './SquadGroups.svelte';
 
   interface Props {
     battle: LiveBattle;
@@ -21,10 +22,11 @@
 
   let { battle, orders, view, scenario, disabled }: Props = $props();
 
-  /** Names of the squads Shift-clicked besides the recipient. */
-  const alsoOrdering = $derived(
-    orders.extraGroups.map((id) => scenario.groups.find((g) => g.id === id)?.name ?? `#${id}`),
-  );
+  /** Who is selected besides the recipient. */
+  const alsoOrdering = $derived([
+    ...orders.extraGroups.map((id) => scenario.groups.find((g) => g.id === id)?.name ?? `#${id}`),
+    ...(orders.withOfficer ? ['your officer'] : []),
+  ]);
   /** What Rust's plan check depends on besides the draft: the live commander and his capacity. */
   const planCheckKey = $derived.by(() => {
     const { officer } = battle;
@@ -59,11 +61,16 @@
     followDistance={orders.followDistance}
     onSelectTool={(tool) => (orders.armedTool = tool)}
     onSelectTarget={(t) => orders.selectTarget(t)}
-    onClearExtras={() => (orders.extraGroups = [])}
+    onClearExtras={() => {
+      orders.extraGroups = [];
+      orders.withOfficer = false;
+    }}
     onMoveRouteChange={(r) => (orders.moveRoute = r)}
     onBeatenRadiusChange={(r) => (orders.beatenRadius = r)}
     onFollowGroupChange={(g) => (orders.followGroupId = g)}
     onFollowDistanceChange={(d) => (orders.followDistance = d)}
     onIssueOrder={(order) => void orders.issue(order)}
-  />
+  >
+    <SquadGroups {orders} {scenario} {disabled} />
+  </OfficerCommandPanel>
 {/if}

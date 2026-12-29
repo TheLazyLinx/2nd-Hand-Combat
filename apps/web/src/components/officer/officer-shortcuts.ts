@@ -4,7 +4,8 @@
  * closes it, else stops recording a plan or returns to the Inspect tool; during the battle the
  * unmodified digit row's `1`–`7` (or `Numpad1`–`Numpad7`, by position, so AZERTY players press the
  * same keys without Shift) arm Move HQ, Inspect, Move / Advance, Hold at Point, Assault / Charge,
- * Fall Back / Rally and Beaten Zone. Keys are matched in `lib/battle-shortcuts.ts`.
+ * Fall Back / Rally and Beaten Zone; `G` groups the selected squads and Alt with a digit selects
+ * a group again, in the briefing too. Keys are matched in `lib/battle-shortcuts.ts`.
  * `officerShortcutSections` is the sheet's list; keep it in step with the handler.
  */
 import type { ShortcutAction } from '../../lib/battle-shortcuts';
@@ -32,11 +33,18 @@ export function officerShortcutSections(key: (code: string) => string): {
       title: 'Orders',
       items: [
         ...TOOL_NAMES.map((name, i) => ({ keys: key(`Digit${i + 1}`), action: `Arm ${name}` })),
-        { keys: 'Click a soldier of yours', action: 'Order his squad and inspect him' },
+        { keys: 'Click your soldier or squad', action: 'Select the squad to order' },
+        { keys: 'Drag a box', action: 'Select every squad with a man in it' },
+        { keys: 'Shift + click or box', action: 'Add squads, or remove one by a click' },
+        { keys: 'Right click', action: 'Send the selected squads there, or put an order away' },
+        { keys: 'Shift + right click', action: 'Line up another place to go; let go to send' },
+        { keys: 'Order, then Shift + click', action: 'Line up that order; let go to send' },
+        { keys: 'G', action: 'Group the selected squads' },
+        { keys: `Alt + ${key('Digit1')}–${key('Digit9')}`, action: 'Select that group again' },
+        { keys: 'Drag a squad before battle', action: 'Move the selected squads into place' },
         { keys: `${key('Digit1')}, then click`, action: 'Move the officer there' },
-        { keys: 'Shift + click', action: 'Add or remove a squad to order' },
         { keys: 'Double-click a squad row', action: 'Centre the map on the squad' },
-        { keys: 'Esc', action: 'Stop recording a plan, or back to Inspect' },
+        { keys: 'Esc', action: 'Drop lined-up orders, stop recording, or back to Inspect' },
       ],
     },
     {
@@ -65,6 +73,8 @@ export interface OfficerShortcutTarget {
   orders: OfficerOrders;
   /** The battle is on and orders can be given. */
   canOrder: () => boolean;
+  /** Squads are being placed before a battle, and can be grouped. */
+  canPlace: () => boolean;
   sheetOpen: () => boolean;
   setSheetOpen: (open: boolean) => void;
 }
@@ -83,8 +93,11 @@ export function officerShortcuts(
       else t.orders.escape();
       return true;
     }
-    if (t.sheetOpen() || !t.canOrder() || action.kind !== 'digit') return false;
-    if (!t.orders.armByKey(action.digit)) return false;
+    if (t.sheetOpen() || !(t.canOrder() || t.canPlace())) return false;
+    if (action.kind === 'group') t.orders.groupSelected();
+    else if (action.kind === 'recallGroup') t.orders.recallGroup(action.digit);
+    else if (action.kind !== 'digit' || !t.canOrder() || !t.orders.armByKey(action.digit))
+      return false;
     event.preventDefault();
     return true;
   };

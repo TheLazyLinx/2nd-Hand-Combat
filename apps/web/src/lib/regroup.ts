@@ -30,6 +30,22 @@ import type {
 /** The area each moved squad is sent to, by its index. A squad not listed stays where it was put. */
 export type Posts = Readonly<Record<number, number>>;
 
+/** Where the player dragged men, by their IDs. No post moves them from there. */
+export type Stands = ReadonlyMap<number, Point>;
+
+export const NOBODY_DRAGGED: Stands = new Map();
+
+/** `stands` with `men` where they are now. */
+export const withStanding = (stands: Stands, men: readonly UnitPlacement[]): Stands =>
+  new Map([...stands, ...men.map((u) => [u.id, u.position] as const)]);
+
+/** `stands` without `men`, whose squad is posted instead. */
+export function withoutStanding(stands: Stands, men: readonly UnitPlacement[]): Stands {
+  const left = new Map(stands);
+  for (const u of men) left.delete(u.id);
+  return left;
+}
+
 /** A squad that can fight on, with its record if it fought the first battle. */
 export interface ReadySquad {
   group: GroupDefinition;
@@ -44,23 +60,27 @@ const MAN_GAP_M = 0.5;
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) >= MAN_GAP_M;
 
 /**
- * `units` with the squads in `posts` on the places of their areas. Those that stay keep their
- * ground, and the others take the free places in the order of the squads. `null` when an area has
- * too few.
+ * `units` with the squads in `posts` on the places of their areas and the men in `stands` where the
+ * player dragged them. Those that stay keep their ground, and the others take the free places in the
+ * order of the squads. `null` when an area has too few.
  */
 export function placeSquads(
   units: readonly UnitPlacement[],
   groups: readonly GroupDefinition[],
   areas: DeploymentAreas,
   posts: Posts,
+  stands: Stands = NOBODY_DRAGGED,
 ): UnitPlacement[] | null {
-  const areaOf = (u: UnitPlacement) => (u.group === undefined ? undefined : posts[u.group]);
-  const taken = units.filter((u) => areaOf(u) === undefined).map((u) => u.position);
-  const placed = new Map<number, Point>();
+  const areaOf = (u: UnitPlacement) =>
+    u.group === undefined || stands.has(u.id) ? undefined : posts[u.group];
+  const taken = units
+    .filter((u) => areaOf(u) === undefined)
+    .map((u) => stands.get(u.id) ?? u.position);
+  const placed = new Map(stands);
   for (const group of groups) {
     const area = posts[group.id];
     if (area === undefined) continue;
-    for (const man of units.filter((u) => u.group === group.id)) {
+    for (const man of units.filter((u) => u.group === group.id && !stands.has(u.id))) {
       const place = areas[area]?.places.find((p) => taken.every((other) => apart(p, other)));
       if (!place) return null;
       taken.push(place);
@@ -70,23 +90,29 @@ export function placeSquads(
   return units.map((u) => ({ ...u, position: placed.get(u.id) ?? u.position }));
 }
 
-/** The squad of the man of `faction` nearest to `(x, y)`, if one stands close enough to pick. */
+/**
+ * The squad of the man of `faction` nearest to `(x, y)`, if one stands close enough to pick: within
+ * `radius` metres, or a little even if that is less.
+ */
 export function squadAt(
   units: readonly UnitPlacement[],
   faction: number,
   x: number,
   y: number,
+  radius = 0,
 ): number | null {
   const far = (u: UnitPlacement) => Math.hypot(u.position.x - x, u.position.y - y);
-  const near = units.filter((u) => u.faction === faction && far(u) <= PICK_RADIUS_M);
+  const near = units.filter(
+    (u) => u.faction === faction && far(u) <= Math.max(radius, PICK_RADIUS_M),
+  );
   return near.sort((a, b) => far(a) - far(b))[0]?.group ?? null;
 }
 
 /** The report's deployment with the squads posted as `posts` says; `null` when an area is full. */
-export function deploy(report: RegroupReport, posts: Posts): Deployment | null {
+export function deploy(report: RegroupReport, posts: Posts, stands?: Stands): Deployment | null {
   const authored = report.deployment;
   if (!authored) return null;
-  const units = placeSquads(authored.units, authored.groups, report.deploymentAreas, posts);
+  const units = placeSquads(authored.units, authored.groups, report.deploymentAreas, posts, stands);
   return units && { ...authored, units };
 }
 
@@ -97,6 +123,10 @@ export function withPost(posts: Posts, groupId: number, area: number | null): Po
   else next[groupId] = area;
   return next;
 }
+
+/** Whether all `men` stand in the areas marked out for them. */
+export const allInside = (areas: DeploymentAreas, men: readonly UnitPlacement[]): boolean =>
+  men.every((u) => areas.some((area) => inside(area, u.position)));
 
 function inside(area: DeploymentAreas[number], p: Point): boolean {
   const { shape } = area;
