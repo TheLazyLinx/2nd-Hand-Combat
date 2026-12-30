@@ -9,11 +9,14 @@
 //!   only a place each, a plan for each squad, and a mission, charge distance and formation.
 //! - Men of that side who did not fight the first battle are reinforcements. They come in squads of
 //!   their own, as authored, and never fill the gaps in a squad that fought.
+//! - The one gap that is filled is a prisoner's (`replace_prisoners`): he is sent away, and a new man
+//!   of his kind takes his place in his squad.
 //! - Nothing here carries wounds, rounds or morale: they are not in a scenario, and `resume` takes
 //!   them from the record.
 
 use super::record::{EngagementRecord, Fate, SoldierRecord};
 use crate::{orders::cut_waits_on_the_missing, types::*};
+use std::collections::BTreeSet;
 
 impl EngagementRecord {
     /// The men of `faction` still able to fight, in ID order.
@@ -22,8 +25,34 @@ impl EngagementRecord {
             .filter(move |s| s.placement.faction == faction && s.fate == Fate::Fit)
     }
 
-    /// Whether `unit`, on the side carried into the second battle, is a reinforcement. Refused if
-    /// he is a man the first battle lost, or would join a squad that fought it.
+    /// Finds a new man for every prisoner of `faction`, one for one, with an ID nobody has in this
+    /// battle or in `next`. It follows on the side's own IDs, so it tells nothing of the enemy's.
+    pub(crate) fn replace_prisoners(&mut self, faction: u32, next: &Scenario) {
+        let fought = || self.soldiers.iter().map(|m| &m.placement);
+        let all = || fought().chain(&next.units);
+        let own = all().filter(|u| u.faction == faction).map(|u| u.id);
+        let taken: BTreeSet<u32> = all().map(|u| u.id).collect();
+        let free = (own.max().unwrap_or(0)..)
+            .skip(1)
+            .filter(|id| !taken.contains(id));
+        let prisoners = (self.soldiers.iter())
+            .filter(|m| m.placement.faction == faction && m.fate == Fate::Surrendered);
+        self.replacements = prisoners.map(|m| m.placement.id).zip(free).collect();
+    }
+
+    /// The new men who take a prisoner's place in the next battle.
+    pub(crate) fn newcomers(&self) -> impl Iterator<Item = u32> + '_ {
+        self.replacements.iter().map(|&(_, id)| id)
+    }
+
+    /// The squad of the prisoner whose place `id` takes; `None` if he takes nobody's.
+    fn replaces_in(&self, id: u32) -> Option<Option<u32>> {
+        let &(prisoner, _) = self.replacements.iter().find(|&&(_, new)| new == id)?;
+        Some(self.man(prisoner)?.placement.group)
+    }
+
+    /// Whether `unit`, on the side carried into the second battle, is new to it. Refused if he is a
+    /// man the first battle lost, or would join a squad that fought it in nobody's place.
     pub(super) fn is_fresh(&self, unit: &UnitPlacement) -> Result<bool, String> {
         let id = unit.id;
         if self.fit_men(unit.faction).any(|m| m.placement.id == id) {
@@ -33,6 +62,12 @@ impl EngagementRecord {
             return Err(format!(
                 "Soldier #{id} is not among the men fit to fight on."
             ));
+        }
+        if self
+            .replaces_in(id)
+            .is_some_and(|squad| squad == unit.group)
+        {
+            return Ok(true);
         }
         let fought = |id: u32| self.groups.iter().any(|g| g.id == id);
         if unit.group.is_none_or(fought) {
@@ -79,6 +114,21 @@ impl EngagementRecord {
         }
         if units.is_empty() {
             return Err("Nobody on that side is fit to fight on.".into());
+        }
+        for &(prisoner, id) in &self.replacements {
+            let place = next.units.iter().find(|u| u.id == prisoner);
+            let (Some(man), Some(place)) = (self.man(prisoner), place) else {
+                return Err(format!(
+                    "The second battle has no place for soldier #{prisoner}."
+                ));
+            };
+            let mut newcomer = UnitPlacement {
+                id,
+                loadout: place.loadout.clone(),
+                ..man.placement_at(place.position)
+            };
+            clear_task(&mut newcomer.doctrine);
+            units.push(newcomer);
         }
 
         let fought = |id: u32| self.soldiers.iter().any(|m| m.placement.id == id);
@@ -181,3 +231,7 @@ impl SoldierRecord {
 #[cfg(test)]
 #[path = "muster_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "replacement_tests.rs"]
+mod replacement_tests;

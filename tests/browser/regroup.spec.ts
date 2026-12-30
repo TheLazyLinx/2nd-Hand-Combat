@@ -6,6 +6,7 @@ import {
   breakScenario,
   briefingScenario,
   deploy,
+  freshMen,
   leadersLostInFirst,
   readySquads,
   secondScenario,
@@ -16,6 +17,7 @@ import {
   lossesWords,
   missingMen,
   nerve,
+  replacementWords,
   shiftWords,
   verdictWords,
 } from '../../apps/web/src/lib/regroup-words';
@@ -41,6 +43,7 @@ function report(rest: Partial<RegroupReport> = {}): RegroupReport {
     commander: null,
     lossesWeigh: 0.5,
     reinforcements: [3],
+    replacements: [],
     mapShift: setup.mapShift,
     deploymentAreas: setup.deploymentAreas,
     pits: [],
@@ -87,6 +90,29 @@ test('one man left is still a squad that can be posted', () => {
   expect(fresh).toEqual([]);
   expect(spentSquads(r).map((s) => s.group)).toEqual([2]);
   expect(places(r, { 1: 1 }, 1)).toHaveLength(1);
+});
+
+test('new men in the place of prisoners keep a squad in the fight', () => {
+  // Three of the first squad and all of the second were taken, and one man of the first fell.
+  const r = report({
+    squads: [tally(1, { fit: 0, surrendered: 3, killed: 1 }), tally(2, { fit: 0, surrendered: 4 })],
+  });
+  const men = r.deployment!.units;
+  const joining = men.filter((u) => u.group === 3).length;
+  const [fallen, ...taken] = men.filter((u) => u.group === 1);
+  r.deployment!.units = men.filter((u) => u !== fallen);
+  const second = men.filter((u) => u.group === 2);
+  r.replacements = [...taken, ...second].map((u) => u.id);
+  const { fought, fresh } = readySquads(r, r.deployment!);
+  expect(fought.map((s) => [s.group.id, s.men.length, s.replacements])).toEqual([
+    [1, 3, 3],
+    [2, 4, 4],
+  ]);
+  expect(fresh.map((s) => s.replacements)).toEqual([0]);
+  expect(spentSquads(r)).toEqual([]);
+  expect(freshMen(r)).toBe(joining + 7);
+  expect(replacementWords(1)).toBe('A fresh man takes the place of the one taken prisoner.');
+  expect(replacementWords(3)).toBe('3 fresh men take the places of those taken prisoner.');
 });
 
 test('nobody of the enemy is on the map of the break', () => {

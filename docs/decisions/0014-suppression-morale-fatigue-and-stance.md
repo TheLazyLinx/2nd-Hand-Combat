@@ -37,7 +37,7 @@ A new `MoraleState` component on `Unit` (only when the spec has `morale`):
 | `state` | `Steady` / `Wary` / `Shaken` / `Pinned` / `Broken` / `Surrendered` | Derived from latches below, highest precedence wins: `Surrendered > Broken > Pinned > Shaken > Wary > Steady`. |
 | `fled` | bool | Set when a Broken unit leaves the map at its retreat edge. Kept separate from `state` because fleeing is a presence change, not a morale level. |
 
-`state` is derived from three latches so that hysteresis is explicit: a **morale band** (`Steady` / `Wary` / `Shaken` / `Broken`; `Wary` since the amendment of 24 December 2026), a **pinned latch** driven by suppression, and a permanent **surrendered** flag.
+`state` is derived from three latches so that hysteresis is explicit: a **morale band** (`Steady` / `Wary` / `Shaken` / `Broken`; `Wary` since the amendment of 24 December 2026), a **pinned latch** driven by suppression, and a **surrendered** flag, which only his own side can clear (amendment of 30 December 2026).
 
 ### 3. Step pipeline placement
 
@@ -99,7 +99,7 @@ Rounds from his own side made up 23% to 38% of all suppression in the four 1914 
 | Steady ↔ Shaken | `morale < shaken_below` (60) | `morale ≥ shaken_recover` (70) |
 | Pinned latch | `suppression ≥ pinned_above` (60) | `suppression ≤ pinned_release` (30) |
 | Broken | `morale < broken_below` (20) | **Rally** to Shaken: `morale ≥ rally_morale` (40) **and** `suppression ≤ rally_suppression_max` (20) **and** leadership present (any unbroken leader of his side, amendment of 24 December 2026) |
-| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`); **or** Broken, pinned by fire (`suppression >= pinned_above`) and a `Seen` hostile within `pinned_surrender_range` (amendment of 23 December 2026). The way out is the route he would run, and friends beside him keep him from surrendering (amendment of 30 December 2026) | Permanent |
+| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`); **or** Broken, pinned by fire (`suppression >= pinned_above`) and a `Seen` hostile within `pinned_surrender_range` (amendment of 23 December 2026). The way out is the route he would run, and friends beside him keep him from surrendering (amendment of 30 December 2026) | Freed by a friend, to Shaken (amendment of 30 December 2026) |
 | Fled | Broken and within `flee_edge_distance` of its retreat edge | Permanent |
 
 | State | Decision effect (morale gate) | Execution effect |
@@ -321,6 +321,17 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Measured** on the same seeds: the plans take the cottages in 77 of 80 attacks (70 without this rule, 72 before both amendments), and none stalls before one or two men. French wins of 40 are 14 in the *Encounter*, 31 at *The mill hamlet* and 23 at *La Ferté*. In the second battle of *The counterattack* they fall from 35 to 29 of 56, since worn squads now charge and break more often.
 - **Pinned and Shaken men** refusing too, measured apart on the same seeds: French wins are 12 of 40 in the *Encounter* (14 before), 31 of 40 at *The mill hamlet* (31) and 40 of 80 at *La Ferté* (44). The other built-in battles keep their winners.
 - **Tests:** `decisions/charge_tests.rs`, `morale/tests/rally.rs`, `orders/pinned_tests.rs`.
+- **Owner decision:** 30 December 2026.
+
+### Amendment: prisoners can be freed, and are replaced between battles (30 December 2026)
+
+- **Problem (#323):** a prisoner stayed one for the whole battle, even with his own side all around him and no enemy left near.
+- **Freed** (`morale/system/rescue.rs`): an unbroken friend within `surrender_friend_radius` (10 m) who can see him frees him in `rescue_seconds` (3 s), as long as no friend by him sees an enemy able to fight within the surrender range (60 m). These are the friends who might have kept him from surrendering and the enemies who could take him. An enemy they do not see does not count, so that a freed man never gives one away.
+- **The freed man** is like one who has just rallied: Shaken, with `rally_morale`, and staying where he is until he gets a new order. He has his own weapons back, since nobody can pick one up. He is no longer counted as surrendered, and can be taken again. Nobody goes out of his way to free a prisoner.
+- **Between linked battles** (`battle/muster.rs`): whoever is still a prisoner is sent away, whoever holds the ground. A new man of his kind takes his place in his squad, one for one. No other loss is replaced, and reinforcements still come in squads of their own. A side with nobody fit still cannot fight on.
+- **Measured** on the same seeds before and after (184 battles, linked ones included): 112 of 1066 prisoners are freed, and 45 of them end the battle fit, 52 dead or badly wounded, 3 as prisoners again. French wins go from 25 to 22 of 80 in the *Encounter*, from 31 to 32 of 40 at *The mill hamlet* and from 19 to 22 of 40 at *La Ferté*. The other battles keep their winners.
+- **Distances:** among 419 prisoners, a friend within 3, 5 and 10 m would free 10, 18 and 41 of them if enemies in sight within 60 m count as guards, and 16, 26 and 59 if only those within 15 m do.
+- **Tests:** `morale/tests/rescue.rs`, `battle/replacement_tests.rs`, `operation/report_tests.rs`.
 - **Owner decision:** 30 December 2026.
 
 ## Consequences

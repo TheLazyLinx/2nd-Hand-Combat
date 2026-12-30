@@ -26,7 +26,7 @@ pub enum Behavior {
     Pinned,
     // Broken and running for its faction's retreat edge (ADR 0014).
     Routing,
-    // Permanently out of the fight as a prisoner (ADR 0014).
+    // Out of the fight as a prisoner, unless his own side frees him (ADR 0014).
     Surrendered,
     // Left the battlefield at its retreat edge (ADR 0014).
     Fled,

@@ -95,6 +95,43 @@ fn reinforcements_are_named_apart_from_the_squads_that_fought() {
     assert_eq!(fought, [Some(HQ), Some(FIRST), Some(SECOND)]);
 }
 
+/// Two men are prisoners when the first battle ends. They are gone, whoever holds the ground, and the
+/// player is told of the two who come for them. A man freed before the end goes on himself.
+#[test]
+fn prisoners_are_sent_away_and_replaced() {
+    let op = operation(1);
+    let mut b = op.begin().unwrap();
+    for id in 901..=904 {
+        edit(&mut b, id, kill);
+    }
+    for id in [12, 13, 14] {
+        edit(&mut b, id, |u| {
+            let m = u.morale.as_mut().unwrap();
+            (m.surrendered, m.band) = (true, crate::morale::Band::Broken);
+        });
+    }
+    edit(&mut b, 14, |u| {
+        u.morale.as_mut().unwrap().surrendered = false
+    });
+    edit(&mut b, 14, |u| {
+        u.morale.as_mut().unwrap().band = crate::morale::Band::Shaken
+    });
+    b.step();
+    assert!(b.is_finished());
+    let regroup = op.regroup(&b).unwrap();
+    let report = regroup.report(&Viewer::AllSeeing);
+    let fate = |id| report.men.iter().find(|m| m.id == id).unwrap().fate;
+    assert_eq!([12, 13].map(fate), [Fate::Surrendered; 2]);
+    assert_eq!(report.men.len(), 26, "the new men did not fight the first");
+    assert_eq!(report.replacements, [43, 44]);
+    assert!(report.reinforcements.is_empty());
+    let deployment = regroup.deployment().unwrap();
+    let ids: Vec<u32> = deployment.units.iter().map(|u| u.id).collect();
+    assert_eq!(ids.len(), 26);
+    assert!(ids.contains(&14) && !ids.contains(&12) && !ids.contains(&13));
+    regroup.begin_second(&deployment).unwrap();
+}
+
 /// Every man who started is there once, and the counts of his squad come out of the same men.
 #[test]
 fn every_man_can_be_accounted_for() {

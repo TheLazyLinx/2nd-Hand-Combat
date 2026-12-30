@@ -62,12 +62,13 @@ impl Regroup {
             second: None,
         };
         // A finished battle has no record only if it was stopped.
-        let Ok(record) = first.engagement_record() else {
+        let Ok(mut record) = first.engagement_record() else {
             return Ok(regroup);
         };
         let officer = operation.setup.first.officer_mode.is_some();
         regroup.verdict = judge(&record, faction, officer);
         if let Verdict::GoesOn { .. } = regroup.verdict {
+            record.replace_prisoners(faction, &operation.setup.second);
             let mut second = record.muster(faction, operation.setup.second.clone())?;
             // What they fought for is theirs. A zone new in the second battle is as authored.
             for zone in &mut second.objective_zones {
@@ -120,6 +121,12 @@ impl Regroup {
     pub(super) fn is_new(&self, group: u32) -> bool {
         let old = |r: &EngagementRecord| r.groups.iter().any(|g| g.id == group);
         !self.record.as_ref().is_some_and(old)
+    }
+
+    /// The new men in squads that fought, each in the place of a prisoner.
+    pub(super) fn newcomers(&self) -> Vec<u32> {
+        let record = self.record.iter();
+        record.flat_map(EngagementRecord::newcomers).collect()
     }
 
     /// Starts the second battle as `chosen` places the men and sets their doctrine and plans.
