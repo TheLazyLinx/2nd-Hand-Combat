@@ -44,7 +44,7 @@ export function makerShortcuts(
     }
     if (action.kind === 'escape') {
       if (sheet.open()) sheet.setOpen(false);
-      else m.select(null);
+      else m.select(null, 'select');
       return true;
     }
     if (sheet.open()) return false;
@@ -84,7 +84,7 @@ export function makerShortcutSections(key: (code: string) => string): {
         { keys: 'Drag the selection', action: 'Move the selected soldiers together' },
         { keys: 'G', action: 'Form the selected soldiers into a squad' },
         { keys: 'Delete', action: 'Remove the selection' },
-        { keys: 'Esc', action: 'Clear the selection' },
+        { keys: 'Esc', action: 'Stop placing and return to Select' },
         { keys: 'Ctrl + Z', action: 'Undo' },
         { keys: 'Ctrl + Y · Ctrl + Shift + Z', action: 'Redo' },
       ],

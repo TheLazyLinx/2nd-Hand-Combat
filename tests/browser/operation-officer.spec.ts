@@ -116,10 +116,15 @@ test('the player commands both battles, and a restart starts afresh @smoke', asy
   await commands(page, 1);
   await clickMap(page, 60, 50);
   expect(await sent(page, 'issueOrder')).toHaveLength(1);
+  await expect(page.getByTestId('officer-target-select')).toHaveValue('none');
+  await expect(page.getByTestId('order-hold-point')).toBeDisabled();
+  await page.getByTestId('squad-strip-1').click();
   await page.keyboard.press('Digit4');
   await clickMap(page, 24, 30);
   await expect(page.getByTestId('officer-order-notice')).toContainText('dispatched');
-  expect(await sent(page, 'issueOrder')).toHaveLength(2);
+  const dispatched = await sent(page, 'issueOrder');
+  expect(dispatched).toHaveLength(2);
+  expect(dispatched[1].order.target).toEqual({ kind: 'group', groupId: 1 });
 
   await page.getByTestId('end-battle').click();
   await expect(page.getByTestId('aar-modal')).toBeVisible();

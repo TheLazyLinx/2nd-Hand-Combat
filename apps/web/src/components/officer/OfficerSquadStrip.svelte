@@ -16,14 +16,23 @@
     /** `nearby` or `group:<id>`, as `OfficerOrders.selectedTarget`. */
     selectedTarget: string;
     extraGroups: readonly number[];
+    affected: ReadonlySet<number>;
     disabled: boolean;
     onSelect: (target: string) => void;
     onToggle: (groupId: number) => void;
     onCenter: (groupId: number) => void;
   }
 
-  let { rows, selectedTarget, extraGroups, disabled, onSelect, onToggle, onCenter }: Props =
-    $props();
+  let {
+    rows,
+    selectedTarget,
+    extraGroups,
+    affected,
+    disabled,
+    onSelect,
+    onToggle,
+    onCenter,
+  }: Props = $props();
 </script>
 
 <section class="editor officer-card squad-strip" data-testid="officer-squad-strip">
@@ -37,6 +46,7 @@
           class="strip-row"
           class:chosen
           class:extra
+          class:included={!chosen && !extra && affected.has(row.groupId)}
           style={`padding-left:${8 + row.depth * 10}px`}
           aria-pressed={chosen || extra}
           title="Click: order this squad · Shift-click: add or remove it · Double-click: centre the map"
@@ -56,6 +66,9 @@
                   : `${row.status.fit}/${row.status.total} · `}{row.status.label}
               </small>{/if}
           </span>
+          {#if row.subordinates}<small class="strip-scope">
+              HQ + {row.subordinates} subordinate {row.subordinates === 1 ? 'group' : 'groups'}
+            </small>{/if}
           <span class="strip-head">
             <small class="strip-order" data-testid={`squad-strip-order-${row.groupId}`}>
               {row.order}

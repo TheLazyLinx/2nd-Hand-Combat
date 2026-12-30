@@ -17,6 +17,8 @@
     officer: OfficerSnapshot | null;
     tick: number;
     disabled: boolean;
+    shortcut: (n: number) => string;
+    recording: boolean;
     armedTool: ArmedOrderTool;
     followGroupId: number | null;
     followDistance: number;
@@ -32,6 +34,8 @@
     officer,
     tick,
     disabled,
+    shortcut,
+    recording,
     armedTool,
     followGroupId,
     followDistance,
@@ -97,7 +101,7 @@
       <button
         class:active-tool={armedTool === 'requestFire'}
         data-testid="request-fire"
-        {disabled}
+        disabled={disabled || recording}
         onclick={() => onSelectTool('requestFire')}
       >
         {armedTool === 'requestFire' ? 'Pick battery target' : 'Request artillery'}
@@ -106,10 +110,10 @@
     <button
       class:active-tool={armedTool === 'commanderMove'}
       data-testid="tool-commander-move"
-      {disabled}
+      disabled={disabled || recording}
       onclick={() => onSelectTool('commanderMove')}
     >
-      {armedTool === 'commanderMove' ? 'Click map: Move HQ' : 'Move HQ'}
+      <kbd>{shortcut(1)}</kbd>Move HQ
     </button>
     <button
       class:active-tool={armedTool === 'inspect'}
@@ -117,20 +121,20 @@
       {disabled}
       onclick={() => onSelectTool('inspect')}
     >
-      Inspect soldier
+      <kbd>{shortcut(2)}</kbd>Inspect soldier
     </button>
   </div>
   <div class="officer-row">
     <button
       data-testid="cmd-self-hold"
-      {disabled}
+      disabled={disabled || recording}
       onclick={() => onIssueOrder({ target: { kind: 'commanderSelf' }, payload: { kind: 'hold' } })}
     >
       HQ Hold
     </button>
     <button
       data-testid="cmd-self-cancel"
-      {disabled}
+      disabled={disabled || recording}
       onclick={() =>
         onIssueOrder({ target: { kind: 'commanderSelf' }, payload: { kind: 'cancelOrder' } })}
     >
@@ -143,7 +147,7 @@
         Follow squad
         <select
           data-testid="officer-follow-group"
-          {disabled}
+          disabled={disabled || recording}
           value={followGroupId === null ? '' : String(followGroupId)}
           onchange={(e) =>
             onFollowGroupChange(e.currentTarget.value ? Number(e.currentTarget.value) : null)}
@@ -160,14 +164,14 @@
           min="3"
           max="80"
           step="1"
-          {disabled}
+          disabled={disabled || recording}
           value={followDistance}
           oninput={(e) => onFollowDistanceChange(Number(e.currentTarget.value) || 12)}
         />
       </label>
       <button
         data-testid="cmd-self-follow"
-        disabled={disabled || followGroupId === null}
+        disabled={disabled || recording || followGroupId === null}
         onclick={() => {
           if (followGroupId !== null) {
             onIssueOrder({

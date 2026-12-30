@@ -150,6 +150,24 @@
     </div>
     <div class="option-row">
       <div>
+        <strong>Officer Mode number keys</strong>
+        <small>
+          {prefs.digitsRecallGroups ? 'Alt + 1–7 selects orders.' : 'Alt + 1–9 recalls groups.'} Shift
+          + 1–4 sets speed.
+        </small>
+      </div>
+      <select
+        aria-label="Officer Mode number keys"
+        value={prefs.digitsRecallGroups ? 'groups' : 'orders'}
+        onchange={(e) =>
+          preferences.update({ digitsRecallGroups: e.currentTarget.value === 'groups' })}
+      >
+        <option value="orders">1–7 for orders</option>
+        <option value="groups">1–9 for groups</option>
+      </select>
+    </div>
+    <div class="option-row">
+      <div>
         <strong>Camera pan speed</strong><small>W A S D and the arrow keys pan the map</small>
       </div>
       <label class="check">

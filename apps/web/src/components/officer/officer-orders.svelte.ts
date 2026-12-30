@@ -13,6 +13,7 @@
  * A right click sends whoever is selected there, or puts an armed tool away. `checkPlan` shows
  * Rust's refusals for the draft before it is sent.
  */
+import { SvelteMap } from 'svelte/reactivity';
 import { livePick, nearestLiveUnit } from '../../lib/live-frame';
 import {
   appendStep,
@@ -83,17 +84,70 @@ export class OfficerOrders extends OrderSender {
     this.stack.length > 0 ? this.stackPreview : draftRouteStops(this.planDraft),
   );
 
+  private readonly drafts = new SvelteMap<string, PlanDraft>();
+
+  /** Targeting is local. Clearing it never revokes an order already sent. */
+  cancelTargeting() {
+    this.clearStack();
+    this.planRecording = null;
+    this.armedTool = RESTING_TOOL;
+  }
+
+  record(slot: PlanSlot | null) {
+    this.cancelTargeting();
+    this.planRecording = slot;
+    this.battle.orderNotice = '';
+    this.battle.orderError = '';
+  }
+
+  canArm(tool: ArmedOrderTool): boolean {
+    if (tool === 'inspect') return true;
+    if (tool === 'commanderMove' || tool === 'requestFire') return this.planRecording === null;
+    return (
+      this.selectedTarget !== 'none' &&
+      (tool === 'moveAdvance' || this.selectedTarget !== 'officer')
+    );
+  }
+
+  arm(tool: ArmedOrderTool): boolean {
+    if (!this.canArm(tool)) return false;
+    this.armedTool = tool;
+    return true;
+  }
+
+  /** A builder change or a recorded waypoint is one edit for this recipient. */
+  editPlan(next: PlanDraft) {
+    if (this.planDraft === next) return;
+    this.battle.edits.save(
+      'unsent plan edit',
+      () => this.planDraft,
+      (draft) => {
+        this.planDraft = draft;
+        this.dockTab = 'plan';
+        this.battle.orderError = '';
+        if (typeof this.planRecording === 'number' && !draft.contingencies[this.planRecording])
+          this.cancelTargeting();
+      },
+      this.selectedTarget,
+    );
+    this.planDraft = next;
+  }
+
   /** Clears the plan draft and stops recording. */
   resetPlan() {
+    this.cancelTargeting();
     this.planDraft = EMPTY_PLAN;
-    this.planRecording = null;
+    this.drafts.delete(this.selectedTarget);
+    this.battle.edits.discard(this.selectedTarget);
   }
 
   /** The default recipient and follow target for a newly chosen scenario or side. */
   chooseDefaults(scenario: Scenario, factionId: number) {
     const { target, followGroupId } = defaultSquadChoice(scenario, factionId);
+    this.battle.edits.clear();
     this.selectTarget(target);
     this.squadGroups = [];
+    this.drafts.clear();
     this.resetPlan();
     this.followGroupId = followGroupId;
   }
@@ -103,6 +157,7 @@ export class OfficerOrders extends OrderSender {
     this.extraGroups = [];
     this.withOfficer = false;
     this.forgetOrders();
+    this.drafts.clear();
     this.selectedUnitId = null;
     this.selectedGunId = null;
     this.armedTool = RESTING_TOOL;
@@ -113,23 +168,14 @@ export class OfficerOrders extends OrderSender {
   /** Key `digit` (1–7) arms its tool; `false` for other digits. */
   armByKey(digit: number): boolean {
     const tool = TOOL_KEYS[digit - 1];
-    if (!tool) return false;
-    this.armedTool = tool;
-    return true;
+    return !!tool && this.arm(tool);
   }
 
-  /** Esc: drop lined-up orders, stop recording a plan or go back to Inspect; else `false`. */
+  /** Esc cancels the current action first, then clears the recipient. */
   escape(): boolean {
-    if (this.stack.length > 0) {
-      this.stack = [];
-      return true;
-    }
-    if (this.planRecording !== null) {
-      this.planRecording = null;
-      return true;
-    }
-    if (this.armedTool === RESTING_TOOL) return false;
-    this.armedTool = RESTING_TOOL;
+    if (this.stack.length > 0 || !this.resting) this.cancelTargeting();
+    else if (this.battle.live) this.selectTarget('none');
+    else return false;
     return true;
   }
 
@@ -149,10 +195,17 @@ export class OfficerOrders extends OrderSender {
     );
   }
 
-  /** Makes `target` the only recipient. A plan drafted for it is kept if it already was one. */
+  /** Keep each primary recipient’s unsent draft until dispatch, reset or a new battle. */
   override selectTarget(target: string) {
-    if (target !== this.selectedTarget) this.resetPlan();
-    this.stack = [];
+    this.selectedUnitId = this.selectedGunId = null;
+    if (target !== this.selectedTarget) {
+      if (this.planDraft.steps.length || this.planDraft.contingencies.length)
+        this.drafts.set(this.selectedTarget, this.planDraft);
+      else this.drafts.delete(this.selectedTarget);
+      this.cancelTargeting();
+      this.planDraft = this.drafts.get(target) ?? EMPTY_PLAN;
+    }
+    this.clearStack();
     super.selectTarget(target);
   }
 
@@ -183,7 +236,14 @@ export class OfficerOrders extends OrderSender {
   async sendPlan() {
     const draft = this.planDraft;
     if (this.planGroupId === null || draft.steps.length === 0) return;
-    if (await this.dispatch(this.draftOrders(draft))) this.resetPlan();
+    const recipient = this.selectedTarget;
+    if (await this.dispatch(this.draftOrders(draft))) {
+      if (this.selectedTarget === recipient && this.planDraft === draft) this.resetPlan();
+      else if (this.drafts.get(recipient) === draft) {
+        this.drafts.delete(recipient);
+        this.battle.edits.discard(recipient);
+      }
+    }
   }
 
   /** The own soldier a click at `(x, y)` picks to select: from his squad's plate, or near him. */
@@ -221,6 +281,7 @@ export class OfficerOrders extends OrderSender {
       return;
     }
     if (this.armedTool === 'inspect') {
+      if (!pick && !modifiers.additive && this.resting) this.selectTarget('none');
       this.inspectOnMap(pick?.kind === 'soldier' ? pick.id : null, null);
       return;
     }
@@ -239,13 +300,13 @@ export class OfficerOrders extends OrderSender {
   /** A right click: puts an armed tool away, else sends whoever is selected to `(x, y)`. */
   rightClick({ x, y }: Point, { additive }: PointerModifiers) {
     if (!this.battle.live) return;
-    if (this.planRecording === null && this.armedTool !== RESTING_TOOL)
-      this.armedTool = RESTING_TOOL;
-    else this.useTool('moveAdvance', rounded(x, y), additive);
+    if (this.planRecording === null && this.armedTool !== RESTING_TOOL) this.cancelTargeting();
+    else if (this.canArm('moveAdvance')) this.useTool('moveAdvance', rounded(x, y), additive);
   }
 
   /** Gives the order `tool` stands for at `point`, lines it up or adds it to the recorded plan. */
   private useTool(tool: ArmedOrderTool, point: Point, additive: boolean) {
+    if (!this.canArm(tool)) return;
     const { battle, moveRoute, beatenRadius } = this;
     const payload = payloadForTool(tool, point, { moveRoute, beatenRadius });
     if (payload && this.planRecording !== null && this.planGroupId !== null) {
@@ -281,7 +342,7 @@ export class OfficerOrders extends OrderSender {
   private recordStep(payload: OrderPayload) {
     const caps = planCaps(this.battle.officer);
     if (this.planRecording !== null && slotHasRoom(this.planDraft, this.planRecording, caps)) {
-      this.planDraft = appendStep(this.planDraft, this.planRecording, payload, caps);
+      this.editPlan(appendStep(this.planDraft, this.planRecording, payload, caps));
     } else {
       this.battle.orderError = 'That plan has no room for another step.';
     }

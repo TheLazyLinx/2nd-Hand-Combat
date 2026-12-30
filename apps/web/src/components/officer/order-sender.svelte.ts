@@ -38,9 +38,15 @@ export class OrderSender extends OrderRecipients {
     this.stack.length === 0 ? [] : this.stacked().map(({ steps }) => routeStops(steps)),
   );
 
+  /** Undo can never put a sent or abandoned queue back in the player's hand. */
+  clearStack() {
+    this.stack = [];
+    this.battle.edits.discard('queue');
+  }
+
   /** Forgets what was ordered in the battle before. */
   protected forgetOrders() {
-    this.stack = [];
+    this.clearStack();
     this.given = {};
   }
 
@@ -72,7 +78,7 @@ export class OrderSender extends OrderRecipients {
   /** Sends `orders` and remembers what they told each squad to do; `true` if all were accepted. */
   protected async dispatch(orders: SquadOrder[]): Promise<boolean> {
     const tick = this.battle.snapshot?.tick ?? 0;
-    if (!(await this.battle.issueOrders(orders))) return false;
+    if (!(await this.battle.issueOrders(orders, this.scenario()))) return false;
     for (const { order } of orders) {
       const steps = order.target.kind === 'group' ? manoeuvreOf(order) : null;
       if (order.target.kind !== 'group' || !steps) continue;
@@ -148,15 +154,27 @@ export class OrderSender extends OrderRecipients {
       battle.orderError = `A ${tier} officer can give a squad ${limit} at a time.`;
       return;
     }
+    battle.edits.save(
+      'queued order',
+      () => this.stack,
+      (steps) => {
+        this.stack = steps;
+        battle.orderError = '';
+      },
+      'queue',
+    );
     this.stack = [...this.stack, step];
   }
 
   /** Shift is up: sends each selected squad its lined-up orders in one go. */
   async sendStack() {
     const end = endOf(this.stack);
-    if (this.stack.length === 0) return;
+    if (this.stack.length === 0) {
+      this.battle.edits.discard('queue');
+      return;
+    }
     const plans = this.stacked();
-    this.stack = [];
+    this.clearStack();
     await this.dispatch([
       ...(end ? this.officerTo(end) : []),
       ...this.perSquad((groupId) =>

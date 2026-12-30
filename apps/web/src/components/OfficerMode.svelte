@@ -1,15 +1,5 @@
 <script lang="ts">
-  /**
-   * Officer Mode workspace (ADR 0021 Part B, ADR 0024): the command briefing (scenario, faction,
-   * starting commander and experience, All-seeing opt-in) and the battle screen. The battle
-   * lifecycle lives in the shared `LiveBattle` (`live-battle.svelte.ts`) and order drafting in
-   * `officer/officer-orders.svelte.ts`; this component owns the briefing choices and the
-   * map-first layout: orders (or the briefing) dock left, with the squad strip, the map
-   * fills the centre with its hover card and terrain readout (`officer/officer-map-view.svelte.ts`),
-   * and `OfficerReportsDock` (Plan, Events and Inspect tabs) docks right. Keys: camera and playback
-   * and the order tools, Esc and "?" (`officer/officer-shortcuts.ts`). The mouse on the map, which
-   * also places the squads in the briefing, is `officer/officer-gestures.svelte.ts`.
-   */
+  /** Officer Mode briefing, battle and dock layout. Only local choices can be undone. */
   import { onMount } from 'svelte';
   import { acceptsPlacement } from './accept-placement';
   import { attachBattleKeyboard } from './battle-keyboard';
@@ -97,6 +87,7 @@
       orders.armedTool,
       orders.beatenRadius,
       orders.planRecording !== null,
+      orders.selectedTarget === 'none',
     ),
   );
   const ordersDisabled = $derived(phase === 'finished' || !officer?.activeCommanderId);
@@ -119,6 +110,17 @@
     scenario = withOfficerConfig(next, fId, commanderUnitId, allowAllSeeingViewer);
   }
 
+  function remember(label: string) {
+    battle.edits.save(
+      label,
+      () => ({ scenario, commanderUnitId, commanderExperience, allowAllSeeingViewer }),
+      (saved) => {
+        ({ scenario, commanderUnitId, commanderExperience, allowAllSeeingViewer } = saved);
+        battle.error = '';
+      },
+    );
+  }
+
   function syncOfficerSetup() {
     if (!scenario || phase !== 'setup') return;
     scenario = withOfficerConfig(scenario, playerFaction, commanderUnitId, allowAllSeeingViewer);
@@ -136,12 +138,18 @@
   async function moveSquads(groupIds: readonly number[], dx: number, dy: number) {
     if (!scenario) return;
     const accepted = await acceptsPlacement(battle, withSquadsMoved(scenario, groupIds, dx, dy));
-    if (accepted) scenario = withSquadsMoved(scenario, groupIds, dx, dy);
+    if (accepted) {
+      remember('squad placement');
+      scenario = withSquadsMoved(scenario, groupIds, dx, dy);
+    }
   }
 
   function changeSeed(seed: number | null) {
     battle.error = seed === null ? SEED_ERROR : '';
-    if (scenario && seed !== null && phase === 'setup') scenario = { ...scenario, seed };
+    if (scenario && seed !== null && scenario.seed !== seed && phase === 'setup') {
+      remember('seed change');
+      scenario = { ...scenario, seed };
+    }
   }
 
   function changeScenarioKey(key: string) {
@@ -215,6 +223,7 @@
     battle.setViewer(viewer);
   }
 
+  const activeEdits = $derived(phase === 'setup' || battle.live ? battle.edits : null);
   const open = () => void battle.open(() => host);
 
   onMount(() => {
@@ -222,6 +231,7 @@
     const detachKeys = attachBattleKeyboard({
       battlefield: () => battle.battlefield,
       playback: battle,
+      edits: () => activeEdits,
       onAction: officerShortcuts({
         orders,
         canOrder: () => battle.live && !ordersDisabled,
@@ -295,11 +305,16 @@
           onSeed={changeSeed}
           onFaction={changePlayerFaction}
           onCommander={(id) => {
+            remember('commander choice');
             commanderUnitId = id;
             syncOfficerSetup();
           }}
-          onCommanderExperience={(exp) => (commanderExperience = exp)}
+          onCommanderExperience={(exp) => {
+            remember('commander experience');
+            commanderExperience = exp;
+          }}
           onAllowAllSeeing={(allow) => {
+            remember('viewer setting');
             allowAllSeeingViewer = allow;
             syncOfficerSetup();
           }}
@@ -311,7 +326,7 @@
     </aside>
 
     <section class="stage">
-      <StageHead bind:leftOpen bind:rightOpen>
+      <StageHead bind:leftOpen bind:rightOpen edits={activeEdits}>
         <span class="stage-title">
           {scenario?.map.width} × {scenario?.map.height} m · SEED {scenario?.seed}
         </span>
@@ -373,6 +388,7 @@
       onReset={reset}
     />{/if}
   {#if view.sheetOpen}<ShortcutSheet
+      {battle}
       sections={officerShortcutSections}
       onClose={() => (view.sheetOpen = false)}
     />{/if}

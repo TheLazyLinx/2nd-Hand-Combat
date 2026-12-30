@@ -164,7 +164,9 @@ test('the player gives no orders and changes nobody’s kit', async ({ page }) =
   await openBriefing(page, setup, plans);
   const workshop = page
     .locator('main')
-    .getByRole('button', { name: /remove|delete|disband|clear|undo|redo|form squad|join|order/i });
+    .getByRole('button', { name: /remove|delete|disband|clear|form squad|join|order/i });
+  // His own choices can be undone while he prepares, but not once the battle is under way.
+  const history = page.locator('main').getByRole('button', { name: /undo|redo/i });
   await page.getByTestId('roster-squad-1').click();
   await expect(page.getByTestId('prepare-pane')).toBeVisible();
   await expect(workshop.or(page.getByTestId('time-limit-minutes'))).toHaveCount(0);
@@ -175,7 +177,7 @@ test('the player gives no orders and changes nobody’s kit', async ({ page }) =
   await page.getByTestId('roster-squad-1').click();
   await expect(page.getByTestId('prepare-pane')).toHaveCount(0);
   await expect(page.getByTestId('operation-plans')).toHaveCount(0);
-  await expect(workshop).toHaveCount(0);
+  await expect(workshop.or(history)).toHaveCount(0);
   await reachBreak(page);
   await expect(page.getByTestId('lost-view')).toHaveCount(0);
   await page.getByTestId('doctrine-1').click();

@@ -91,7 +91,9 @@
     {:else}
       <small>
         {phase === 'setup'
-          ? blockingIssue || 'Place at least one soldier on each side.'
+          ? canStart
+            ? 'Ready to start.'
+            : blockingIssue || 'Place at least one soldier on each side.'
           : phase === 'paused'
             ? 'Resume when you are ready.'
             : 'Doctrine stays fixed during battle.'}

@@ -53,13 +53,18 @@
     {alsoOrdering}
     stripRows={view.stripRows}
     extraGroups={orders.extraGroups}
+    affected={orders.affected}
+    canArm={(tool) => orders.canArm(tool)}
+    targeting={!orders.resting || orders.stack.length > 0}
+    recording={orders.planRecording !== null}
+    onCancel={() => orders.cancelTargeting()}
     onToggleSquad={(id) => orders.toggleSquad(id)}
     onCenterSquad={(id) => view.centerOnSquad(id)}
     moveRoute={orders.moveRoute}
     beatenRadius={orders.beatenRadius}
     followGroupId={orders.followGroupId}
     followDistance={orders.followDistance}
-    onSelectTool={(tool) => (orders.armedTool = tool)}
+    onSelectTool={(tool) => orders.arm(tool)}
     onSelectTarget={(t) => orders.selectTarget(t)}
     onClearExtras={() => {
       orders.extraGroups = [];
@@ -69,7 +74,10 @@
     onBeatenRadiusChange={(r) => (orders.beatenRadius = r)}
     onFollowGroupChange={(g) => (orders.followGroupId = g)}
     onFollowDistanceChange={(d) => (orders.followDistance = d)}
-    onIssueOrder={(order) => void orders.issue(order)}
+    onIssueOrder={(order) => {
+      orders.cancelTargeting();
+      void orders.issue(order);
+    }}
   >
     <SquadGroups {orders} {scenario} {disabled} />
   </OfficerCommandPanel>

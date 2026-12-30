@@ -6,10 +6,13 @@
  *
  * Invariant: entries are setups Rust already accepted, so restoring one needs no revalidation.
  */
-import type { Scenario } from '../../lib/types';
+import type { Scenario, Viewer } from '../../lib/types';
 
 export interface SetupEntry {
   scenario: Scenario;
+  mapId: string;
+  description: string;
+  viewer: Viewer;
   lastNumericTimeLimit: number;
   selection: number[];
   gun: number | null;

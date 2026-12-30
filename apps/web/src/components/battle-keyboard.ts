@@ -19,6 +19,8 @@ import { preferences } from './preferences.svelte';
 
 export interface BattleKeyboardOptions {
   battlefield: () => Battlefield | null;
+  /** Present while the screen accepts local command or deployment edits. */
+  edits?: () => LiveBattle['edits'] | null;
   /** The battle whose playback `Space` and `Shift+1`–`4` control; none in Map Maker. */
   playback?: Pick<LiveBattle, 'phase' | 'pause' | 'resume' | 'changeSpeed'>;
   /** The screen's own shortcuts, asked first; `true` when it handled `action`. */
@@ -48,6 +50,10 @@ export function attachBattleKeyboard(options: BattleKeyboardOptions): () => void
     const playback = options.playback;
     const live = playback?.phase === 'running' || playback?.phase === 'paused';
     switch (action.kind) {
+      case 'undo':
+      case 'redo':
+        options.edits?.()?.travel(action.kind);
+        return;
       case 'pan':
         event.preventDefault();
         if (!held.has(event.code)) {
@@ -77,7 +83,13 @@ export function attachBattleKeyboard(options: BattleKeyboardOptions): () => void
   };
 
   const keydown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
     const action = matchShortcut(event);
+    if (action?.kind === 'undo' || action?.kind === 'redo') event.preventDefault();
+    if (event.repeat && action && action.kind !== 'pan') {
+      if (action.kind === 'togglePause') event.preventDefault();
+      return;
+    }
     if (!action) return;
     if (options.onAction?.(action, event)) return;
     if (options.blocked?.()) return;

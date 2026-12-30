@@ -87,13 +87,17 @@
     </button>
   </span>
   <label>
-    Map <select
+    Load map or scenario <select
       class="map-picker"
       data-testid="map-preset"
       title={description}
       value={mapId}
       disabled={phase !== 'setup' || busy}
-      onchange={(e) => onChangeMap(e.currentTarget.value)}
+      onchange={(e) => {
+        const id = e.currentTarget.value;
+        e.currentTarget.value = mapId;
+        onChangeMap(id);
+      }}
     >
       {#if mapId === 'editor'}<option value="editor">MapMaker test</option>{/if}<optgroup
         label="Built-in maps"

@@ -124,12 +124,15 @@
 
   <h3 class="palette-heading">Squads</h3>
   {#each squadTemplates as template (template.id)}
+    {@const size =
+      template.members.length +
+      template.subsquads.reduce((n, squad) => n + squad.members.length, 0)}
     {@const what = { kind: 'squad', id: template.id } as const}
     <button
       class="palette-item"
       class:armed={isArmed(what)}
-      draggable={!busy && template.members.length <= room}
-      disabled={busy || template.members.length > room}
+      draggable={!busy && size <= room}
+      disabled={busy || size > room}
       data-testid={`deploy-squad-${template.id}`}
       title={template.description}
       onclick={() => toggle(what)}
@@ -142,7 +145,10 @@
       <span>
         <strong>{template.name}</strong>
         <small>
-          {template.members.length} soldiers{template.gun ? ' · emplaced gun' : ''}
+          {size}
+          {size === 1 ? 'soldier' : 'soldiers'}{size > room
+            ? ` · ${room} spaces free`
+            : ''}{template.gun ? ' · emplaced gun' : ''}
         </small>
       </span>
     </button>
