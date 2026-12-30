@@ -72,6 +72,7 @@ fn every_man_who_started_has_one_fate() {
             broken: 2,
             killed: 2,
             incapacitated: 1,
+            fell_broken: 0,
             fled: 1,
             surrendered: 1,
         }
@@ -125,6 +126,28 @@ fn a_squads_losses_are_its_dead_and_incapacitated_of_the_men_it_started_with() {
 
     edit(&mut b, 22, kill);
     assert_eq!(squad(&b.engagement_record().unwrap(), FIRST).fallen(), 10);
+}
+
+/// Four men run and two of them are shot, one after he has rallied: only he and the man who fell at
+/// his post wear the squad down, in this battle and as it goes into the next.
+#[test]
+fn men_who_fall_after_they_broke_do_not_wear_their_squad_down() {
+    let mut b = Battle::new(platoon()).expect("valid scenario");
+    for id in 11..=14 {
+        edit(&mut b, id, |u| band(u, Band::Broken, 10.0));
+    }
+    edit(&mut b, 12, |u| band(u, Band::Shaken, 40.0));
+    for id in [11, 12, 20] {
+        edit(&mut b, id, kill);
+    }
+    finish(&mut b);
+
+    let first = squad(&b.engagement_record().unwrap(), FIRST);
+    assert_eq!((first.killed, first.fell_broken, first.fallen()), (3, 1, 2));
+    assert_eq!(b.morale.share_fallen_for_test(FIRST), 2.0 / 15.0);
+    let next = resumed(&b, second());
+    let carried = next.morale.share_fallen_for_test(FIRST);
+    assert!((carried - 1.0 / 15.0).abs() < 1e-12, "{carried}");
 }
 
 /// Two lines fire at each other across open ground, and time runs out while a Frenchman reloads.

@@ -1,7 +1,8 @@
 //! Charge shock checks (ADR 0015 §9).
 //!
 //! - Defender test: a morale-enabled unit that sees (`Seen` only) a charging hostile within
-//!   `shock_range` tests at most once per `shock_check_interval_seconds`; failure breaks it.
+//!   `shock_range` tests at most once per `shock_check_interval_seconds`; failure breaks it. One
+//!   steady and supported enough to be sure of holding always holds, however often he is tested.
 //! - Attacker test: a charging unit shocked by a friendly casualty tests, steadied by its spec's
 //!   `charge_steadiness` (ADR 0032 §5); failure sends it to ground (pinned).
 //!
@@ -59,7 +60,8 @@ impl MoraleSystem {
             if !m.pending_casualty {
                 return Shock::None;
             }
-            let go_on = clamp_probability(base + leader + spec.charge_steadiness);
+            let go_on = (base + leader + spec.charge_steadiness)
+                .clamp(MELEE.shock_min_probability, MELEE.shock_max_go_on);
             return if dispersion::next_uniform(rng) < go_on {
                 Shock::None
             } else {
@@ -95,7 +97,7 @@ impl MoraleSystem {
             .clamp(-MELEE.shock_numbers_cap, MELEE.shock_numbers_cap);
         let hold = base + leader + cover + MELEE.shock_numbers_per_unit * numbers
             - MELEE.shock_discipline_weight * (spec.discipline - 1.0);
-        if dispersion::next_uniform(rng) < clamp_probability(hold) {
+        if dispersion::next_uniform(rng) < hold.max(MELEE.shock_min_probability) {
             Shock::Held
         } else {
             Shock::Broke
@@ -103,7 +105,6 @@ impl MoraleSystem {
     }
 }
 
-#[inline]
-fn clamp_probability(p: f64) -> f64 {
-    p.clamp(MELEE.shock_min_probability, MELEE.shock_max_probability)
-}
+#[cfg(test)]
+#[path = "shock_tests.rs"]
+mod tests;

@@ -134,7 +134,7 @@ fn any_force_can_be_posted_anywhere_and_must_fight() {
 enum Left {
     /// He had broken under fire in this battle.
     Broke,
-    /// He had a wounded comrade to see to.
+    /// He had set out to a wounded comrade, or was seeing to him.
     Helped,
     /// Neither: he should have stayed.
     Strayed,
@@ -154,6 +154,13 @@ fn who_left(regroup: &Regroup) -> BTreeMap<u32, (Left, f64)> {
     while !battle.is_finished() {
         battle.step();
         battle.conduct(&mut now);
+        // He is on his way to the man from the moment he sets out, not only once he kneels by him.
+        let units = battle.units_for_test().iter();
+        helped.extend(
+            units
+                .filter(|u| u.combat.aiding.is_some())
+                .map(|u| u.placement.id),
+        );
         for man in now.iter().filter(|m| m.faction == FRENCH) {
             let id = man.unit_id;
             if man.broken {

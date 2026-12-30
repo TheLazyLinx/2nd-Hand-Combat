@@ -80,7 +80,7 @@ A Broken unit in melee contact surrenders (ADR 0014) instead of fighting.
 - **Defender test.** A morale-enabled defender that is not Broken or Surrendered, with at least one **Seen** hostile in `Behavior::Charging` within `shock_range`, tests on first entry and then at most once per `shock_check_interval_seconds` while that holds:
   - `hold = morale / 100 − suppression / 200 + leader_bonus (if leadership) + cover_bonus (if in cover) + numbers_per_unit × clamp(friends − chargers, −numbers_cap, numbers_cap) − 0.2 × (discipline − 1)`
   - `friends` = present, unbroken friendly units within `cohesion_radius`; `chargers` = Seen charging hostiles within `shock_range`.
-  - Roll `u`. The defender holds if `u < clamp(hold, 0.05, 0.95)`. Otherwise it breaks: morale is lowered to `broken_below − 1`, and the ADR 0014 surrender check runs immediately (cornered → Surrendered).
+  - Roll `u`. The defender holds if `u < max(hold, 0.05)` (amendment of 30 December 2026 below). Otherwise it breaks: morale is lowered to `broken_below − 1`, and the ADR 0014 surrender check runs immediately (cornered → Surrendered).
 - **Attacker test.** A Charging unit that receives a friendly-casualty morale event (ADR 0014) tests `go_on = morale / 100 − suppression / 200 + leader_bonus`. On failure it goes to ground: suppression is raised to at least `pinned_above`, which ends the charge with the unit Pinned and prone.
 - **Determinism:** both tests roll in the morale stage, in unit-index order, after events are consumed and before states latch. These are the only RNG draws in the morale stage.
 - **No-leak:** only **Seen** chargers count. A charging unit's behaviour is visible state of a currently observed unit. Reported contacts carry no behaviour and never trigger a shock check.
@@ -114,6 +114,15 @@ These record how the accepted decision was built; none reverses it.
 - **Hold and the charge:** the `hold` mission filter lets a charge leave the post, so a holding unit with `chargeDistance > 0` can counter-charge and then returns to its placement.
 - **Working the bolt does not stop a thrust (24 December 2026):** §4 gives a man the strike whenever its cooldown is ready, but the shared action cooldown also held it back while he worked his bolt. He now leaves the bolt and strikes. A reload, fixing a bayonet, or a dressing still keeps his hands.
 - **Outreached (24 December 2026):** a man in contact only because the enemy's reach is longer than his own has no opponent to strike, and he used to do nothing at all, loaded rifle or not. He now fires point-blank at the nearest hostile who reaches him (`MeleeState::outreached_by`). With no round loaded he steps in until he can strike ([#192](https://github.com/TheLazyLinx/2nd-Hand-Combat/issues/192)); a reload already begun is finished first.
+
+### Amendment: a steady defender holds for certain (30 December 2026)
+
+- **Problem:** the defender's chance to hold was capped at 0.95, and he was tested again every 5 s for as long as he saw a man charging within 50 m. In the second battle of *The Cottages*, with each French squad split between the cottages and the line in front of them, 50 of 75 men who broke this way did so at the cap: Steady men, their leader and friends beside them, facing one charging German. Once out of cover, 82% of all who broke were killed or incapacitated, against 24% of the rest.
+- **Rule:** a defender whose `hold` is 1 or more always holds. Below that nothing changes, and even a hopeless man stands one time in twenty. The attacker's test keeps its cap (`shock_max_go_on`, 0.95).
+- **Measured** on the same seeds before and after, together with the wear rule of the same date (ADR 0014). In that defence (24 battles) French breaks fall from 186 to 36, surrenders from 22 to 4 and deaths from 315 to 256. This rule alone gives 44, 6 and 246. French wins of 40 go from 24 to 20 at *La Ferté*, from 19 to 14 in the *Encounter* and stay at 32 at *The mill hamlet*. *Bois-le-Comte* and *Château-Bois* (10 each) remain German wins.
+- **Tried and dropped:** testing a man only once per charge. Breaks fell only to 127, and French wins in the *Encounter* fell from 6 to 2 of 10.
+- **Tests:** `morale/system/shock_tests.rs`.
+- **Owner decision:** 30 December 2026.
 
 ## Consequences
 
