@@ -6,6 +6,8 @@
 //! Soldiers with low postures judge each cell in the fire posture they would take there (ADR
 //! 0025), so a crest line or the lee of a low wall counts as a firing position at its real value.
 //! A man whose own cover keeps him from firing takes any spot he can fire from.
+//! The player's officer standing by (`stand_by.rs`) takes cover from any enemy he knows of, however
+//! far beyond the reach of his pistol.
 
 use super::{grid_window, mission, scored_threats, settled, Decision, DecisionContext};
 use crate::{
@@ -179,8 +181,11 @@ fn best_of(candidates: &[PositionCandidate]) -> Option<usize> {
 
 pub(crate) fn propose(ctx: &DecisionContext<'_>, scratch: &mut SearchScratch) -> Option<Decision> {
     let me = ctx.input.unit;
-    let enemy = ctx.input.visible_enemy?;
-    let engagement_distance = me.effective_engagement_distance();
+    let (enemy, engagement_distance) = if ctx.input.order.is_some_and(|o| o.stands_by) {
+        (ctx.threat?, f64::INFINITY)
+    } else {
+        (ctx.input.visible_enemy?, me.effective_engagement_distance())
+    };
     if me.nav.position.distance(enemy.position) > engagement_distance {
         return None;
     }

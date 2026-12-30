@@ -13,7 +13,7 @@
 //!   its way, or a squad's plan waits on a clock.
 //! - A plan that waits on an event (an arrival, a capture, another squad's step) does not count:
 //!   with no one moving or firing the event cannot come about, and the wait would never end.
-//! - While the player's officer can give orders the battle is the player's to end: a quiet one goes
+//! - While the player's officer has men who can take his orders the battle is the player's to end: a quiet one goes
 //!   on, and fruitless fighting ends it only by his enemy breaking off (`results::evaluate`).
 //! - The watch only reads the battle and draws no randomness: until it ends a battle, that battle
 //!   is the one that would have been fought without it.

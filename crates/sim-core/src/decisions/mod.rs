@@ -12,6 +12,7 @@ mod mission;
 mod patrol;
 mod reposition;
 mod settled;
+mod stand_by;
 
 pub(crate) use charge::fire_superiority;
 
@@ -223,15 +224,18 @@ pub(crate) fn decide_with_compliance(
     }
     // Direct CommanderSelf movement overrides wounded auto-fallback unless locked in melee.
     if let Some(order) = input.order {
-        if order.is_commander_self && !me.melee.contact {
+        if order.is_commander_self && !order.stands_by && !me.melee.contact {
             let prop = crate::orders::propose_order_decision(&ctx, order, scratch);
             if let Some(decision) = prop.decision {
                 return DecisionOutcome::gated(decision, prop.disobedience);
             }
         }
     }
-    if let Some(decision) = fallback::propose(&ctx, scratch) {
-        return DecisionOutcome::gated(decision, None);
+    let stands_by = input.order.is_some_and(|o| o.stands_by);
+    if !stands_by {
+        if let Some(decision) = fallback::propose(&ctx, scratch) {
+            return DecisionOutcome::gated(decision, None);
+        }
     }
     // Soldiers in close-combat contact stand and fight unless withdrawing (ADR 0015 §3).
     if me.melee.contact {
@@ -256,6 +260,9 @@ pub(crate) fn decide_with_compliance(
             };
             return DecisionOutcome::gated(Decision::hold(beh, None, me.nav.patrol_index), None);
         }
+    }
+    if stands_by {
+        return DecisionOutcome::gated(stand_by::decide(&ctx, scratch), None);
     }
     // Delivered squad/voice maneuver orders inject before formation/doctrine proposals and before
     // `morale::gate` in `battle.rs` (ADR 0021 §7, ADR 0024 §4). A pinned soldier who settled to

@@ -86,6 +86,9 @@ impl Battle {
         );
         self.sharing
             .step(&mut self.units, terrain, self.tick, &mut self.rng);
+        // Before the stage that breaks men, so that one who takes over this tick is spared as well.
+        let officer = self.orders.commander_now(&self.scenario, &self.units);
+        self.morale.set_player_officer(officer.map(|(id, _)| id));
         if self.morale.update(
             &mut self.units,
             &self.spatial,

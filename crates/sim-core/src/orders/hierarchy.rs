@@ -73,71 +73,55 @@ pub(crate) fn pick_initial_commander(
         .map(|u| u.placement.id)
 }
 
-/// Walks the player faction's command hierarchy to pick the next combat-effective 2IC successor
-/// when the active commander becomes dead, Surrendered, Fled, or Broken (ADR 0021 §9).
+/// The man who takes over when the active commander can no longer lead (ADR 0021 §9): the rest of
+/// his command group, any other officer, a fit squad leader, whoever leads a squad now, and last
+/// anyone still able to fight. Groups go by ID, lowest first.
 pub(crate) fn pick_handover_successor(
     scenario: &Scenario,
     units: &[Unit],
     player_faction: u32,
     previous_id: u32,
 ) -> Option<u32> {
-    // 1. Next combat-effective member of the player faction's root command group(s).
-    let mut root_groups: Vec<&GroupDefinition> = scenario
-        .groups
-        .iter()
-        .filter(|g| g.faction == player_faction && g.parent.is_none())
-        .collect();
-    root_groups.sort_by_key(|g| g.id);
-    for g in &root_groups {
-        if let Some(designated) = g.leader {
-            if designated != previous_id
-                && units
-                    .iter()
-                    .any(|u| u.placement.id == designated && u.is_combat_effective())
-            {
-                return Some(designated);
-            }
-        }
-        if let Some(u) = units.iter().find(|u| {
-            u.placement.id != previous_id
-                && u.placement.group == Some(g.id)
-                && u.is_combat_effective()
-        }) {
-            return Some(u.placement.id);
-        }
-    }
-    // 2. Any other combat-effective officer unit in the player faction.
-    if let Some(officer) = units.iter().find(|u| {
+    let able = |u: &&Unit| {
         u.placement.id != previous_id
             && u.placement.faction == player_faction
-            && u.placement.definition_id.contains("officer")
             && u.is_combat_effective()
-    }) {
-        return Some(officer.placement.id);
-    }
-    // 3. Combat-effective acting leader of the lowest-ID subordinate group.
-    let mut sub_groups: Vec<&GroupDefinition> = scenario
+    };
+    let listed_leader = |g: &GroupDefinition| {
+        let id = g.leader?;
+        units.iter().filter(able).find(|u| u.placement.id == id)
+    };
+    let mut squads: Vec<&GroupDefinition> = scenario
         .groups
         .iter()
-        .filter(|g| g.faction == player_faction && g.parent.is_some())
+        .filter(|g| g.faction == player_faction)
         .collect();
-    sub_groups.sort_by_key(|g| g.id);
-    for g in &sub_groups {
-        if let Some(leader_id) = combat_effective_group_leader(scenario, units, g.id) {
-            if leader_id != previous_id {
-                return Some(leader_id);
-            }
-        }
-    }
-    // 4. Lowest-ID combat-effective unit in the player faction.
-    units
+    squads.sort_by_key(|g| g.id);
+
+    let command_group = squads
         .iter()
-        .find(|u| {
-            u.placement.id != previous_id
-                && u.placement.faction == player_faction
-                && u.is_combat_effective()
-        })
-        .map(|u| u.placement.id)
+        .filter(|g| g.parent.is_none() && groups::is_command_group(scenario, g.id))
+        .find_map(|g| {
+            let member = |u: &&Unit| u.placement.group == Some(g.id);
+            listed_leader(g).or_else(|| units.iter().filter(able).find(member))
+        });
+    let officer = || {
+        let mut able = units.iter().filter(able);
+        able.find(|u| u.placement.definition_id.contains("officer"))
+    };
+    // One whose wound sends him back has handed his squad over (`command::lead_order`).
+    let squad_leader = || {
+        let mut leaders = squads.iter().filter_map(|g| listed_leader(g));
+        leaders.find(|u| !u.is_low_hp())
+    };
+    if let Some(u) = command_group.or_else(officer).or_else(squad_leader) {
+        return Some(u.placement.id);
+    }
+    squads
+        .iter()
+        .filter_map(|g| combat_effective_group_leader(scenario, units, g.id))
+        .find(|&id| id != previous_id)
+        .or_else(|| units.iter().find(able).map(|u| u.placement.id))
 }
 
 /// The combat-effective designated leader of `group_id`, else its lowest-ID combat-effective direct

@@ -41,6 +41,8 @@ pub(crate) struct MoraleSystem {
     leaders: Vec<GroupLeader>,
     hits: Vec<(usize, f64)>,
     attrition: attrition::Attrition,
+    /// The player's officer, whom morale never breaks (ADR 0021 §9). `None` outside Officer Mode.
+    player_officer: Option<u32>,
 }
 
 impl MoraleSystem {
@@ -74,6 +76,7 @@ impl MoraleSystem {
             leaders: Vec::new(),
             hits: Vec::new(),
             attrition: attrition::Attrition::new(units),
+            player_officer: None,
         };
         if enabled {
             system.refresh_leaders(scenario, units);
@@ -164,6 +167,11 @@ impl MoraleSystem {
                 was_leader,
             });
         }
+    }
+
+    /// Names the man who holds the player's command this tick, before `update`.
+    pub(crate) fn set_player_officer(&mut self, id: Option<u32>) {
+        self.player_officer = id;
     }
 
     /// Runs the per-tick morale stage. Returns `true` if any unit fled off the map this tick

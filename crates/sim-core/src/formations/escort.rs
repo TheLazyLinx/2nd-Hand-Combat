@@ -7,7 +7,8 @@
 //! - Applies to the leader of a command group: one with fewer men of its own than any squad
 //!   directly under it. A squad leader with a team attached still leads his own men.
 //! - Only on the Patrol mission and in a formation other than Loose. An officer on Hold keeps his
-//!   post. Orders, including the player's to his own officer, come first (`decisions`).
+//!   post. Orders come first (`decisions`), and the player's own officer never goes along by
+//!   himself: without an order he stands by (`decisions/stand_by.rs`).
 //! - The place is a formation slot like any other, so cover, charges and self-defence follow the
 //!   usual slot rules. Reads only friendly state. No RNG.
 
