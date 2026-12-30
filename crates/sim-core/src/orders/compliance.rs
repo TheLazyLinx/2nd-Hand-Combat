@@ -7,7 +7,8 @@
 //!   friendly in zone or corridor is withheld, unless a stressed soldier fails a seeded roll and
 //!   fires anyway (`danger_close_fires`).
 //! - `BalkedCharge`: `AssaultCharge` refused by a `Shaken` soldier without leader in voice range,
-//!   or by a `Pinned` soldier in cover who loses his per-order roll (`orders/pinned.rs`).
+//!   or by a `Pinned` soldier in cover who is also `Shaken` or loses his per-order roll
+//!   (`orders/pinned.rs`).
 //! - `RefusedAdvance`: `MoveAdvance` refused by a `Pinned` soldier in cover who loses his roll.
 //! - `UnauthorizedFallback`: a `Pinned` soldier in the open who loses his roll crawls to cover
 //!   instead of obeying `Hold` / `MoveAdvance` / `AssaultCharge`; or a leaderless `Shaken` +
@@ -19,7 +20,12 @@
 //! `(group_id, kind)` over a 5 s cooldown window and caps retained entries at 32.
 
 use crate::{
-    command::hears, definitions::STEP, dispersion, morale::MoraleState, types::*, unit::Unit,
+    command::hears,
+    definitions::STEP,
+    dispersion,
+    morale::{Band, MoraleState},
+    types::*,
+    unit::Unit,
 };
 
 /// Suppression at or below which a soldier never fires danger-close against orders.
@@ -91,15 +97,19 @@ pub(crate) fn should_unauthorized_fallback(unit: &Unit, leader_in_voice: bool) -
             .is_some_and(|m| m.kind() == MoraleStateKind::Shaken)
 }
 
+/// True when this soldier's nerve is too low to charge, pinned or not (ADR 0014, amendment of 30
+/// December 2026).
+#[inline]
+pub(crate) fn too_shaken_to_charge(unit: &Unit) -> bool {
+    unit.morale.as_ref().is_some_and(|m| m.band == Band::Shaken)
+}
+
 /// Evaluates whether a `Shaken` soldier balks at an ordered `AssaultCharge` (ADR 0024 §4).
 /// Any `Shaken` soldier refuses `AssaultCharge` (ADR 0015 §8 / ADR 0021 §7), and emits an active
 /// `BalkedCharge` event when without leader in voice range. Returns `(refuses, active)`.
 #[inline]
 pub(crate) fn charge_balk_event(unit: &Unit, leader_in_voice: bool) -> (bool, bool) {
-    let refuses = unit
-        .morale
-        .as_ref()
-        .is_some_and(|m| m.kind() == MoraleStateKind::Shaken);
+    let refuses = too_shaken_to_charge(unit);
     (refuses, refuses && !leader_in_voice)
 }
 

@@ -6,6 +6,7 @@
 //! order. An obeying soldier carries out the order and the morale gate's pin hold is lifted; a
 //! disobeying one stays in cover (`RefusedAdvance` / `BalkedCharge`) or, caught in the open,
 //! crawls to cover (`UnauthorizedFallback`). Disobedience never takes a soldier out of cover.
+//! A pinned man who is also Shaken never obeys `AssaultCharge`, whatever he rolled.
 //!
 //! Invariants:
 //! - The roll is a pure hash of `(scenario seed, unit id, order delivery tick)`: no draw from the
@@ -14,7 +15,7 @@
 //!   reused unchanged until a new order is delivered; decisions only read it.
 //! - Only the soldier's own known threats and terrain are read; never an unseen enemy.
 
-use super::{OrderDirective, OrderSystem};
+use super::{compliance::too_shaken_to_charge, OrderDirective, OrderSystem};
 use crate::{
     dispersion,
     morale::in_cover_from,
@@ -133,7 +134,8 @@ pub(crate) fn order_roll(seed: u32, unit_id: u32, delivered_tick: u32) -> f64 {
 }
 
 /// Response of a pinned soldier to `payload`, or `None` when the order does not conflict with
-/// the pin. `obeys` is the settled verdict; an unsettled conflict counts as disobedience.
+/// the pin. `obeys` is the settled verdict; an unsettled conflict counts as disobedience, and so
+/// does a charge while he is Shaken.
 pub(crate) fn response(
     unit: &Unit,
     payload: OrderPayload,
@@ -142,6 +144,8 @@ pub(crate) fn response(
     obeys: Option<bool>,
 ) -> Option<PinnedResponse> {
     let c = conflict(unit, payload, threat, terrain)?;
+    let balks = matches!(payload, OrderPayload::AssaultCharge { .. }) && too_shaken_to_charge(unit);
+    let obeys = obeys.filter(|_| !balks);
     Some(match (obeys, c.exposed, c.refusal) {
         (Some(true), _, _) => PinnedResponse::Obey,
         (_, true, _) | (_, false, None) => PinnedResponse::CrawlToCover,
