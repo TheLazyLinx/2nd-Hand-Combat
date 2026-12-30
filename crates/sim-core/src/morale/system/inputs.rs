@@ -1,12 +1,11 @@
 //! Per-unit morale inputs gathered each tick (ADR 0014 §4): leadership, cohesion, cover,
 //! flanking/outnumbering from known (`Seen`/`Reported`) threats only, quiet time, sustenance,
-//! movement, and the cornered-surrender check against currently seen hostiles.
+//! movement, and whether he would have to surrender (`surrender.rs`).
 
-use super::{flank::Spread, MoraleSystem};
+use super::{flank::Spread, surrender, MoraleSystem};
 use crate::{
     definitions::{STEP, TUNING},
     sustainment,
-    types::*,
     unit::{ThreatMemory, Unit},
     world::WorldView,
 };
@@ -24,7 +23,7 @@ pub(super) struct Inputs {
     pub quiet: bool,
     pub shortage: bool,
     pub moved: bool,
-    /// Cornered if Broken (seen hostile across the escape, no route, or melee contact).
+    /// He surrenders if Broken (`surrender.rs`).
     pub cornered: bool,
 }
 
@@ -115,7 +114,7 @@ impl MoraleSystem {
         let shortage = sustainment::shortage(u.sustainment.nutrition)
             || sustainment::shortage(u.sustainment.hydration);
 
-        let cornered = self.cornered(u, seen.get(i));
+        let cornered = surrender::cornered(i, world, seen.get(i));
 
         Inputs {
             leader_present: if u.is_broken() {
@@ -133,49 +132,5 @@ impl MoraleSystem {
             moved: moved.get(i).copied().unwrap_or(false),
             cornered,
         }
-    }
-
-    /// Broken, with a currently seen hostile near and no escape: he is held down by fire with one
-    /// within `pinned_surrender_range`; or one within `surrender_range` lies across the escape
-    /// bearing, or routing found no route to the edge.
-    fn cornered(&self, u: &Unit, seen: Option<&Vec<crate::perception::Sighting>>) -> bool {
-        let Some(m) = u.morale.as_ref() else {
-            return false;
-        };
-        // A broken soldier in close-combat contact surrenders instead of fighting (ADR 0015 §7).
-        if u.melee.contact {
-            return true;
-        }
-        let Some(list) = seen else {
-            return false;
-        };
-        let pos = u.nav.position;
-        let no_route = u.combat.behavior == Behavior::Routing
-            && u.nav.goal.is_none()
-            && !m.awaiting_routing_search
-            && !m.heeds_leader;
-        let (ex, ey) = self.retreat_edge(u.placement.faction).direction();
-        let escape_arc = m.spec.surrender_escape_arc_degrees.to_radians();
-        let held_down = m.suppression >= m.spec.pinned_above;
-        for s in list {
-            let hostile = s.position;
-            let d = hostile.distance(pos);
-            if held_down && d <= m.spec.pinned_surrender_range {
-                return true;
-            }
-            if d > m.spec.surrender_range {
-                // `seen` is sorted by ascending distance.
-                break;
-            }
-            if no_route || d <= 1e-9 {
-                return true;
-            }
-            let (hx, hy) = ((hostile.x - pos.x) / d, (hostile.y - pos.y) / d);
-            let angle = (ex * hx + ey * hy).clamp(-1.0, 1.0).acos();
-            if angle <= escape_arc {
-                return true;
-            }
-        }
-        false
     }
 }

@@ -50,6 +50,12 @@ pub(super) fn multiplier(m: &ArenaMap, a: Point, b: Point) -> f64 {
 
 #[inline]
 pub(super) fn segment_point_distance(a: Point, b: Point, p: Point) -> f64 {
+    nearest_on_segment(a, b, p).distance(p)
+}
+
+/// The point of the segment `a` to `b` nearest to `p`.
+#[inline]
+pub(crate) fn nearest_on_segment(a: Point, b: Point, p: Point) -> Point {
     let dx = b.x - a.x;
     let dy = b.y - a.y;
     let l = dx * dx + dy * dy;
@@ -58,7 +64,7 @@ pub(super) fn segment_point_distance(a: Point, b: Point, p: Point) -> f64 {
     } else {
         ((p.x - a.x) * dx + (p.y - a.y) * dy) / l
     };
-    point(a, b, t.clamp(0.0, 1.0)).distance(p)
+    point(a, b, t.clamp(0.0, 1.0))
 }
 
 #[inline]

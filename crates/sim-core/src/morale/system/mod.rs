@@ -18,6 +18,7 @@ mod inputs;
 mod latch;
 mod rally;
 mod shock;
+mod surrender;
 
 use casualty::{Casualty, CasualtyKind};
 pub(crate) use edge::Edge;
@@ -106,22 +107,11 @@ impl MoraleSystem {
         (-x, -y)
     }
 
-    /// What `faction` brings from an earlier battle: each squad's `(group, strength, fallen)` and
-    /// the edge its men run toward, wherever they stand now.
-    pub(crate) fn restore(&mut self, faction: u32, edge: Edge, squads: &[(u32, u32, f64)]) {
-        for (f, e) in &mut self.retreat_edges {
-            if *f == faction {
-                *e = edge;
-            }
-        }
+    /// What a side brings from an earlier battle: each squad's `(group, strength, fallen)`.
+    pub(crate) fn restore(&mut self, squads: &[(u32, u32, f64)]) {
         for &(group, strength, fallen) in squads {
             self.attrition.restore(group, strength, fallen);
         }
-    }
-
-    /// Every faction's retreat edge, as chosen at battle start.
-    pub(crate) fn retreat_edges(&self) -> &[(u32, Edge)] {
-        &self.retreat_edges
     }
 
     /// Share of `group` that has fallen, as wear on its morale counts it.

@@ -1,6 +1,13 @@
-//! Faction retreat edges for routing and flight (ADR 0014 §6), chosen once at battle start.
+//! Faction retreat edges for routing and flight (ADR 0014 §6, amendment of 30 December 2026).
+//!
+//! Invariants: chosen once, at the start of each battle, a linked second one included. An edge
+//! never leads toward the enemy's starting position or across it. No RNG.
 
 use crate::{types::*, unit::Unit};
+
+/// An edge leads away from the enemy when it lies within 60° of straight away from him; this is the
+/// cosine of that angle. One edge always lies within 45°, and near a corner two may qualify.
+const AWAY_COS: f64 = 0.5;
 
 /// Map edge a faction routs toward, chosen once at battle start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,26 +60,43 @@ impl Edge {
     }
 }
 
-/// Map edge nearest the faction's mean starting position (ties: MinY, MaxY, MinX, MaxX).
-pub(super) fn retreat_edge(map: &ArenaMap, units: &[Unit], faction: u32) -> Edge {
-    let (mut sx, mut sy, mut n) = (0.0, 0.0, 0usize);
-    for u in units.iter().filter(|u| u.placement.faction == faction) {
-        sx += u.placement.position.x;
-        sy += u.placement.position.y;
+/// Mean starting position of the men whose faction is on `side`.
+fn mean_start(units: &[Unit], side: impl Fn(u32) -> bool) -> Option<Point> {
+    let (mut sum, mut n) = (Point { x: 0.0, y: 0.0 }, 0usize);
+    for u in units.iter().filter(|u| side(u.placement.faction)) {
+        sum.x += u.placement.position.x;
+        sum.y += u.placement.position.y;
         n += 1;
     }
-    if n == 0 {
+    let n = (n > 0).then_some(n as f64)?;
+    Some(Point {
+        x: sum.x / n,
+        y: sum.y / n,
+    })
+}
+
+/// The map edge nearest the faction's mean starting position among those that lead away from the
+/// enemy's (ties: MinY, MaxY, MinX, MaxX). Any edge will do for a side without an enemy.
+pub(super) fn retreat_edge(map: &ArenaMap, units: &[Unit], faction: u32) -> Edge {
+    let Some(own) = mean_start(units, |f| f == faction) else {
         return Edge::MinY;
-    }
-    let mean = Point {
-        x: sx / n as f64,
-        y: sy / n as f64,
     };
-    let mut best = Edge::MinY;
-    for edge in Edge::ORDER {
-        if edge.distance(map, mean) < best.distance(map, mean) - 1e-9 {
-            best = edge;
+    let away = mean_start(units, |f| is_hostile(f, faction))
+        .map(|enemy| (own.x - enemy.x, own.y - enemy.y));
+    let leads_away = |edge: Edge| {
+        let (ex, ey) = edge.direction();
+        away.is_none_or(|(x, y)| ex * x + ey * y >= AWAY_COS * x.hypot(y))
+    };
+    let mut best: Option<Edge> = None;
+    for edge in Edge::ORDER.into_iter().filter(|&e| leads_away(e)) {
+        let nearer = |b: Edge| edge.distance(map, own) < b.distance(map, own) - 1e-9;
+        if best.is_none_or(nearer) {
+            best = Some(edge);
         }
     }
-    best
+    best.unwrap_or(Edge::MinY)
 }
+
+#[cfg(test)]
+#[path = "edge_tests.rs"]
+mod tests;

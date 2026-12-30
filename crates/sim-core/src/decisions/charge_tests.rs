@@ -2,7 +2,11 @@
 //! inside `chargeDistance` at once, while `enemySuppressed` waits until the defender it sees is
 //! down and the fire on it has slackened.
 
-use crate::{battle::Battle, definitions::STEP, types::*, unit::Unit};
+use super::{decide, DecisionInput};
+use crate::{
+    battle::Battle, definitions::STEP, morale::Band, test_builders::hold_soldier, types::*,
+    unit::Unit,
+};
 
 fn pt(x: f64, y: f64) -> Point {
     Point { x, y }
@@ -108,6 +112,37 @@ fn distance_charges_a_standing_defender_that_enemy_suppressed_waits_on() {
         !charged(ChargeTrigger::EnemySuppressed, FirePosture::Standing),
         "`enemySuppressed` withholds the charge from a defender standing up to meet it"
     );
+}
+
+/// What a French rifleman with a bayonet does 9 m from an enemy he knows of.
+fn choice(band: Band, pinned: bool) -> Behavior {
+    let mut u = Unit::new(hold_soldier(1, 0, "fr-infantry-1914", pt(20.5, 10.5), None));
+    u.doctrine.charge_distance = 20.0;
+    u.perception.remember_for_test(pt(29.5, 10.5), 0);
+    let m = u.morale.as_mut().unwrap();
+    (m.band, m.pinned) = (band, pinned);
+    let input = DecisionInput {
+        unit: &u,
+        visible_enemy: None,
+        allies: &[],
+        tick: 1,
+        visible_enemy_revealed: false,
+        visible_enemy_since: 0,
+        formation: None,
+        order: None,
+        mount: None,
+        investigation_search_allowed: true,
+    };
+    decide(&input, &ArenaMap::flat(60, 20), PatrolDirection::Forward).behavior
+}
+
+#[test]
+fn a_wary_man_charges_and_a_shaken_or_pinned_one_does_not() {
+    for band in [Band::Steady, Band::Wary] {
+        assert_eq!(choice(band, false), Behavior::Charging, "{band:?}");
+        assert_ne!(choice(band, true), Behavior::Charging, "{band:?}, pinned");
+    }
+    assert_ne!(choice(Band::Shaken, false), Behavior::Charging);
 }
 
 #[test]

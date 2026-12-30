@@ -24,7 +24,9 @@ pub(crate) use gate::{
     gate, interim_routing_decision, keeps_routing_route, routing_decision, routing_threats,
     stay_where_rallied, stays_where_rallied,
 };
-pub(crate) use system::{Edge, MoraleSystem};
+#[cfg(test)]
+pub(crate) use system::Edge;
+pub(crate) use system::MoraleSystem;
 
 use crate::{
     definitions::{MoraleSpec, UnitSpec, STEP},

@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     battle::platoon_scene::*,
     definitions::ww1::{ITEM_8MM_LEBEL, ITEM_FIELD_DRESSING},
-    morale::Rallied,
+    morale::{Edge, Rallied},
     test_builders::{hold_soldier, scenario},
 };
 
@@ -289,5 +289,6 @@ fn reading_the_record_twice_gives_the_same_and_leaves_the_battle_alone() {
     assert_eq!(b.rng, rng);
     assert_eq!(Some(r.result()), b.result());
     // The French start in the west of the map, the German in the east.
-    assert_eq!(r.retreat_edges, [(FR, Edge::MinX), (DE, Edge::MaxX)]);
+    let edges = [FR, DE].map(|side| b.morale.retreat_edge(side));
+    assert_eq!(edges, [Edge::MinX, Edge::MaxX]);
 }

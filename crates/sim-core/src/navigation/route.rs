@@ -209,6 +209,13 @@ impl Route {
             .all(|p| p.distance(center) <= radius)
     }
 
+    /// The straight legs of the rest of the way, walked from `from`.
+    pub(crate) fn legs(&self, from: Point) -> impl Iterator<Item = (Point, Point)> + '_ {
+        let ahead = &self.path[self.next..];
+        let starts = std::iter::once(from).chain(ahead.iter().copied());
+        starts.zip(ahead.iter().copied())
+    }
+
     /// Planned toward `goal` with path points still ahead.
     #[inline]
     pub(crate) fn is_following(&self, goal: Point) -> bool {
