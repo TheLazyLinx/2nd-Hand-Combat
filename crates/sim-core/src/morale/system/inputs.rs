@@ -1,8 +1,8 @@
 //! Per-unit morale inputs gathered each tick (ADR 0014 §4): leadership, cohesion, cover,
 //! flanking/outnumbering from known (`Seen`/`Reported`) threats only, quiet time, sustenance,
-//! movement, and whether he would have to surrender (`surrender.rs`).
+//! and movement.
 
-use super::{flank::Spread, surrender, MoraleSystem};
+use super::{flank::Spread, MoraleSystem};
 use crate::{
     definitions::{STEP, TUNING},
     sustainment,
@@ -23,8 +23,6 @@ pub(super) struct Inputs {
     pub quiet: bool,
     pub shortage: bool,
     pub moved: bool,
-    /// He surrenders if Broken (`surrender.rs`).
-    pub cornered: bool,
 }
 
 impl MoraleSystem {
@@ -52,7 +50,6 @@ impl MoraleSystem {
         i: usize,
         world: WorldView<'_>,
         moved: &[bool],
-        seen: &[Vec<crate::perception::Sighting>],
         squad_front: Option<(f64, f64)>,
     ) -> Inputs {
         let (units, spatial, terrain, tick) =
@@ -114,8 +111,6 @@ impl MoraleSystem {
         let shortage = sustainment::shortage(u.sustainment.nutrition)
             || sustainment::shortage(u.sustainment.hydration);
 
-        let cornered = surrender::cornered(i, world, seen.get(i));
-
         Inputs {
             leader_present: if u.is_broken() {
                 self.hears_a_leader(i, units)
@@ -130,7 +125,6 @@ impl MoraleSystem {
             quiet,
             shortage,
             moved: moved.get(i).copied().unwrap_or(false),
-            cornered,
         }
     }
 }

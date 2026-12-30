@@ -35,9 +35,20 @@ pub(super) fn cornered(i: usize, world: WorldView<'_>, seen: Option<&Vec<Sightin
     if held_down && can_take_him(within(m.spec.pinned_surrender_range)) {
         return true;
     }
+    // Only a completed search can tell us that there is no exit or that it is barred.
+    // While he waits he may be running straight back, even past an enemy.
+    if u.combat.behavior != Behavior::Routing || m.routing_planned_tick.is_none() {
+        return false;
+    }
     let close = within(m.spec.surrender_range);
-    (no_way_out(u) || close.iter().any(|s| bars_the_way(u, s, world.terrain)))
-        && can_take_him(close)
+    let blocked = match u.nav.goal {
+        None => !m.heeds_leader,
+        Some(goal) => {
+            u.nav.route.is_following(goal)
+                && close.iter().any(|s| bars_the_way(u, s, world.terrain))
+        }
+    };
+    blocked && can_take_him(close)
 }
 
 /// `needed` unbroken friends near man `i` can see him.
@@ -66,13 +77,6 @@ fn protected(i: usize, world: WorldView<'_>, needed: usize) -> bool {
     friends >= needed
 }
 
-/// He has looked for a way to his side's edge and found none.
-fn no_way_out(u: &Unit) -> bool {
-    u.combat.behavior == Behavior::Routing
-        && u.nav.goal.is_none()
-        && (u.morale.as_ref()).is_some_and(|m| !m.awaiting_routing_search && !m.heeds_leader)
-}
-
 /// The way he means to run leads toward `enemy` in the open. A straight way does when it lies
 /// within `surrender_escape_arc_degrees` of him; any other when it comes as near to him as that
 /// one, where he can see it.
@@ -84,9 +88,7 @@ fn bars_the_way(u: &Unit, enemy: &Sighting, terrain: Terrain<'_>) -> bool {
     let arc = m.spec.surrender_escape_arc_degrees.to_radians();
     let too_near = at.distance(pos) * arc.sin() + 1e-9;
     let (eye, height) = (enemy.body.eye_height(), u.body().target_heights()[1]);
-    let runs = u.combat.behavior == Behavior::Routing
-        && (u.nav.goal).is_some_and(|goal| u.nav.route.is_following(goal));
-    runs && u.nav.route.legs(pos).any(|(from, to)| {
+    u.nav.route.legs(pos).any(|(from, to)| {
         let nearest = map::nearest_on_segment(from, to, at);
         nearest.distance(at) <= too_near && map::visible_t(terrain, at, nearest, eye, height)
     })

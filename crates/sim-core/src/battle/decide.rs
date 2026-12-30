@@ -76,8 +76,6 @@ impl Battle {
         let n_units = self.units.len();
         self.scratch.routing.planned.clear();
         self.scratch.routing.planned.resize(n_units, false);
-        self.scratch.routing.awaiting.clear();
-        self.scratch.routing.awaiting.resize(n_units, false);
         self.scratch.routing.last_step_searches = 0;
         self.grant_routing_searches();
         self.scratch.investigation.start_tick(&self.units);
@@ -92,13 +90,7 @@ impl Battle {
         let decisions = self.scratch.decisions.drain(..);
         for (i, (u, decision)) in self.units.iter_mut().zip(decisions).enumerate() {
             if let Some(decision) = decision {
-                apply_decision(
-                    u,
-                    decision,
-                    self.scratch.routing.planned[i],
-                    self.scratch.routing.awaiting[i],
-                    self.tick,
-                );
+                apply_decision(u, decision, self.scratch.routing.planned[i], self.tick);
             }
         }
     }
@@ -300,7 +292,6 @@ impl Battle {
             ) {
                 return Some(decision);
             }
-            self.scratch.routing.awaiting[i] = true;
             return Some(Decision::hold(
                 Behavior::Routing,
                 None,
@@ -350,23 +341,14 @@ impl Battle {
     }
 }
 
-/// Writes one soldier's decision into his navigation and morale state. `planned` and `awaiting`
-/// are his routing-search outcome this tick.
-fn apply_decision(u: &mut Unit, decision: Decision, planned: bool, awaiting: bool, tick: u32) {
+/// Writes one soldier's decision into his navigation and morale state.
+fn apply_decision(u: &mut Unit, decision: Decision, planned: bool, tick: u32) {
     let fallback = decision.fallback_goal;
     let old_fallback = u.nav.fallback_goal;
     u.combat.behavior = decision.behavior;
     if let Some(m) = u.morale.as_mut() {
-        if u.combat.behavior == Behavior::Routing {
-            if planned {
-                m.routing_planned_tick = Some(tick);
-                m.awaiting_routing_search = false;
-            } else {
-                m.awaiting_routing_search = awaiting;
-            }
-        } else {
-            m.awaiting_routing_search = false;
-        }
+        // A new interim route or hold cannot inherit a previous stage's search.
+        m.routing_planned_tick = planned.then_some(tick);
     }
     u.nav.goal = decision.goal;
     u.nav.fallback_goal = fallback;
@@ -383,8 +365,7 @@ fn apply_decision(u: &mut Unit, decision: Decision, planned: bool, awaiting: boo
     }
     // A soldier waiting for this tick's search budget (interim fastest retreat or held on a
     // blocked straight-back edge) keeps asking; a full plan holds until replan.
-    u.needs_decision =
-        u.combat.behavior == Behavior::Routing && ((u.nav.goal.is_some() && !planned) || awaiting);
+    u.needs_decision = u.combat.behavior == Behavior::Routing && !planned && !u.heeds_leader();
     u.nav.fallback_threat = if fallback.is_some() && fallback == old_fallback {
         u.nav.fallback_threat
     } else if fallback.is_some() {

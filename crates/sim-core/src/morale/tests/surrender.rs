@@ -59,6 +59,35 @@ fn gives_up(friends: &[Point], enemies: u32) -> bool {
     unit_by_id(&battle, MAN).is_surrendered()
 }
 
+#[test]
+fn surrender_under_fire_uses_this_ticks_pressure_after_decay() {
+    for (start, incoming, stance, expected, captured) in [
+        (40.0, 0.0, Stance::Standing, 39.6, false),
+        (39.0, 10.0, Stance::Standing, 48.6, true),
+        (39.0, 1.4, Stance::Standing, 40.0, true),
+        (39.0, 1.4, Stance::Prone, 39.8, false),
+    ] {
+        let mut battle = in_the_open(&[], 1, |_| {});
+        with_morale(&mut battle, MAN, |m| {
+            m.band = crate::morale::Band::Broken;
+            m.morale = 0.0;
+            m.stance = stance;
+            m.suppression = start;
+            m.pending_suppression = incoming;
+        });
+        battle.step();
+        let man = unit_by_id(&battle, MAN);
+        let m = man.morale.as_ref().unwrap();
+        assert!(
+            (m.suppression - expected).abs() < 1e-9,
+            "{:?}",
+            m.suppression
+        );
+        assert_eq!(m.pending_suppression, 0.0);
+        assert_eq!(man.is_surrendered(), captured, "pressure {expected}");
+    }
+}
+
 const BESIDE: [Point; 3] = [
     Point { x: 58.5, y: 18.5 },
     Point { x: 58.5, y: 20.5 },
@@ -104,7 +133,7 @@ fn friends_who_are_far_off_behind_a_wall_or_broken_are_no_help() {
 
 /// He is in a yard walled on three sides, with a German 12 m off to the west, where his side runs
 /// to. The way past him is the only one, unless there is a `door` in the south wall.
-fn in_a_yard(door: bool) -> Battle {
+fn yard(door: bool) -> ArenaMap {
     let mut map = ArenaMap::flat(160, 60);
     map.patrol.clear();
     box_around(&mut map, 2, 30);
@@ -117,6 +146,11 @@ fn in_a_yard(door: bool) -> Battle {
         map.obstacles.push(wall(47, 33, 24, 1));
     }
     box_around(&mut map, 150, 30);
+    map
+}
+
+fn in_a_yard(door: bool) -> Battle {
+    let map = yard(door);
     let units = vec![
         soldier(MAN, 0, FRENCH, pt(62.5, 30.5), None),
         soldier(2, 0, FRENCH, pt(2.5, 30.5), None),
@@ -142,4 +176,73 @@ fn a_man_with_a_door_to_run_through_does_not() {
     let man = unit_by_id(&battle, MAN);
     assert!(!man.is_surrendered());
     assert_eq!(man.combat.behavior, Behavior::Routing);
+}
+
+/// Man 3 can run straight west past the German before he gets a protected search.
+/// When the first man breaks too, he takes the only search on the first tick.
+fn yard_with_competition(door: bool, busy: bool) -> Battle {
+    let mut map = yard(door);
+    box_around(&mut map, 3, 10);
+    let units = vec![
+        soldier(1, 0, FRENCH, pt(2.5, 30.5), None),
+        soldier(2, 0, FRENCH, pt(3.5, 10.5), None),
+        soldier(3, 0, FRENCH, pt(62.5, 30.5), None),
+        soldier(100, 1, GERMAN, pt(50.5, 30.5), None),
+        soldier(101, 1, GERMAN, pt(150.5, 30.5), None),
+    ];
+    let mut battle = Battle::new(scenario(map, 1, vec![], units)).unwrap();
+    quiet(&mut battle, 1.0);
+    let break_now = |m: &mut MoraleState| {
+        m.band = crate::morale::Band::Broken;
+        m.morale = 0.0;
+    };
+    if busy {
+        with_morale(&mut battle, 1, break_now);
+    }
+    with_morale(&mut battle, 3, break_now);
+    battle.step();
+    assert_eq!(battle.last_step_routing_searches(), 1);
+    let man = unit_by_id(&battle, 3);
+    assert_eq!(
+        man.morale.as_ref().unwrap().routing_planned_tick.is_none(),
+        busy
+    );
+    if busy {
+        assert_eq!(man.nav.goal, Some(pt(0.5, 30.5)));
+    }
+    battle
+}
+
+#[test]
+fn only_a_protected_search_can_establish_that_the_exit_is_barred() {
+    for busy in [false, true] {
+        for door in [false, true] {
+            let mut battle = yard_with_competition(door, busy);
+            if busy {
+                battle.step();
+                assert_eq!(battle.last_step_routing_searches(), 1);
+            }
+            let man = unit_by_id(&battle, 3);
+            let m = man.morale.as_ref().unwrap();
+            assert_eq!(m.suppression, 0.0);
+            assert_eq!(m.routing_planned_tick, Some(battle.tick()));
+            assert!(!man.is_surrendered());
+            battle.step();
+            assert_eq!(unit_by_id(&battle, 3).is_surrendered(), !door);
+            if door {
+                quiet(&mut battle, 5.0);
+                let man = unit_by_id(&battle, 3);
+                assert_eq!(man.combat.behavior, Behavior::Routing);
+                assert!(man.nav.position.y > 34.0, "he ran out through the door");
+            }
+        }
+    }
+}
+
+#[test]
+fn fire_can_force_surrender_while_waiting_for_a_search() {
+    let mut battle = yard_with_competition(true, true);
+    with_morale(&mut battle, 3, |m| m.pending_suppression = 50.0);
+    battle.step();
+    assert!(unit_by_id(&battle, 3).is_surrendered());
 }
