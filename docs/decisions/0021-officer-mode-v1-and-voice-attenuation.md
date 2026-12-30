@@ -185,6 +185,8 @@ Under `Viewer::Commander`:
 
 #### 9. Automatic 2IC handover
 
+Who succeeds, and what can cost an officer his command, changed on 30 December 2026 (amendment below).
+
 When `active_commander_id` becomes dead, `Surrendered`, `Fled`, or `Broken`:
 
 1. `orders::check_handover` walks the player faction's command hierarchy to pick the next combat-effective successor:
@@ -272,3 +274,14 @@ A leader's voice covered a circle, so in the din the ends of a line were out of 
 - Officer Mode draws the oval (`OfficerSnapshot::command_stretch` and `command_axis`).
 
 **Tests.** `command_tests.rs`.
+
+## Amendment: the player's officer keeps his nerve and his place (30 December 2026, owner decisions, #297, #315, #316, #317)
+
+A playtest of the cottages had the player's own officer rout, which took his orders, his view and his command away. The rules below hold for whoever has the player's command, in both of two linked battles. Officers nobody plays, and Skirmish, are unchanged.
+
+- **He does not break (§9).** His morale never falls below the point at which other men break, so he neither runs nor surrenders, and a charge cannot break him. He still becomes Shaken, is suppressed and goes prone when pinned. Only death or a disabling wound costs him his command. A man who takes over is covered from the same tick (`morale/system/latch.rs`).
+- **Without an order he stands by (§4).** He stays where he is, takes cover no farther off than a man on Hold may, from any enemy he knows of, and defends himself. He does not charge, patrol, fall back when wounded, or go to a wounded comrade (`decisions/stand_by.rs`). This replaces, for him alone, the rule that an officer goes with his squads ([ADR 0018](0018-1914-squad-formations-volley-inertia-and-presets.md), 22 December 2026); the player can have him follow a squad. If he leads a squad himself, he still carries out its orders, and without any it stays with him.
+- **Squad leaders before privates (§9).** Command passes to the rest of the command group, then to any other officer, then to the listed leader of the lowest-numbered squad who is fit, and only then to the men who lead squads in a fallen leader's place. A leader whose wound sends him back is passed over while others are fit. Squads with no command group above them follow the same order.
+- **Alone, he cannot hold the battle open** ([ADR 0020](0020-objective-zones-and-territorial-victory.md)). When no other man of his side can fight, a quiet or fruitless battle ends as a stalemate after 300 s, as it does outside Officer Mode, and whoever holds more zones wins.
+
+**Tests.** `orders/nerve_tests.rs`, `orders/succession_tests.rs`, `decisions/stand_by_tests.rs`, `battle/stalemate_tests.rs`.

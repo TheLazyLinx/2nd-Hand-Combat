@@ -2,7 +2,7 @@
   /**
    * Officer Mode HQ card (ADR 0021 Part B): the active commander, attenuated voice/whistle
    * ranges, current self-move or follow, 2IC handover lag, and the commander's own controls
-   * (move, inspect, hold, autonomous, follow a squad). Issues orders through `onIssueOrder`.
+   * (move, inspect, hold, stand by, follow a squad). Issues orders through `onIssueOrder`.
    */
   import { orderedGroupsForFaction } from '../../lib/doctrine';
   import { unitDefinition } from '../../lib/factions';
@@ -134,11 +134,12 @@
     </button>
     <button
       data-testid="cmd-self-cancel"
+      title="Withdraws his order: he stays here, takes cover close by and defends himself."
       disabled={disabled || recording}
       onclick={() =>
         onIssueOrder({ target: { kind: 'commanderSelf' }, payload: { kind: 'cancelOrder' } })}
     >
-      HQ Autonomous
+      HQ Stand By
     </button>
   </div>
   {#if friendlyGroups.length > 0}

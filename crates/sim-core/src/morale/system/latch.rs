@@ -117,6 +117,10 @@ impl MoraleSystem {
             Shock::GoToGround => m.suppression = m.suppression.max(spec.pinned_above),
             Shock::None => {}
         }
+        // Suppression and pinning still tell on the player's officer, but he keeps his nerve.
+        if self.player_officer == Some(id) {
+            m.morale = m.morale.max(spec.broken_below);
+        }
         m.pending_casualty = false;
 
         if in_melee {

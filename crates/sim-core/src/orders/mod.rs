@@ -53,6 +53,8 @@ mod coordination_validation_tests;
 #[cfg(test)]
 mod friendly_tests;
 #[cfg(test)]
+mod nerve_tests;
+#[cfg(test)]
 mod overtaken_tests;
 #[cfg(test)]
 mod own_squad_tests;
@@ -64,6 +66,8 @@ mod recipients_tests;
 mod route_tests;
 #[cfg(test)]
 mod subgroup_tests;
+#[cfg(test)]
+mod succession_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -137,6 +141,8 @@ pub(crate) struct OrderSystem {
     /// Orders carried out ahead of an older one still in transit.
     applied: overtaken::AppliedOrders,
     commander_self: CommanderSelfState,
+    /// Where the commander stands by while he has no order (`note_commander_post`).
+    commander_post: Option<Point>,
     group_orders: Vec<GroupPlanRuntime>,
     pending_standing_plans: Vec<(u32, OrderPlan)>,
     unit_overrides: Vec<Option<UnitOrderOverride>>,
@@ -167,6 +173,7 @@ impl OrderSystem {
                 in_transit: Vec::new(),
                 applied: overtaken::AppliedOrders::default(),
                 commander_self: CommanderSelfState::None,
+                commander_post: None,
                 group_orders: Vec::new(),
                 pending_standing_plans,
                 unit_overrides: Vec::new(),
@@ -190,6 +197,7 @@ impl OrderSystem {
             in_transit: Vec::new(),
             applied: overtaken::AppliedOrders::default(),
             commander_self: CommanderSelfState::None,
+            commander_post: None,
             group_orders: Vec::new(),
             pending_standing_plans,
             unit_overrides: vec![None; units.len()],
@@ -376,6 +384,7 @@ impl OrderSystem {
         self.settle_pinned_verdicts(scenario, subj.units, terrain, pre_observations);
         if self.enabled() {
             self.update_commander_follow(scenario, subj.units, terrain, subj.formations);
+            self.note_commander_post(scenario, subj.units, terrain);
             let cmd_idx = self.active_commander_idx(subj.units);
             if let Some(cidx) = cmd_idx {
                 objectives.record_commander_sight(
@@ -432,6 +441,7 @@ impl OrderSystem {
             return;
         }
         self.commander_self = CommanderSelfState::None;
+        self.commander_post = None;
         self.active_commander_id = next.map(|(id, _)| id);
         if let Some((new_id, experience)) = next {
             self.commander_experience = experience;

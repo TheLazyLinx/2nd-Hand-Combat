@@ -9,7 +9,45 @@ use crate::{terrain::Terrain, types::*, unit::Unit};
 
 impl OrderSystem {
     /// Returns the active `OrderDirective` for `unit_idx` (if any) to inject before `morale::gate`.
+    /// The player's officer always has one: with no order to follow he stands by.
     pub(crate) fn directive(
+        &self,
+        unit_idx: usize,
+        units: &[Unit],
+        scenario: &Scenario,
+        terrain: Terrain<'_>,
+    ) -> Option<OrderDirective> {
+        let given = self.given_directive(unit_idx, units, scenario, terrain);
+        if given.is_some() || Some(units[unit_idx].placement.id) != self.active_commander_id {
+            return given;
+        }
+        Some(OrderDirective {
+            payload: OrderPayload::Hold { position: None },
+            delivered_tick: 0,
+            is_commander_self: true,
+            stands_by: true,
+            is_group_leader: true,
+            leader_in_voice: true,
+            pinned_obeys: None,
+            resolved_point: self.commander_post.or(Some(units[unit_idx].nav.position)),
+        })
+    }
+
+    /// Notes where the player's officer was when he was last left without an order; he takes cover
+    /// no farther from there than a man told to hold.
+    pub(super) fn note_commander_post(
+        &mut self,
+        scenario: &Scenario,
+        units: &[Unit],
+        terrain: Terrain<'_>,
+    ) {
+        let idx = self.active_commander_idx(units);
+        let free = idx.filter(|&i| self.given_directive(i, units, scenario, terrain).is_none());
+        self.commander_post = free.map(|i| self.commander_post.unwrap_or(units[i].nav.position));
+    }
+
+    /// The order `unit_idx` has been given, by himself or with his squad.
+    fn given_directive(
         &self,
         unit_idx: usize,
         units: &[Unit],
@@ -31,6 +69,7 @@ impl OrderSystem {
                     payload: OrderPayload::CommanderMove { destination, route },
                     delivered_tick,
                     is_commander_self: true,
+                    stands_by: false,
                     is_group_leader: true,
                     leader_in_voice: true,
                     pinned_obeys: None,
@@ -48,6 +87,7 @@ impl OrderSystem {
                     },
                     delivered_tick,
                     is_commander_self: true,
+                    stands_by: false,
                     is_group_leader: true,
                     leader_in_voice: true,
                     pinned_obeys: None,
@@ -60,6 +100,7 @@ impl OrderSystem {
                     payload: OrderPayload::Hold { position },
                     delivered_tick,
                     is_commander_self: true,
+                    stands_by: false,
                     is_group_leader: true,
                     leader_in_voice: true,
                     pinned_obeys: None,
@@ -125,6 +166,7 @@ impl OrderSystem {
             payload,
             delivered_tick,
             is_commander_self: false,
+            stands_by: false,
             is_group_leader,
             leader_in_voice,
             pinned_obeys: self.pinned_verdict(unit_idx, delivered_tick, payload),

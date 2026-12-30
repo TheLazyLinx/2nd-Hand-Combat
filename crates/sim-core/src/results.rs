@@ -148,9 +148,15 @@ fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> 
         .collect()
 }
 
+/// Whether `faction` has at most one man left who can fight: an officer with nobody to command.
+pub(crate) fn last_man_standing(units: &[Unit], faction: u32) -> bool {
+    count(units, faction, Unit::is_combat_effective) <= 1
+}
+
 /// `commanded` is the side whose officer can still give the player's orders: the battle is his to
 /// end, and his rallied men obey new orders, so his side is never `beaten`. A `stalemate` then
 /// never ends it against him: his enemy breaks off, or stays if it owns more zones than he does.
+/// Once he is the last man of his side, though, it ends the battle as it would any other.
 pub(crate) fn evaluate(
     scenario: &Scenario,
     units: &[Unit],
@@ -210,7 +216,10 @@ pub(crate) fn evaluate(
         } else {
             (ResultReason::Timeout, None)
         }
-    } else if let (true, Some(player)) = (stalemate, commanded) {
+    } else if let (true, Some(player)) = (
+        stalemate,
+        commanded.filter(|&f| !last_man_standing(units, f)),
+    ) {
         if objectives.enemy_ahead(player, &effective_factions) {
             return None;
         }

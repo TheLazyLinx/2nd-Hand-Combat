@@ -249,6 +249,30 @@ fn a_quiet_officer_mode_battle_ends_when_the_player_says_so() {
     assert_eq!(run(&mut start(s), STALEMATE_SECONDS * 2.0), None);
 }
 
+/// Once the player's officer has nobody left to command, a quiet battle ends as any other (#315).
+#[test]
+fn a_quiet_battle_ends_once_the_players_officer_is_the_last_of_his_side() {
+    for (owner, winner) in [(None, None), (Some(1), Some(1)), (Some(0), Some(0))] {
+        let mut s = idle_field();
+        s.officer_mode = Some(OfficerModeConfig {
+            player_faction: 0,
+            commander_unit_id: Some(1),
+            allow_all_seeing_viewer: false,
+        });
+        s.objective_zones = vec![zone(1, 25.5, owner)];
+        let mut battle = start(s);
+        let alone = STALEMATE_SECONDS * 1.5;
+        assert_eq!(run(&mut battle, alone), None, "he has a man to command");
+        battle.units_mut_for_test()[1].vitals.hp = 0.0;
+        assert_eq!(run(&mut battle, alone + STALEMATE_SECONDS - 5.0), None);
+        let result = run(&mut battle, alone + STALEMATE_SECONDS + 5.0).expect("ended");
+        assert_eq!(
+            (result.reason, result.winner),
+            (ResultReason::Stalemate, winner)
+        );
+    }
+}
+
 /// The Frenchmen fire at empty ground on their side of the wall.
 fn harmless_fire() -> Scenario {
     with_plan(

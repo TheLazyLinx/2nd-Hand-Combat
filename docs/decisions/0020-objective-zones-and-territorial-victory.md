@@ -163,7 +163,7 @@ Owner decision. A battle in which nothing happens for 300 s ends itself, with or
 - The result is `ResultReason::Stalemate` (serialized `"stalemate"`; the results screen says "Fighting died out"). The winner is found as at the time limit: whoever owns more zones than every hostile side, otherwise a draw.
 - The 300 s start again whenever a soldier moves, a round or blast lands, a zone is contested or part-captured, a battery still has a fire mission it can shoot, an order is on its way, or an able squad's plan waits on a clock (`AfterSeconds`, a running pinned or out-of-contact count, word of another squad's step on its way).
 - A plan waiting on an event (an arrival, a capture, another squad's step) does not hold the ending off: with no one moving or firing, the event cannot come about.
-- In Officer Mode there is no stalemate while the player has an officer who can give orders. The player may be thinking, and decides when the battle is over.
+- In Officer Mode there is no stalemate while the player has an officer who can give orders. The player may be thinking, and decides when the battle is over. (Since 30 December 2026 this needs a man besides the officer who can fight, [ADR 0021](0021-officer-mode-v1-and-voice-attenuation.md).)
 - Code and tests: `battle/stalemate.rs`, `battle/stalemate_tests.rs`.
 
 ## Amendment: a firefight that costs nobody (25 December 2026, owner decision, #208)

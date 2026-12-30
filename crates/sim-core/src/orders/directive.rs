@@ -28,6 +28,8 @@ pub(crate) struct OrderDirective {
     pub payload: OrderPayload,
     pub delivered_tick: u32,
     pub is_commander_self: bool,
+    /// The player's officer has no order at all: he stands by at `resolved_point` (ADR 0021 §4).
+    pub stands_by: bool,
     pub is_group_leader: bool,
     pub leader_in_voice: bool,
     /// Settled per-order verdict of a pinned soldier (`orders/pinned.rs`); `None` until settled.

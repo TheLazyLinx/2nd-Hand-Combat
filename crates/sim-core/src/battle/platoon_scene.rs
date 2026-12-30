@@ -117,3 +117,16 @@ pub(crate) fn resumed(first: &Battle, s: Scenario) -> Battle {
     let s = record.muster(FR, s).expect("a second battle");
     Battle::resume(s, &record, FR).expect("a valid second battle")
 }
+
+/// The player commands `faction` through `commander`.
+pub(crate) fn commanded(s: &mut Scenario, faction: u32, commander: u32) {
+    s.officer_mode = Some(OfficerModeConfig {
+        player_faction: faction,
+        commander_unit_id: Some(commander),
+        allow_all_seeing_viewer: false,
+    });
+}
+
+pub(crate) fn soldier(b: &Battle, id: u32) -> &Unit {
+    b.units.iter().find(|u| u.placement.id == id).unwrap()
+}
