@@ -10,10 +10,11 @@
 //! - Bit-identical `(scenario, seed, order_log)` replay for multi-step plans & contingencies
 
 use crate::{
-    battle::Battle, test_builders::hold_soldier as soldier, types::*, validation::validate_scenario,
+    battle::Battle, morale::Band, test_builders::hold_soldier as soldier, types::*,
+    validation::validate_scenario,
 };
 
-fn p(x: f64, y: f64) -> Point {
+pub(super) fn p(x: f64, y: f64) -> Point {
     Point { x, y }
 }
 
@@ -77,7 +78,7 @@ fn officer_scenario(
     }
 }
 
-fn unit_snap(snap: &Snapshot, id: u32) -> &UnitSnapshot {
+pub(super) fn unit_snap(snap: &Snapshot, id: u32) -> &UnitSnapshot {
     snap.units
         .iter()
         .find(|u| u.id == id)
@@ -663,16 +664,16 @@ fn cancel_while_packed_sets_the_mg_up_where_it_stands() {
 
 /// Forces `idx`'s morale each tick: `pinned` latches Pinned, otherwise Shaken (below the
 /// `STANDARD_MORALE` pin threshold of 40 unless `suppression` says otherwise).
-fn force_morale(battle: &mut Battle, idx: usize, pinned: bool, suppression: f64) {
+fn force_morale(battle: &mut Battle, idx: usize, band: Band, pinned: bool, suppression: f64) {
     if let Some(m) = battle.units_mut_for_test()[idx].morale.as_mut() {
-        m.morale = 40.0;
-        m.band = crate::morale::Band::Shaken;
+        m.morale = if band == Band::Shaken { 40.0 } else { 90.0 };
+        m.band = band;
         m.pinned = pinned;
         m.suppression = suppression;
     }
 }
 
-fn has_event(battle: &Battle, unit_id: u32, kind: ComplianceEventKind) -> bool {
+pub(super) fn has_event(battle: &Battle, unit_id: u32, kind: ComplianceEventKind) -> bool {
     battle
         .recent_compliance()
         .iter()
@@ -728,7 +729,7 @@ fn calm_soldier_refuses_danger_close_fire_but_stressed_soldier_fires_anyway() {
             let mut b = danger_close_battle();
             let mut fired_tick = None;
             for _ in 0..400 {
-                force_morale(&mut b, 1, true, 90.0);
+                force_morale(&mut b, 1, Band::Shaken, true, 90.0);
                 b.step();
                 if let Some(e) = b.recent_compliance().iter().find(|e| {
                     e.unit_id == 2 && e.kind == ComplianceEventKind::FiredDespiteFriendlies
@@ -818,7 +819,7 @@ fn shaken_leaderless_soldier_balks_at_charge_and_wounded_one_falls_back_from_hol
         },
     );
     for _ in 0..40 {
-        force_morale(&mut b, 2, false, 30.0);
+        force_morale(&mut b, 2, Band::Shaken, false, 30.0);
         b.step();
     }
     assert_ne!(unit_snap(&b.snapshot(), 3).behavior, Behavior::Charging);
@@ -830,7 +831,7 @@ fn shaken_leaderless_soldier_balks_at_charge_and_wounded_one_falls_back_from_hol
     let mut b = rattled_squad_battle(false);
     order_group_10(&mut b, OrderPayload::Hold { position: None });
     for _ in 0..40 {
-        force_morale(&mut b, 2, false, 30.0);
+        force_morale(&mut b, 2, Band::Shaken, false, 30.0);
         if let Some(w) = b.units_mut_for_test()[2].vitals.wounds.as_mut() {
             w.injury = InjuryState::LightlyWounded;
         }
@@ -844,12 +845,13 @@ fn shaken_leaderless_soldier_balks_at_charge_and_wounded_one_falls_back_from_hol
     assert!(has_event(&b, 3, ComplianceEventKind::UnauthorizedFallback));
 }
 
-/// Runs `rattled_squad_battle` with unit 3 forced Pinned at `suppression` for `ticks` after a
-/// group-10 order; returns the battle and unit 3's settled verdict, asserting it never changes.
-fn run_pinned(
+/// Runs `rattled_squad_battle` with unit 3 forced Pinned at `suppression` and `band` for `ticks`
+/// after a group-10 order; returns the battle and unit 3's settled verdict, asserting it never changes.
+pub(super) fn run_pinned(
     seed: u32,
     wall: bool,
     leader_near: bool,
+    band: Band,
     payload: OrderPayload,
     suppression: f64,
     ticks: usize,
@@ -858,7 +860,7 @@ fn run_pinned(
     order_group_10(&mut b, payload);
     let mut verdict = None;
     for _ in 0..ticks {
-        force_morale(&mut b, 2, true, suppression);
+        force_morale(&mut b, 2, band, true, suppression);
         b.step();
         if let Some(v) = b.pinned_verdict_for_test(2) {
             assert_eq!(
@@ -878,7 +880,7 @@ fn settled_advance_verdict(seed: u32, wall: bool, leader_near: bool, suppression
     let mut b = rattled_squad_battle_with(seed, wall, leader_near);
     order_group_10(&mut b, advance());
     for _ in 0..1200 {
-        force_morale(&mut b, 2, true, suppression);
+        force_morale(&mut b, 2, Band::Shaken, true, suppression);
         b.step();
         if let Some(v) = b.pinned_verdict_for_test(2) {
             return v;
@@ -887,14 +889,14 @@ fn settled_advance_verdict(seed: u32, wall: bool, leader_near: bool, suppression
     panic!("seed {seed}: no verdict settled within 60 s");
 }
 
-fn advance() -> OrderPayload {
+pub(super) fn advance() -> OrderPayload {
     OrderPayload::MoveAdvance {
         destination: p(90.5, 20.5),
         route: None,
     }
 }
 
-fn charge() -> OrderPayload {
+pub(super) fn charge() -> OrderPayload {
     OrderPayload::AssaultCharge {
         target_point: p(90.5, 20.5),
     }
@@ -908,7 +910,7 @@ fn pinned_soldier_in_cover_obeys_or_refuses_by_one_roll_and_refusing_never_leave
     ] {
         let (mut obeyed, mut refused) = (0, 0);
         for seed in 1..=24 {
-            let (b, obeys) = run_pinned(seed, true, false, payload, 60.0, 300);
+            let (b, obeys) = run_pinned(seed, true, false, Band::Steady, payload, 60.0, 300);
             let snap = b.snapshot();
             let u3 = unit_snap(&snap, 3);
             assert!(!has_event(&b, 3, ComplianceEventKind::UnauthorizedFallback));
@@ -951,6 +953,7 @@ fn pinned_soldier_in_the_open_obeys_hold_or_crawls_to_cover_by_one_roll() {
             seed,
             false,
             false,
+            Band::Shaken,
             OrderPayload::Hold { position: None },
             60.0,
             80,
@@ -1067,7 +1070,7 @@ fn pinned_volley_soldier_breaks_fire_discipline_deterministically() {
         let mut b = make_volley_battle();
         let mut broke_tick = None;
         for _ in 0..600 {
-            force_morale(&mut b, 1, true, 45.0);
+            force_morale(&mut b, 1, Band::Shaken, true, 45.0);
             for idx in [0usize, 2, 3] {
                 b.units_mut_for_test()[idx].combat.beaten_zone_order = Some((p(40.5, 22.5), 3.0));
             }

@@ -59,6 +59,8 @@ mod overtaken_tests;
 #[cfg(test)]
 mod own_squad_tests;
 #[cfg(test)]
+mod pinned_tests;
+#[cfg(test)]
 mod places_tests;
 #[cfg(test)]
 mod recipients_tests;

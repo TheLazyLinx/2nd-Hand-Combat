@@ -317,9 +317,10 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 ### Amendment: Wary men charge (30 December 2026)
 
 - **Problem:** Wary men never charged, not even on an order. A squad that lost a few men on its way could then never storm its objective. With the escape rule above, the outpost of *The cottages* runs out of sight to the east, and in 7 of 80 attacks whole French squads stood 30 m from cottages held by one or two men until the time ran out.
-- **Rule** (`decisions/charge.rs`, `orders/compliance.rs`): a Wary man charges like a Steady one, by himself or on an order. A Shaken man still does not. A pinned man given an order still obeys or refuses by his one roll (ADR 0024 §4).
+- **Rule** (`decisions/charge.rs`, `orders/compliance.rs`): a Wary man charges like a Steady one, by himself or on an order. A Shaken man still does not, and now also refuses the order while he is pinned (`orders/pinned.rs`). A pinned man who is Steady or Wary still obeys or refuses by his one roll (ADR 0024 §4).
 - **Measured** on the same seeds: the plans take the cottages in 77 of 80 attacks (70 without this rule, 72 before both amendments), and none stalls before one or two men. French wins of 40 are 14 in the *Encounter*, 31 at *The mill hamlet* and 23 at *La Ferté*. In the second battle of *The counterattack* they fall from 35 to 29 of 56, since worn squads now charge and break more often.
-- **Tests:** `decisions/charge_tests.rs`, `morale/tests/rally.rs`.
+- **Pinned and Shaken men** refusing too, measured apart on the same seeds: French wins are 12 of 40 in the *Encounter* (14 before), 31 of 40 at *The mill hamlet* (31) and 40 of 80 at *La Ferté* (44). The other built-in battles keep their winners.
+- **Tests:** `decisions/charge_tests.rs`, `morale/tests/rally.rs`, `orders/pinned_tests.rs`.
 - **Owner decision:** 30 December 2026.
 
 ## Consequences
