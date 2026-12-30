@@ -71,9 +71,12 @@ export function nerve(tally: SquadTally): { steady: number; wary: number; shaken
   return { steady: fit - wary - shaken, wary, shaken };
 }
 
-/** What the squad's dead and badly wounded still do to its morale, `weigh` being Rust's share. */
+/**
+ * What the squad's dead and badly wounded still do to its morale, `weigh` being Rust's share. Those
+ * who had broken before they fell do not count.
+ */
 export function lossesWords(tally: SquadTally, weigh: number): string {
-  const fallen = tally.killed + tally.incapacitated;
+  const fallen = tally.killed + tally.incapacitated - tally.fellBroken;
   if (fallen === 0) return 'No losses weigh on this squad.';
   const share = (fallen / tally.started) * weigh;
   const how = share < 0.1 ? 'a little' : share < 0.25 ? 'noticeably' : 'heavily';

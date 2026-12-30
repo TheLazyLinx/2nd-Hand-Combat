@@ -294,6 +294,14 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Tests:** `morale/system/flank_tests.rs`, `morale/tests/flanking.rs`.
 - **Owner decision:** 30 December 2026.
 
+### Amendment: men who fall after they broke do not wear their squad down (30 December 2026)
+
+- **Problem:** the amendment of 23 December says that men who run or surrender do not count towards a squad's wear, but one who was shot as he ran did count. His comrades paid twice, for seeing him go and for his fall, and each man who broke pushed the next one closer to it. Of the men a squad had lost by the time one of its men broke, a third had already broken in the defence of the cottages described in ADR 0015 (amendment of the same date).
+- **Rule** (`MoraleSystem::update`, `SquadTally::fallen`): a man who is Broken when he falls does not wear his squad down, in this battle or carried into the next. One who has rallied counts again. Seeing or hearing him fall still shocks those near him (§4).
+- **Measured** alone, on 12 battles for the cottages with two whole squads in the open behind them: French breaks fall from 168 to 136. With the charge rule of the same date they fall to 127. With the scenario's own posts they do not fall (189 before, 205 after). The other battles are in ADR 0015, amendment of the same date.
+- **Tests:** `battle/record_tests.rs`, `men_who_fall_after_they_broke_do_not_wear_their_squad_down`.
+- **Owner decision:** 30 December 2026.
+
 ## Consequences
 
 - Units can now be suppressed, pinned, broken, routed, or surrendered, so fights can end in a `Rout` before anyone is eliminated.

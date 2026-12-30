@@ -5,7 +5,8 @@
 //!
 //! Invariants:
 //! - Counts only a man's own section: its dead and incapacitated, against its strength at the
-//!   start. Men who ran or surrendered do not count; seeing them go is `break_shock`.
+//!   start. Men who ran or surrendered do not count, not even if they fall afterwards; seeing them
+//!   go is `break_shock`.
 //! - A squad that fights on after a regroup keeps the strength it had before the first battle and
 //!   part of the losses (`restore`), so `fallen` need not be whole.
 //! - A group smaller than `MIN_STRENGTH`, a command group for instance, does not wear down.
@@ -53,7 +54,7 @@ impl Attrition {
         }
     }
 
-    /// A man of `group` died or was put out of the fight.
+    /// A man of `group` who had not broken died or was put out of the fight.
     pub(super) fn record_fallen(&mut self, group: Option<u32>) {
         if let Some(i) = group.and_then(|g| self.find(g)) {
             self.0[i].fallen += 1.0;

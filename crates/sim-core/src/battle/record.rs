@@ -153,19 +153,24 @@ pub struct SquadTally {
     pub broken: u32,
     pub killed: u32,
     pub incapacitated: u32,
+    /// Of the killed and incapacitated, those who had broken before they fell.
+    pub fell_broken: u32,
     pub fled: u32,
     pub surrendered: u32,
 }
 
 impl SquadTally {
     /// Men lost to it for good, as `morale/system/attrition.rs` counts them: dead or
-    /// incapacitated, not those who ran or surrendered.
+    /// incapacitated, not those who ran or surrendered, even if they fell afterwards.
     pub fn fallen(&self) -> u32 {
-        self.killed + self.incapacitated
+        self.killed + self.incapacitated - self.fell_broken
     }
 
     fn add(&mut self, man: &SoldierRecord) {
         self.started += 1;
+        let broken = man.morale.is_some_and(|m| m.band == Band::Broken);
+        let fell = matches!(man.fate, Fate::Killed | Fate::Incapacitated);
+        self.fell_broken += u32::from(fell && broken);
         match man.fate {
             Fate::Killed => self.killed += 1,
             Fate::Incapacitated => self.incapacitated += 1,

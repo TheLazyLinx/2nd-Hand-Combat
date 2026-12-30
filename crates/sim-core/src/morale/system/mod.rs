@@ -200,7 +200,9 @@ impl MoraleSystem {
         for (i, u) in units.iter().enumerate() {
             if !self.dead_announced[i] && (u.is_dead() || u.is_incapacitated()) {
                 self.dead_announced[i] = true;
-                self.attrition.record_fallen(u.placement.group);
+                if !u.is_broken() {
+                    self.attrition.record_fallen(u.placement.group);
+                }
                 let was_leader =
                     u.placement.group.and_then(|g| self.leader_of(g)) == Some(u.placement.id);
                 casualties.push(Casualty {

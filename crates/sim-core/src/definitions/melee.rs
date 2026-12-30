@@ -85,7 +85,8 @@ pub(crate) struct MeleeTuning {
     pub shock_numbers_cap: f64,
     pub shock_discipline_weight: f64,
     pub shock_min_probability: f64,
-    pub shock_max_probability: f64,
+    /// The surest a charging man can be of going on when a comrade falls. A defender has no such limit.
+    pub shock_max_go_on: f64,
     /// Reach kinematics (ADR 0017 §8).
     pub rear_grip_from_butt_m: f64,
     pub two_hand_extension_m: f64,
@@ -115,7 +116,7 @@ pub(crate) const MELEE: MeleeTuning = MeleeTuning {
     shock_numbers_cap: 4.0,
     shock_discipline_weight: 0.2,
     shock_min_probability: 0.05,
-    shock_max_probability: 0.95,
+    shock_max_go_on: 0.95,
     // Provisional reach kinematics (ADR 0017 §8).
     rear_grip_from_butt_m: 0.25,
     two_hand_extension_m: 0.35,

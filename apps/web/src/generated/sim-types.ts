@@ -849,6 +849,10 @@ export type SquadTally = {
   broken: number;
   killed: number;
   incapacitated: number;
+  /**
+   * Of the killed and incapacitated, those who had broken before they fell.
+   */
+  fellBroken: number;
   fled: number;
   surrendered: number;
 };

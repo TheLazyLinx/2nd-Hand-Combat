@@ -27,7 +27,7 @@ const FRENCH_GROUPS = [1, 2, 3];
 
 function tally(group: number, rest: Partial<SquadTally> = {}): SquadTally {
   const none = { fitWounded: 0, fitWary: 0, fitShaken: 0, broken: 0, killed: 0 };
-  const gone = { incapacitated: 0, fled: 0, surrendered: 0 };
+  const gone = { incapacitated: 0, fellBroken: 0, fled: 0, surrendered: 0 };
   return { faction: 0, group, leader: null, started: 4, fit: 4, ...none, ...gone, ...rest };
 }
 
@@ -130,6 +130,9 @@ test('the losses, the map and the end are put in words', () => {
   expect(lossesWords(tally(1), 0.5)).toBe('No losses weigh on this squad.');
   // Men who ran are missing, but do not weigh as the fallen do.
   expect(lossesWords(tally(1, { fit: 3, fled: 1 }), 0.5)).toBe('No losses weigh on this squad.');
+  // Nor do those who were shot as they ran.
+  const shotRunning = tally(1, { fit: 2, killed: 2, fellBroken: 1 });
+  expect(lossesWords(shotRunning, 0.5)).toContain('1 fallen man');
   const words = (killed: number) => lossesWords(tally(1, { started: 12, killed }), 0.5);
   expect(words(1)).toBe(
     'Its 1 fallen man still weighs on it a little, but only half as much as before the break.',
