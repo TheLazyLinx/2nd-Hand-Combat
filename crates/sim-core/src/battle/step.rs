@@ -97,6 +97,7 @@ impl Battle {
             self.tick,
             &self.moved,
             &self.pre_observations,
+            &self.formations,
             &mut self.rng,
         ) {
             // A fled unit leaves the spatial grid immediately so same-tick ally/combat queries

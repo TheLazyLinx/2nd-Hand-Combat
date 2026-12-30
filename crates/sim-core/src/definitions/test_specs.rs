@@ -266,6 +266,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     flank_radius: 15.0,
     flank_arc_degrees: 90.0,
     flanked_loss_per_second: 1.5,
+    flanked_building_multiplier: 0.5,
     outnumbered_loss_per_second: 0.5,
     leader_loss_multiplier: 0.6,
     cohesion_radius: 4.0,

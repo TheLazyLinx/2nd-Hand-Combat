@@ -71,7 +71,12 @@ impl MoraleSystem {
             + (spec.suppression_loss_per_second * m.suppression / 100.0 + chronic_morale_drain)
                 * dt;
         if inp.flanked {
-            loss += spec.flanked_loss_per_second * dt;
+            let shelter = if inp.indoors {
+                spec.flanked_building_multiplier
+            } else {
+                1.0
+            };
+            loss += spec.flanked_loss_per_second * shelter * dt;
         }
         if inp.outnumber_ratio > 1.0 {
             loss += spec.outnumbered_loss_per_second * (inp.outnumber_ratio - 1.0).min(2.0) * dt;

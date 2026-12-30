@@ -93,11 +93,7 @@ pub(crate) fn resolve(ctx: &mut FireContext<'_>) {
             if !u.can_act() || d >= radius || !blast.reaches(ctx.terrain, p, u.body()) {
                 continue;
             }
-            let covered = ctx.terrain.map.battlefield.as_ref().is_some_and(|b| {
-                b.rooms
-                    .iter()
-                    .any(|r| r.contains(p) && r.roof_damage < r.strength())
-            });
+            let covered = ctx.terrain.map.indoors(p);
             if covered && !he {
                 continue;
             }

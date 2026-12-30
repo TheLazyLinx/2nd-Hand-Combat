@@ -2,12 +2,12 @@
 //! flanking/outnumbering from known (`Seen`/`Reported`) threats only, quiet time, sustenance,
 //! movement, and the cornered-surrender check against currently seen hostiles.
 
-use super::MoraleSystem;
+use super::{flank::Spread, MoraleSystem};
 use crate::{
     definitions::{STEP, TUNING},
     sustainment,
     types::*,
-    unit::Unit,
+    unit::{ThreatMemory, Unit},
     world::WorldView,
 };
 
@@ -18,6 +18,8 @@ pub(super) struct Inputs {
     pub allies: usize,
     pub in_cover: bool,
     pub flanked: bool,
+    /// He is in a building, where being flanked matters less.
+    pub indoors: bool,
     pub outnumber_ratio: f64,
     pub quiet: bool,
     pub shortage: bool,
@@ -52,6 +54,7 @@ impl MoraleSystem {
         world: WorldView<'_>,
         moved: &[bool],
         seen: &[Vec<crate::perception::Sighting>],
+        squad_front: Option<(f64, f64)>,
     ) -> Inputs {
         let (units, spatial, terrain, tick) =
             (world.units, world.spatial, world.terrain, world.tick);
@@ -83,21 +86,24 @@ impl MoraleSystem {
             .primary()
             .is_some_and(|t| crate::morale::in_cover_from(terrain, u, t.position, t.body));
 
-        let mut bearings = [0.0_f64; 32];
-        let mut known = 0usize;
-        for t in u.perception.threats_slice() {
-            if tick.saturating_sub(t.tick) > TUNING.memory_expiry_ticks
-                || t.position.distance(pos) > spec.flank_radius
-            {
-                continue;
-            }
-            if known < bearings.len() {
-                bearings[known] = (t.position.y - pos.y).atan2(t.position.x - pos.x);
-            }
-            known += 1;
-        }
+        let near = || {
+            let threats = u.perception.threats_slice().iter();
+            let fresh =
+                threats.filter(|t| tick.saturating_sub(t.tick) <= TUNING.memory_expiry_ticks);
+            fresh.filter(|t| t.position.distance(pos) <= spec.flank_radius)
+        };
+        let known = near().count();
+        // Off both his squad's front and his side's: a squad may have wheeled to face one end of a
+        // line that stands ahead of its side, or have turned away from its side's front altogether.
+        let arc = spec.flank_arc_degrees.to_radians();
         let flanked = known >= 2
-            && enclosing_arc(&mut bearings[..known.min(32)]) > spec.flank_arc_degrees.to_radians();
+            && [Some(self.front(faction)), squad_front]
+                .into_iter()
+                .flatten()
+                .all(|front| {
+                    let toward = |t: &ThreatMemory| (t.position.x - pos.x, t.position.y - pos.y);
+                    Spread::about(front, near().map(toward)).flanks(arc)
+                });
         let outnumber_ratio = if known > 0 {
             known as f64 / (count_friends(spec.flank_radius) + 1) as f64
         } else {
@@ -120,6 +126,7 @@ impl MoraleSystem {
             allies,
             in_cover,
             flanked,
+            indoors: terrain.map.indoors(pos),
             outnumber_ratio,
             quiet,
             shortage,
@@ -171,15 +178,4 @@ impl MoraleSystem {
         }
         false
     }
-}
-
-/// Smallest arc (radians) containing all bearings: `2π` minus the largest angular gap.
-fn enclosing_arc(bearings: &mut [f64]) -> f64 {
-    bearings.sort_by(|a, b| a.total_cmp(b));
-    let n = bearings.len();
-    let mut max_gap = bearings[0] + std::f64::consts::TAU - bearings[n - 1];
-    for w in bearings.windows(2) {
-        max_gap = max_gap.max(w[1] - w[0]);
-    }
-    std::f64::consts::TAU - max_gap
 }

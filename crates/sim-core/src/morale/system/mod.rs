@@ -13,6 +13,7 @@ use crate::{spatial::SpatialGrid, terrain::Terrain, types::*, unit::Unit, world:
 mod attrition;
 mod casualty;
 mod edge;
+mod flank;
 mod inputs;
 mod latch;
 mod rally;
@@ -189,6 +190,7 @@ impl MoraleSystem {
         tick: u32,
         moved: &[bool],
         seen: &[Vec<crate::perception::Sighting>],
+        formations: &crate::formations::FormationSystem,
         rng: &mut u64,
     ) -> bool {
         if !self.enabled {
@@ -240,6 +242,7 @@ impl MoraleSystem {
                 },
                 moved,
                 seen,
+                formations.squad_front(i),
             );
             let shock = self.shock_test(i, units, &inputs, tick, seen.get(i), rng);
             any_fled |= self.apply(i, units, terrain, tick, &inputs, shock);

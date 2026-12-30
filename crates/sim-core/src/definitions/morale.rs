@@ -65,8 +65,11 @@ pub(crate) struct MoraleSpec {
     pub break_shock: f64,
     pub leader_loss_shock: f64,
     pub flank_radius: f64,
+    /// Least angle between the known enemies that flank him, at most 90 (`Spread::flanks`).
     pub flank_arc_degrees: f64,
     pub flanked_loss_per_second: f64,
+    /// Multiplies that loss for a man in a building. A rifle pit gives no such relief.
+    pub flanked_building_multiplier: f64,
     pub outnumbered_loss_per_second: f64,
     pub leader_loss_multiplier: f64,
     pub cohesion_radius: f64,
@@ -163,6 +166,7 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     flank_radius: 150.0,
     flank_arc_degrees: 90.0,
     flanked_loss_per_second: 1.5,
+    flanked_building_multiplier: 0.5,
     outnumbered_loss_per_second: 0.5,
     leader_loss_multiplier: 0.6,
     cohesion_radius: 10.0,
