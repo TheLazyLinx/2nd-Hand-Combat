@@ -8,6 +8,7 @@
 //! - `casualties`: thresholded casualty shock with the 1914 spec.
 //! - `attrition`: sections worn down by losses, and surrender under fire, with the 1914 spec.
 //! - `rally`: broken men rallying on a leader, a leader lost once, and worn men who grow Wary.
+//! - `rescue`: prisoners freed by their own side, and taken again.
 //! - `flanking`: which enemies flank a man, and what it costs him in a pit or a building.
 //! - `routing`: routing search bounds (nearest threats only).
 //! - `posture`: fire postures (ADR 0025) with the 1914 specs, fitted to cover (ADR 0027).
@@ -22,6 +23,7 @@ mod invariants;
 mod noise;
 mod posture;
 mod rally;
+mod rescue;
 mod routing;
 mod states;
 mod suppression;

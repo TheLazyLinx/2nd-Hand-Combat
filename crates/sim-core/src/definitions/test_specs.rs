@@ -292,6 +292,7 @@ pub(crate) const TEST_MORALE_SPEC: MoraleSpec = MoraleSpec {
     surrender_escape_arc_degrees: 60.0,
     surrender_friends: 3,
     surrender_friend_radius: 2.0,
+    rescue_seconds: 1.0,
     flee_edge_distance: 1.0,
     rout_speed_multiplier: 1.4,
     shaken_advance_multiplier: 0.8,

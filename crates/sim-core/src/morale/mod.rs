@@ -76,6 +76,8 @@ pub(crate) struct MoraleState {
     pub band: Band,
     pub pinned: bool,
     pub surrendered: bool,
+    /// A prisoner: since when a friend has been able to free him (`system/rescue.rs`).
+    pub rescue_since: Option<u32>,
     pub fled: bool,
     /// Suppression accumulated by combat this tick, consumed by the next morale stage.
     pub pending_suppression: f64,
@@ -122,6 +124,7 @@ impl MoraleState {
             band: Band::Steady,
             pinned: false,
             surrendered: false,
+            rescue_since: None,
             fled: false,
             pending_suppression: 0.0,
             pending_loss: 0.0,

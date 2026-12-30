@@ -45,6 +45,8 @@ pub struct RegroupReport {
     pub losses_weigh: f64,
     /// Groups of the deployment that did not fight the first battle.
     pub reinforcements: Vec<u32>,
+    /// New men of the deployment in squads that fought, each in the place of a man taken prisoner.
+    pub replacements: Vec<u32>,
     /// How many metres further east the map of the second battle lies, or west if negative.
     pub map_shift: i32,
     /// Where on that map he may put his men.
@@ -90,6 +92,7 @@ impl Regroup {
             commander: (self.second()).and_then(|s| s.officer_mode.as_ref()?.commander_unit_id),
             losses_weigh: CARRIED_LOSSES,
             reinforcements: groups.map(|g| g.id).filter(|&g| self.is_new(g)).collect(),
+            replacements: self.newcomers(),
             map_shift: self.map_shift,
             deployment_areas: self.areas.clone(),
             pits: self.pits(),

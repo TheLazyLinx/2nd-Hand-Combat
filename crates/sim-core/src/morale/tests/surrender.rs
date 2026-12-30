@@ -3,13 +3,13 @@
 
 use super::*;
 
-const FRENCH: &str = "fr-infantry-1914";
-const GERMAN: &str = "de-infantry-1914";
+pub(super) const FRENCH: &str = "fr-infantry-1914";
+pub(super) const GERMAN: &str = "de-infantry-1914";
 /// The man who breaks.
-const MAN: u32 = 1;
+pub(super) const MAN: u32 = 1;
 
 /// Runs `seconds` in which nobody fires.
-fn quiet(battle: &mut Battle, seconds: f64) {
+pub(super) fn quiet(battle: &mut Battle, seconds: f64) {
     for u in battle.units_mut_for_test() {
         u.combat.set_attack_cooldown(10_000);
     }
@@ -19,7 +19,7 @@ fn quiet(battle: &mut Battle, seconds: f64) {
 }
 
 /// He breaks with `suppression` on him, and has time to look for a way out.
-fn breaks(battle: &mut Battle, suppression: f64) {
+pub(super) fn breaks(battle: &mut Battle, suppression: f64) {
     with_morale(battle, MAN, |m| {
         m.morale = 5.0;
         m.suppression = suppression;

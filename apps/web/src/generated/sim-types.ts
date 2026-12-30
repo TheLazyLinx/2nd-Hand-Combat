@@ -718,6 +718,10 @@ export type RegroupReport = {
    */
   reinforcements: Array<number>;
   /**
+   * New men of the deployment in squads that fought, each in the place of a man taken prisoner.
+   */
+  replacements: Array<number>;
+  /**
    * How many metres further east the map of the second battle lies, or west if negative.
    */
   mapShift: number;

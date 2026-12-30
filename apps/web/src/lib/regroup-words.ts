@@ -65,6 +65,12 @@ export function missingMen(tally: SquadTally): { label: string; count: number }[
     .filter(({ count }) => count > 0);
 }
 
+/** Who comes for the men taken prisoner, one for each. */
+export const replacementWords = (n: number): string =>
+  n === 1
+    ? 'A fresh man takes the place of the one taken prisoner.'
+    : `${n} fresh men take the places of those taken prisoner.`;
+
 /** How the ready men are holding up. They add up to the ready men. */
 export function nerve(tally: SquadTally): { steady: number; wary: number; shaken: number } {
   const { fit, fitWary: wary, fitShaken: shaken } = tally;

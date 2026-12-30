@@ -202,6 +202,9 @@ pub struct EngagementRecord {
     /// Every soldier who started, in ID order.
     pub(super) soldiers: Vec<SoldierRecord>,
     squads: Vec<SquadTally>,
+    /// `(prisoner, newcomer)`: the man who takes a prisoner's place in the next battle
+    /// (`replace_prisoners`), in the order of the prisoners' IDs.
+    pub(super) replacements: Vec<(u32, u32)>,
     /// Officer Mode: who commands now, and his effective experience.
     pub(crate) commander: Option<(u32, OfficerExperience)>,
 }
@@ -245,6 +248,7 @@ impl Battle {
             groups: self.scenario.groups.clone(),
             squads: self.tally_squads(&soldiers, &units),
             soldiers,
+            replacements: Vec::new(),
             commander: self.orders.commander_now(&self.scenario, &units),
         })
     }

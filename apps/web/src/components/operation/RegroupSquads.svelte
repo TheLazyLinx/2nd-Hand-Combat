@@ -20,6 +20,7 @@
     lossesWords,
     missingMen,
     nerve,
+    replacementWords,
     taskWords,
   } from '../../lib/regroup-words';
   import type {
@@ -158,6 +159,9 @@
           .map(({ label, count }) => `${label} ${count}`)
           .join(' · ') || 'Nobody is missing.'}
       </p>
+      {#if squad.replacements > 0}<p data-testid={`replacements-${group.id}`}>
+          {replacementWords(squad.replacements)}
+        </p>{/if}
       <p data-testid={`losses-${group.id}`}>{lossesWords(tally, report.lossesWeigh)}</p>
     {/if}
     {#if task(group.id) !== sideTask}<p data-testid={`task-${group.id}`}>

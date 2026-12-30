@@ -52,6 +52,8 @@ export interface ReadySquad {
   men: UnitPlacement[];
   /** `null` for reinforcements. */
   tally: SquadTally | null;
+  /** How many of `men` are new, each in the place of a man taken prisoner. */
+  replacements: number;
 }
 
 /** Two men closer than this are in each other's way (`MIN_PLACEMENT_GAP_M`). */
@@ -152,11 +154,15 @@ export function readySquads(
   deployment: Deployment,
 ): { fought: ReadySquad[]; fresh: ReadySquad[] } {
   const squads = deployment.groups
-    .map((group) => ({
-      group,
-      men: deployment.units.filter((u) => u.group === group.id),
-      tally: report.squads.find((s) => s.group === group.id) ?? null,
-    }))
+    .map((group) => {
+      const men = deployment.units.filter((u) => u.group === group.id);
+      return {
+        group,
+        men,
+        tally: report.squads.find((s) => s.group === group.id) ?? null,
+        replacements: men.filter((u) => report.replacements.includes(u.id)).length,
+      };
+    })
     .filter((squad) => squad.men.length > 0);
   const isFresh = (squad: ReadySquad) => report.reinforcements.includes(squad.group.id);
   return { fought: squads.filter((s) => !isFresh(s)), fresh: squads.filter(isFresh) };
@@ -164,7 +170,9 @@ export function readySquads(
 
 /** Squads that have nobody left to fight with, and any men outside a squad who are gone. */
 export function spentSquads(report: RegroupReport): SquadTally[] {
-  return report.squads.filter((s) => s.started > 0 && (s.fit === 0 || !report.deployment));
+  const goesOn = (s: SquadTally) =>
+    report.deployment?.units.some((u) => (u.group ?? null) === s.group) ?? false;
+  return report.squads.filter((s) => s.started > 0 && !goesOn(s));
 }
 
 export const fitMen = (report: RegroupReport): ManReport[] =>
@@ -173,7 +181,9 @@ export const fitMen = (report: RegroupReport): ManReport[] =>
 /** How many men join the side for the second battle. */
 export const freshMen = (report: RegroupReport): number =>
   report.deployment?.units.filter(
-    (u) => u.group !== undefined && report.reinforcements.includes(u.group),
+    (u) =>
+      report.replacements.includes(u.id) ||
+      (u.group !== undefined && report.reinforcements.includes(u.group)),
   ).length ?? 0;
 
 /** The second battle's objectives: what the side fought for is its own, as Rust starts it. */

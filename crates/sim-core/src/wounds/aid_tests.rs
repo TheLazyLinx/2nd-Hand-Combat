@@ -12,12 +12,12 @@ fn give_up(battle: &mut Battle, idx: usize) {
     u.combat.behavior = Behavior::Surrendered;
 }
 
-#[test]
-fn a_prisoner_bandages_his_own_wound() {
+/// A prisoner, with a friend at `friend` on the same row, once he has bandaged his wound.
+fn bandaged_prisoner(friend: f64) -> Battle {
     // He used to bleed until he collapsed, with the dressing in his pocket.
     let mut battle = walled_battle(&[
         (5.5, MedicalPolicy::OutOfContact),
-        (9.5, MedicalPolicy::Never),
+        (friend, MedicalPolicy::Never),
     ]);
     give_up(&mut battle, 0);
     // The enemy who guards him is no reason to wait, nor is the reload he was in.
@@ -28,8 +28,23 @@ fn a_prisoner_bandages_his_own_wound() {
     while battle.tick() < done {
         battle.step();
     }
+    battle
+}
+
+#[test]
+fn a_prisoner_bandages_his_own_wound() {
+    let battle = bandaged_prisoner(18.5);
     let u = &battle.units_for_test()[0];
     assert!(!u.is_bleeding() && u.is_surrendered());
+    assert_eq!(u.inventory.count("field-dressing"), 0);
+}
+
+/// His friend frees him before he is done (ADR 0014, amendment of 30 December 2026).
+#[test]
+fn a_man_freed_while_he_bandages_himself_finishes_it() {
+    let battle = bandaged_prisoner(9.5);
+    let u = &battle.units_for_test()[0];
+    assert!(!u.is_bleeding() && !u.is_surrendered());
     assert_eq!(u.inventory.count("field-dressing"), 0);
 }
 

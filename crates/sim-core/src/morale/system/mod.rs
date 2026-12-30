@@ -17,6 +17,7 @@ mod flank;
 mod inputs;
 mod latch;
 mod rally;
+mod rescue;
 mod shock;
 mod surrender;
 
@@ -221,6 +222,16 @@ impl MoraleSystem {
                     m.pending_loss = 0.0;
                     m.pending_casualty = false;
                     m.pending_noticed = 0.0;
+                }
+                if units[i].is_present() && units[i].is_surrendered() {
+                    let world = WorldView {
+                        units,
+                        spatial,
+                        terrain,
+                        tick,
+                    };
+                    let helped = rescue::can_be_freed(i, world, seen);
+                    self.rescue(i, units, helped, tick);
                 }
                 continue;
             }
