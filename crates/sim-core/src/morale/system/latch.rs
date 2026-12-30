@@ -4,7 +4,10 @@
 //! ADR 0027, applied as the unit's crouch once settled in it, with ducks between shots), charge
 //! shock outcomes, and break/surrender casualty events for the next stage.
 
-use super::{inputs::Inputs, rally, shock::Shock, Casualty, CasualtyKind, MoraleSystem};
+use super::{
+    inputs::Inputs, rally, shock::Shock, surrender, Casualty, CasualtyKind, MoraleSystem,
+    MoraleTick,
+};
 use crate::{
     definitions::{MELEE, STEP},
     morale::{
@@ -13,7 +16,6 @@ use crate::{
         posture::{self, Fit},
         posture_def, request_stance, Band, Rallied,
     },
-    terrain::Terrain,
     types::*,
     unit::Unit,
 };
@@ -30,11 +32,11 @@ impl MoraleSystem {
         &mut self,
         i: usize,
         units: &mut [Unit],
-        terrain: Terrain<'_>,
-        tick: u32,
+        stage: &MoraleTick<'_>,
         inp: &Inputs,
         shock: Shock,
     ) -> bool {
+        let (terrain, tick) = (stage.terrain, stage.tick);
         let edge = self.retreat_edge(units[i].placement.faction);
         let id = units[i].placement.id;
         let was_leader = units[i].placement.group.and_then(|g| self.leader_of(g)) == Some(id);
@@ -201,13 +203,16 @@ impl MoraleSystem {
         m.pending_suppression = 0.0;
         m.pending_loss = 0.0;
 
-        let mut broke = prev_band != Band::Broken && m.band == Band::Broken;
-        if m.band == Band::Broken && inp.cornered {
+        // Check capture against the same pressure as pinning, after decay and charge shock.
+        let broken = m.band == Band::Broken;
+        let cornered = broken && surrender::cornered(i, stage.world(units), stage.seen.get(i));
+        let u = &mut units[i];
+        let m = u.morale.as_mut().expect("morale present above");
+        let mut broke = prev_band != Band::Broken && broken;
+        if cornered {
             m.surrendered = true;
             broke = true;
-        } else if m.band == Band::Broken
-            && edge.distance(terrain.map, pos) <= spec.flee_edge_distance
-        {
+        } else if broken && edge.distance(terrain.map, pos) <= spec.flee_edge_distance {
             m.fled = true;
         }
         let surrendered = m.surrendered;
@@ -215,8 +220,7 @@ impl MoraleSystem {
         if surrendered || fled {
             m.stance_change = None;
         }
-        let pinned_down = m.pinned && m.band != Band::Broken;
-        let broken = m.band == Band::Broken;
+        let pinned_down = m.pinned && !broken;
         let current = Fit {
             stance: m.stance_change.map_or(m.stance, |(s, _)| s),
             ..m.fit

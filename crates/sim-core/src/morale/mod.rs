@@ -93,11 +93,9 @@ pub(crate) struct MoraleState {
     pub recent_losses: f64,
     /// Tick of the last charge shock check (ADR 0015 §9).
     pub last_shock_tick: Option<u32>,
-    /// Tick the current routing route was planned (option E replan bound).
+    /// Tick of the protected search for the current routing decision, even if it found no exit.
+    /// Interim routes and holds while waiting for a search have no such tick.
     pub routing_planned_tick: Option<u32>,
-    /// True when waiting for a budgeted protected routing search on a blocked retreat.
-    /// Prevents `cornered` from treating "awaiting turn" as "confirmed no escape".
-    pub awaiting_routing_search: bool,
     /// Broken, but clear of the enemy and within earshot of an unbroken leader: he stops running
     /// (`system/rally.rs`).
     pub heeds_leader: bool,
@@ -134,7 +132,6 @@ impl MoraleState {
             recent_losses: 0.0,
             last_shock_tick: None,
             routing_planned_tick: None,
-            awaiting_routing_search: false,
             heeds_leader: false,
             rallied: None,
             breaking_at: None,

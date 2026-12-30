@@ -68,8 +68,6 @@ pub(super) struct RoutingBudget {
     pub(super) granted: Vec<bool>,
     /// Per unit: received a full routing plan (protected stage or capped fallback) this tick.
     pub(super) planned: Vec<bool>,
-    /// Per unit: held in place waiting for a budgeted protected routing search.
-    pub(super) awaiting: Vec<bool>,
     /// The unit index the next grant starts from.
     pub(super) cursor: usize,
     /// Protected routing planner invocations on the most recent step (for instrumentation).

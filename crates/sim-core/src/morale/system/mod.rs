@@ -24,6 +24,25 @@ mod surrender;
 use casualty::{Casualty, CasualtyKind};
 pub(crate) use edge::Edge;
 
+/// Shared across morale updates. Borrow the units only while a check needs them.
+struct MoraleTick<'a> {
+    spatial: &'a SpatialGrid,
+    terrain: Terrain<'a>,
+    tick: u32,
+    seen: &'a [Vec<crate::perception::Sighting>],
+}
+
+impl MoraleTick<'_> {
+    fn world<'a>(&'a self, units: &'a [Unit]) -> WorldView<'a> {
+        WorldView {
+            units,
+            spatial: self.spatial,
+            terrain: self.terrain,
+            tick: self.tick,
+        }
+    }
+}
+
 struct GroupLeader {
     group_id: u32,
     parent: Option<u32>,
@@ -211,6 +230,12 @@ impl MoraleSystem {
         self.pending_casualties = casualties;
         self.resolve_noticed_losses(units, spatial);
 
+        let stage = MoraleTick {
+            spatial,
+            terrain,
+            tick,
+            seen,
+        };
         let mut any_fled = false;
         for i in 0..units.len() {
             if units[i].morale.is_none() {
@@ -224,31 +249,14 @@ impl MoraleSystem {
                     m.pending_noticed = 0.0;
                 }
                 if units[i].is_present() && units[i].is_surrendered() {
-                    let world = WorldView {
-                        units,
-                        spatial,
-                        terrain,
-                        tick,
-                    };
-                    let helped = rescue::can_be_freed(i, world, seen);
+                    let helped = rescue::can_be_freed(i, stage.world(units), seen);
                     self.rescue(i, units, helped, tick);
                 }
                 continue;
             }
-            let inputs = self.gather(
-                i,
-                WorldView {
-                    units,
-                    spatial,
-                    terrain,
-                    tick,
-                },
-                moved,
-                seen,
-                formations.squad_front(i),
-            );
+            let inputs = self.gather(i, stage.world(units), moved, formations.squad_front(i));
             let shock = self.shock_test(i, units, &inputs, tick, seen.get(i), rng);
-            any_fled |= self.apply(i, units, terrain, tick, &inputs, shock);
+            any_fled |= self.apply(i, units, &stage, &inputs, shock);
         }
         self.refresh_leaders(scenario, units);
         any_fled
