@@ -318,6 +318,16 @@ const fn reorg_base_seconds(from: Formation, to: Formation) -> f64 {
     }
 }
 
+impl super::FormationSystem {
+    /// The way the squad of the man at `unit_idx` faces: where it marches, or once halted the
+    /// front it keeps until a threat lies well off it. `None` for a man without a squad, one in
+    /// loose order, or before the squad has faced anywhere.
+    pub(crate) fn squad_front(&self, unit_idx: usize) -> Option<(f64, f64)> {
+        let g = &self.groups[(*self.unit_group_idx.get(unit_idx)?)?];
+        (g.heading_initialized && g.active_formation != Formation::Loose).then_some(g.heading)
+    }
+}
+
 /// Deterministic heading from the goal a leader marches to > primary known threat memory > next
 /// patrol waypoint. A squad that is not marching keeps its `front` until its threat lies a wheel
 /// away from it: it does not turn for each new contact, or for its leader's shift to cover.

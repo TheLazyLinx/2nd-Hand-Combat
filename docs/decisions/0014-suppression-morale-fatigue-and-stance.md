@@ -58,7 +58,7 @@ sustainment → perception & sharing → morale (new, morale.rs) → decisions �
 | **Blast** | Blasts within `blast_suppression_radius_factor × blast_radius` add suppression when fragments can reach the man, falling off with distance. A shell that bursts on a wall adds half behind it ([ADR 0034](0034-light-field-artillery.md), 25 December 2026). | Physical event; existing fragment line-of-sight rule. |
 | **Own wound** | `morale −= wound_morale_per_hp × damage`. | Own state. |
 | **Friendly casualty** | When an ally is killed, breaks, or surrenders, each morale-enabled unit of the same faction within its `voice_range` of the casualty's position, **or** within spotting range with clear sight of it (`visible_t`), loses `casualty_shock` (killed) or `break_shock` (broke or surrendered). If the casualty was its group's **acting leader**, the shock is doubled for those observers and every living direct member of that group also loses `leader_loss_shock`. | Friendly state only. Candidates come from a spatial radius query; casualties are rare, so the extra line-of-sight checks are bounded. |
-| **Flanked** | From non-expired `Seen` or `Reported` threats within `flank_radius`: if the smallest arc containing all their bearings exceeds `flank_arc_degrees` (90°), lose `flanked_loss_per_second`. | `PerceptionMemory` only. |
+| **Flanked** | From non-expired `Seen` or `Reported` threats within `flank_radius`: with one ahead of him and another beside or behind him, more than `flank_arc_degrees` (90°) apart, lose `flanked_loss_per_second`, less in a building (amendment of 30 December 2026 below). | `PerceptionMemory` only. |
 | **Outnumbered** | Known threats within `flank_radius` versus present, unbroken friendly units within the same radius (plus self): lose `outnumbered_loss_per_second × min(threats / friends − 1, 2)` when the ratio exceeds 1. | Known threats only; friendly positions are allowed. |
 | **Leadership** | The unit's group's acting leader is present, not Broken or Surrendered, and within `voice_range`. | Friendly state. |
 | **Cohesion** | Count of present, unbroken friendly units within `cohesion_radius`. | Friendly state. |
@@ -180,6 +180,7 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 | `casualty_shock` / `break_shock` | 12 / 6 | `leader_loss_shock` | 15 |
 | `flank_radius` | 150 m | `flank_arc_degrees` | 90 |
 | `flanked_loss_per_second` | 1.5 | `outnumbered_loss_per_second` | 0.5 |
+| `flanked_building_multiplier` | 0.5 | | |
 | `leader_loss_multiplier` | 0.6 | `cohesion_radius` / `cohesion_per_ally` / `cohesion_cap` | 10 m / 0.05 / 0.30 |
 | `cover_loss_multiplier` | 0.75 | `morale_recovery_per_second` | 1.0 |
 | `recovery_suppression_max` / `recovery_quiet_seconds` | 20 / 5 s | `shaken_below` / `shaken_recover` | 60 / 70 |
@@ -280,6 +281,18 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Measured** on the same 20 battles with and without the rule: 14 end by `Rout` about 300 s sooner with the same winner, 5 are unchanged, and one that the French would have won 226 s later is now lost. The mean length falls from 646 s to 388 s.
 - **Tests:** `results_tests.rs`, `the_crew_of_a_lost_gun_does_not_keep_a_beaten_side_in_the_battle`; `mounts/shell_tests.rs`, `a_crew_serves_a_lost_gun_once_it_is_empty_or_destroyed`.
 - **Owner decision:** 26 December 2026.
+
+### Amendment: flanked only from the side or the rear (30 December 2026)
+
+- **Problem:** a man counted as flanked when the enemies he knew of spanned more than 90°, whichever way he faced. A broad attack from straight ahead flanked every defender once it came close (#319). Only the first 32 enemies by ID were looked at, so a man behind him could be missed (#306).
+- **Rule** (`morale/system/flank.rs`): he is flanked when one enemy he knows of stands ahead of his front and another beside or behind it, more than 90° apart. Enemies all on one side of him never flank him, since he can turn to face them. Every known enemy within `flank_radius` counts, and neither their number nor their IDs matter.
+- **His front:** the enemies must lie so about both his side's front (away from its retreat edge) and his squad's (`FormationSystem::squad_front`: where it marches, or once halted the front it keeps until a threat lies 45° off it). With the squad's alone, a squad that wheeled toward one end of a wide line would be flanked by the other end. With the side's alone, a squad that turned to meet an attack would be flanked by the men it faces. A man without a squad, or whose squad is in loose order, has only his side's.
+- **Buildings:** in a room whose roof still holds he loses `flanked_building_multiplier` (0.5, provisional) of the rate. A bunker, once there is one, is to count the same. A foxhole or rifle pit gives no relief.
+- **Tried and dropped:** taking the nearest known enemy as his front. Real lines are ragged, so two thirds of the false flanking in *The Cottages* remained.
+- **Measured** on the same seeds with the old and the new rule. *La Ferté* and *The mill hamlet*, where squads do come round the side, keep 5.23 of 5.60 and 1.47 of 1.49 flanked man-minutes per battle (10 seeds). *Château-Bois*, where every enemy stood ahead, falls from 0.82 to none. In the second battle of *The Cottages* with two squads in the cottages (24 seeds) it falls from 34 man-minutes a battle to none, but French breaks hardly move: 333 before, 326 after.
+- **The value for buildings** cannot be read off the built-in battles, where nobody indoors is flanked. With the cottages attacked from both sides at once (16 seeds), 196 of 419 men in them broke at 1.0, 129 at 0.75, 109 at 0.5, 128 at 0.25 and 169 at 0. Less than 1 helps; the differences between the lower values are within chance.
+- **Tests:** `morale/system/flank_tests.rs`, `morale/tests/flanking.rs`.
+- **Owner decision:** 30 December 2026.
 
 ## Consequences
 

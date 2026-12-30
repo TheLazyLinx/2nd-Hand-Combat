@@ -135,6 +135,14 @@ impl Room {
 }
 
 impl ArenaMap {
+    /// Whether `p` lies in a building: a room whose roof still holds.
+    pub(crate) fn indoors(&self, p: Point) -> bool {
+        self.battlefield.as_ref().is_some_and(|b| {
+            b.rooms
+                .iter()
+                .any(|r| r.contains(p) && r.roof_damage < r.strength())
+        })
+    }
     pub(crate) fn room_walls(&self) -> Vec<Obstacle> {
         let mut walls = Vec::new();
         if let Some(b) = &self.battlefield {
