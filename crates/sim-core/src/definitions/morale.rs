@@ -96,7 +96,13 @@ pub(crate) struct MoraleSpec {
     pub surrender_range: f64,
     /// A broken man held down by fire surrenders to an enemy he sees this near; `0.0` never.
     pub pinned_surrender_range: f64,
+    /// A seen enemy within `surrender_range` bars a broken man's way out when it runs this close to
+    /// straight at him, or bends as near to him.
     pub surrender_escape_arc_degrees: f64,
+    /// He does not surrender with this many unbroken friends in sight within
+    /// `surrender_friend_radius`, or with as many as the enemies he sees.
+    pub surrender_friends: usize,
+    pub surrender_friend_radius: f64,
     pub flee_edge_distance: f64,
     pub rout_speed_multiplier: f64,
     pub shaken_advance_multiplier: f64,
@@ -189,6 +195,8 @@ pub(crate) const STANDARD_MORALE: MoraleSpec = MoraleSpec {
     surrender_range: 15.0,
     pinned_surrender_range: 60.0,
     surrender_escape_arc_degrees: 60.0,
+    surrender_friends: 3,
+    surrender_friend_radius: 10.0,
     flee_edge_distance: 1.0,
     rout_speed_multiplier: 1.4,
     shaken_advance_multiplier: 0.8,

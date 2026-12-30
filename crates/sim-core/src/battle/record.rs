@@ -17,7 +17,7 @@ use crate::{
     definitions::WeaponId,
     earthworks::Scrape,
     inventory::{Inventory, ItemId},
-    morale::{Band, Edge},
+    morale::Band,
     types::*,
     unit::{SustainmentState, Unit, Vitals},
 };
@@ -202,8 +202,6 @@ pub struct EngagementRecord {
     /// Every soldier who started, in ID order.
     pub(super) soldiers: Vec<SoldierRecord>,
     squads: Vec<SquadTally>,
-    /// Map edge each side runs toward, as chosen when the battle began.
-    pub(super) retreat_edges: Vec<(u32, Edge)>,
     /// Officer Mode: who commands now, and his effective experience.
     pub(crate) commander: Option<(u32, OfficerExperience)>,
 }
@@ -247,7 +245,6 @@ impl Battle {
             groups: self.scenario.groups.clone(),
             squads: self.tally_squads(&soldiers, &units),
             soldiers,
-            retreat_edges: self.morale.retreat_edges().to_vec(),
             commander: self.orders.commander_now(&self.scenario, &units),
         })
     }

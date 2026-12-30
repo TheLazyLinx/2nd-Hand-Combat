@@ -131,7 +131,7 @@ fn compact_morale_byte_encodes_state_and_prone_bit() {
 #[test]
 fn surrendered_enemy_visibility_in_fog_follows_line_of_sight() {
     let mut map = ArenaMap::flat(32, 20);
-    box_around(&mut map, 2, 17);
+    box_around(&mut map, 16, 17);
     // Wall separates observer 10 (at x=24.5) from enemy 1 only when placed behind it;
     // observer 3 (at x=16.5, y=12.5) has direct sight to unit 1 (at x=16.5, y=10.5).
     map.obstacles.push(wall(20, 0, 1, 20));
@@ -160,13 +160,15 @@ fn surrendered_enemy_visibility_in_fog_follows_line_of_sight() {
         ],
         vec![
             soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
-            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(2, 0, "infantry", pt(16.5, 17.5), None),
             soldier(3, 1, "infantry", pt(16.5, 12.5), Some(1)),
             soldier(10, 1, "infantry", pt(24.5, 10.5), Some(2)),
         ],
     ))
     .unwrap();
     with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    // He breaks and looks for a way out, then finds it barred.
+    battle.step();
     battle.step();
     assert_eq!(
         unit_by_id(&battle, 1).combat.behavior,

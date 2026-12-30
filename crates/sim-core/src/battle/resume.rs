@@ -79,8 +79,8 @@ impl Battle {
         self.earthworks.refresh_cover(&mut self.units, terrain);
     }
 
-    /// What `faction` brings beyond its men: its squads' losses, its retreat edge, and the
-    /// experience its commander has in his place.
+    /// What `faction` brings beyond its men: its squads' losses, and the experience its commander
+    /// has in his place. Where its men run is chosen anew, from where both sides stand now.
     fn restore_side(&mut self, record: &EngagementRecord, faction: u32) {
         let squads: Vec<(u32, u32, f64)> = (record.squads().iter())
             .filter(|s| s.faction == faction)
@@ -89,11 +89,8 @@ impl Battle {
                 Some((s.group?, s.started, fallen))
             })
             .collect();
-        let edge = record.retreat_edges.iter().find(|(f, _)| *f == faction);
-        if let Some(&(_, edge)) = edge {
-            self.morale.restore(faction, edge, &squads);
-            self.morale.calm(&mut self.units, faction);
-        }
+        self.morale.restore(&squads);
+        self.morale.calm(&mut self.units, faction);
         let commands = (self.orders.config()).is_some_and(|c| c.player_faction == faction);
         if let Some((_, experience)) = record.commander.filter(|_| commands) {
             self.orders.resume_command(experience);

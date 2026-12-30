@@ -247,15 +247,13 @@ fn a_rallied_man_still_feels_later_losses() {
     assert!((since(&next) - 1.0 / 15.0).abs() < 1e-12);
 }
 
-/// They stand near the east edge now, where a fresh battle would have them run. They came from the
-/// west, so that is where a man who breaks runs, and a pit dug with no enemy known faces east.
+/// They stand near the east edge now, but the enemy is between them and it. A man who breaks runs
+/// west, and a pit dug with no enemy known faces east.
 #[test]
-fn the_side_keeps_its_way_back() {
-    let fresh = Battle::new(second()).expect("valid scenario");
-    assert_eq!(fresh.morale.retreat_edges()[0], (FR, Edge::MaxX));
+fn a_side_past_the_middle_of_the_map_still_runs_from_the_enemy() {
     let mut next = resumed(&finished(platoon()), second());
-    assert_eq!(next.morale.retreat_edges()[0], (FR, Edge::MinX));
-    assert_eq!(next.morale.retreat_edges()[1], (DE, Edge::MaxX));
+    assert_eq!(next.morale.retreat_edge(FR), Edge::MinX);
+    assert_eq!(next.morale.retreat_edge(DE), Edge::MaxX);
 
     let start = unit(&next, 11).nav.position.x;
     edit(&mut next, 11, |u| band(u, Band::Broken, 0.0));
@@ -271,6 +269,21 @@ fn the_side_keeps_its_way_back() {
         let (east, _) = pit.facing.expect("a facing");
         assert!(east > 0.9, "a pit faces {east:.2} east");
     }
+}
+
+/// The enemy comes from the other side in the second battle, so the way back is the other way too.
+#[test]
+fn the_side_chooses_its_way_back_anew() {
+    let first = finished(platoon());
+    assert_eq!(first.morale.retreat_edge(FR), Edge::MinX);
+    let mut s = second();
+    s.map.obstacles[0].x = 20;
+    let german = s.units.iter_mut().find(|u| u.id == GERMAN).unwrap();
+    german.position = pt(5.5, 60.5);
+    let next = resumed(&first, s);
+    assert_eq!(next.morale.retreat_edge(FR), Edge::MaxX);
+    assert_eq!(next.morale.retreat_edge(DE), Edge::MinX);
+    assert_eq!(next.morale.front(FR), (-1.0, 0.0));
 }
 
 /// Germans in the open within charging distance. The French attacked on Patrol with a charge

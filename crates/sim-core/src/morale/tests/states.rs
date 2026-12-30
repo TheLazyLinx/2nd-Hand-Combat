@@ -115,7 +115,7 @@ fn broken_unit_routes_without_firing_and_flees_at_its_retreat_edge() {
 #[test]
 fn cornered_broken_unit_surrenders_and_is_never_targeted() {
     let mut map = ArenaMap::flat(32, 20);
-    box_around(&mut map, 2, 17);
+    box_around(&mut map, 16, 17);
     let mut battle = Battle::new(scenario(
         map,
         9,
@@ -123,7 +123,7 @@ fn cornered_broken_unit_surrenders_and_is_never_targeted() {
         vec![
             soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
             // A boxed-in friend keeps faction 0 in the fight (faction mean -> max-y edge).
-            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(2, 0, "infantry", pt(16.5, 17.5), None),
             // Enemy stands between the rifleman and its max-y retreat edge.
             soldier(3, 1, "infantry", pt(16.5, 12.5), None),
         ],
@@ -260,62 +260,58 @@ fn group_with_its_leader_in_voice_range_breaks_later() {
     );
 }
 
+/// A rifleman at `man`, a boxed-in friend with his box around column `boxed`, and an enemy at
+/// `enemy` who sees him at once and takes aim.
+fn under_aim(man: Point, boxed: u32, enemy: Point) -> Battle {
+    let mut map = ArenaMap::flat(32, 20);
+    box_around(&mut map, boxed, 17);
+    let friend = pt(f64::from(boxed) + 0.5, 17.5);
+    let units = vec![
+        soldier(1, 0, RIFLEMAN, man, None),
+        soldier(2, 0, "infantry", friend, None),
+        soldier(3, 1, "infantry", enemy, None),
+    ];
+    Battle::new(scenario(map, 9, vec![], units)).unwrap()
+}
+
+/// Lets the man break so that he is out of the fight `ticks` later, on the very tick on which the
+/// enemy would first have fired at him, and checks that he is not shot at.
+fn out_of_the_fight_before_the_shot(start: impl Fn() -> Battle, ticks: usize) -> Battle {
+    let mut steady = start();
+    let mut first_shot = 0;
+    while unit_by_id(&steady, 3).combat.shots == 0 {
+        steady.step();
+        first_shot += 1;
+        assert!(first_shot < 200, "the enemy never fires at a steady man");
+    }
+    let mut battle = start();
+    let hp = unit_by_id(&battle, 1).vitals.hp;
+    for _ in 0..first_shot - ticks {
+        battle.step();
+    }
+    with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    for _ in 0..ticks {
+        assert!(!unit_by_id(&battle, 1).is_surrendered() && !unit_by_id(&battle, 1).is_fled());
+        battle.step();
+    }
+    assert_eq!(unit_by_id(&battle, 3).combat.shots, 0);
+    assert_eq!(unit_by_id(&battle, 1).vitals.hp, hp);
+    battle
+}
+
 #[test]
 fn surrendering_and_fleeing_units_are_not_shot_on_transition_tick() {
-    // Part 1: surrender on tick 1 must remove the unit from post-movement targeting on tick 1.
-    let mut map = ArenaMap::flat(32, 20);
-    box_around(&mut map, 2, 17);
-    let mut battle = Battle::new(scenario(
-        map,
-        9,
-        vec![],
-        vec![
-            soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
-            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
-            soldier(3, 1, "infantry", pt(16.5, 12.5), None),
-        ],
-    ))
-    .unwrap();
-    let start_hp = unit_by_id(&battle, 1).vitals.hp;
-    with_morale(&mut battle, 1, |m| m.morale = 5.0);
-    battle.step();
+    // He breaks and looks for a way out, and a tick later finds the enemy in it.
+    let start = || under_aim(pt(16.5, 10.5), 16, pt(16.5, 12.5));
+    let battle = out_of_the_fight_before_the_shot(start, 2);
     assert_eq!(
         unit_by_id(&battle, 1).combat.behavior,
         Behavior::Surrendered
     );
-    assert_eq!(
-        unit_by_id(&battle, 3).combat.shots,
-        0,
-        "enemy must not fire at a soldier on the tick it surrenders"
-    );
-    assert_eq!(unit_by_id(&battle, 1).vitals.hp, start_hp);
-
-    // Part 2: fleeing at the retreat edge on tick 1 must also remove the unit from targeting
-    // and spatial hit checks on tick 1.
-    let mut map = ArenaMap::flat(32, 20);
-    box_around(&mut map, 2, 17);
-    let mut battle = Battle::new(scenario(
-        map,
-        9,
-        vec![],
-        vec![
-            soldier(1, 0, RIFLEMAN, pt(16.5, 19.5), None),
-            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
-            // Behind the router (away from max-y retreat edge), so it flees instead of surrendering.
-            soldier(3, 1, "infantry", pt(16.5, 17.0), None),
-        ],
-    ))
-    .unwrap();
-    let start_hp = unit_by_id(&battle, 1).vitals.hp;
-    with_morale(&mut battle, 1, |m| m.morale = 5.0);
-    battle.step();
+    // He stands on his side's edge, the enemy behind him, and leaves the map as he breaks.
+    let start = || under_aim(pt(16.5, 19.5), 19, pt(16.5, 17.0));
+    let battle = out_of_the_fight_before_the_shot(start, 1);
     assert!(unit_by_id(&battle, 1).is_fled());
-    assert_eq!(
-        unit_by_id(&battle, 3).combat.shots,
-        0,
-        "enemy must not fire at a soldier on the tick it flees"
-    );
-    assert_eq!(unit_by_id(&battle, 1).vitals.hp, start_hp);
 }
 
 #[test]
@@ -353,14 +349,14 @@ fn pending_stance_change_does_not_complete_after_death_or_surrender() {
 #[test]
 fn cornered_detects_blocking_enemy_behind_a_closer_frontal_enemy() {
     let mut map = ArenaMap::flat(32, 20);
-    box_around(&mut map, 2, 17);
+    box_around(&mut map, 16, 17);
     let mut battle = Battle::new(scenario(
         map,
         7,
         vec![],
         vec![
             soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
-            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(2, 0, "infantry", pt(16.5, 17.5), None),
             // Closer enemy (2 m) is in front (away from max-y retreat edge).
             soldier(3, 1, "infantry", pt(16.5, 8.5), None),
             // Slightly farther enemy (3 m, still inside surrender_range) blocks the retreat edge.
@@ -369,6 +365,8 @@ fn cornered_detects_blocking_enemy_behind_a_closer_frontal_enemy() {
     ))
     .unwrap();
     with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    // He breaks and looks for a way out, then finds it barred.
+    battle.step();
     battle.step();
     assert_eq!(
         unit_by_id(&battle, 1).combat.behavior,
@@ -381,7 +379,7 @@ fn cornered_detects_blocking_enemy_behind_a_closer_frontal_enemy() {
 fn acting_leader_surrendering_still_shocks_group_members() {
     let run = |surrenderer_is_leader: bool| {
         let mut map = ArenaMap::flat(32, 20);
-        box_around(&mut map, 2, 17);
+        box_around(&mut map, 19, 17);
         let mut enemy = soldier(3, 1, "infantry", pt(16.5, 12.5), None);
         enemy.loadout = Some(UnitLoadout::Inline {
             entries: vec![LoadoutEntry {
@@ -404,20 +402,21 @@ fn acting_leader_surrendering_still_shocks_group_members() {
             groups,
             vec![
                 soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), Some(1)),
-                soldier(2, 0, RIFLEMAN, pt(16.5, 7.5), Some(1)),
-                soldier(4, 0, "infantry", pt(2.5, 17.5), None),
+                soldier(2, 0, RIFLEMAN, pt(13.5, 10.5), Some(1)),
+                soldier(4, 0, "infantry", pt(19.5, 17.5), None),
                 enemy,
             ],
         ))
         .unwrap();
-        // Force unit 1 to break and surrender immediately on tick 1.
+        // Force unit 1 to break on tick 1 and, his way out barred, surrender on tick 2.
         with_morale(&mut battle, 1, |m| m.morale = 5.0);
+        battle.step();
         battle.step();
         assert_eq!(
             unit_by_id(&battle, 1).combat.behavior,
             Behavior::Surrendered
         );
-        // Tick 2 applies queued casualty shock from tick 1 to unit 2.
+        // Tick 3 applies queued casualty shock from tick 2 to unit 2.
         battle.step();
         morale_of(&battle, 2).morale
     };
@@ -432,19 +431,21 @@ fn acting_leader_surrendering_still_shocks_group_members() {
 #[test]
 fn surrendered_only_faction_does_not_win_by_elimination() {
     let mut map = ArenaMap::flat(32, 20);
-    box_around(&mut map, 2, 17);
+    box_around(&mut map, 16, 17);
     let mut battle = Battle::new(scenario(
         map,
         9,
         vec![],
         vec![
             soldier(1, 0, RIFLEMAN, pt(16.5, 10.5), None),
-            soldier(2, 0, "infantry", pt(2.5, 17.5), None),
+            soldier(2, 0, "infantry", pt(16.5, 17.5), None),
             soldier(3, 1, "infantry", pt(16.5, 12.5), None),
         ],
     ))
     .unwrap();
     with_morale(&mut battle, 1, |m| m.morale = 5.0);
+    // He breaks and looks for a way out, then finds it barred.
+    battle.step();
     battle.step();
     assert_eq!(
         unit_by_id(&battle, 1).combat.behavior,

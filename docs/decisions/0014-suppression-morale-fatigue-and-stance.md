@@ -99,7 +99,7 @@ Rounds from his own side made up 23% to 38% of all suppression in the four 1914 
 | Steady ↔ Shaken | `morale < shaken_below` (60) | `morale ≥ shaken_recover` (70) |
 | Pinned latch | `suppression ≥ pinned_above` (60) | `suppression ≤ pinned_release` (30) |
 | Broken | `morale < broken_below` (20) | **Rally** to Shaken: `morale ≥ rally_morale` (40) **and** `suppression ≤ rally_suppression_max` (20) **and** leadership present (any unbroken leader of his side, amendment of 24 December 2026) |
-| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`); **or** Broken, pinned by fire (`suppression >= pinned_above`) and a `Seen` hostile within `pinned_surrender_range` (amendment of 23 December 2026) | Permanent |
+| Surrendered | Broken **and** a `Seen` hostile within `surrender_range` **and** no escape (in melee contact, no route to the retreat edge, or the bearing to the retreat goal lies within `surrender_escape_arc_degrees` of a `Seen` hostile inside `surrender_range`); **or** Broken, pinned by fire (`suppression >= pinned_above`) and a `Seen` hostile within `pinned_surrender_range` (amendment of 23 December 2026). The way out is the route he would run, and friends beside him keep him from surrendering (amendment of 30 December 2026) | Permanent |
 | Fled | Broken and within `flee_edge_distance` of its retreat edge | Permanent |
 
 | State | Decision effect (morale gate) | Execution effect |
@@ -111,7 +111,7 @@ Rounds from his own side made up 23% to 38% of all suppression in the four 1914 
 | Surrendered | no intentions | no movement or actions; excluded from perception, threat lists, targeting, cohesion, and acting-leader resolution. The body stays physical, so stray rounds and blasts can still strike it (not special-cased; deliberately killing prisoners is not modelled) |
 | Fled | none | removed from the spatial grid, perception, physics, and acting-leader resolution |
 
-**Retreat edge:** for each faction, the map edge nearest its mean starting position, computed once in `Battle::new`. Ties break in a fixed order (north, south, west, east). No schema change is needed.
+**Retreat edge:** for each faction, the map edge nearest its mean starting position among those that lead away from the enemy (amendment of 30 December 2026), computed once in `Battle::new`. Ties break in a fixed order (north, south, west, east). No schema change is needed.
 
 **Acting leader:** for command purposes (sharing and leadership), `acting_leader` treats Surrendered and Fled units as absent, like dead units. A Broken acting leader stays the acting leader but gives no leadership bonus. For legacy units nobody can be Surrendered or Fled, so resolution is unchanged.
 
@@ -186,6 +186,7 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 | `recovery_suppression_max` / `recovery_quiet_seconds` | 20 / 5 s | `shaken_below` / `shaken_recover` | 60 / 70 |
 | `pinned_above` / `pinned_release` | 60 / 30 | `broken_below` / `rally_morale` / `rally_suppression_max` | 20 / 40 / 20 |
 | `surrender_range` / `surrender_escape_arc_degrees` | 15 m / 60 | `flee_edge_distance` | 1.0 m |
+| `surrender_friends` / `surrender_friend_radius` | 3 / 10 m | | |
 | `rout_speed_multiplier` | 1.4 | `shaken_advance_multiplier` | 0.8 |
 | `pinned_cooldown_multiplier` | 2.0 | `pinned_move_radius` | 5 m |
 | `suppression_aim_factor` / `exertion_aim_factor` | 1.0 / 0.6 | `shaken_aim_multiplier` / `pinned_aim_multiplier` | 1.25 / 1.5 |
@@ -251,7 +252,7 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Rallying** (`morale/system/rally.rs`): any unbroken leader of his side within earshot steadies a Broken man, not only his own. Clear of the enemy (no hostile seen for `recovery_quiet_seconds`, suppression below `recovery_suppression_max`), he stops running and recovers there until he rallies. The wear of his section no longer keeps him below `rally_morale`, but he gets no more than that, and every man lost afterwards lowers it again.
 - **A rallied man stays where he rallied** (`gate::stay_where_rallied`) while he is Shaken, and fights from there. He goes forward again once he is calmer, or on an order delivered after he rallied. Without this rule, rallied men went straight back to the attack in ones and twos and were shot.
 - **A leader is lost once:** his section feels `leader_loss_shock`, and the doubled notice, the first time he breaks, surrenders or falls. After that his fall counts as any other man's, unless he rallied in between.
-- **Wary**, between Steady and Shaken: a Shaken man, out of contact and out of fire, who has recovered all that his section's losses let him (above `rally_morale`) is Wary. He has half the Shaken penalties to aim, advance and close combat, and does not hesitate over orders. Like a Shaken man he never charges, not even on an order. He is Shaken again when his morale falls 10 below that limit, the gap between `shaken_recover` and `shaken_below`. A section worn down to `rally_morale` stays Shaken.
+- **Wary**, between Steady and Shaken: a Shaken man, out of contact and out of fire, who has recovered all that his section's losses let him (above `rally_morale`) is Wary. He has half the Shaken penalties to aim, advance and close combat, and does not hesitate over orders. He charges like a Steady man, by himself or on an order (amendment of 30 December 2026; before that he never did). He is Shaken again when his morale falls 10 below that limit, the gap between `shaken_recover` and `shaken_below`. A section worn down to `rally_morale` stays Shaken.
 - **A beaten side** (`results::beaten`): a side with rallied, still Shaken men and hardly anyone else (at most `REMNANT_SHARE`, 5%, of its starting strength) no longer keeps the battle going and loses by `Rout`. A side nobody of which has rallied is judged as before, so a small patrol is not beaten early (amended the same day, below). Two beaten sides fight on. While the player's officer can give orders his side is never beaten this way: rallied men obey new orders, and the battle is his to end.
 - **No leak, no RNG:** the rules read a man's own state and his own side only.
 - **Test spec:** without wear nobody is Wary there. Rallying and the single leader loss apply.
@@ -300,6 +301,25 @@ Starting values for the 1914 specs. The test spec uses the same values except fo
 - **Rule** (`MoraleSystem::update`, `SquadTally::fallen`): a man who is Broken when he falls does not wear his squad down, in this battle or carried into the next. One who has rallied counts again. Seeing or hearing him fall still shocks those near him (§4).
 - **Measured** alone, on 12 battles for the cottages with two whole squads in the open behind them: French breaks fall from 168 to 136. With the charge rule of the same date they fall to 127. With the scenario's own posts they do not fall (189 before, 205 after). The other battles are in ADR 0015, amendment of the same date.
 - **Tests:** `battle/record_tests.rs`, `men_who_fall_after_they_broke_do_not_wear_their_squad_down`.
+- **Owner decision:** 30 December 2026.
+
+### Amendment: broken men run from the enemy, and do not surrender among friends (30 December 2026)
+
+- **Problem:** the retreat edge was the one nearest a side's mean starting position, wherever the enemy was (#322). The outpost in the first battle of *The Cottages* ran across the front, and so did the Germans in the second battle of *The counterattack*, whose side kept the edge of the first battle (#326). Almost every surrender (978 of 989 in 160 battles fought with the edge below) came from the rule for men held down by fire, which ignored their friends: 293 of those men had three or more unbroken friends in sight within 10 m (#299).
+- **Retreat edge** (`morale/system/edge.rs`): the nearest edge within 60° of straight away from the enemy's mean starting position. It is chosen anew at the start of a second linked battle. A side's front, the opposite direction, follows it.
+- **Surrender** (`morale/system/surrender.rs`): a Broken man surrenders to an enemy he sees when he is held down by fire within 60 m of him, or, within 15 m, when he has no way out or his way out leads toward him in the open. The way out is the route he has planned, not the bearing of the edge, so a door or a way round counts. He does not surrender while `surrender_friends` (3) unbroken friends, or as many as the enemies he sees within that range, are within `surrender_friend_radius` (10 m) and can see him. In melee contact he always surrenders.
+- **Timing:** a man who breaks looks for a way out first, so one whose way is barred surrenders a tick later than before.
+- **Measured** on the same seeds before and after (160 battles, linked ones included): surrenders fall from 1008 to 844. More men are shot while broken, 2620 against 2416, since a man who does not surrender runs under fire. French wins of 40 stay at 14 in the *Encounter* and 32 at *The mill hamlet* and go from 20 to 22 at *La Ferté*. In the second battle of *The counterattack* they are 36 and 35 of 56.
+- **Tried and dropped:** any one friend is enough (surrenders fall to 728, but French wins in the *Encounter* to 8 of 40). Only as many friends as enemies (241 men still surrender beside three or more friends). No surrender for men held down by fire (6 surrenders in 100 battles instead of 507, and about 470 more men shot). Broken men who lie flat until the fire slackens (no fewer were shot).
+- **Tests:** `morale/system/edge_tests.rs`, `morale/tests/surrender.rs`, `battle/resume_tests.rs`. The outcome fingerprint of `fire_on_move_on` changes: on its map of 100 m by 20 m, broken men used to run off the long side, across the enemy's front.
+- **Owner decision:** 30 December 2026.
+
+### Amendment: Wary men charge (30 December 2026)
+
+- **Problem:** Wary men never charged, not even on an order. A squad that lost a few men on its way could then never storm its objective. With the escape rule above, the outpost of *The cottages* runs out of sight to the east, and in 7 of 80 attacks whole French squads stood 30 m from cottages held by one or two men until the time ran out.
+- **Rule** (`decisions/charge.rs`, `orders/compliance.rs`): a Wary man charges like a Steady one, by himself or on an order. A Shaken man still does not. A pinned man given an order still obeys or refuses by his one roll (ADR 0024 §4).
+- **Measured** on the same seeds: the plans take the cottages in 77 of 80 attacks (70 without this rule, 72 before both amendments), and none stalls before one or two men. French wins of 40 are 14 in the *Encounter*, 31 at *The mill hamlet* and 23 at *La Ferté*. In the second battle of *The counterattack* they fall from 35 to 29 of 56, since worn squads now charge and break more often.
+- **Tests:** `decisions/charge_tests.rs`, `morale/tests/rally.rs`.
 - **Owner decision:** 30 December 2026.
 
 ## Consequences

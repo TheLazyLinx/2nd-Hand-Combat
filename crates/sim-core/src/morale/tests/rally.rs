@@ -210,13 +210,16 @@ fn shaken_men_of_a_worn_section_grow_wary_but_never_steady() {
     let aim = |battle: &Battle| shooter_modifiers(unit_by_id(battle, MAN), 1.0, 0).morale;
     let spec = morale_of(&battle, MAN).spec;
     assert!(aim(&battle) > 1.0 && aim(&battle) < spec.shaken_aim_multiplier);
-    let (refuses, _) = crate::orders::compliance::charge_balk_event(unit_by_id(&battle, MAN), true);
-    assert!(refuses, "he does not charge, not even on an order");
+    let refuses = |battle: &Battle| {
+        crate::orders::compliance::charge_balk_event(unit_by_id(battle, MAN), true).0
+    };
+    assert!(!refuses(&battle), "he still charges when told to");
 
     // Losing his nerve again shakes him again.
     with_morale(&mut battle, MAN, |m| m.morale -= 15.0);
     battle.step();
     assert_eq!(morale_of(&battle, MAN).kind(), MoraleStateKind::Shaken);
+    assert!(refuses(&battle), "but not once he is shaken");
 }
 
 #[test]

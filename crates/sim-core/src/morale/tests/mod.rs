@@ -26,6 +26,7 @@ mod routing;
 mod states;
 mod suppression;
 mod suppression_audit;
+mod surrender;
 
 use super::MoraleState;
 use crate::{

@@ -92,15 +92,15 @@ pub(crate) fn should_unauthorized_fallback(unit: &Unit, leader_in_voice: bool) -
 }
 
 /// Evaluates whether a `Shaken` soldier balks at an ordered `AssaultCharge` (ADR 0024 §4).
-/// Any `Shaken` or `Wary` soldier refuses `AssaultCharge` (ADR 0015 §8 / ADR 0021 §7), and emits an
-/// active `BalkedCharge` event when without leader in voice range. Returns `(refuses, active)`.
+/// Any `Shaken` soldier refuses `AssaultCharge` (ADR 0015 §8 / ADR 0021 §7), and emits an active
+/// `BalkedCharge` event when without leader in voice range. Returns `(refuses, active)`.
 #[inline]
 pub(crate) fn charge_balk_event(unit: &Unit, leader_in_voice: bool) -> (bool, bool) {
-    let unsteady = unit
+    let refuses = unit
         .morale
         .as_ref()
-        .is_some_and(|m| matches!(m.kind(), MoraleStateKind::Shaken | MoraleStateKind::Wary));
-    (unsteady, unsteady && !leader_in_voice)
+        .is_some_and(|m| m.kind() == MoraleStateKind::Shaken);
+    (refuses, refuses && !leader_in_voice)
 }
 
 /// True when this soldier's morale lets him pop an unauthorized early `Volley` shot:

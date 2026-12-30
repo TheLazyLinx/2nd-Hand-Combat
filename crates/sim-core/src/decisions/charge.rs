@@ -1,5 +1,5 @@
-//! Charge proposal (ADR 0015 §8): a Steady soldier with a melee-capable weapon charges when its
-//! nearest known (`Seen` or `Reported`) enemy is within `charge_distance`, and keeps charging
+//! Charge proposal (ADR 0015 §8): a Steady or Wary soldier with a melee-capable weapon charges when
+//! his nearest known (`Seen` or `Reported`) enemy is within `charge_distance`, and keeps charging
 //! until it loses that enemy beyond `charge_lose_target_factor × charge_distance`. Under
 //! `chargeTrigger: enemySuppressed` (ADR 0032 §1) he also waits for fire superiority before he
 //! starts: the fire on him has slackened and the enemy he would charge is a fresh sighting, down.
@@ -42,9 +42,10 @@ pub(super) fn propose(ctx: &DecisionContext<'_>) -> Option<Decision> {
         if d > distance {
             return None;
         }
-        // Only Steady soldiers start a charge; tired soldiers do not (ADR 0014 §6, ADR 0015 §8).
+        // Shaken, pinned or tired soldiers do not start a charge (ADR 0014 §6, ADR 0015 §8).
         if let Some(m) = &me.morale {
-            if m.kind() != MoraleStateKind::Steady || m.exertion > MELEE.charge_max_start_exertion {
+            let dares = matches!(m.kind(), MoraleStateKind::Steady | MoraleStateKind::Wary);
+            if !dares || m.exertion > MELEE.charge_max_start_exertion {
                 return None;
             }
         }
