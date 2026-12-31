@@ -12,6 +12,7 @@ import {
   RESERVE,
   withChoices,
 } from './operation-fixture';
+import { commandAndMen, handover, showEvents } from './officer-log-fixture';
 
 type Sent<T extends WorkerCommand['type']> = Extract<WorkerCommand, { type: T }>;
 
@@ -203,4 +204,33 @@ test('a lost battle or a stop ends it, and leaving forgets it', async ({ page })
     timeout: 20_000,
   });
   expect(await sent(page, 'startOperation')).toHaveLength(0);
+});
+
+test('the log of the second battle keeps its changes of commander and squads that gave up', async ({
+  page,
+}) => {
+  test.setTimeout(80_000);
+  await openBriefing(page, quiet());
+  await page.getByTestId('begin-operation').click();
+  await reachBreak(page);
+  await page.getByTestId('start-second').click();
+  await expect(status(page)).toHaveText('RUNNING');
+  await commands(page, 1);
+  await page.keyboard.press('Space');
+  await expect(status(page)).toHaveText('PAUSED');
+
+  const { commander, men } = await commandAndMen(page);
+  const [a, b] = men;
+  await showEvents(
+    page,
+    400,
+    [handover(200, commander, a), handover(300, a, b)],
+    [{ tick: 250, groupId: 2, kind: 'surrendered' }],
+  );
+  await page.getByTestId('dock-tab-events').click();
+  await expect(page.getByTestId('officer-event-line')).toHaveText([
+    new RegExp(`^00:15 Command passed from .* #${a} to .* #${b}$`),
+    '00:12 2e section surrendered',
+    new RegExp(`^00:10 Command passed from .* #${commander} to .* #${a}$`),
+  ]);
 });

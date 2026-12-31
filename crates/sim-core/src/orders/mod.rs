@@ -39,6 +39,7 @@ mod places;
 mod plans;
 mod queue;
 mod recipients;
+mod squad_nerve;
 mod transport;
 pub(crate) mod validation;
 mod view;
@@ -135,7 +136,6 @@ pub(crate) struct OrderSystem {
     active_commander_id: Option<u32>,
     commander_experience: OfficerExperience,
     handover_disruption_until: u32,
-    last_handover: Option<HandoverEvent>,
     next_seq: u32,
     order_log: Vec<CommandOrder>,
     queued: Vec<CommandOrder>,
@@ -152,6 +152,7 @@ pub(crate) struct OrderSystem {
     pinned_verdicts: Vec<Option<pinned::PinnedVerdict>>,
     events: EventLog,
     intel: CommanderIntel,
+    nerve: squad_nerve::SquadNerve,
 }
 
 impl OrderSystem {
@@ -168,7 +169,6 @@ impl OrderSystem {
                 active_commander_id: None,
                 commander_experience: OfficerExperience::default(),
                 handover_disruption_until: 0,
-                last_handover: None,
                 next_seq: 1,
                 order_log: Vec::new(),
                 queued: Vec::new(),
@@ -182,17 +182,18 @@ impl OrderSystem {
                 pinned_verdicts: vec![None; units.len()],
                 events: EventLog::default(),
                 intel: CommanderIntel::default(),
+                nerve: Default::default(),
             };
         };
         let active_commander_id = hierarchy::pick_initial_commander(scenario, units, &cfg);
         let commander_experience = experience::initial_experience(units, active_commander_id);
         let intel = CommanderIntel::new(scenario, units, cfg.player_faction);
+        let nerve = squad_nerve::SquadNerve::new(scenario, units, cfg.player_faction);
         Self {
             config: Some(cfg),
             active_commander_id,
             commander_experience,
             handover_disruption_until: 0,
-            last_handover: None,
             next_seq: 1,
             order_log: Vec::new(),
             queued: Vec::new(),
@@ -206,6 +207,7 @@ impl OrderSystem {
             pinned_verdicts: vec![None; units.len()],
             events: EventLog::default(),
             intel,
+            nerve,
         }
     }
 
@@ -397,6 +399,7 @@ impl OrderSystem {
                     &mut self.intel,
                 );
             }
+            self.note_squad_nerve(scenario, subj.units, terrain, tick);
             self.intel
                 .step(scenario, subj.units, cmd_idx, objectives, terrain, tick);
             self.step_friendly_reports(scenario, subj, terrain);
@@ -450,7 +453,7 @@ impl OrderSystem {
             let lag = (transport::HANDOVER_DISRUPTION_SECONDS / STEP).round() as u32;
             let until = tick.saturating_add(lag);
             self.handover_disruption_until = self.handover_disruption_until.max(until);
-            self.last_handover = Some(HandoverEvent {
+            self.events.push_handover(HandoverEvent {
                 tick,
                 previous_commander_id: prev_id,
                 new_commander_id: new_id,

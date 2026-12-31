@@ -229,6 +229,11 @@ impl OrderSystem {
         } else {
             self.events.contingencies().to_vec()
         };
+        let recent_squad_nerve = if commander_pov {
+            self.intel.delivered_squad_nerve().to_vec()
+        } else {
+            self.events.squad_nerve().to_vec()
+        };
         let recent_compliance = if commander_pov {
             self.intel.delivered_compliance().to_vec()
         } else {
@@ -261,7 +266,8 @@ impl OrderSystem {
             command_stretch: area.stretch(effective_voice_range),
             command_axis: area.axis(),
             handover_until_tick: self.handover_disruption_until,
-            last_handover: self.last_handover,
+            last_handover: self.events.handovers().last().copied(),
+            recent_handovers: self.events.handovers().to_vec(),
             commander_move,
             follow_group_id,
             follow_distance_m,
@@ -283,6 +289,7 @@ impl OrderSystem {
             recent_contingencies,
             recent_compliance,
             recent_undelivered: self.intel.reported_undelivered().to_vec(),
+            recent_squad_nerve,
         })
     }
 }

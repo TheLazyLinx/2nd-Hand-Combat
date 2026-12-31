@@ -1,8 +1,9 @@
 /**
  * Readable Officer Mode event-log lines (ADR 0024 §3–§4). Turns the `OfficerSnapshot`'s
- * compliance, contingency and undelivered-order events (already delayed and fog-filtered to Commander POV by Rust)
- * into newest-first text rows, with the last change of commander, which is also a passing notice.
- * Presentation only: it never decides or re-derives disobedience.
+ * compliance, contingency, undelivered-order and squad nerve events (already delayed and
+ * fog-filtered to Commander POV by Rust) into newest-first text rows, with every change of
+ * commander (#318). The newest change is also a passing notice over the map.
+ * Presentation only: it never decides or re-derives disobedience or a squad's nerve.
  */
 import { unitDefinition } from './factions';
 import { formatDuration, formatFixed } from './format';
@@ -15,6 +16,8 @@ import type {
   HandoverEvent,
   OfficerSnapshot,
   Scenario,
+  SquadNerveEvent,
+  SquadNerveKind,
   UndeliveredOrder,
 } from './types';
 
@@ -22,7 +25,7 @@ export interface OfficerLogLine {
   key: string;
   tick: number;
   time: string;
-  tone: 'disobey' | 'plan' | 'undelivered';
+  tone: 'disobey' | 'plan' | 'undelivered' | 'nerve';
   text: string;
 }
 
@@ -37,6 +40,13 @@ const COMPLIANCE_TEXT: Record<ComplianceEventKind, string> = {
   refusedAdvance: 'refused to advance: pinned in cover',
   unauthorizedFallback: 'fell back to cover without orders',
   brokeFireDiscipline: 'fired early, breaking volley discipline',
+};
+
+/** What a squad's nerve came to, phrased for the player. */
+const NERVE_TEXT: Record<SquadNerveKind, string> = {
+  broke: 'broke',
+  rallied: 'rallied',
+  surrendered: 'surrendered',
 };
 
 /** `mm:ss` battle clock for a simulation tick. */
@@ -110,6 +120,25 @@ function handoverLine(catalog: Catalog, scenario: Scenario, e: HandoverEvent): O
   };
 }
 
+function nerveLine(scenario: Scenario, e: SquadNerveEvent): OfficerLogLine {
+  return {
+    key: `n:${e.tick}:${e.groupId}:${e.kind}`,
+    tick: e.tick,
+    time: battleClock(e.tick),
+    tone: e.kind === 'rallied' ? 'plan' : 'nerve',
+    text: `${groupName(scenario, e.groupId)} ${NERVE_TEXT[e.kind]}`,
+  };
+}
+
+/** Every change of commander, the newest included even if the list does not hold it. */
+function handovers(officer: OfficerSnapshot): HandoverEvent[] {
+  const all = officer.recentHandovers ?? [];
+  const last = officer.lastHandover;
+  const listed = (e: HandoverEvent) =>
+    e.tick === last?.tick && e.newCommanderId === last.newCommanderId;
+  return last && !all.some(listed) ? [...all, last] : all;
+}
+
 /** The announcement of a change of commander that has just happened, else `null`. */
 export function handoverNotice(
   officer: OfficerSnapshot | null,
@@ -134,7 +163,8 @@ export function officerLogLines(
     ...officer.recentCompliance.map((e) => complianceLine(catalog, scenario, e)),
     ...officer.recentContingencies.map((e) => contingencyLine(scenario, e)),
     ...officer.recentUndelivered.map((e) => undeliveredLine(scenario, e)),
-    ...(officer.lastHandover ? [handoverLine(catalog, scenario, officer.lastHandover)] : []),
+    ...(officer.recentSquadNerve ?? []).map((e) => nerveLine(scenario, e)),
+    ...handovers(officer).map((e) => handoverLine(catalog, scenario, e)),
   ];
   lines.sort((a, b) => b.tick - a.tick || a.key.localeCompare(b.key));
   return lines.slice(0, limit);

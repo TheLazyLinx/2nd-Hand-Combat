@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Officer Mode disobedience, contingency & undelivered-order event log (ADR 0024 §3–§4): newest-first readable
-   * lines from the Commander-POV-delayed `OfficerSnapshot` events. Display only.
+   * Officer Mode event log (ADR 0024 §3–§4): disobedience, contingencies, undelivered orders,
+   * squads that broke, rallied or surrendered, and every change of commander (#318), newest first,
+   * from the Commander-POV-delayed `OfficerSnapshot` events. Display only.
    */
   import { officerLogLines } from '../../lib/officer-events';
   import type { Catalog, OfficerSnapshot, Scenario } from '../../lib/types';
@@ -20,7 +21,10 @@
 <section class="editor officer-card" data-testid="officer-event-log">
   <p class="eyebrow">REPORTS FROM THE LINE ({lines.length})</p>
   {#if lines.length === 0}
-    <p class="log-empty">No disobedience or plan changes reported.</p>
+    <p class="log-empty">
+      Nothing reported yet: no disobedience, plan changes, undelivered orders, changes of command,
+      or squads breaking, rallying or surrendering.
+    </p>
   {:else}
     <ol class="log-list">
       {#each lines as line (line.key)}
@@ -60,6 +64,9 @@
   }
   .log-list li.undelivered {
     border-left-color: #b07d2b;
+  }
+  .log-list li.nerve {
+    border-left-color: #c0502f;
   }
   .log-list li.plan {
     border-left-color: #3f6b55;

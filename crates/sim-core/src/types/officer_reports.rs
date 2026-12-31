@@ -1,5 +1,6 @@
 //! Events an officer is told of: command handover, disobedience, orders nobody could take, Plan B/C
-//! activations, and squads' step reports (ADR 0021 Part B, ADR 0024).
+//! activations, squads breaking, rallying or giving up, and squads' step reports (ADR 0021 Part B,
+//! ADR 0024, #318).
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,30 @@ pub struct HandoverEvent {
     pub previous_commander_id: u32,
     pub new_commander_id: u32,
     pub disruption_until_tick: u32,
+}
+
+/// What became of one of the player's squads' nerve (#318).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub enum SquadNerveKind {
+    /// At least half its men still on the field are broken.
+    Broke,
+    /// It had broken, and fewer than half of them are broken now.
+    Rallied,
+    /// Every man it has left on the field has given himself up.
+    Surrendered,
+}
+
+/// Word that one of the player's squads broke, rallied or surrendered, at `tick` (#318). Under
+/// Commander POV it reaches him as any other report does, by voice or by runner.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct SquadNerveEvent {
+    pub tick: u32,
+    pub group_id: u32,
+    pub kind: SquadNerveKind,
 }
 
 /// Active soldier disobedience category emitted by the compliance gate (ADR 0024 §4).

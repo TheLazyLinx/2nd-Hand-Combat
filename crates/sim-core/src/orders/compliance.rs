@@ -175,12 +175,14 @@ pub(crate) fn resolve_danger_close(
     })
 }
 
-/// Bounded deduplicated event ledger for compliance and contingency notices.
+/// Bounded event ledger: compliance (deduplicated), contingency, squad nerve and handover notices.
 #[derive(Default)]
 pub(crate) struct EventLog {
     compliance: Vec<ComplianceEvent>,
     contingencies: Vec<ContingencyEvent>,
     step_reports: Vec<StepReport>,
+    squad_nerve: Vec<SquadNerveEvent>,
+    handovers: Vec<HandoverEvent>,
     last_dedup: Vec<(Option<u32>, ComplianceEventKind, u32)>,
 }
 
@@ -216,6 +218,25 @@ impl EventLog {
             let excess = self.contingencies.len() - MAX_RECENT_CONTINGENCIES;
             self.contingencies.drain(..excess);
         }
+    }
+
+    pub(crate) fn push_squad_nerve(&mut self, event: SquadNerveEvent) {
+        self.squad_nerve.push(event);
+        trim_oldest(&mut self.squad_nerve, MAX_RECENT_COMPLIANCE);
+    }
+
+    pub(crate) fn squad_nerve(&self) -> &[SquadNerveEvent] {
+        &self.squad_nerve
+    }
+
+    /// Keeps every change of commander, the newest last, as far back as the log goes.
+    pub(crate) fn push_handover(&mut self, event: HandoverEvent) {
+        self.handovers.push(event);
+        trim_oldest(&mut self.handovers, MAX_RECENT_COMPLIANCE);
+    }
+
+    pub(crate) fn handovers(&self) -> &[HandoverEvent] {
+        &self.handovers
     }
 
     pub(crate) fn push_step_report(&mut self, report: StepReport) {

@@ -52,6 +52,7 @@ pub(crate) struct CommanderIntel {
     contingencies: DelayedEventQueue<ContingencyEvent>,
     compliance: DelayedEventQueue<ComplianceEvent>,
     undelivered: DelayedEventQueue<UndeliveredOrder>,
+    squad_nerve: DelayedEventQueue<SquadNerveEvent>,
     pub(super) friendly: FriendlyReports,
 }
 
@@ -97,6 +98,7 @@ impl CommanderIntel {
             contingencies: DelayedEventQueue::default(),
             compliance: DelayedEventQueue::default(),
             undelivered: DelayedEventQueue::default(),
+            squad_nerve: DelayedEventQueue::default(),
             friendly: FriendlyReports::default(),
         }
     }
@@ -122,6 +124,7 @@ impl CommanderIntel {
         self.contingencies.flush(tick);
         self.compliance.flush(tick);
         self.undelivered.flush(tick);
+        self.squad_nerve.flush(tick);
 
         let Some(cmd_idx) = commander_idx else {
             return;
@@ -297,6 +300,22 @@ impl CommanderIntel {
 
     pub(crate) fn delivered_contingencies(&self) -> &[ContingencyEvent] {
         self.contingencies.delivered()
+    }
+
+    pub(crate) fn queue_squad_nerve_report(
+        &mut self,
+        event: SquadNerveEvent,
+        sender: Option<&Unit>,
+        commander: Option<&Unit>,
+        terrain: Terrain<'_>,
+        tick: u32,
+    ) {
+        self.squad_nerve
+            .push(event, sender, commander, terrain, tick);
+    }
+
+    pub(crate) fn delivered_squad_nerve(&self) -> &[SquadNerveEvent] {
+        self.squad_nerve.delivered()
     }
 
     pub(crate) fn delivered_compliance(&self) -> &[ComplianceEvent] {

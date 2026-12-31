@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Officer Mode notice over the map that command has just passed to another soldier. It clears
-   * after a few seconds of battle; the event log keeps the line. Presentation only.
+   * after a few seconds of battle and names only the newest change; the event log keeps a line for
+   * every one (#318). Presentation only.
    */
   import { handoverNotice } from '../../lib/officer-events';
   import type { Scenario } from '../../lib/types';

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     ComplianceEvent, ContingencyEvent, FireDiscipline, Formation, HandoverEvent, Point,
-    RoutePreference, UndeliveredOrder,
+    RoutePreference, SquadNerveEvent, UndeliveredOrder,
 };
 
 /// Officer command-experience tier scaling direct span, queue depth, contingency branches,
@@ -354,7 +354,11 @@ pub struct OfficerSnapshot {
     pub command_stretch: f64,
     pub command_axis: Point,
     pub handover_until_tick: u32,
+    /// The newest change of commander, which the map announces for a few seconds.
     pub last_handover: Option<HandoverEvent>,
+    /// Every change of commander this battle, oldest first, up to the log's bound (#318).
+    #[serde(default)]
+    pub recent_handovers: Vec<HandoverEvent>,
     pub commander_move: Option<Point>,
     pub follow_group_id: Option<u32>,
     pub follow_distance_m: Option<f64>,
@@ -363,4 +367,7 @@ pub struct OfficerSnapshot {
     pub recent_contingencies: Vec<ContingencyEvent>,
     pub recent_compliance: Vec<ComplianceEvent>,
     pub recent_undelivered: Vec<UndeliveredOrder>,
+    /// The player's squads that broke, rallied or surrendered, oldest first (#318).
+    #[serde(default)]
+    pub recent_squad_nerve: Vec<SquadNerveEvent>,
 }
