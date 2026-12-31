@@ -49,7 +49,8 @@ test('a plate gives the strength and state of a squad the viewer knows in full',
   expect(text([{ id: 1, morale: 'wary' }, { id: 2 }, { id: 3 }])).toBe('3/3 ·');
   expect(text([{ id: 1, morale: 'wary' }, { id: 2, morale: 'shaken' }, { id: 3 }])).toBe('3/3 ~');
   expect(text([1, 2, 3].map((id) => ({ id, behavior: 'pinned' as const })))).toBe('3/3 ▾');
-  expect(text([1, 2, 3].map((id) => ({ id, morale: 'broken' as const })))).toBe('3/3 !');
+  // Broken men are on the field but cannot fight (#309).
+  expect(text([1, 2, 3].map((id) => ({ id, morale: 'broken' as const })))).toBe('0/3 !');
   expect(text([1, 2, 3].map((id) => ({ id, behavior: 'dead' as const })))).toBe('0/3 ×');
   const reported = squadMarker(squad, [1, 2], frame([{ id: 1 }, { id: 2, reportAge: 30 }]));
   expect(reported?.reported).toBe(true);
