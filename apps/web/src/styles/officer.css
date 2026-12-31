@@ -226,6 +226,35 @@
   color: #36573a;
   font-weight: 600;
 }
+/* OrderMessages.svelte: no height of its own, so the map never changes size for a message; the
+   messages lie over the foot of the map, as Skirmish's error does (`.stage-map > .error`). */
+.order-messages {
+  position: relative;
+  height: 0;
+  z-index: 3;
+}
+.order-messages-stack {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+}
+.order-messages-stack > p {
+  margin: 0;
+  box-shadow: 0 4px 14px #17211740;
+}
+.order-messages-stack > .order-notice {
+  background: #eef3e6;
+  padding: 6px 10px;
+  border-left: 3px solid #36573a;
+}
+.order-messages-stack > .error {
+  border-left: 3px solid #aa4b2e;
+}
 
 /* Squad strip (OfficerSquadStrip.svelte): one button per squad, the order recipient marked. */
 .squad-strip ul {

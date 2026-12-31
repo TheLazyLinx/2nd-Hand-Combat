@@ -179,8 +179,12 @@ test('squads are dragged into place before both linked battles', async ({ page }
     'The line;North start',
   );
   const refusal = page.getByRole('alert');
+  const map = page.getByTestId('battlefield').locator('canvas');
+  const size = await map.boundingBox();
   await dragOnMap(page, [X, yOf(6)], [X + 30, yOf(6)]);
   await expect(refusal).toContainText('no room');
+  // The refusal lies over the map, which keeps its size, so the next drag lands where it is aimed.
+  expect(await map.boundingBox()).toEqual(size);
   // On top of the other squad: Rust refuses it.
   await dragOnMap(page, [X, yOf(6)], [X, yOf(2)]);
   await expect(refusal).toContainText('no room');
