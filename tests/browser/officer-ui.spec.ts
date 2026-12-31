@@ -5,7 +5,8 @@
 // the fog-respecting hover card and the terrain readout.
 import { expect, test, type Page } from '@playwright/test';
 import { clickMap, latestFrame, mapPosition, observeWorkers } from './helpers';
-import type { OrderInput, Scenario } from '../../apps/web/src/lib/types';
+import { followableGroups } from '../../apps/web/src/lib/officer-setup';
+import type { GroupSnapshot, OrderInput, Scenario } from '../../apps/web/src/lib/types';
 
 test.beforeEach(async ({ page }) => observeWorkers(page));
 
@@ -288,7 +289,7 @@ test('a report arriving off the Events tab shows an unread badge until the tab i
   await expect(page.getByTestId('officer-event-line').first()).toContainText('refused to fire');
 });
 
-test('the officer is not offered his own group to follow, and follows another (#335)', async ({
+test('the officer is not offered the group he leads to follow, and follows another (#335)', async ({
   page,
 }) => {
   await startPaused(page);
@@ -311,4 +312,30 @@ test('the officer is not offered his own group to follow, and follows another (#
       groupId: offered[0],
       distanceM: expect.any(Number),
     });
+});
+
+test('the officer may follow his own group while someone else leads it (#335)', () => {
+  // Officer 1 in squad 10, listed under its sergeant 2; squad 20 led by 3.
+  const scenario = {
+    groups: [
+      { id: 10, name: 'Squad', faction: 0, leader: 2, doctrine: {} },
+      { id: 20, name: 'Other', faction: 0, doctrine: {} },
+    ],
+    units: [
+      { id: 1, faction: 0, group: 10 },
+      { id: 2, faction: 0, group: 10 },
+      { id: 3, faction: 0, group: 20 },
+    ],
+  } as unknown as Scenario;
+  const offered = (cues: GroupSnapshot[] | null) =>
+    followableGroups(scenario, 0, 1, cues).map(({ group }) => group.id);
+  expect(offered(null)).toEqual([10, 20]);
+  // Once he is known to lead it, say after the sergeant fell, it is no longer offered.
+  const cue = (groupId: number, leaderId: number | null) =>
+    ({ groupId, leaderId }) as GroupSnapshot;
+  expect(offered([cue(10, 1), cue(20, 3)])).toEqual([20]);
+  expect(offered([cue(10, 2), cue(20, 1)])).toEqual([10]);
+  // Unlisted, the lowest-ID man leads: here the officer himself.
+  scenario.groups[0].leader = undefined;
+  expect(offered(null)).toEqual([20]);
 });

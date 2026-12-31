@@ -46,6 +46,7 @@
     catalog={battle.catalog}
     {scenario}
     officer={battle.officer}
+    groupCues={battle.snapshot?.groups ?? []}
     tick={battle.snapshot?.tick ?? 0}
     {disabled}
     armedTool={orders.armedTool}

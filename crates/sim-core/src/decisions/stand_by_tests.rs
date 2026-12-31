@@ -228,3 +228,23 @@ fn once_the_squad_he_follows_has_nobody_to_lead_it_he_stands_by() {
         "{moved} {seen:?}"
     );
 }
+
+#[test]
+fn he_follows_his_own_hq_under_another_and_stands_by_once_he_leads_it() {
+    let mut b = Battle::new(scene(|s| {
+        charging(s);
+        player(s);
+        // His orderly leads the HQ he is in.
+        s.groups.iter_mut().find(|g| g.id == HQ).unwrap().leader = Some(2);
+    }))
+    .unwrap();
+    follow(&mut b, HQ);
+    let (moved, _) = watch(&mut b, 1, 4);
+    assert!(moved > 2.0, "he did not set off after his orderly: {moved}");
+    edit(&mut b, 2, kill);
+    let (moved, seen) = watch(&mut b, 1, 8);
+    assert!(
+        moved < 0.5 && !seen.contains(&Behavior::Charging),
+        "{moved} {seen:?}"
+    );
+}

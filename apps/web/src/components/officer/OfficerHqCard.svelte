@@ -9,12 +9,20 @@
   import { secondsUntil } from '../../lib/officer-events';
   import { followableGroups } from '../../lib/officer-setup';
   import { groupLabel as nameOfGroup, type ArmedOrderTool } from '../../lib/order-plan';
-  import type { Catalog, OfficerSnapshot, OrderInput, Scenario } from '../../lib/types';
+  import type {
+    Catalog,
+    GroupSnapshot,
+    OfficerSnapshot,
+    OrderInput,
+    Scenario,
+  } from '../../lib/types';
 
   interface Props {
     catalog: Catalog;
     scenario: Scenario;
     officer: OfficerSnapshot | null;
+    /** The frame's group cues: who leads each group, as last seen or reported. */
+    groupCues: readonly GroupSnapshot[];
     tick: number;
     disabled: boolean;
     shortcut: (n: number) => string;
@@ -32,6 +40,7 @@
     catalog,
     scenario,
     officer,
+    groupCues,
     tick,
     disabled,
     shortcut,
@@ -45,9 +54,11 @@
     onIssueOrder,
   }: Props = $props();
 
-  /** The groups he may follow: never his own (#335), whoever commands now. */
+  /** The groups he may follow: never one he leads himself (#335), whoever commands now. */
   const friendlyGroups = $derived(
-    officer ? followableGroups(scenario, officer.playerFaction, officer.activeCommanderId) : [],
+    officer
+      ? followableGroups(scenario, officer.playerFaction, officer.activeCommanderId, groupCues)
+      : [],
   );
   const canFollow = $derived(friendlyGroups.some(({ group }) => group.id === followGroupId));
 
