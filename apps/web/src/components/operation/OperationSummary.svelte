@@ -7,14 +7,8 @@
   import type { CompactSnapshotView } from '../../lib/compact-snapshot';
   import { factionName } from '../../lib/factions';
   import { formatDuration } from '../../lib/format';
-  import {
-    fitMen,
-    freshMen,
-    leadersLostInFirst,
-    leadersLostInSecond,
-    type LostLeader,
-  } from '../../lib/regroup';
-  import { counted } from '../../lib/regroup-words';
+  import { fitMen, freshMen, leadersLostInFirst, leadersLostInSecond } from '../../lib/regroup';
+  import { counted, lostLeaderWords, secondLeaderWords } from '../../lib/regroup-words';
   import type { BattleResult, OperationSetup, RegroupReport } from '../../lib/types';
 
   interface Props {
@@ -34,13 +28,6 @@
     const who = winner === null ? 'Draw' : `${factionName(setup.first.factions, winner)} won`;
     return `${who}. ${reasonLabel({ winner, reason, elapsed, ...rest })} after ${formatDuration(elapsed)}.`;
   }
-  function leaders(lost: LostLeader[]): string {
-    const groups = [...setup.first.groups, ...setup.second.groups];
-    const named = lost.map(
-      ({ id, groupId }) => `#${id} (${groups.find((g) => g.id === groupId)?.name ?? 'no squad'})`,
-    );
-    return named.join(', ') || 'none';
-  }
 </script>
 
 <section class="operation" data-testid="operation-summary">
@@ -58,8 +45,8 @@
     </dd>
     <dt>Squad leaders lost</dt>
     <dd data-testid="summary-leaders">
-      First battle: {leaders(leadersLostInFirst(report))}. Second battle: {frame
-        ? leaders(leadersLostInSecond(report, frame))
+      First battle: {lostLeaderWords(setup, leadersLostInFirst(report))}. Second battle: {frame
+        ? secondLeaderWords(setup, leadersLostInSecond(report, frame))
         : 'not known to this viewer'}.
     </dd>
   </dl>

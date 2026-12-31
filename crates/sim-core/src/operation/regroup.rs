@@ -12,7 +12,7 @@ use super::{
     areas::DeploymentAreas,
     ground::Ground,
     men::{self, ManReport},
-    report::Deployment,
+    report::{Deployment, SquadLeader},
     verdict::{judge, EndReason, Verdict},
     Operation,
 };
@@ -79,7 +79,7 @@ impl Regroup {
             regroup.second = Some(second);
             regroup.rested = Some(record.refitted(&operation.setup.first)?);
         }
-        regroup.men = men::report(&record, &operation.starters);
+        regroup.men = men::report(&record, &operation.starters, |g| first.led_by(g));
         regroup.record = Some(record);
         Ok(regroup)
     }
@@ -127,6 +127,27 @@ impl Regroup {
     pub(super) fn newcomers(&self) -> Vec<u32> {
         let record = self.record.iter();
         record.flat_map(EngagementRecord::newcomers).collect()
+    }
+
+    /// Who leads each of the side's squads as the second battle starts: the first it follows. Where
+    /// the men stand does not change who leads, so the deployment as authored tells it for any the
+    /// player chooses.
+    pub(super) fn second_leaders(&self) -> Vec<SquadLeader> {
+        let Some(deployment) = self.deployment() else {
+            return Vec::new();
+        };
+        let Ok(battle) = self.begin_second(&deployment) else {
+            return Vec::new();
+        };
+        (deployment.groups.iter())
+            .filter_map(|g| {
+                let &leader = battle.led_by(g.id).first()?;
+                Some(SquadLeader {
+                    group: g.id,
+                    leader,
+                })
+            })
+            .collect()
     }
 
     /// Starts the second battle as `chosen` places the men and sets their doctrine and plans.

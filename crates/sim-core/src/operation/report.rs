@@ -26,6 +26,15 @@ pub struct Deployment {
     pub units: Vec<UnitPlacement>,
 }
 
+/// Who leads a squad into the second battle as it starts.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
+#[serde(rename_all = "camelCase")]
+pub struct SquadLeader {
+    pub group: u32,
+    pub leader: u32,
+}
+
 /// The break as the player sees it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS), ts(rename_all = "camelCase"))]
@@ -55,6 +64,9 @@ pub struct RegroupReport {
     pub pits: Vec<Point>,
     /// `None` when the operation is over.
     pub deployment: Option<Deployment>,
+    /// Who leads each squad of `deployment` when the second battle starts: a deputy where the man
+    /// listed cannot, and the leaders of fresh squads too. Empty when the operation is over.
+    pub leaders: Vec<SquadLeader>,
 }
 
 impl Regroup {
@@ -96,6 +108,7 @@ impl Regroup {
             map_shift: self.map_shift,
             deployment_areas: self.areas.clone(),
             pits: self.pits(),
+            leaders: self.second_leaders(),
             deployment,
         }
     }

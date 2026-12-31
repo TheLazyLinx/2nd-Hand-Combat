@@ -36,7 +36,7 @@ mod tests;
 pub use areas::{DeploymentArea, DeploymentAreas};
 pub use men::ManReport;
 pub use regroup::Regroup;
-pub use report::{Deployment, RegroupReport};
+pub use report::{Deployment, RegroupReport, SquadLeader};
 pub use verdict::{EndReason, Verdict};
 
 use crate::{

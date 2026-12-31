@@ -1,13 +1,15 @@
 /**
  * The break between two linked battles in plain words: how the first one ended and whether there is
  * a second, who is missing and why, how the men are holding up, how much a squad's losses still
- * weigh on it, and how the map has moved. Wording only: every figure is Rust's (`RegroupReport`).
+ * weigh on it, how the map has moved, and which squad leaders were lost. Wording only: every figure is Rust's (`RegroupReport`).
  */
 import { formatDecimal } from './format';
+import type { LostLeader, SecondLeaders } from './regroup';
 import type {
   Doctrine,
   EndReason,
   Fate,
+  GroupDefinition,
   OperationSetup,
   RegroupReport,
   SquadTally,
@@ -110,4 +112,29 @@ export function shiftWords(mapShift: number): string | null {
   const [way, back] = mapShift > 0 ? ['east', 'west'] : ['west', 'east'];
   const metres = Math.abs(mapShift);
   return `The map has moved ${metres} m ${way}, so the ground you fought over is now ${metres} m further ${back} on it.`;
+}
+
+/** `lost` by number and squad, from the squads of both battles. */
+function named(groups: readonly GroupDefinition[], lost: readonly LostLeader[]): string {
+  const name = ({ id, groupId }: LostLeader) =>
+    `#${id} (${groups.find((g) => g.id === groupId)?.name ?? 'no squad'})`;
+  return lost.map(name).join(', ');
+}
+
+/** The leaders lost in the first battle, or "none". */
+export const lostLeaderWords = (setup: OperationSetup, lost: readonly LostLeader[]): string =>
+  named([...setup.first.groups, ...setup.second.groups], lost) || 'none';
+
+/** The leaders lost in the second battle. A man out of sight is not said to have come through. */
+export function secondLeaderWords(
+  setup: OperationSetup,
+  { lost, reportedLost, unknown }: SecondLeaders,
+): string {
+  const groups = [...setup.first.groups, ...setup.second.groups];
+  const said = [
+    named(groups, lost),
+    reportedLost.length > 0 ? `${named(groups, reportedLost)} when last reported` : '',
+    unknown.length > 0 ? `no word of ${named(groups, unknown)}` : '',
+  ];
+  return said.filter(Boolean).join('; ') || 'none';
 }

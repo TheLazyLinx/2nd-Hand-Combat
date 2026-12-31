@@ -16,6 +16,7 @@ import type {
   Behavior,
   Deployment,
   DeploymentAreas,
+  Fate,
   GroupDefinition,
   ManReport,
   OperationSetup,
@@ -54,6 +55,8 @@ export interface ReadySquad {
   tally: SquadTally | null;
   /** How many of `men` are new, each in the place of a man taken prisoner. */
   replacements: number;
+  /** Who leads it as the second battle starts, which may be a deputy. */
+  leader: UnitPlacement | null;
 }
 
 /** Two men closer than this are in each other's way (`MIN_PLACEMENT_GAP_M`). */
@@ -153,6 +156,7 @@ export function readySquads(
   report: RegroupReport,
   deployment: Deployment,
 ): { fought: ReadySquad[]; fresh: ReadySquad[] } {
+  const leaderOf = (groupId: number) => report.leaders.find((l) => l.group === groupId)?.leader;
   const squads = deployment.groups
     .map((group) => {
       const men = deployment.units.filter((u) => u.group === group.id);
@@ -161,6 +165,7 @@ export function readySquads(
         men,
         tally: report.squads.find((s) => s.group === group.id) ?? null,
         replacements: men.filter((u) => report.replacements.includes(u.id)).length,
+        leader: men.find((u) => u.id === leaderOf(group.id)) ?? null,
       };
     })
     .filter((squad) => squad.men.length > 0);
@@ -244,30 +249,78 @@ export function briefingScenario(setup: OperationSetup, viewer: Viewer): Scenari
   };
 }
 
-const GONE: ReadonlySet<Behavior> = new Set(['dead', 'incapacitated', 'surrendered', 'fled']);
-
 /** A squad leader who did not come through a battle. */
 export interface LostLeader {
   id: number;
   groupId: number;
 }
 
-/** The men who led a squad into the first battle and were not fit after it. */
+/**
+ * Whether a man who ends a battle so is lost to his squad: anything but fit (`Fate`). A broken man
+ * is lost though he may still stand on the field; one who rallied before the end, or who is only
+ * lightly wounded, is not.
+ */
+export const isLost = (fate: Fate): boolean => fate !== 'fit';
+
+/** The men who led a squad into the first battle and were lost in it. */
 export function leadersLostInFirst(report: RegroupReport): LostLeader[] {
   return report.men.flatMap((man) =>
-    man.led !== null && man.fate !== 'fit' ? [{ id: man.id, groupId: man.led }] : [],
+    man.led !== null && isLost(man.fate) ? [{ id: man.id, groupId: man.led }] : [],
   );
 }
 
-/** Those who led a squad into the second battle and are gone in `frame`, as far as it tells. */
+/** Rust's `Fate::of`, read from how a frame shows a man. */
+const FATE_OF: Partial<Record<Behavior, Fate>> = {
+  dead: 'killed',
+  incapacitated: 'incapacitated',
+  fled: 'fled',
+  surrendered: 'surrendered',
+  routing: 'broken',
+};
+
+/**
+ * What became of soldier `id` as `frame` has him, and whether the viewer sees him now rather than as
+ * he was last reported; `null` when the frame has nothing of him.
+ */
+export function fateIn(
+  frame: CompactSnapshotView,
+  id: number,
+): { fate: Fate; seen: boolean } | null {
+  const now = frame.unitSummary(id);
+  if (!now) return null;
+  const morale: Fate | undefined =
+    now.morale === 'surrendered' ? 'surrendered' : now.morale === 'broken' ? 'broken' : undefined;
+  return { fate: FATE_OF[now.behavior] ?? morale ?? 'fit', seen: now.reportAge === null };
+}
+
+/** What the viewer knows of the men who led a squad into the second battle. */
+export interface SecondLeaders {
+  /** Seen lost. */
+  lost: LostLeader[];
+  /** Out of sight, and lost when last reported. */
+  reportedLost: LostLeader[];
+  /** Out of sight and fit when last reported, or not in the frame at all: nobody can say. */
+  unknown: LostLeader[];
+}
+
+/**
+ * Every man who led one of the side's squads in the second battle, by what `frame` tells of him:
+ * the man who led it in (`RegroupReport.leaders`, deputies and fresh squads included) and each who
+ * took over from him (`GroupSnapshot.ledBy`). Only a man seen fit is known to have come through.
+ */
 export function leadersLostInSecond(
   report: RegroupReport,
-  frame: CompactSnapshotView | null,
-): LostLeader[] {
-  const squads = report.deployment?.groups ?? [];
-  return squads.flatMap(({ id: groupId, leader }) => {
-    const id = report.squads.find((s) => s.group === groupId)?.leader ?? leader;
-    const now = id === null || id === undefined ? null : (frame?.unitSummary(id) ?? null);
-    return id != null && now && GONE.has(now.behavior) ? [{ id, groupId }] : [];
-  });
+  frame: CompactSnapshotView,
+): SecondLeaders {
+  const known: SecondLeaders = { lost: [], reportedLost: [], unknown: [] };
+  for (const { group: groupId, leader } of report.leaders) {
+    const since = frame.groups.find((g) => g.groupId === groupId)?.ledBy ?? [];
+    for (const id of new Set([leader, ...since])) {
+      const now = fateIn(frame, id);
+      const lost = now !== null && isLost(now.fate);
+      const list = now?.seen ? (lost ? 'lost' : null) : lost ? 'reportedLost' : 'unknown';
+      if (list) known[list].push({ id, groupId });
+    }
+  }
+  return known;
 }
