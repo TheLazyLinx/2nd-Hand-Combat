@@ -114,7 +114,7 @@ test('time limit defaults to 10 minutes, supports no time limit, and End battle 
   await expect(page.getByText('AFTER ACTION REPORT')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Draw', exact: true })).toBeVisible();
   await expect(page.getByText(/Battle ended early/)).toBeVisible();
-  await expect(page.getByText(/1 survivors \/ 0 casualties/).first()).toBeVisible();
+  await expect(page.getByText(/1 man: 1 on the field, 0 casualties/).first()).toBeVisible();
   await page.getByTestId('reset-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
   await expect(page.getByTestId('no-time-limit')).toBeChecked();
