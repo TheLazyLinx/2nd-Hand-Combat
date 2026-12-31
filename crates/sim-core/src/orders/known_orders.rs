@@ -109,8 +109,10 @@ fn as_given(
     }
     now.active_step_index = current as u32;
     now.remaining_steps = steps[current.min(steps.len())..].to_vec();
-    // He cannot know how far a squad has got with a plan he has only just sent.
-    now.last_step_done = false;
+    // A last step carried out as the plan arrives is done at once; one that waits on something he
+    // cannot know about until he sees it or is told.
+    now.last_step_done = current + 1 == steps.len()
+        && steps[current].advance_when == StepCompletion::Immediate;
     Some(now)
 }
 
