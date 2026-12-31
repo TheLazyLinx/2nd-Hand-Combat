@@ -609,7 +609,14 @@ export type OfficerSnapshot = {
   commandStretch: number;
   commandAxis: Point;
   handoverUntilTick: number;
+  /**
+   * The newest change of commander, which the map announces for a few seconds.
+   */
   lastHandover: HandoverEvent | null;
+  /**
+   * Every change of commander this battle, oldest first, up to the log's bound (#318).
+   */
+  recentHandovers: Array<HandoverEvent>;
   commanderMove: Point | null;
   followGroupId: number | null;
   followDistanceM: number | null;
@@ -618,6 +625,10 @@ export type OfficerSnapshot = {
   recentContingencies: Array<ContingencyEvent>;
   recentCompliance: Array<ComplianceEvent>;
   recentUndelivered: Array<UndeliveredOrder>;
+  /**
+   * The player's squads that broke, rallied or surrendered, oldest first (#318).
+   */
+  recentSquadNerve: Array<SquadNerveEvent>;
 };
 export type OperationPlan = {
   name: string;
@@ -846,6 +857,8 @@ export type SquadMember = {
    */
   leader: boolean;
 };
+export type SquadNerveEvent = { tick: number; groupId: number; kind: SquadNerveKind };
+export type SquadNerveKind = 'broke' | 'rallied' | 'surrendered';
 export type SquadPlan = { group: number; plan: OrderPlan };
 export type SquadTally = {
   faction: number;

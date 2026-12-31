@@ -188,7 +188,7 @@ test('Officer Mode event log reports a squad refusing beaten-zone fire onto its 
   // The event log lives on the right dock's Events tab.
   await page.getByTestId('dock-tab-events').click();
   await expect(page.getByTestId('officer-event-log')).toContainText(
-    'No disobedience or plan changes reported.',
+    'Nothing reported yet: no disobedience, plan changes, undelivered orders, changes of command, or squads breaking, rallying or surrendering.',
   );
 
   // Live commander position, decoded from the real Worker's compact frame.
