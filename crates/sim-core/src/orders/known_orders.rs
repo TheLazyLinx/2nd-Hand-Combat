@@ -111,8 +111,8 @@ fn as_given(
     now.remaining_steps = steps[current.min(steps.len())..].to_vec();
     // A last step carried out as the plan arrives is done at once; one that waits on something he
     // cannot know about until he sees it or is told.
-    now.last_step_done = current + 1 == steps.len()
-        && steps[current].advance_when == StepCompletion::Immediate;
+    now.last_step_done =
+        current + 1 == steps.len() && steps[current].advance_when == StepCompletion::Immediate;
     Some(now)
 }
 

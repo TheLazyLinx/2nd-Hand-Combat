@@ -21,16 +21,22 @@ impl OrderSystem {
         if given.is_some() || Some(units[unit_idx].placement.id) != self.active_commander_id {
             return given;
         }
-        Some(OrderDirective {
+        Some(self.stand_by(units[unit_idx].nav.position, 0))
+    }
+
+    /// The player's officer with nothing to carry out: he holds near his post, takes cover and
+    /// defends himself (#316).
+    fn stand_by(&self, position: Point, delivered_tick: u32) -> OrderDirective {
+        OrderDirective {
             payload: OrderPayload::Hold { position: None },
-            delivered_tick: 0,
+            delivered_tick,
             is_commander_self: true,
             stands_by: true,
             is_group_leader: true,
             leader_in_voice: true,
             pinned_obeys: None,
-            resolved_point: self.commander_post.or(Some(units[unit_idx].nav.position)),
-        })
+            resolved_point: self.commander_post.or(Some(position)),
+        }
     }
 
     /// Notes where the player's officer was when he was last left without an order; he takes cover
@@ -42,7 +48,10 @@ impl OrderSystem {
         terrain: Terrain<'_>,
     ) {
         let idx = self.active_commander_idx(units);
-        let free = idx.filter(|&i| self.given_directive(i, units, scenario, terrain).is_none());
+        let free = idx.filter(|&i| {
+            self.given_directive(i, units, scenario, terrain)
+                .is_none_or(|d| d.stands_by)
+        });
         self.commander_post = free.map(|i| self.commander_post.unwrap_or(units[i].nav.position));
     }
 
@@ -75,11 +84,17 @@ impl OrderSystem {
                     pinned_obeys: None,
                     resolved_point: Some(destination),
                 }),
+                // Nobody left to follow but himself: he stands by as with no order (#335).
+                CommanderSelfState::Follow {
+                    delivered_tick,
+                    target_point: None,
+                    ..
+                } => Some(self.stand_by(unit.nav.position, delivered_tick)),
                 CommanderSelfState::Follow {
                     group_id,
                     distance_m,
                     delivered_tick,
-                    target_point,
+                    target_point: Some(target_point),
                 } => Some(OrderDirective {
                     payload: OrderPayload::CommanderFollow {
                         group_id,
@@ -91,7 +106,7 @@ impl OrderSystem {
                     is_group_leader: true,
                     leader_in_voice: true,
                     pinned_obeys: None,
-                    resolved_point: target_point,
+                    resolved_point: Some(target_point),
                 }),
                 CommanderSelfState::Hold {
                     position,

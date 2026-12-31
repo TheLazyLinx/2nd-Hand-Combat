@@ -80,15 +80,29 @@ export function withoutEnemyDeployment(s: Scenario): Scenario {
   };
 }
 
-/** The faction's first squad as the default order recipient and follow target. */
+/**
+ * The groups officer `commanderId` may follow, in strip order: all of his side's but the one he is
+ * in, which he would lead or walk about with (#335). Known from who he is, not from the battle.
+ */
+export function followableGroups(s: Scenario, factionId: number, commanderId: number | null) {
+  const own = s.units.find((u) => u.id === commanderId)?.group;
+  return orderedGroupsForFaction(s.groups, factionId).filter(({ group }) => group.id !== own);
+}
+
+/**
+ * The faction's first squad as the default order recipient, and the first group its officer may
+ * follow as the follow target.
+ */
 export function defaultSquadChoice(
   s: Scenario,
   factionId: number,
 ): { target: string; followGroupId: number | null } {
   const first = orderedGroupsForFaction(s.groups, factionId)[0]?.group.id;
+  const officer = s.officerMode?.commanderUnitId ?? defaultCommanderForFaction(s, factionId);
+  const followGroupId = followableGroups(s, factionId, officer)[0]?.group.id ?? null;
   return first === undefined
     ? { target: 'nearby', followGroupId: null }
-    : { target: `group:${first}`, followGroupId: first };
+    : { target: `group:${first}`, followGroupId };
 }
 
 /** Status-bar hint for what a map click will do. */

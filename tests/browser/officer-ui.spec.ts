@@ -287,3 +287,28 @@ test('a report arriving off the Events tab shows an unread badge until the tab i
   await expect(badge).toHaveCount(0);
   await expect(page.getByTestId('officer-event-line').first()).toContainText('refused to fire');
 });
+
+test('the officer is not offered his own group to follow, and follows another (#335)', async ({
+  page,
+}) => {
+  await startPaused(page);
+  const scenario = await startedScenario(page);
+  const officer = (await latestFrame(page))?.officer?.activeCommanderId;
+  const own = scenario.units.find((u) => u.id === officer)?.group;
+  expect(own).toBeDefined();
+  const follow = page.getByTestId('officer-follow-group');
+  const offered = await follow
+    .locator('option:not([disabled])')
+    .evaluateAll((els) => els.map((el) => Number((el as HTMLOptionElement).value)));
+  expect(offered.length).toBeGreaterThan(0);
+  expect(offered).not.toContain(own);
+  await expect(follow).toHaveValue(String(offered[0]));
+  await page.getByTestId('cmd-self-follow').click();
+  await expect
+    .poll(async () => (await sentOrders(page)).at(-1)?.payload)
+    .toEqual({
+      kind: 'commanderFollow',
+      groupId: offered[0],
+      distanceM: expect.any(Number),
+    });
+});

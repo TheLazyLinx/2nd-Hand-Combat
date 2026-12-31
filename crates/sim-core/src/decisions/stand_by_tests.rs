@@ -180,3 +180,51 @@ fn once_his_order_is_withdrawn_he_stays_where_it_took_him() {
     let (moved, _) = watch(&mut b, 1, 20);
     assert!(moved < 0.5, "{moved}");
 }
+
+/// Orders the officer to follow `group_id` 12 m behind its leader.
+fn follow(b: &mut Battle, group_id: u32) {
+    b.queue_order(OrderInput {
+        target: OrderTarget::CommanderSelf,
+        payload: OrderPayload::CommanderFollow {
+            group_id,
+            distance_m: 12.0,
+        },
+        plan: None,
+    })
+    .unwrap();
+}
+
+#[test]
+fn told_to_follow_his_own_hq_he_stands_by_and_does_not_charge() {
+    let mut b = Battle::new(scene(|s| {
+        charging(s);
+        player(s);
+    }))
+    .unwrap();
+    follow(&mut b, HQ);
+    let (moved, seen) = watch(&mut b, 1, 8);
+    assert!(
+        moved < 0.5 && !seen.contains(&Behavior::Charging),
+        "{moved} {seen:?}"
+    );
+}
+
+#[test]
+fn once_the_squad_he_follows_has_nobody_to_lead_it_he_stands_by() {
+    let mut b = Battle::new(scene(|s| {
+        charging(s);
+        player(s);
+    }))
+    .unwrap();
+    follow(&mut b, FIRST);
+    let (moved, _) = watch(&mut b, 1, 4);
+    assert!(moved > 2.0, "he did not set off after the squad: {moved}");
+    for id in 11..26 {
+        edit(&mut b, id, kill);
+    }
+    let (moved, seen) = watch(&mut b, 1, 8);
+    assert!(
+        moved < 0.5 && !seen.contains(&Behavior::Charging),
+        "{moved} {seen:?}"
+    );
+}
