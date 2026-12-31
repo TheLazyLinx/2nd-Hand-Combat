@@ -80,16 +80,21 @@ export class OrderSender extends OrderRecipients {
   protected async dispatch(orders: SquadOrder[]): Promise<boolean> {
     const tick = this.battle.snapshot?.tick ?? 0;
     if (!(await this.battle.issueOrders(orders, this.scenario()))) return false;
-    for (const { order } of orders) {
+    const manoeuvres = orders.flatMap(({ order }) => {
       const steps = order.target.kind === 'group' ? manoeuvreOf(order) : null;
-      if (order.target.kind !== 'group' || !steps) continue;
-      const { groupId } = order.target;
-      // A cancel, a plan or a manoeuvre replaces what the squads under it were told before, as
-      // `known_orders.rs` has it: Shift must not send them those orders again (#334).
+      return order.target.kind === 'group' && steps
+        ? [{ groupId: order.target.groupId, steps, contingencies: order.plan?.contingencies ?? [] }]
+        : [];
+    });
+    // A cancel, a plan or a manoeuvre replaces what the squads under it were told before, as
+    // `known_orders.rs` has it: Shift must not send them those orders again (#334). A squad's own
+    // order sent with its section's is kept.
+    for (const { groupId } of manoeuvres) {
       for (const below of groupSubtreeIds(this.scenario()?.groups ?? [], groupId)) {
         delete this.given[below];
       }
-      const contingencies = order.plan?.contingencies ?? [];
+    }
+    for (const { groupId, steps, contingencies } of manoeuvres) {
       this.given[groupId] = { steps, contingencies, tick };
     }
     return true;
