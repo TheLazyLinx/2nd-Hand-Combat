@@ -115,3 +115,23 @@ fn a_squad_far_from_the_others_is_drawn_in_and_does_not_shift_them() {
     assert_eq!(offsets(80.0), [-30.0, -10.0, 10.0, 30.0]);
     assert_eq!(offsets(280.0), [-30.0, -10.0, 10.0, 60.0]);
 }
+
+/// What the platoon's plan reports of its last step (#310).
+fn last_step_done(b: &mut Battle) -> bool {
+    let orders = b.orders_mut_for_test();
+    let plan = orders.group_orders.iter().find(|g| g.group_id == 10);
+    plan.expect("the platoon has a plan")
+        .to_snapshot(0)
+        .last_step_done
+}
+
+#[test]
+fn a_plan_reports_its_last_step_done_only_once_the_platoon_is_there() {
+    let mut b = platoon(45.5);
+    order(&mut b, vec![advance(45.5), advance(70.5)]);
+    run(&mut b, 10);
+    assert!(!last_step_done(&mut b), "reported done on the way");
+    run(&mut b, 70);
+    assert!(at(&b, 20).x > 65.0, "{:?}", at(&b, 20));
+    assert!(last_step_done(&mut b), "not reported done on arrival");
+}

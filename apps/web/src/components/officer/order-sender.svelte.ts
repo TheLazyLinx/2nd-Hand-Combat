@@ -7,6 +7,7 @@
  * and decides when it arrives and whether it is obeyed.
  */
 import { manoeuvreOf, stackedStep, stepsInHand, type GivenOrder } from '../../lib/order-queue';
+import { groupSubtreeIds } from '../../lib/doctrine';
 import type { SquadOrder } from '../../lib/order-dispatch';
 import {
   payloadPoint,
@@ -82,8 +83,14 @@ export class OrderSender extends OrderRecipients {
     for (const { order } of orders) {
       const steps = order.target.kind === 'group' ? manoeuvreOf(order) : null;
       if (order.target.kind !== 'group' || !steps) continue;
+      const { groupId } = order.target;
+      // A cancel, a plan or a manoeuvre replaces what the squads under it were told before, as
+      // `known_orders.rs` has it: Shift must not send them those orders again (#334).
+      for (const below of groupSubtreeIds(this.scenario()?.groups ?? [], groupId)) {
+        delete this.given[below];
+      }
       const contingencies = order.plan?.contingencies ?? [];
-      this.given[order.target.groupId] = { steps, contingencies, tick };
+      this.given[groupId] = { steps, contingencies, tick };
     }
     return true;
   }

@@ -564,6 +564,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             total_steps: 1,
             active_branch: Some("Plan B".into()),
             remaining_steps: sample_plan.steps.clone(),
+            last_step_done: false,
         },
         false,
     );

@@ -81,6 +81,7 @@ fn as_given(
         total_steps: 0,
         active_branch: None,
         remaining_steps: Vec::new(),
+        last_step_done: false,
     });
     now.known_tick = tick;
     let steps = match &order.plan {
@@ -108,6 +109,8 @@ fn as_given(
     }
     now.active_step_index = current as u32;
     now.remaining_steps = steps[current.min(steps.len())..].to_vec();
+    // He cannot know how far a squad has got with a plan he has only just sent.
+    now.last_step_done = false;
     Some(now)
 }
 

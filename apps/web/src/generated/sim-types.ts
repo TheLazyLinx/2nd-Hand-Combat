@@ -11,6 +11,11 @@ export type ActiveGroupOrderSnapshot = {
   totalSteps: number;
   activeBranch: string | null;
   remainingSteps: Array<OrderStep>;
+  /**
+   * The main plan's last step has been carried out; for a step that waits on arrival, the squad
+   * got there. Lets Shift-queueing drop a waypoint the squad is known to have reached (#310).
+   */
+  lastStepDone: boolean;
 };
 export type AimSkillDefinition = {
   lineUpNewS: number;
