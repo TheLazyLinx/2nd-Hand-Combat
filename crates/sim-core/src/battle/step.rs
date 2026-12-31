@@ -270,6 +270,23 @@ impl Battle {
                 gun_lost: &|i| self.mounts.serves_lost_gun(i, &self.units),
             },
         );
+        self.flee_at_the_end();
+    }
+
+    /// Once the battle has ended: broken men who reached their edge in its last movement have left
+    /// the map, and its figures count them so (#313). Reason and winner stand: a broken man counts
+    /// neither as fighting nor, gone or not, against a side's survival.
+    pub(super) fn flee_at_the_end(&mut self) {
+        let Some(result) = self.result.as_mut() else {
+            return;
+        };
+        if self
+            .morale
+            .flee_at_the_end(&mut self.units, &self.scenario.map)
+        {
+            result.factions =
+                crate::results::faction_results(&self.scenario, &self.units, &self.shot_tally);
+        }
     }
 }
 

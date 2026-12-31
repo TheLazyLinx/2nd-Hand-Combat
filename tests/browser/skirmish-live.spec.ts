@@ -147,7 +147,7 @@ test('an elimination result is displayed and can be reset', async ({ page }) => 
   await page.getByTestId('start-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('FINISHED', { timeout: 20_000 });
   await expect(page.getByText('AFTER ACTION REPORT')).toBeVisible();
-  await expect(page.getByText(/survivors \/ .*casualties/).first()).toBeVisible();
+  await expect(page.getByText(/(man|men): .*on the field, .*casualties/).first()).toBeVisible();
   await page.getByTestId('reset-battle').click();
   await expect(page.getByTestId('battle-status')).toHaveText('SETUP');
 });

@@ -105,15 +105,16 @@ jobs:
       - run: npm run check
 
   browser:
-    name: Browser tests (shard ${{ matrix.shard }} of 3)
+    name: Browser tests (shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-24.04
     # Each shard builds its own copy so shards start without waiting for the build job. One
-    # Playwright worker per runner: two workers on one runner contend for WebGL.
+    # Playwright worker per runner: two workers on one runner contend for WebGL. Four shards: with
+    # three, some 95 specs a runner left it slow enough for 5 s waits to time out (31 Dec 2026).
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,4 +144,4 @@ jobs:
       - run: npm run build
 
       - name: Run non-stress browser tests
-        run: npx playwright test --grep-invert @stress --shard=${{ matrix.shard }}/3
+        run: npx playwright test --grep-invert @stress --shard=${{ matrix.shard }}/4

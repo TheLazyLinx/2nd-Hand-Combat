@@ -304,8 +304,9 @@ impl Battle {
         }
         let result =
             crate::results::stopped(&self.scenario, &self.units, &self.shot_tally, self.tick);
-        self.result = Some(result.clone());
-        result
+        self.result = Some(result);
+        self.flee_at_the_end();
+        self.result.clone().expect("just set")
     }
     pub fn step(&mut self) {
         self.step_with(&mut NoopTimer);
@@ -325,3 +326,7 @@ mod artillery_tests;
 #[cfg(test)]
 #[path = "battle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "battle/outcome_tests.rs"]
+mod outcome_tests;

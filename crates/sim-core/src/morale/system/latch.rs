@@ -186,8 +186,10 @@ impl MoraleSystem {
         };
         if m.band == Band::Broken {
             m.breaking_at = None;
+            m.broke_once = true;
         }
         if prev_band == Band::Broken && m.band != Band::Broken {
+            m.rallied_once = true;
             m.rallied = Some(Rallied { tick, share_fallen });
             self.leader_mourned[i] = false;
         }
@@ -241,19 +243,7 @@ impl MoraleSystem {
             });
         }
         if surrendered || fled {
-            u.combat.behavior = if surrendered {
-                Behavior::Surrendered
-            } else {
-                Behavior::Fled
-            };
-            u.nav.goal = None;
-            u.nav.fallback_goal = None;
-            u.nav.route.clear();
-            u.perception.target = None;
-            u.melee = crate::melee::MeleeState::default();
-            u.needs_decision = false;
-            u.crouch = 0.0;
-            duck::stand_down(u);
+            leave_the_fight(u, surrendered);
             return fled;
         }
         let approach = if pinned_down || broken {
@@ -303,4 +293,21 @@ impl MoraleSystem {
         }
         false
     }
+}
+
+/// A man who has just surrendered, or left the map, stops whatever he was doing.
+pub(super) fn leave_the_fight(u: &mut Unit, surrendered: bool) {
+    u.combat.behavior = if surrendered {
+        Behavior::Surrendered
+    } else {
+        Behavior::Fled
+    };
+    u.nav.goal = None;
+    u.nav.fallback_goal = None;
+    u.nav.route.clear();
+    u.perception.target = None;
+    u.melee = crate::melee::MeleeState::default();
+    u.needs_decision = false;
+    u.crouch = 0.0;
+    duck::stand_down(u);
 }

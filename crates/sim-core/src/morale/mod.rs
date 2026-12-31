@@ -110,6 +110,10 @@ pub(crate) struct MoraleState {
     pub heeds_leader: bool,
     /// When he rallied; `None` if he never did or has been calm since.
     pub rallied: Option<Rallied>,
+    /// He has broken in this battle, however often, and rallied from it (#311): history for the
+    /// after-action report, never read by the battle.
+    pub broke_once: bool,
+    pub rallied_once: bool,
     /// Tick a hesitating soldier (morale below `broken_below`) breaks, if it has not recovered.
     pub breaking_at: Option<u32>,
     /// True when the latest morale gather observed solid cover against the unit's primary threat.
@@ -133,6 +137,8 @@ impl MoraleState {
             surrendered: false,
             rescue_since: None,
             fled: false,
+            broke_once: false,
+            rallied_once: false,
             pending_suppression: 0.0,
             pending_loss: 0.0,
             last_loss_tick: 0,

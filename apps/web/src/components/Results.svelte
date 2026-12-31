@@ -2,11 +2,21 @@
   /**
    * After-action report content: winner or draw, why the battle ended, its
    * mm:ss duration, each side's final composition as a stacked bar with a labelled count per part,
-   * its rounds fired and shot hit rate, and objective control visible to this viewer. Every figure is
+   * its survivors able to fight, unhurt and wounded, who broke and rallied, why a side with men left
+   * lost a rout, its rounds fired and shot hit rate, and objective control visible to this viewer. Every figure is
    * Rust's (`BattleResult`, final frame); colour is never the only signal, since each bar segment
    * has a labelled count beside it. Rendered inside `ResultsModal`.
    */
-  import { composition, objectiveHolders, reasonLabel, shotHitRate } from '../lib/after-action';
+  import {
+    beatenNote,
+    composition,
+    headline,
+    moraleHistory,
+    objectiveHolders,
+    reasonLabel,
+    shotHitRate,
+    survivorTotals,
+  } from '../lib/after-action';
   import { factionColorHex, factionById, factionName } from '../lib/factions';
   import { formatDuration } from '../lib/format';
   import type {
@@ -59,13 +69,15 @@
       {@const def = factionById(factions, entry.faction)}
       {@const name = factionName(factions, entry.faction)}
       {@const parts = composition(entry)}
-      {@const total = parts.reduce((sum, part) => sum + part.count, 0)}
       {@const rate = shotHitRate(entry)}
+      {@const totals = survivorTotals(entry)}
+      {@const history = moraleHistory(entry)}
+      {@const beaten = beatenNote(result, entry)}
       <div class="result-side" data-testid={`aar-faction-${entry.faction}`}>
         <strong>
           {#if def}<i class="dot" style={`background:${factionColorHex(def.color)}`}></i>{/if}
           {name}
-          <small>{entry.survivors} survivors / {entry.casualties} casualties of {total}</small>
+          <small data-testid={`aar-headline-${entry.faction}`}>{headline(entry)}</small>
         </strong>
         <div class="composition-bar" aria-hidden="true">
           {#each parts as part (part.key)}{#if part.count > 0}<span
@@ -80,6 +92,13 @@
             </li>
           {/each}
         </ul>
+        <p class="totals" data-testid={`aar-totals-${entry.faction}`}>
+          Able to fight {totals.effective} · Unhurt {totals.unhurt} · Walking wounded {totals.walkingWounded}
+        </p>
+        {#if beaten}<p class="beaten" data-testid={`aar-beaten-${entry.faction}`}>{beaten}</p>{/if}
+        {#if history}<p class="history" data-testid={`aar-history-${entry.faction}`}>
+            {history}
+          </p>{/if}
         <p class="shots" data-testid={`aar-shots-${entry.faction}`}>
           {rate === null
             ? 'No shots fired'
@@ -156,8 +175,15 @@
   .fit {
     background: var(--tone-steady);
   }
-  .walking-wounded {
+  .shaken {
     background: var(--tone-shaken);
+  }
+  .broken {
+    background: repeating-linear-gradient(
+      45deg,
+      var(--tone-broken) 0 3px,
+      var(--surface-card) 3px 6px
+    );
   }
   .wia {
     background: var(--tone-pinned);
@@ -175,9 +201,15 @@
       var(--surface-card) 3px 6px
     );
   }
-  .result .shots {
+  .result .shots,
+  .result .totals,
+  .result .history,
+  .result .beaten {
     margin: 8px 0 0;
     color: var(--ink);
+  }
+  .result .beaten {
+    font-weight: 600;
   }
   .result h3 {
     margin: 18px 0 6px;

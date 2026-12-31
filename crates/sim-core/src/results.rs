@@ -9,9 +9,11 @@
 //! long enough (`stalemate`, `battle/stalemate.rs`; whoever holds more objectives wins), or when
 //! ended explicitly by the player (`stopped`).
 //!
-//! Survivors are alive, present, and not surrendered; casualties are killed plus surrendered;
-//! fled units are counted separately. Without morale every survivor is combat-effective, so
-//! `rout` can never fire for legacy units.
+//! Each man counts once, in the first that applies, as `battle/record.rs` ranks his fate: killed,
+//! incapacitated, fled, surrendered, then a survivor. Survivors are alive, present, and not
+//! surrendered, the Broken among them; casualties are killed, incapacitated and surrendered; fled
+//! units are counted separately. Without morale every survivor is combat-effective, so `rout` can
+//! never fire for legacy units.
 //!
 //! Shot telemetry is read-only: `shots_fired` sums each soldier's fired
 //! rounds, and `ShotTally` counts shot hits from each tick's impact events once, before the
@@ -108,7 +110,12 @@ fn beaten(units: &[Unit], faction: u32, tick: u32, gun_lost: &dyn Fn(usize) -> b
     })) && units.iter().filter(|u| effective(u)).all(left_in_peace))
 }
 
-fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> Vec<FactionResult> {
+/// Each side's figures as its men stand now.
+pub(crate) fn faction_results(
+    scenario: &Scenario,
+    units: &[Unit],
+    tally: &[ShotTally],
+) -> Vec<FactionResult> {
     scenario
         .factions
         .iter()
@@ -126,6 +133,13 @@ fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> 
             let surrendered = count(units, f.id, |u| {
                 !u.is_dead() && !u.is_incapacitated() && !u.is_fled() && u.is_surrendered()
             }) as u32;
+            let morale = |pred: fn(&crate::morale::MoraleState) -> bool| {
+                count(units, f.id, |u| u.morale.as_ref().is_some_and(pred)) as u32
+            };
+            let shaken = count(units, f.id, |u| u.is_combat_effective() && u.is_shaken());
+            let rallied = count(units, f.id, |u| {
+                u.is_combat_effective() && u.is_shaken_since_rallying()
+            });
             let shots_fired = units
                 .iter()
                 .filter(|u| u.placement.faction == f.id)
@@ -143,6 +157,11 @@ fn faction_results(scenario: &Scenario, units: &[Unit], tally: &[ShotTally]) -> 
                 shots_fired,
                 hits_landed: hits.hits_landed,
                 friendly_fire_hits: hits.friendly_fire_hits,
+                broken: count(units, f.id, |u| u.can_act() && u.is_broken()) as u32,
+                shaken: shaken as u32,
+                rallied: rallied as u32,
+                broke_during: morale(|m| m.broke_once),
+                rallied_during: morale(|m| m.rallied_once),
             }
         })
         .collect()

@@ -140,6 +140,32 @@ impl MoraleSystem {
         self.attrition.share_fallen(Some(group))
     }
 
+    /// The battle ends this tick: a broken man who has got within reach of his side's edge by now has
+    /// left the map, as the next tick's latch would find him (#313). Nobody else moves; a man killed,
+    /// captured or surrendered this tick stays so. True if anyone left.
+    pub(crate) fn flee_at_the_end(&self, units: &mut [Unit], map: &ArenaMap) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let mut any = false;
+        for u in units.iter_mut().filter(|u| u.can_act() && u.is_broken()) {
+            let edge = self.retreat_edge(u.placement.faction);
+            let near = edge.distance(map, u.nav.position);
+            let Some(m) = u
+                .morale
+                .as_mut()
+                .filter(|m| near <= m.spec.flee_edge_distance)
+            else {
+                continue;
+            };
+            m.fled = true;
+            m.stance_change = None;
+            latch::leave_the_fight(u, false);
+            any = true;
+        }
+        any
+    }
+
     pub(crate) fn retreat_edge(&self, faction: u32) -> Edge {
         self.retreat_edges
             .iter()
