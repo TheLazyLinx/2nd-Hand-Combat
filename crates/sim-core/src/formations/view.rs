@@ -40,6 +40,17 @@ impl FormationSystem {
             .collect()
     }
 
+    /// Each group's leader now, the man it follows, by `(group, man)`.
+    pub(crate) fn leaders<'a>(
+        &'a self,
+        units: &'a [Unit],
+    ) -> impl Iterator<Item = (u32, u32)> + 'a {
+        (self.groups.iter()).filter_map(|g| {
+            let leader = g.combat_effective_leader(units)?;
+            Some((g.group_id, units[leader].placement.id))
+        })
+    }
+
     /// Group `group_id`'s cue as it stands now, whoever may see it.
     pub(crate) fn cue(&self, group_id: u32, units: &[Unit], tick: u32) -> Option<GroupSnapshot> {
         self.groups
@@ -57,6 +68,7 @@ fn cue_of(g: &GroupFormationState, units: &[Unit], tick: u32) -> GroupSnapshot {
         leader_id: g
             .combat_effective_leader(units)
             .map(|idx| units[idx].placement.id),
+        led_by: Vec::new(),
         reorganizing: tick < g.reorg_until_tick,
         volley_active: g.volley.is_active(tick),
     }

@@ -1,13 +1,16 @@
 // The break between two linked battles, worked out from a report (lib/regroup.ts and
 // lib/regroup-words.ts): posting whole squads, accounting for every man, and what the
-// player is told.
+// player is told, down to the squad leaders lost in each battle (#312).
 import { expect, test } from '@playwright/test';
+import { COMPACT_LAYOUT } from '../../apps/web/src/generated/sim-types';
+import { CompactSnapshotView } from '../../apps/web/src/lib/compact-snapshot';
 import {
   breakScenario,
   briefingScenario,
   deploy,
   freshMen,
   leadersLostInFirst,
+  leadersLostInSecond,
   readySquads,
   secondScenario,
   spentSquads,
@@ -15,13 +18,24 @@ import {
 } from '../../apps/web/src/lib/regroup';
 import {
   lossesWords,
+  lostLeaderWords,
   missingMen,
   nerve,
   replacementWords,
+  secondLeaderWords,
   shiftWords,
   verdictWords,
 } from '../../apps/web/src/lib/regroup-words';
-import type { EndReason, RegroupReport, SquadTally } from '../../apps/web/src/lib/types';
+import type {
+  Behavior,
+  EndReason,
+  Fate,
+  GroupSnapshot,
+  ManReport,
+  MoraleStateKind,
+  RegroupReport,
+  SquadTally,
+} from '../../apps/web/src/lib/types';
 import { OUTPOST, RESERVE, twoSquads } from './operation-fixture';
 
 const setup = twoSquads([]);
@@ -47,6 +61,10 @@ function report(rest: Partial<RegroupReport> = {}): RegroupReport {
     mapShift: setup.mapShift,
     deploymentAreas: setup.deploymentAreas,
     pits: [],
+    leaders: [
+      { group: 1, leader: 1 },
+      { group: 2, leader: 5 },
+    ],
     deployment: {
       doctrine: {},
       groups: setup.second.groups.filter((g) => FRENCH_GROUPS.includes(g.id)),
@@ -189,4 +207,149 @@ test('a lost squad leader is named, a slightly wounded one is not', () => {
     ],
   });
   expect(leadersLostInFirst(r)).toEqual([{ id: 1, groupId: 1 }]);
+});
+
+/** How a man ends the second battle in the viewer's last frame, at tick 100. */
+interface Seen {
+  id: number;
+  behavior?: Behavior;
+  morale?: MoraleStateKind;
+  hp?: number;
+  /** When he was last seen or reported; now unless given. */
+  knownTick?: number;
+}
+
+function lastFrame(men: Seen[], ledBy: Record<number, number[]> = {}): CompactSnapshotView {
+  const O = COMPACT_LAYOUT.offset;
+  const buffer = new ArrayBuffer(COMPACT_LAYOUT.unitBytes * men.length);
+  const view = new DataView(buffer);
+  men.forEach((man, i) => {
+    const base = i * COMPACT_LAYOUT.unitBytes;
+    view.setFloat64(base + O.hp, man.hp ?? 100, true);
+    view.setUint32(base + O.id, man.id, true);
+    view.setUint8(base + O.behavior, COMPACT_LAYOUT.behaviors.indexOf(man.behavior ?? 'defending'));
+    view.setUint8(base + O.morale, COMPACT_LAYOUT.moraleStates.indexOf(man.morale ?? 'steady'));
+    view.setUint32(base + O.knownTick, man.knownTick ?? 100, true);
+  });
+  const cues = Object.entries(ledBy).map(
+    ([groupId, led]) =>
+      ({ groupId: Number(groupId), leaderId: led.at(-1), ledBy: led }) as GroupSnapshot,
+  );
+  return new CompactSnapshotView(100, 10, men.length, buffer, null, [], [], [], null, cues);
+}
+
+const ids = (lost: { id: number }[]) => lost.map((l) => l.id);
+
+test('a squad leader is lost by the same measure in either battle', () => {
+  // Each man leads his own squad, and ends both battles the same way.
+  const ends: [Fate, Omit<Seen, 'id'>, walkingWounded?: boolean][] = [
+    ['broken', { behavior: 'routing', morale: 'broken' }],
+    // Rallied before the end: shaken, but in the fight.
+    ['fit', { behavior: 'defending', morale: 'shaken' }],
+    ['fled', { behavior: 'fled', morale: 'broken' }],
+    ['fit', { behavior: 'defending', hp: 60 }, true],
+    ['incapacitated', { behavior: 'incapacitated' }],
+    ['surrendered', { behavior: 'surrendered', morale: 'surrendered' }],
+    ['killed', { behavior: 'dead' }],
+  ];
+  const man = (id: number, fate: Fate, walkingWounded = false): ManReport => {
+    const kind = { definitionId: 'fr-infantry-1914', group: id, led: id };
+    return { ...kind, id, fate, walkingWounded };
+  };
+  const r = report({
+    men: ends.map(([fate, , wounded], i) => man(i + 1, fate, wounded)),
+    leaders: ends.map((_, i) => ({ group: i + 1, leader: i + 1 })),
+  });
+  const frame = lastFrame(ends.map(([, seen], i) => ({ id: i + 1, ...seen })));
+  const lost = [1, 3, 5, 6, 7];
+  expect(ids(leadersLostInFirst(r))).toEqual(lost);
+  const second = leadersLostInSecond(r, frame);
+  expect(ids(second.lost)).toEqual(lost);
+  expect(second.reportedLost).toEqual([]);
+  expect(second.unknown).toEqual([]);
+});
+
+test('the man who led a squad into the second battle is the one looked for', () => {
+  // The leader of the first squad broke and stayed behind; his deputy took the squad on and fell.
+  const r = report({ squads: [tally(1, { leader: 1, fit: 3, broken: 1 }), tally(2)] });
+  r.deployment!.units = r.deployment!.units.filter((u) => u.id !== 1);
+  const fresh = r.deployment!.units.find((u) => u.group === 3)!;
+  r.leaders = [
+    { group: 1, leader: 2 },
+    { group: 2, leader: 5 },
+    { group: 3, leader: fresh.id },
+  ];
+  const { fought, fresh: joining } = readySquads(r, r.deployment!);
+  expect(fought.map((s) => s.leader?.id)).toEqual([2, 5]);
+  expect(joining.map((s) => s.leader?.id)).toEqual([fresh.id]);
+
+  const frame = lastFrame([{ id: 2, behavior: 'dead' }, { id: 5 }, { id: fresh.id }]);
+  expect(leadersLostInSecond(r, frame).lost).toEqual([{ id: 2, groupId: 1 }]);
+  // Nobody of the deployment answers for a squad that came without a leader.
+  r.leaders = [];
+  expect(readySquads(r, r.deployment!).fought.map((s) => s.leader)).toEqual([null, null]);
+});
+
+test('a leader out of sight is not said to have come through', () => {
+  const r = report();
+  const fresh = r.deployment!.units.find((u) => u.group === 3)!;
+  // #5 came in the place of a prisoner and led the second squad; he died out of the commander's sight.
+  r.replacements = [5];
+  r.leaders = [
+    { group: 1, leader: 1 },
+    { group: 2, leader: 5 },
+    { group: 3, leader: fresh.id },
+  ];
+  const fog = lastFrame([
+    { id: 1, behavior: 'dead', knownTick: 60 },
+    { id: 5, behavior: 'defending', knownTick: 40 },
+  ]);
+  const known = leadersLostInSecond(r, fog);
+  expect(known).toEqual({
+    lost: [],
+    reportedLost: [{ id: 1, groupId: 1 }],
+    unknown: [
+      { id: 5, groupId: 2 },
+      { id: fresh.id, groupId: 3 },
+    ],
+  });
+  expect(secondLeaderWords(setup, known)).toBe(
+    '#1 (1re section) when last reported; no word of #5 (2e section), #' + `${fresh.id} (Renfort)`,
+  );
+
+  // Every leader seen standing: none lost, and that is known.
+  const clear = lastFrame([{ id: 1 }, { id: 5, morale: 'shaken' }, { id: fresh.id }]);
+  const none = leadersLostInSecond(r, clear);
+  expect(none).toEqual({ lost: [], reportedLost: [], unknown: [] });
+  expect(secondLeaderWords(setup, none)).toBe('none');
+  expect(lostLeaderWords(setup, [])).toBe('none');
+  expect(lostLeaderWords(setup, [{ id: 2, groupId: 1 }])).toBe('#2 (1re section)');
+});
+
+test('a man who took a squad over during the second battle is counted too', () => {
+  const r = report();
+  // #1 fell and #2 took the first squad on, then broke; #3 led it to the end. #6 took the second
+  // squad over from #5 and was killed out of the commander's sight; #7 leads it now, unseen.
+  const frame = lastFrame(
+    [
+      { id: 1, behavior: 'dead' },
+      { id: 2, behavior: 'routing', morale: 'broken' },
+      { id: 3 },
+      { id: 5, behavior: 'incapacitated' },
+      { id: 6, behavior: 'dead', knownTick: 80 },
+      { id: 7, knownTick: 70 },
+    ],
+    { 1: [1, 2, 3], 2: [5, 6, 7] },
+  );
+  expect(leadersLostInSecond(r, frame)).toEqual({
+    lost: [
+      { id: 1, groupId: 1 },
+      { id: 2, groupId: 1 },
+      { id: 5, groupId: 2 },
+    ],
+    reportedLost: [{ id: 6, groupId: 2 }],
+    unknown: [{ id: 7, groupId: 2 }],
+  });
+  // A frame without the squads' cues still has the men who led them in.
+  expect(ids(leadersLostInSecond(r, lastFrame([{ id: 1, behavior: 'dead' }])).lost)).toEqual([1]);
 });

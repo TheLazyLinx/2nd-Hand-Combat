@@ -30,6 +30,7 @@ mod conduct;
 mod decide;
 mod frame;
 mod last_grenades;
+mod leaders;
 mod muster;
 #[cfg(test)]
 pub(crate) mod platoon_scene;
@@ -63,6 +64,8 @@ pub struct Battle {
     command_areas: crate::command::CommandAreas,
     morale: MoraleSystem,
     formations: FormationSystem,
+    /// Who has led each squad, in turn.
+    leaders: leaders::LeaderLog,
     mounts: crate::mounts::MountSystem,
     /// Hasty rifle-pit scrapes (ADR 0031 §5).
     earthworks: crate::earthworks::EarthworkSystem,
@@ -164,6 +167,10 @@ impl Battle {
     /// `group_id`, else lowest living direct-member unit ID, else `None`.
     pub fn acting_leader(&self, group_id: u32) -> Option<u32> {
         crate::groups::acting_leader(&self.scenario.groups, &self.units, group_id)
+    }
+    /// Every man who has led `group_id` this battle, in turn: the man it followed in first.
+    pub(crate) fn led_by(&self, group_id: u32) -> &[u32] {
+        self.leaders.of(group_id)
     }
     /// Explicitly transitions a group's formation, applying deployment inertia (ADR 0018 §6).
     pub fn set_group_formation(&mut self, group_id: u32, formation: Formation) -> bool {

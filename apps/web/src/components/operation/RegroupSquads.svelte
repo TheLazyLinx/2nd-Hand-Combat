@@ -78,11 +78,7 @@
   function man(id: number, definitionId: string) {
     return `${unitDefinition(catalog, definitionId).name} #${id}`;
   }
-  function leader({ tally, group, men }: ReadySquad): string | null {
-    const id = tally ? tally.leader : group.leader;
-    const found = men.find((u) => u.id === id);
-    return found ? man(found.id, found.definitionId) : null;
-  }
+  const leader = ({ leader }: ReadySquad) => leader && man(leader.id, leader.definitionId);
   const originalPost = (squad: ReadySquad) => {
     const ids = new Set(squad.men.map((u) => u.id));
     const men = report.deployment?.units.filter((u) => ids.has(u.id)) ?? [];

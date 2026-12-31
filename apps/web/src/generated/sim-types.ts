@@ -394,6 +394,11 @@ export type GroupSnapshot = {
   formation: Formation;
   headingRad: number;
   leaderId: number | null;
+  /**
+   * Every man who has led the group this battle, in turn, the one it followed in first. Each
+   * frame fills it in; the leader now is `leader_id`.
+   */
+  ledBy: Array<number>;
   reorganizing: boolean;
   volleyActive: boolean;
 };
@@ -530,7 +535,7 @@ export type ManReport = {
   definitionId: string;
   group: number | null;
   /**
-   * The squad he led when the first battle began.
+   * The squad he led in the first battle, from the start or after taking it over.
    */
   led: number | null;
   fate: Fate;
@@ -747,6 +752,11 @@ export type RegroupReport = {
    * `None` when the operation is over.
    */
   deployment: Deployment | null;
+  /**
+   * Who leads each squad of `deployment` when the second battle starts: a deputy where the man
+   * listed cannot, and the leaders of fresh squads too. Empty when the operation is over.
+   */
+  leaders: Array<SquadLeader>;
 };
 export type ResolvedGroupDoctrine = {
   groupId: number;
@@ -824,6 +834,7 @@ export type SquadGun = {
    */
   ammoRounds: number;
 };
+export type SquadLeader = { group: number; leader: number };
 export type SquadMember = {
   definitionId: string;
   /**

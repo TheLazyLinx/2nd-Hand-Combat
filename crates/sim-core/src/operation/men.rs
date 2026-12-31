@@ -20,7 +20,7 @@ pub struct ManReport {
     pub id: u32,
     pub definition_id: String,
     pub group: Option<u32>,
-    /// The squad he led when the first battle began.
+    /// The squad he led in the first battle, from the start or after taking it over.
     pub led: Option<u32>,
     pub fate: Fate,
     /// Lightly wounded, and on his feet.
@@ -53,15 +53,21 @@ pub(super) fn starters(first: &Scenario, faction: u32) -> Result<Vec<Starter>, S
         .collect())
 }
 
-/// Each of `starters` as `record` has him.
-pub(super) fn report(record: &EngagementRecord, starters: &[Starter]) -> Vec<ManReport> {
+/// Each of `starters` as `record` has him, with `led_by` giving who led each squad in turn.
+pub(super) fn report<'a>(
+    record: &EngagementRecord,
+    starters: &[Starter],
+    led_by: impl Fn(u32) -> &'a [u32],
+) -> Vec<ManReport> {
     let man = |start: &Starter| {
         let man = record.man(start.id)?;
+        let group = man.placement.group;
+        let took_over = group.filter(|&g| led_by(g).contains(&start.id));
         Some(ManReport {
             id: start.id,
             definition_id: man.placement.definition_id.clone(),
-            group: man.placement.group,
-            led: start.led,
+            group,
+            led: start.led.or(took_over),
             fate: man.fate,
             walking_wounded: man.fate == Fate::Fit && man.lightly_wounded(),
         })

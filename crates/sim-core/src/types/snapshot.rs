@@ -273,6 +273,10 @@ pub struct GroupSnapshot {
     pub formation: Formation,
     pub heading_rad: f64,
     pub leader_id: Option<u32>,
+    /// Every man who has led the group this battle, in turn, the one it followed in first. Each
+    /// frame fills it in; the leader now is `leader_id`.
+    #[serde(default)]
+    pub led_by: Vec<u32>,
     pub reorganizing: bool,
     pub volley_active: bool,
 }

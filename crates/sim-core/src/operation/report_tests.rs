@@ -1,9 +1,12 @@
 //! What leaves the simulation between two linked battles (#240).
 
 use super::{fixture::*, *};
-use crate::battle::{
-    platoon_scene::{edit, kill},
-    Fate,
+use crate::{
+    battle::{
+        platoon_scene::{band, edit, kill},
+        Fate,
+    },
+    morale::Band,
 };
 
 fn after_first(setup: OperationSetup) -> Regroup {
@@ -156,12 +159,60 @@ fn every_man_can_be_accounted_for() {
     let led: Vec<_> = (report.men.iter())
         .filter_map(|m| Some((m.led?, m.id)))
         .collect();
-    // The first man of a squad with no leader listed leads it.
-    assert_eq!(led, [(HQ, 1), (FIRST, 11), (SECOND, 31)]);
+    // The first man of a squad with no leader listed leads it, and each who takes over from him
+    // is said to have led it too (#312): #12 after #11 is killed, and two in the second squad.
+    assert_eq!(
+        led,
+        [
+            (HQ, 1),
+            (FIRST, 11),
+            (FIRST, 12),
+            (SECOND, 31),
+            (SECOND, 32),
+            (SECOND, 33)
+        ]
+    );
     let lost = report.men.iter().find(|m| m.id == 11).unwrap();
     assert_eq!(lost.fate, Fate::Killed);
     let first = report.squads.iter().find(|s| s.group == Some(FIRST));
     assert!(first.unwrap().leader.is_some_and(|id| id != 11));
+}
+
+/// The leader of the first squad breaks and stays behind, so his deputy takes the squad into the
+/// second battle, and the fresh squad comes with its own leader (#312).
+#[test]
+fn the_second_battle_is_led_by_the_men_who_start_it() {
+    let mut setup = setup();
+    setup.second.units.extend(line(71, 4, 4, pt(88.5, 45.5)));
+    let mut fresh = setup.second.groups[1].clone();
+    fresh.id = 4;
+    setup.second.groups.push(fresh);
+    let op = Operation::new(setup).unwrap();
+    let mut b = op.begin().unwrap();
+    for id in 901..=904 {
+        edit(&mut b, id, kill);
+    }
+    edit(&mut b, 11, |u| band(u, Band::Broken, 5.0));
+    b.step();
+    assert!(b.is_finished());
+    let report = op.regroup(&b).unwrap().report(&Viewer::AllSeeing);
+    let fate = report.men.iter().find(|m| m.id == 11).unwrap().fate;
+    assert_eq!(fate, Fate::Broken);
+    // The first battle's own tally still has him: he led the squad to its end.
+    let first = report.squads.iter().find(|s| s.group == Some(FIRST));
+    assert_eq!(first.unwrap().leader, Some(11));
+    let leaders: Vec<_> = (report.leaders.iter())
+        .map(|l| (l.group, l.leader))
+        .collect();
+    assert_eq!(leaders, [(HQ, 1), (FIRST, 12), (SECOND, 31), (4, 71)]);
+
+    // Nobody leads into a battle that is not fought.
+    let mut lost = super::fixture::setup();
+    lost.first.time_limit = Some(1.0);
+    assert!(after_first(lost)
+        .report(&Viewer::AllSeeing)
+        .leaders
+        .is_empty());
 }
 
 /// Whoever dug them.

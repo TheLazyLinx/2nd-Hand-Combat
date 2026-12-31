@@ -73,7 +73,8 @@ impl ViewerFrame<'_> {
     }
 
     /// Viewer-filtered group presentation cues (formation, heading, leader, reorg, volley); in
-    /// Commander view, as last reported for a squad whose leader the commander does not see.
+    /// Commander view, as last reported for a squad whose leader the commander does not see. Who
+    /// led each of his own squads is not hidden from him: what became of them is (`units`).
     pub fn groups(&self) -> Vec<GroupSnapshot> {
         let b = self.battle;
         let mut cues = b
@@ -88,6 +89,9 @@ impl ViewerFrame<'_> {
                     *cue = known.clone();
                 }
             }
+        }
+        for cue in &mut cues {
+            cue.led_by = b.led_by(cue.group_id).to_vec();
         }
         cues
     }
