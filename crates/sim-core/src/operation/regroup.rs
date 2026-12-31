@@ -68,7 +68,7 @@ impl Regroup {
         let officer = operation.setup.first.officer_mode.is_some();
         regroup.verdict = judge(&record, faction, officer);
         if let Verdict::GoesOn { .. } = regroup.verdict {
-            record.replace_prisoners(faction, &operation.setup.second);
+            record.replace_prisoners(faction, &operation.setup.second)?;
             let mut second = record.muster(faction, operation.setup.second.clone())?;
             // What they fought for is theirs. A zone new in the second battle is as authored.
             for zone in &mut second.objective_zones {
