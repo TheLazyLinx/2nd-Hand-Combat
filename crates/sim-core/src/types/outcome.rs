@@ -35,6 +35,23 @@ pub struct FactionResult {
     // Those rounds that struck a soldier of the shooter's own or an allied side.
     #[serde(default)]
     pub friendly_fire_hits: u32,
+    // Of the survivors, those still Broken at the end, waiting beside a leader or running for the
+    // edge; a lightly wounded one included. The rest of the survivors are combat-effective.
+    #[serde(default)]
+    pub broken: u32,
+    // Of the combat-effective survivors, those Shaken: they defend themselves, but a side left with
+    // hardly anyone else has lost by `Rout` (ADR 0014, #324).
+    #[serde(default)]
+    pub shaken: u32,
+    // Of the Shaken, those who had broken and rallied.
+    #[serde(default)]
+    pub rallied: u32,
+    // History, whatever became of them: men who broke at least once in this battle, and men who
+    // rallied at least once. Each man counts once however often he broke (#311).
+    #[serde(default)]
+    pub broke_during: u32,
+    #[serde(default)]
+    pub rallied_during: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

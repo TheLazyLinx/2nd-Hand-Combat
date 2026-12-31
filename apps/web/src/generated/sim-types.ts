@@ -356,6 +356,11 @@ export type FactionResult = {
   shotsFired: number;
   hitsLanded: number;
   friendlyFireHits: number;
+  broken: number;
+  shaken: number;
+  rallied: number;
+  brokeDuring: number;
+  ralliedDuring: number;
 };
 export type Fate = 'killed' | 'incapacitated' | 'fled' | 'surrendered' | 'broken' | 'fit';
 export type FieldworkSnapshot = {
