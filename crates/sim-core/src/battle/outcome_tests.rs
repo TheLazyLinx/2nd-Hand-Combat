@@ -221,3 +221,63 @@ fn a_broken_man_who_crosses_the_threshold_on_the_last_tick_has_fled() {
     assert_eq!(record.man(16).unwrap().fate, Fate::Fled);
     assert_eq!(record.man(17).unwrap().fate, Fate::Broken);
 }
+
+/// Every Frenchman of `b` Shaken after breaking and rallying.
+fn all_rallied(b: &mut Battle) {
+    let french: Vec<u32> = (b.units.iter())
+        .filter(|u| u.placement.faction == FR && u.can_act())
+        .map(|u| u.placement.id)
+        .collect();
+    for id in french {
+        edit(b, id, |u| {
+            band(u, Band::Shaken, 45.0);
+            u.morale.as_mut().unwrap().rallied = Some(Rallied {
+                tick: 0,
+                share_fallen: 0.2,
+            });
+        });
+    }
+}
+
+/// A side of rallied men loses by rout with all of them still on the field, and says so (#324).
+fn beaten_with_everyone_left(mut b: Battle) {
+    all_rallied(&mut b);
+    let able = (b.units.iter())
+        .filter(|u| u.placement.faction == FR && u.can_act())
+        .count() as u32;
+    b.step();
+    let result = b.result().expect("over at once").clone();
+    assert_eq!(
+        (result.reason, result.winner),
+        (ResultReason::Rout, Some(DE))
+    );
+    let fr = side(&result, FR);
+    assert_eq!((fr.survivors, fr.broken), (able, 0));
+    assert_eq!((fr.shaken, fr.rallied), (able, able));
+}
+
+#[test]
+fn a_side_of_rallied_men_is_routed_with_them_all_shaken_in_its_result() {
+    beaten_with_everyone_left(Battle::new(platoon()).unwrap());
+}
+
+#[test]
+fn the_second_of_linked_battles_counts_only_what_happened_in_it() {
+    let mut first = Battle::new(platoon()).unwrap();
+    hold_morale_until(&mut first, 5.0, |band| band == Band::Broken);
+    hold_morale_until(&mut first, 90.0, |band| band != Band::Broken);
+    finish(&mut first);
+    let fr = side(first.result().unwrap(), FR);
+    assert_eq!((fr.broke_during, fr.rallied_during), (1, 1));
+
+    let mut next = resumed(&first, second());
+    next.step();
+    let fr = side(&next.stop(), FR);
+    assert_eq!(
+        (fr.broke_during, fr.rallied_during),
+        (0, 0),
+        "battle one is not counted"
+    );
+    // And a beaten side is explained in the second battle as in the first.
+    beaten_with_everyone_left(resumed(&first, second()));
+}
