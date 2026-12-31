@@ -330,6 +330,9 @@ pub struct ActiveGroupOrderSnapshot {
     pub total_steps: u32,
     pub active_branch: Option<String>,
     pub remaining_steps: Vec<OrderStep>,
+    /// The main plan's last step has been carried out; for a step that waits on arrival, the squad
+    /// got there. Lets Shift-queueing drop a waypoint the squad is known to have reached (#310).
+    pub last_step_done: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

@@ -4,17 +4,25 @@
    * ranges, current self-move or follow, 2IC handover lag, and the commander's own controls
    * (move, inspect, hold, stand by, follow a squad). Issues orders through `onIssueOrder`.
    */
-  import { orderedGroupsForFaction } from '../../lib/doctrine';
   import { unitDefinition } from '../../lib/factions';
   import { formatFixed, formatWhole } from '../../lib/format';
   import { secondsUntil } from '../../lib/officer-events';
+  import { followableGroups } from '../../lib/officer-setup';
   import { groupLabel as nameOfGroup, type ArmedOrderTool } from '../../lib/order-plan';
-  import type { Catalog, OfficerSnapshot, OrderInput, Scenario } from '../../lib/types';
+  import type {
+    Catalog,
+    GroupSnapshot,
+    OfficerSnapshot,
+    OrderInput,
+    Scenario,
+  } from '../../lib/types';
 
   interface Props {
     catalog: Catalog;
     scenario: Scenario;
     officer: OfficerSnapshot | null;
+    /** The frame's group cues: who leads each group, as last seen or reported. */
+    groupCues: readonly GroupSnapshot[];
     tick: number;
     disabled: boolean;
     shortcut: (n: number) => string;
@@ -32,6 +40,7 @@
     catalog,
     scenario,
     officer,
+    groupCues,
     tick,
     disabled,
     shortcut,
@@ -45,9 +54,13 @@
     onIssueOrder,
   }: Props = $props();
 
+  /** The groups he may follow: never one he leads himself (#335), whoever commands now. */
   const friendlyGroups = $derived(
-    officer ? orderedGroupsForFaction(scenario.groups, officer.playerFaction) : [],
+    officer
+      ? followableGroups(scenario, officer.playerFaction, officer.activeCommanderId, groupCues)
+      : [],
   );
+  const canFollow = $derived(friendlyGroups.some(({ group }) => group.id === followGroupId));
 
   const commanderUnit = $derived(
     officer && officer.activeCommanderId !== null
@@ -149,10 +162,13 @@
         <select
           data-testid="officer-follow-group"
           disabled={disabled || recording}
-          value={followGroupId === null ? '' : String(followGroupId)}
+          value={canFollow ? String(followGroupId) : ''}
           onchange={(e) =>
             onFollowGroupChange(e.currentTarget.value ? Number(e.currentTarget.value) : null)}
         >
+          {#if !canFollow}
+            <option value="" disabled>Pick a group</option>
+          {/if}
           {#each friendlyGroups as { group, depth } (group.id)}
             <option value={String(group.id)}>{'— '.repeat(depth)}{group.name}</option>
           {/each}
@@ -172,9 +188,9 @@
       </label>
       <button
         data-testid="cmd-self-follow"
-        disabled={disabled || recording || followGroupId === null}
+        disabled={disabled || recording || !canFollow}
         onclick={() => {
-          if (followGroupId !== null) {
+          if (followGroupId !== null && canFollow) {
             onIssueOrder({
               target: { kind: 'commanderSelf' },
               payload: {

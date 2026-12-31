@@ -37,20 +37,77 @@ export interface MarchContext {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
-/** Where the soldiers of `groupId` and of the squads under it are, as far as the viewer knows. */
+/** Where soldier `id` is, if the viewer knows him to be fit and not broken (#310). */
+function effectiveAt(frame: CompactSnapshotView, id: number): Point | null {
+  const i = frame.indexOf(id);
+  if (i === undefined || !frame.isFit(id)) return null;
+  if (frame.behavior(i) === 'routing' || frame.moraleState(i) === 'broken') return null;
+  return { x: frame.x(i), y: frame.y(i) };
+}
+
+/**
+ * Where the soldiers of `groupId` and of the squads under it are, as far as the viewer knows: those
+ * still fit to fight, or, when every one has broken, all who are still on the field.
+ */
 function positions({ scenario, frame }: MarchContext, groupId: number): Point[] {
   const groups = groupSubtreeIds(scenario.groups, groupId);
   const men = scenario.units.filter((u) => u.group !== undefined && groups.has(u.group));
   if (!frame) return men.map((u) => u.position);
+  const fighting = men.flatMap(({ id }) => effectiveAt(frame, id) ?? []);
+  if (fighting.length > 0) return fighting;
   return men.flatMap(({ id }) => {
     const i = frame.indexOf(id);
     return i !== undefined && frame.isFit(id) ? [{ x: frame.x(i), y: frame.y(i) }] : [];
   });
 }
 
-/** Whether any soldier of squad `groupId` is known to be within `radius` metres of `point`. */
-export function isThere(ctx: MarchContext, groupId: number, point: Point, radius: number): boolean {
-  return positions(ctx, groupId).some((p) => Math.hypot(p.x - point.x, p.y - point.y) <= radius);
+/** Where the leader of squad `groupId` is, as last seen or reported, while he can lead. */
+function leaderAt(frame: CompactSnapshotView, groupId: number): Point | null {
+  const leader = frame.groups.find((g) => g.groupId === groupId)?.leaderId;
+  return leader == null ? null : effectiveAt(frame, leader);
+}
+
+/** As `groups::is_command_group`: an officer's party with fewer men than any squad under it. */
+function isCommandGroup(scenario: Scenario, groupId: number): boolean {
+  const men = (id: number) => scenario.units.filter((u) => u.group === id).length;
+  const squads = scenario.groups
+    .filter((g) => g.parent === groupId)
+    .map((g) => men(g.id))
+    .filter((n) => n > 0);
+  return squads.length > 0 && men(groupId) < Math.min(...squads);
+}
+
+const median = (values: readonly number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const n = sorted.length;
+  return (sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2;
+};
+
+/**
+ * Whether `groupId` is known to have reached `point`, within `radius` metres, by the rule Rust
+ * advances a plan by (`orders/places.rs`, `arrived`): a squad when its leader is there. A platoon's
+ * squads each go to a place beside the point, around the middle of their leaders, so the platoon is
+ * there when that middle is. A straggler or a routing man at the point does not count (#310).
+ */
+export function hasArrived(
+  ctx: MarchContext,
+  groupId: number,
+  point: Point,
+  radius: number,
+): boolean {
+  const { scenario, frame } = ctx;
+  if (!frame) return false;
+  const near = (p: Point) => Math.hypot(p.x - point.x, p.y - point.y) <= radius + 1e-9;
+  if (isCommandGroup(scenario, groupId)) {
+    const leaders = [...groupSubtreeIds(scenario.groups, groupId)]
+      .filter((id) => !isCommandGroup(scenario, id))
+      .flatMap((id) => leaderAt(frame, id) ?? []);
+    if (leaders.length > 0) {
+      return near({ x: median(leaders.map((p) => p.x)), y: median(leaders.map((p) => p.y)) });
+    }
+  }
+  const leader = leaderAt(frame, groupId);
+  return leader !== null && near(leader);
 }
 
 /** The middle of the squads `groupIds`, or `null` when nothing is known of any. */

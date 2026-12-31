@@ -7,7 +7,7 @@
  * orders as `OfficerSnapshot` tells him of them.
  */
 import { DEFAULT_ARRIVAL_RADIUS_M, defaultCompletion, payloadPoint } from './order-plan';
-import { isThere, type MarchContext } from './squad-march';
+import { hasArrived, type MarchContext } from './squad-march';
 import type {
   ContingencyBranch,
   OfficerSnapshot,
@@ -65,9 +65,12 @@ export function stepsInHand(
   const known = active && !onItsWay && active.deliveredTick >= given.tick;
   const steps = known ? active.remainingSteps : given.steps;
   if (steps.length !== 1) return steps;
-  // The last step stays with a squad that has carried it out.
+  // The last step stays with a squad that has carried it out. A report that it got there settles
+  // it (a single order's step is "done" once given, so only one that waits on arrival); otherwise
+  // it is done once its leader is known to be there, never because a straggler is (#310).
   const [last] = steps;
   const to = payloadPoint(last.payload);
-  if (!to || isThere(ctx, groupId, to, DEFAULT_ARRIVAL_RADIUS_M)) return [];
+  const reached = known && active.lastStepDone && last.advanceWhen.kind === 'onArrival';
+  if (!to || reached || hasArrived(ctx, groupId, to, DEFAULT_ARRIVAL_RADIUS_M)) return [];
   return [stackedStep(last.payload)];
 }

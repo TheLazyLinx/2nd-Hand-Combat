@@ -18,6 +18,7 @@
     Catalog,
     FireDiscipline,
     Formation,
+    GroupSnapshot,
     OfficerSnapshot,
     OrderInput,
     OrderTarget,
@@ -29,6 +30,8 @@
     catalog: Catalog;
     scenario: Scenario;
     officer: OfficerSnapshot | null;
+    /** The frame's group cues, for who leads each group. */
+    groupCues: readonly GroupSnapshot[];
     tick: number;
     disabled: boolean;
     armedTool: ArmedOrderTool;
@@ -65,6 +68,7 @@
     catalog,
     scenario,
     officer,
+    groupCues,
     tick,
     disabled,
     armedTool,
@@ -143,6 +147,7 @@
     {catalog}
     {scenario}
     {officer}
+    {groupCues}
     {tick}
     {disabled}
     {armedTool}

@@ -108,6 +108,8 @@ impl GroupPlanRuntime {
             total_steps: self.steps.len() as u32,
             active_branch: self.active_branch.clone(),
             remaining_steps,
+            last_step_done: self.active_branch.is_none()
+                && self.main_steps_completed > self.step_index,
         }
     }
 }

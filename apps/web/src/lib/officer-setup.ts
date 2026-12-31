@@ -6,7 +6,7 @@
 import { orderedGroupsForFaction } from './doctrine';
 import { formatDecimal } from './format';
 import type { ArmedOrderTool } from './order-plan';
-import type { OfficerExperience, Scenario } from './types';
+import type { GroupSnapshot, OfficerExperience, Scenario } from './types';
 
 /**
  * The soldier who commands when none is chosen, as Rust's `pick_initial_commander` picks him: of the
@@ -80,15 +80,52 @@ export function withoutEnemyDeployment(s: Scenario): Scenario {
   };
 }
 
-/** The faction's first squad as the default order recipient and follow target. */
+/**
+ * Who leads group `groupId` as the commander knows it: in battle, the leader last seen or reported
+ * (`cues`, the frame's group cues); before it, the listed leader if he is in it, else its lowest-ID
+ * man, as Rust's `lead_order` picks.
+ */
+export function knownLeader(
+  s: Scenario,
+  groupId: number,
+  cues: readonly GroupSnapshot[] | null = null,
+): number | null {
+  const cue = cues?.find((c) => c.groupId === groupId);
+  if (cue) return cue.leaderId;
+  const men = s.units.filter((u) => u.group === groupId).sort((a, b) => a.id - b.id);
+  const listed = s.groups.find((g) => g.id === groupId)?.leader;
+  return (men.find((u) => u.id === listed) ?? men[0])?.id ?? null;
+}
+
+/**
+ * The groups officer `commanderId` may follow, in strip order: all of his side's but one he leads
+ * himself, as far as he knows (#335). His own group is offered while someone else leads it.
+ */
+export function followableGroups(
+  s: Scenario,
+  factionId: number,
+  commanderId: number | null,
+  cues: readonly GroupSnapshot[] | null = null,
+) {
+  return orderedGroupsForFaction(s.groups, factionId).filter(
+    ({ group }) => commanderId === null || knownLeader(s, group.id, cues) !== commanderId,
+  );
+}
+
+/**
+ * The faction's first squad as the default order recipient, and the first group its officer may
+ * follow as the follow target.
+ */
 export function defaultSquadChoice(
   s: Scenario,
   factionId: number,
 ): { target: string; followGroupId: number | null } {
   const first = orderedGroupsForFaction(s.groups, factionId)[0]?.group.id;
+  const officer = s.officerMode?.commanderUnitId ?? defaultCommanderForFaction(s, factionId);
+  const followGroupId = followableGroups(s, factionId, officer)[0]?.group.id ?? null;
   return first === undefined
     ? { target: 'nearby', followGroupId: null }
-    : { target: `group:${first}`, followGroupId: first };
+    : { target: `group:${first}`, followGroupId };
 }
 
 /** Status-bar hint for what a map click will do. */

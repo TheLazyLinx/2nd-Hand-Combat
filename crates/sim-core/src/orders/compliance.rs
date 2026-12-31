@@ -20,12 +20,7 @@
 //! `(group_id, kind)` over a 5 s cooldown window and caps retained entries at 32.
 
 use crate::{
-    command::hears,
-    definitions::STEP,
-    dispersion,
-    morale::{Band, MoraleState},
-    types::*,
-    unit::Unit,
+    command::hears, definitions::STEP, dispersion, morale::MoraleState, types::*, unit::Unit,
 };
 
 /// Suppression at or below which a soldier never fires danger-close against orders.
@@ -101,7 +96,9 @@ pub(crate) fn should_unauthorized_fallback(unit: &Unit, leader_in_voice: bool) -
 /// December 2026).
 #[inline]
 pub(crate) fn too_shaken_to_charge(unit: &Unit) -> bool {
-    unit.morale.as_ref().is_some_and(|m| m.band == Band::Shaken)
+    unit.morale
+        .as_ref()
+        .is_some_and(|m| m.band.too_shaken_to_charge())
 }
 
 /// Evaluates whether a `Shaken` soldier balks at an ordered `AssaultCharge` (ADR 0024 §4).

@@ -760,7 +760,7 @@ fn rattled_squad_battle(wall: bool) -> Battle {
 }
 
 /// `rattled_squad_battle` with an explicit seed; `leader_near` puts leader 2 beside unit 3.
-fn rattled_squad_battle_with(seed: u32, wall: bool, leader_near: bool) -> Battle {
+pub(super) fn rattled_squad_battle_with(seed: u32, wall: bool, leader_near: bool) -> Battle {
     let leader_pos = if leader_near {
         p(58.5, 20.5)
     } else {
@@ -799,7 +799,7 @@ fn rattled_squad_battle_with(seed: u32, wall: bool, leader_near: bool) -> Battle
     Battle::new(sc).unwrap()
 }
 
-fn order_group_10(battle: &mut Battle, payload: OrderPayload) {
+pub(super) fn order_group_10(battle: &mut Battle, payload: OrderPayload) {
     battle
         .queue_order(OrderInput {
             target: OrderTarget::Group { group_id: 10 },
