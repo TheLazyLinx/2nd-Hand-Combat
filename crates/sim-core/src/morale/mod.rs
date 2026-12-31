@@ -54,6 +54,15 @@ pub(crate) enum Band {
     Broken,
 }
 
+impl Band {
+    /// His nerve is too low to charge, pinned or not (ADR 0014, amendment of 30 December 2026).
+    /// Broken men run instead.
+    #[inline]
+    pub(crate) fn too_shaken_to_charge(self) -> bool {
+        self == Band::Shaken
+    }
+}
+
 /// The moment a Broken man rallied.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rallied {

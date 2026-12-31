@@ -226,7 +226,11 @@ impl MoraleSystem {
             ..m.fit
         };
         let (approach_now, suppressed) = (m.approach, m.suppression > 0.0);
-        let changed = m.kind() != prev_kind || surrendered || fled;
+        // Pinned shows whatever his band, so his nerve going changes nothing anyone sees; it still
+        // ends a charge he was carrying out, before he takes another step (#336).
+        let nerve_gone =
+            m.pinned && m.band.too_shaken_to_charge() && !prev_band.too_shaken_to_charge();
+        let changed = m.kind() != prev_kind || nerve_gone || surrendered || fled;
 
         if broke {
             self.pending_casualties.push(Casualty {
