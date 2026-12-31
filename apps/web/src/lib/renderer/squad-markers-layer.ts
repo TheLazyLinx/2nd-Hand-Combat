@@ -1,7 +1,8 @@
 /**
  * Squad markers for a zoomed-out map (#140): while soldiers are only a few pixels wide, each squad
  * the viewer knows of carries a plate of fixed screen size with its side's colour, its strength and
- * how it is holding up (`squadStatus`), and each soldier outside any squad a dot. Zoomed in, the
+ * how it is holding up (`squadStatus`): the men still able to fight, so a squad that broke reads
+ * 0/3 with its broken mark. Each soldier outside any squad is a dot. Zoomed in, the
  * soldiers speak for themselves and nothing is drawn. Exposes `data-squad-markers` for tests.
  *
  * Invariant: presentation only, from the soldiers in the viewer's own frame. Where fog of war
@@ -11,7 +12,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { CompactSnapshotView } from '../compact-snapshot';
 import { factionColor } from '../factions';
-import { squadStatus, type SquadTone } from '../squad-status';
+import { canFight, squadStatus, type SquadTone } from '../squad-status';
 import type { Point, Scenario } from '../types';
 import type { MapView } from './map-view';
 import type { RenderedUnitPos } from './tactical-layer';
@@ -64,13 +65,15 @@ export function squadMarker(
   const seen = members.filter((id) => snapshot.has(id));
   const status = squadStatus(snapshot, seen);
   if (status.tone === 'unknown') return null;
-  const fit = seen.filter((id) => snapshot.isFit(id));
+  const standing = seen.filter((id) => snapshot.isFit(id));
+  const fit = standing.filter((id) => canFight(snapshot.unitSummary(id)));
   const ownSide = seen.length === members.length && !seen.some((id) => snapshot.isWithheld(id));
-  // Enemy dead alone do not say whether the squad is finished.
-  if (fit.length === 0 && !ownSide) return null;
+  // Enemy dead alone do not say whether the squad is finished; enemy routers do show him.
+  if (standing.length === 0 && !ownSide) return null;
   return {
     ...marker,
-    at: fit.length > 0 ? fit : seen,
+    // Over the men who hold, else those still on the field, else where the squad fell.
+    at: fit.length > 0 ? fit : standing.length > 0 ? standing : seen,
     tone: status.tone,
     text: `${ownSide ? `${fit.length}/${members.length}` : fit.length}${TONES[status.tone].mark}`,
     reported: status.reportAge !== null,
