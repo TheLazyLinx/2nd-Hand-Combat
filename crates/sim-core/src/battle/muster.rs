@@ -18,6 +18,35 @@ use super::record::{EngagementRecord, Fate, SoldierRecord};
 use crate::{orders::cut_waits_on_the_missing, types::*};
 use std::collections::BTreeSet;
 
+/// The IDs up to `last` that are not `taken`: first those after `after`, in order, then from 1.
+pub(super) fn fresh_ids(
+    after: u32,
+    last: u32,
+    taken: &BTreeSet<u32>,
+) -> impl Iterator<Item = u32> + '_ {
+    let above = (after < last)
+        .then(|| after + 1..=last)
+        .into_iter()
+        .flatten();
+    let below = 1..after.min(last.saturating_add(1));
+    above.chain(below).filter(|id| !taken.contains(id))
+}
+
+/// Each of `prisoners` with the next of `free` to take his place; refused if `free` runs out.
+pub(super) fn assign(
+    prisoners: impl Iterator<Item = u32>,
+    mut free: impl Iterator<Item = u32>,
+) -> Result<Vec<(u32, u32)>, String> {
+    prisoners
+        .map(|id| {
+            let new = free.next().ok_or_else(|| {
+                format!("No soldier ID is left for the man who takes prisoner #{id}'s place.")
+            })?;
+            Ok((id, new))
+        })
+        .collect()
+}
+
 impl EngagementRecord {
     /// The men of `faction` still able to fight, in ID order.
     pub(super) fn fit_men(&self, faction: u32) -> impl Iterator<Item = &SoldierRecord> {
@@ -26,18 +55,24 @@ impl EngagementRecord {
     }
 
     /// Finds a new man for every prisoner of `faction`, one for one, with an ID nobody has in this
-    /// battle or in `next`. It follows on the side's own IDs, so it tells nothing of the enemy's.
-    pub(crate) fn replace_prisoners(&mut self, faction: u32, next: &Scenario) {
+    /// battle or in `next`. It follows on the side's own IDs, so it tells nothing of the enemy's;
+    /// past the largest ID it goes on from the smallest free one (#338). Refused, with nothing
+    /// changed, if there are not IDs enough.
+    pub(crate) fn replace_prisoners(
+        &mut self,
+        faction: u32,
+        next: &Scenario,
+    ) -> Result<(), String> {
         let fought = || self.soldiers.iter().map(|m| &m.placement);
         let all = || fought().chain(&next.units);
         let own = all().filter(|u| u.faction == faction).map(|u| u.id);
         let taken: BTreeSet<u32> = all().map(|u| u.id).collect();
-        let free = (own.max().unwrap_or(0)..)
-            .skip(1)
-            .filter(|id| !taken.contains(id));
+        let free = fresh_ids(own.max().unwrap_or(0), u32::MAX, &taken);
         let prisoners = (self.soldiers.iter())
             .filter(|m| m.placement.faction == faction && m.fate == Fate::Surrendered);
-        self.replacements = prisoners.map(|m| m.placement.id).zip(free).collect();
+        let replacements = assign(prisoners.map(|m| m.placement.id), free)?;
+        self.replacements = replacements;
+        Ok(())
     }
 
     /// The new men who take a prisoner's place in the next battle.

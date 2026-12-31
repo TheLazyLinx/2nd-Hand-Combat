@@ -23,7 +23,7 @@ fn surrender(u: &mut Unit) {
 
 fn record(b: &Battle, next: &Scenario) -> EngagementRecord {
     let mut record = b.engagement_record().unwrap();
-    record.replace_prisoners(FR, next);
+    record.replace_prisoners(FR, next).unwrap();
     record
 }
 
@@ -105,4 +105,106 @@ fn a_new_man_joins_no_squad_but_the_prisoners() {
         assert!(Battle::resume(s, &record, FR).is_err());
     }
     Battle::resume(s, &record, FR).unwrap();
+}
+
+/// `next` with a reinforcement squad, 7, of one man, `id`, who also leads it.
+fn reinforced(mut next: Scenario, id: u32) -> Scenario {
+    let mut man = placed(&next, 60).unwrap().clone();
+    (man.id, man.group, man.position) = (id, Some(7), pt(120.5, 90.5));
+    next.units.push(man);
+    next.groups.push(group(7, None, id));
+    next
+}
+
+/// Every soldier ID in both battles and among the new men, once each.
+fn all_ids_unique(b: &Battle, s: &Scenario, record: &EngagementRecord) {
+    let first = b.units.iter().map(|u| u.placement.id);
+    let mut ids: Vec<u32> = first.chain(s.units.iter().map(|u| u.id)).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let carried = s
+        .units
+        .iter()
+        .filter(|u| b.units.iter().any(|o| o.placement.id == u.id));
+    let expected = b.units.len() + s.units.len() - carried.count();
+    assert_eq!(ids.len(), expected, "an ID is used twice");
+    for new in record.newcomers() {
+        assert!(
+            b.units.iter().all(|u| u.placement.id != new),
+            "#{new} fought the first"
+        );
+        assert_eq!(s.units.iter().filter(|u| u.id == new).count(), 1);
+    }
+}
+
+/// The side's largest ID is the largest there is (#338): the new man takes the smallest free one,
+/// in the prisoner's squad, and the reinforcement comes too.
+#[test]
+fn a_prisoner_is_replaced_when_the_largest_id_is_taken() {
+    let next = reinforced(second(), u32::MAX);
+    Battle::new(next.clone()).unwrap();
+    let b = after_losing(&[33]);
+    let record = record(&b, &next);
+    assert_eq!(Vec::from_iter(record.newcomers()), [3]);
+    let s = record.muster(FR, next.clone()).unwrap();
+    assert_eq!(placed(&s, 3).unwrap().group, Some(SECOND));
+    assert_eq!(placed(&s, u32::MAX).unwrap().group, Some(7));
+    all_ids_unique(&b, &s, &record);
+    let b2 = Battle::resume(s, &record, FR).unwrap();
+    assert_eq!(b2.acting_leader(7), Some(u32::MAX));
+}
+
+/// Three prisoners; the IDs just past the side's largest and the smallest ones are taken, on both
+/// sides and in both battles. Each new man has an ID of his own, in order, in his prisoner's squad.
+#[test]
+fn several_prisoners_take_the_ids_that_are_free_in_order() {
+    let mut next = reinforced(second(), u32::MAX - 2);
+    // The enemy has the largest, and a man of the second battle the first small free one.
+    let mut enemy = placed(&next, GERMAN).unwrap().clone();
+    (enemy.id, enemy.position.y) = (u32::MAX, 80.5);
+    next.units.push(enemy);
+    let mut late = placed(&next, GERMAN).unwrap().clone();
+    (late.id, late.position.y) = (3, 100.5);
+    next.units.push(late);
+    let b = after_losing(&[11, 33, 34]);
+    let record = record(&b, &next);
+    assert_eq!(Vec::from_iter(record.newcomers()), [u32::MAX - 1, 4, 5]);
+    let s = record.muster(FR, next.clone()).unwrap();
+    for (prisoner, new) in [(11, u32::MAX - 1), (33, 4), (34, 5)] {
+        let squad = placed(&next, prisoner).unwrap().group;
+        assert_eq!(
+            placed(&s, new).unwrap().group,
+            squad,
+            "#{new} for #{prisoner}"
+        );
+    }
+    all_ids_unique(&b, &s, &record);
+    Battle::resume(s, &record, FR).unwrap();
+}
+
+#[test]
+fn fresh_ids_go_on_past_the_largest_then_from_the_smallest() {
+    let taken = BTreeSet::from([1, 2, 4, 8, 9]);
+    let ids = |after, last| super::fresh_ids(after, last, &taken).collect::<Vec<_>>();
+    assert_eq!(ids(4, 10), [5, 6, 7, 10, 3]);
+    assert_eq!(ids(9, 9), [3, 5, 6, 7]);
+    assert_eq!(ids(0, 5), [3, 5]);
+    let past_the_largest = super::fresh_ids(u32::MAX, u32::MAX, &taken).take(3);
+    assert_eq!(past_the_largest.collect::<Vec<_>>(), [3, 5, 6]);
+    let full = BTreeSet::from_iter(1..=9);
+    assert_eq!(super::fresh_ids(9, 9, &full).next(), None);
+}
+
+/// With no ID free there is nobody to send: the refusal names the prisoner. The second battle
+/// cannot list four thousand million men, so the search runs out only in `fresh_ids` above.
+#[test]
+fn a_prisoner_nobody_can_replace_is_refused_plainly() {
+    assert_eq!(
+        super::assign([11, 33].into_iter(), [70].into_iter()),
+        Err("No soldier ID is left for the man who takes prisoner #33's place.".into())
+    );
+    assert_eq!(
+        super::assign([11].into_iter(), [70, 71].into_iter()),
+        Ok(vec![(11, 70)])
+    );
 }
