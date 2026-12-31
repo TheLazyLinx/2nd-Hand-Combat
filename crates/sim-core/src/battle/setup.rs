@@ -61,6 +61,8 @@ impl Battle {
         let command_areas = crate::command::CommandAreas::new(&scenario, &units);
         let morale = MoraleSystem::new(&scenario, &units);
         let formations = FormationSystem::new(&scenario, &units);
+        let mut leaders = super::leaders::LeaderLog::default();
+        leaders.note(formations.leaders(&units));
         let mounts = crate::mounts::MountSystem::new(&scenario, units.len());
         let objectives = ObjectiveSystem::new(&scenario);
         let earthworks = crate::earthworks::EarthworkSystem::new(&units);
@@ -85,6 +87,7 @@ impl Battle {
             command_areas,
             morale,
             formations,
+            leaders,
             mounts,
             earthworks,
             objectives,

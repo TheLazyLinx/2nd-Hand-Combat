@@ -490,6 +490,7 @@ fn serde_json_wire_format_matches_exported_typescript_contract() {
             formation: Formation::Line,
             heading_rad: 0.0,
             leader_id: Some(1),
+            led_by: vec![1],
             reorganizing: false,
             volley_active: false,
         },

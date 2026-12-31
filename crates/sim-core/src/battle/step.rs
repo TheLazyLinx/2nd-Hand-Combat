@@ -271,6 +271,7 @@ impl Battle {
             },
         );
         self.flee_at_the_end();
+        self.leaders.note(self.formations.leaders(&self.units));
     }
 
     /// Once the battle has ended: broken men who reached their edge in its last movement have left
